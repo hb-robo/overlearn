@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { heroId, mapId } from "../scripts/lib/ref.mjs";
 
 const dir = new URL("../migrations/", import.meta.url);
 
@@ -28,13 +29,10 @@ test("goal_results rejects correct > total", () => {
     db.exec(readFileSync(new URL(f, dir), "utf8"));
   }
   db.exec(`
-    INSERT INTO games (id, slug, name) VALUES ('g', 'ow2', 'Overwatch 2');
-    INSERT INTO heroes (id, game_id, slug, name, role) VALUES ('h', 'g', 'kiriko', 'Kiriko', 'support');
-    INSERT INTO maps (id, game_id, slug, name, mode) VALUES ('m', 'g', 'lijiang', 'Lijiang Tower', 'control');
     INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
     INSERT INTO goals (id, user_id, scope_kind, title, target_pct) VALUES ('goal', 'u', 'all', 'T', 80);
-    INSERT INTO matches (id, user_id, played_at, map_id, mode) VALUES ('x', 'u', '2026-12-01T00:00:00Z', 'm', 'control');
-    INSERT INTO match_heroes (id, match_id, hero_id, goal_id) VALUES ('mh', 'x', 'h', 'goal');
+    INSERT INTO matches (id, user_id, played_at, map_id, mode) VALUES ('x', 'u', '2026-12-01T00:00:00Z', '${mapId("Lijiang Tower")}', 'control');
+    INSERT INTO match_heroes (id, match_id, hero_id, goal_id) VALUES ('mh', 'x', '${heroId("Kiriko")}', 'goal');
   `);
   assert.throws(() =>
     db.exec("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('r', 'mh', 'goal', 5, 3)"),

@@ -1,0 +1,148 @@
+// End to end: a fixture ow-db built from the real legacy migrations, imported
+// into a database built from Overlearn's migrations, applied twice.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { buildImport } from "../scripts/import-owdb.mjs";
+import { verifyImport } from "../scripts/verify-owdb.mjs";
+import { heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
+
+function migrate(dirUrl) {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const f of readdirSync(dirUrl).filter((f) => f.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(f, dirUrl), "utf8"));
+  return db;
+}
+
+const unix = (iso) => Date.parse(iso) / 1000;
+
+function fixture() {
+  const db = migrate(new URL("../legacy/ow-tracker/migrations/ow/", import.meta.url));
+  const id = (table, name) => db.prepare(`SELECT id FROM ${table} WHERE name = ?`).get(name).id;
+  const [wuyang, orisa, kiriko] = ["Wuyang", "Orisa", "Kiriko"].map((n) => id("heroes", n));
+  const [numbani, ilios, busan] = ["Numbani", "Ilios", "Busan"].map((n) => id("maps", n));
+  db.exec(`
+    INSERT INTO practice_items (id, title, hero_id, role, direction, goal_pct) VALUES
+      (1, 'Don''t wave into crowds at full HP.', ${wuyang}, NULL, 'decrease', 80),
+      (2, 'Path to HG/cover each fight.', NULL, 'Support', 'increase', 70),
+      (3, 'Check the minimap.', NULL, NULL, 'increase', 60);
+  `);
+  const ins = db.prepare(`INSERT INTO matches (id, played_on, map_id, format, competitive, stack_size, main_hero_id, result,
+    note, focus_item_id, focus_correct, focus_total, focus_note, note_reviewed_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const csvImport = unix("2026-11-21T03:00:00Z"); // all sheet games share one import time
+  // 1-2: sheet games (logged later), 3: logged the same evening, 4: focus chosen not counted,
+  // 5: before clocks fall back (EDT).
+  ins.run(1, "2026-11-10", numbani, "5v5_role", 1, 1, wuyang, null, "Numbani: hold high ground\nOrisa: don't wave into her", 1, 177, 245, "good day", null, csvImport);
+  ins.run(2, "2026-11-12", ilios, "6v6_open", 1, 2, kiriko, "W", "random thought", 2, 5, 8, null, unix("2026-11-21T03:00:00Z"), csvImport);
+  ins.run(3, "2026-11-25", busan, "5v5_role", 0, 1, wuyang, "L", null, 1, 9, 10, null, null, unix("2026-11-26T02:30:00Z"));
+  ins.run(4, "2026-11-26", busan, "5v5_role", 1, 1, orisa, "D", null, 3, null, null, null, null, unix("2026-11-27T01:00:00Z"));
+  ins.run(5, "2026-10-31", ilios, "5v5_role", 1, 1, kiriko, null, null, null, null, null, null, null, csvImport);
+  db.exec(`
+    INSERT INTO match_opponents (match_id, hero_id) VALUES (3, ${orisa}), (3, ${kiriko}), (4, ${wuyang});
+    INSERT INTO cards (id, kind, hero_id, map_id, vs_hero_id, body, source_match_id, created_at) VALUES
+      (1, 'map', ${wuyang}, ${busan}, NULL, 'Play the left flank', 3, ${unix("2026-11-26T02:31:00Z")}),
+      (2, 'matchup', ${wuyang}, NULL, ${orisa}, 'Wait out javelin', 3, ${unix("2026-11-26T02:32:00Z")}),
+      (3, 'general', ${kiriko}, NULL, NULL, 'Breathe between fights', 2, ${unix("2026-11-22T00:00:00Z")});
+    INSERT INTO card_reviews (card_id, match_id, grade, created_at) VALUES
+      (1, 3, 'applied', ${unix("2026-11-26T02:33:00Z")}),
+      (1, 4, 'applied', ${unix("2026-11-27T01:01:00Z")}),
+      (2, 4, 'again', ${unix("2026-11-27T01:02:00Z")}),
+      (3, 2, 'na', ${unix("2026-11-22T00:01:00Z")});
+  `);
+  return db;
+}
+
+const opts = { email: "zero@example.com", name: "Player Zero", today: "2026-12-04", now: Date.parse("2026-12-04T05:00:00Z") };
+
+test("import applies, verifies, and is idempotent", () => {
+  const old = fixture();
+  const { sql, report, userId } = buildImport(old, opts);
+  assert.deepEqual(report.errors, []);
+  const db = migrate(new URL("../migrations/", import.meta.url));
+  db.exec(sql);
+
+  const failed = verifyImport(old, db, userId).filter((c) => !c.ok);
+  assert.deepEqual(failed, []);
+
+  const tables = ["users", "goals", "cues", "matches", "match_heroes", "goal_results", "match_others", "cue_grades", "lessons"];
+  const counts = () => Object.fromEntries(tables.map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n]));
+  const before = counts();
+  db.exec(sql);
+  db.exec(buildImport(old, opts).sql);
+  assert.deepEqual(counts(), before);
+});
+
+test("field mapping", () => {
+  const old = fixture();
+  const { sql, userId } = buildImport(old, opts);
+  const db = migrate(new URL("../migrations/", import.meta.url));
+  db.exec(sql);
+  const get = (q, ...a) => ({ ...db.prepare(q).get(...a) });
+  const all = (q, ...a) => db.prepare(q).all(...a).map((r) => ({ ...r }));
+
+  assert.equal(get("SELECT track_results, tz FROM users WHERE id = ?", userId).track_results, 1);
+
+  // Scopes: hero, role group, all.
+  assert.deepEqual(all("SELECT scope_kind, scope_ref FROM goals ORDER BY title"), [
+    { scope_kind: "all", scope_ref: null },
+    { scope_kind: "hero", scope_ref: heroId("Wuyang") },
+    { scope_kind: "group", scope_ref: roleGroupId("Support") },
+  ]);
+
+  // played_at: sheet games at noon New York (EST = UTC-5), same-day logs keep their time.
+  const played = Object.fromEntries(all("SELECT legacy_note, played_at, result, format, competitive, stack_size FROM matches ORDER BY played_at").map((m) => [m.played_at, m]));
+  assert.ok(played["2026-11-10T17:00:00Z"], "noon EST");
+  assert.ok(played["2026-10-31T16:00:00Z"], "noon EDT (UTC-4)");
+  assert.ok(played["2026-11-26T02:30:00Z"], "logged the same evening");
+  assert.equal(played["2026-11-12T17:00:00Z"].result, "win");
+  assert.equal(played["2026-11-12T17:00:00Z"].format, "6v6_open");
+  assert.equal(played["2026-11-12T17:00:00Z"].stack_size, 2);
+  assert.equal(played["2026-11-26T02:30:00Z"].competitive, 0);
+
+  // Counted focus -> goal_results; uncounted focus -> goal on match_heroes only.
+  assert.equal(get("SELECT COUNT(*) AS n FROM goal_results").n, 3);
+  assert.equal(get("SELECT COUNT(*) AS n FROM match_heroes WHERE goal_id IS NOT NULL").n, 4);
+  assert.equal(get("SELECT note FROM goal_results WHERE correct = 177").note, "good day");
+
+  // Cards: map card applied on two play days = learned, due 7 days after the second.
+  const busan = get("SELECT * FROM cues WHERE then_text = 'Play the left flank'");
+  assert.equal(busan.state, "learned");
+  assert.equal(busan.if_text, "On Busan");
+  assert.equal(busan.map_id, mapId("Busan"));
+  assert.equal(busan.due_at, "2026-12-03T05:00:00Z");
+  assert.equal(busan.interval_days, 7);
+  const orisa = get("SELECT * FROM cues WHERE then_text = 'Wait out javelin'");
+  assert.equal(orisa.state, "learning");
+  assert.equal(orisa.enemy_ref, heroId("Orisa"));
+  assert.equal(get("SELECT if_text FROM cues WHERE then_text = 'Breathe between fights'").if_text, "Playing Kiriko");
+
+  // Grades: again -> missed, na -> not_seen.
+  assert.deepEqual(all("SELECT grade FROM cue_grades ORDER BY graded_at").map((r) => r.grade), ["not_seen", "applied", "applied", "missed"]);
+
+  // One lesson for match 3 (first map/matchup card); none for the general card's game.
+  assert.deepEqual(all("SELECT c.then_text FROM lessons l JOIN cues c ON c.id = l.cue_id").map((r) => r.then_text), ["Play the left flank"]);
+
+  // Unreviewed note -> suggested cues; the reviewed note (match 2) gets none.
+  assert.deepEqual(all("SELECT if_text, then_text FROM cues WHERE state = 'suggested' ORDER BY if_text"), [
+    { if_text: "On Numbani", then_text: "hold high ground" },
+    { if_text: "Vs Orisa", then_text: "don't wave into her" },
+  ]);
+  assert.equal(get("SELECT COUNT(*) AS n FROM matches WHERE legacy_note IS NOT NULL").n, 2);
+});
+
+test("unknown hero is an error, not a guess", () => {
+  const old = fixture();
+  old.exec("INSERT INTO heroes (name, role) VALUES ('Nobody', 'Tank')");
+  assert.match(buildImport(old, opts).report.errors.join(), /Nobody/);
+});
+
+test("--replace clears imported rows first", () => {
+  const old = fixture();
+  const db = migrate(new URL("../migrations/", import.meta.url));
+  db.exec(buildImport(old, opts).sql);
+  old.exec("DELETE FROM match_opponents WHERE match_id = 4");
+  db.exec(buildImport(old, { ...opts, replace: true }).sql);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM match_others").get().n, 2);
+});
