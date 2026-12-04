@@ -42,6 +42,30 @@ npm run dev                # http://localhost:8787, /healthz checks D1
 npm test
 ```
 
+## The app (first slice)
+
+Server-rendered pages for one owner: browse and edit games, goals, cues and
+check-ins, and review a game (grade the cues that came up, pick its lesson,
+mark it reviewed). No registration yet; one password signs in as the owner.
+
+| Setting | Kind | What it does |
+| --- | --- | --- |
+| `OWNER_PASSWORD_HASH` | secret | PBKDF2 hash of the login password, from `npm run hash-password` |
+| `OWNER_EMAIL` | secret, optional | which `users` row is the owner; unset = the only user |
+| `PUBLIC_BROWSE` | var, optional | `"1"` lets signed-out visitors read games, goals and cues (never check-ins or edits) |
+
+```bash
+# local: writes .dev.vars (gitignored), which wrangler dev reads
+echo "OWNER_PASSWORD_HASH=\"$(npm run --silent hash-password)\"" > .dev.vars
+# staging / prod: type the password, Enter, Ctrl-D
+npm run --silent hash-password | npx wrangler secret put OWNER_PASSWORD_HASH --env staging
+echo "you@example.com" | npx wrangler secret put OWNER_EMAIL --env staging
+```
+
+Sessions are rows in `sessions` (the cookie holds a random token, the table
+its SHA-256). Logging out deletes the row; `DELETE FROM sessions` signs every
+browser out.
+
 Deploys: Terraform creates each environment's D1 and R2 (`infra/README.md`),
 then `npm run deploy:staging` / `deploy:prod`. Pilot domain is
 `overlearn.hayden.cool`, kept in `APP_ORIGIN` so a later move to `overlearn.gg`

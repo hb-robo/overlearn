@@ -1,5 +1,70 @@
-// Overlearn Worker entry. Routes are added per feature; all SQL goes through
-// src/data/ (not yet written) so access rules live in one place.
+// Overlearn Worker entry: a small router over server-rendered pages. SQL
+// lives in src/data/, pages in src/pages/.
+//
+// Access (single owner, no user system yet):
+// - Signed in (OWNER_PASSWORD_HASH login): everything.
+// - Signed out: redirected to /login, unless PUBLIC_BROWSE = "1", which lets
+//   anyone read games, goals and cues (like the old /ow page) but never
+//   check-ins and never any write.
+import { GAMES } from "./games/index.js";
+import { currentUser, ownerUser } from "./lib/auth.js";
+import { html } from "./lib/html.js";
+import { HttpError, redirect, sameOrigin } from "./lib/http.js";
+import { currentGame, loadRef } from "./data/ref.js";
+import { page } from "./pages/layout.js";
+import * as checkins from "./pages/checkins.js";
+import * as cues from "./pages/cues.js";
+import * as games from "./pages/games.js";
+import * as goals from "./pages/goals.js";
+import * as login from "./pages/login.js";
+import { CSS } from "./style.js";
+
+const ID = "([0-9A-Z]{26})";
+// [method, path pattern, handler, access]: "public" = no login needed,
+// "read" = login or PUBLIC_BROWSE, "owner" = login.
+const ROUTES = [
+  ["GET", "/login", login.form, "public"],
+  ["POST", "/login", login.submit, "public"],
+  ["POST", "/logout", login.logout, "public"],
+  ["GET", "/games", games.list, "read"],
+  ["GET", "/games/new", games.form, "owner"],
+  ["POST", "/games/new", games.save, "owner"],
+  ["GET", `/games/${ID}`, games.show, "read"],
+  ["GET", `/games/${ID}/edit`, games.form, "owner"],
+  ["POST", `/games/${ID}/edit`, games.save, "owner"],
+  ["GET", `/games/${ID}/review`, games.reviewForm, "owner"],
+  ["POST", `/games/${ID}/review`, games.reviewSave, "owner"],
+  ["POST", `/games/${ID}/delete`, games.remove, "owner"],
+  ["GET", "/goals", goals.list, "read"],
+  ["GET", "/goals/new", goals.form, "owner"],
+  ["POST", "/goals/new", goals.save, "owner"],
+  ["GET", `/goals/${ID}`, goals.show, "read"],
+  ["GET", `/goals/${ID}/edit`, goals.form, "owner"],
+  ["POST", `/goals/${ID}/edit`, goals.save, "owner"],
+  ["GET", "/cues", cues.list, "read"],
+  ["GET", "/cues/new", cues.form, "owner"],
+  ["POST", "/cues/new", cues.save, "owner"],
+  ["GET", `/cues/${ID}`, cues.show, "read"],
+  ["GET", `/cues/${ID}/edit`, cues.form, "owner"],
+  ["POST", `/cues/${ID}/edit`, cues.save, "owner"],
+  ["GET", "/checkins", checkins.list, "owner"],
+  ["GET", "/checkins/new", checkins.form, "owner"],
+  ["POST", "/checkins/new", checkins.save, "owner"],
+  ["GET", `/checkins/${ID}/edit`, checkins.form, "owner"],
+  ["POST", `/checkins/${ID}/edit`, checkins.save, "owner"],
+  ["POST", `/checkins/${ID}/delete`, checkins.remove, "owner"],
+].map(([method, path, handler, access]) => ({ method, re: new RegExp(`^${path}$`), handler, access }));
+
+function match(method, pathname) {
+  let pathMatched = false;
+  for (const r of ROUTES) {
+    const m = r.re.exec(pathname);
+    if (!m) continue;
+    pathMatched = true;
+    if (r.method === method) return { route: r, params: { id: m[1] } };
+  }
+  return { pathMatched };
+}
 
 export default {
   async fetch(request, env) {
@@ -9,28 +74,42 @@ export default {
       const row = await env.DB.prepare("SELECT 1 AS ok").first();
       return Response.json({ ok: row?.ok === 1 });
     }
-
-    if (url.pathname === "/") {
-      return new Response(home(), {
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+    if (url.pathname === "/app.css") {
+      return new Response(CSS, { headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=300" } });
     }
+    if (url.pathname === "/") return redirect("/games");
 
-    return new Response("Not found", { status: 404 });
+    const { route, params, pathMatched } = match(request.method, url.pathname.replace(/\/+$/, "") || "/");
+    if (!route) return new Response(pathMatched ? "Method not allowed" : "Not found", { status: pathMatched ? 405 : 404 });
+    if (request.method === "POST" && !sameOrigin(request)) return new Response("Cross-site form posts are refused.", { status: 403 });
+
+    const signed = await currentUser(request, env);
+    const ctx = { request, env, url, params, db: env.DB, signedIn: !!signed, user: signed };
+
+    try {
+      if (route.access !== "public" && !signed) {
+        const browsable = route.access === "read" && env.PUBLIC_BROWSE === "1";
+        if (!browsable) {
+          if (request.method !== "GET") return new Response("Log in first.", { status: 401 });
+          return redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
+        }
+        ctx.user = await ownerUser(env);
+        if (!ctx.user) throw new HttpError(503, "No owner account yet.");
+      }
+      if (route.access !== "public") {
+        ctx.game = await currentGame(env.DB, env.GAME_SLUG);
+        if (!ctx.game) throw new HttpError(503, "No game is seeded. Run the migrations.");
+        ctx.gameModule = GAMES[ctx.game.slug];
+        let ref;
+        ctx.ref = () => (ref ??= loadRef(env.DB, ctx.game.id));
+      }
+      return await route.handler(ctx);
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : 500;
+      if (status === 500) console.error(e);
+      const message = status === 500 ? "Something broke. The error is in the Worker logs." : e.message;
+      ctx.user ??= { display_name: "" };
+      return page(ctx, { title: "Error", status, body: html`<div class="card empty">${message}</div>` });
+    }
   },
 };
-
-function home() {
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Overlearn</title>
-</head>
-<body>
-<h1>Overlearn</h1>
-<p>Practice past correct.</p>
-</body>
-</html>`;
-}
