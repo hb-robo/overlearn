@@ -33,7 +33,7 @@ export async function submit(ctx) {
   }
   const owner = await ownerUser(ctx.env);
   if (!owner) return loginPage(ctx, { error: "No owner account found. Set OWNER_EMAIL or import a user first.", next, status: 503 });
-  if (!(await verifyPassword(f.get("password"), ctx.env.OWNER_PASSWORD_HASH))) {
+  if (!(await verifyPassword(f.get("password"), ctx.env.OWNER_PASSWORD_HASH.trim()))) {
     return loginPage(ctx, { error: "Wrong password.", next, status: 401 });
   }
   return redirect(next, { "set-cookie": await startSession(ctx.env, owner.id) });

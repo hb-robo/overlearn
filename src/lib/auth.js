@@ -25,8 +25,8 @@ function cookieValue(request, name) {
 const cookie = (value, maxAge) => `${COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 
 export async function ownerUser(env) {
-  if (env.OWNER_EMAIL) {
-    return env.DB.prepare("SELECT * FROM users WHERE email = ? COLLATE NOCASE").bind(env.OWNER_EMAIL).first();
+  if (env.OWNER_EMAIL?.trim()) {
+    return env.DB.prepare("SELECT * FROM users WHERE email = ? COLLATE NOCASE").bind(env.OWNER_EMAIL.trim()).first();
   }
   const { results } = await env.DB.prepare("SELECT * FROM users LIMIT 2").all();
   return results.length === 1 ? results[0] : null;
