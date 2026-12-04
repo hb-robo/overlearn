@@ -1,5 +1,7 @@
 -- People and access. Coach access to a student's rows goes only through an
--- active coach_students row; there is no role column on users.
+-- active coach_students row; there is no role column on users. Users, coach
+-- profiles and billing span games; a coaching link is for one game, so a
+-- coach sees only that game's rows of the student.
 
 CREATE TABLE users (
   id TEXT PRIMARY KEY,
@@ -45,6 +47,7 @@ CREATE TABLE coach_students (
   id TEXT PRIMARY KEY,
   coach_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   student_id TEXT REFERENCES users (id) ON DELETE CASCADE,
+  game_id TEXT NOT NULL REFERENCES games (id),
   status TEXT NOT NULL DEFAULT 'invited' CHECK (status IN ('invited', 'active', 'ended')),
   invite_code TEXT UNIQUE,
   started_at TEXT,

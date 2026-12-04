@@ -3,10 +3,10 @@
 --
 -- format / competitive / stack_size come from the old tracker, where they
 -- drove the queue and stack splits. Nullable, so the quick log may skip them.
-ALTER TABLE matches ADD COLUMN format TEXT
-  CHECK (format IN ('5v5_role', '6v6_open', '6v6_role'));
+-- Formats are per game (game_formats); the game module caps stack_size.
+ALTER TABLE matches ADD COLUMN format_id TEXT REFERENCES game_formats (id);
 ALTER TABLE matches ADD COLUMN competitive INTEGER CHECK (competitive IN (0, 1));
-ALTER TABLE matches ADD COLUMN stack_size INTEGER CHECK (stack_size BETWEEN 1 AND 6);
+ALTER TABLE matches ADD COLUMN stack_size INTEGER CHECK (stack_size >= 1);
 
 -- The old free-text "play differently" note, kept verbatim. Only imported
 -- matches have one; new matches put their words in goal_results.note.

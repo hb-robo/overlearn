@@ -1,4 +1,4 @@
-// Ids for shared reference rows (games, heroes, maps, role groups).
+// Ids for shared reference rows (games, lookups, heroes, maps, role groups).
 // They are stable ULIDs derived from the slug, so the seed migration and the
 // player-zero import agree on every id without reading the database.
 import { stableUlid } from "./ulid.mjs";
@@ -16,10 +16,15 @@ export function slugify(name) {
     .replace(/^-+|-+$/g, "");
 }
 
-// kind: "game" | "hero" | "map" | "group"
-export const refId = (kind, slug) => stableUlid(0, `ref:${GAME_SLUG}:${kind}:${slug}`);
+// kind: "game" | "mode" | "format" | "position" | "hero" | "map" | "group".
+// game defaults to Overwatch 2, the only game the import knows; OW ids are
+// unchanged from before games were a parameter.
+export const refId = (kind, slug, game = GAME_SLUG) => stableUlid(0, `ref:${game}:${kind}:${slug}`);
 
-export const gameId = () => refId("game", GAME_SLUG);
-export const heroId = (name) => refId("hero", slugify(name));
-export const mapId = (name) => refId("map", slugify(name));
-export const roleGroupId = (role) => refId("group", `role-${String(role).toLowerCase()}`);
+export const gameId = (game = GAME_SLUG) => refId("game", game, game);
+export const modeId = (mode, game) => refId("mode", slugify(mode), game);
+export const formatId = (format, game) => refId("format", String(format), game);
+export const positionId = (position, game) => refId("position", slugify(position), game);
+export const heroId = (name, game) => refId("hero", slugify(name), game);
+export const mapId = (name, game) => refId("map", slugify(name), game);
+export const roleGroupId = (role, game) => refId("group", `role-${String(role).toLowerCase()}`, game);

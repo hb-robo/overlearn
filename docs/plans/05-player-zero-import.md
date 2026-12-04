@@ -54,7 +54,7 @@ Import order follows foreign keys: user, goals, cues, matches, match children, g
 | `seasons` | (none) | Dropped. `patch_id` stays null until `game_patches` is seeded |
 | `practice_items` | `goals` | title; hero_id to `scope_kind 'hero'`, role to `'group'` + the system role group, neither to `'all'`; success_def, failure_def to success_text, failure_text; goal_pct to target_pct; `status 'active'` |
 | `practice_items.direction`, `short_name` | (none) | Dropped. Direction is display-only in the old code and every "decrease" title already starts "Don't" |
-| `matches` | `matches` | played_on + created_at to `played_at` (below); `mode` from the map; W, L, D to win, loss, draw; format, competitive, stack_size copied; `reviewed_at` null |
+| `matches` | `matches` | played_on + created_at to `played_at` (below); `game_id` = ow2; `mode_id` from the map; W, L, D to win, loss, draw; `format_id` from format; competitive, stack_size copied; `reviewed_at` null |
 | `matches.main_hero_id`, `focus_item_id` | `match_heroes` | One row, `ordinal 0`, `goal_id` = the mapped item |
 | `matches.focus_correct`, `focus_total`, `focus_note` | `goal_results` | Only when focus_total is set (new rows require counts). A chosen-but-uncounted focus keeps just `match_heroes.goal_id`, and its focus note goes into `legacy_note` |
 | `match_opponents` | `match_others` | `side 'enemy'` |
@@ -81,7 +81,7 @@ Missing stays missing: the import never invents a grade, a check-in or a lesson.
 
 ## Migrations
 
-- `0006_match_context_and_source.sql`: `matches.format`, `competitive`, `stack_size` (nullable, useful for every player), `matches.legacy_note`, and `source` on matches, goals and cues. Child rows follow their parent and cascade on delete.
+- `0006_match_context_and_source.sql`: `matches.format_id`, `competitive`, `stack_size` (nullable, useful for every player), `matches.legacy_note`, and `source` on matches, goals and cues. Child rows follow their parent and cascade on delete.
 - `0007_seed_ow2_reference.sql`: the game, 54 heroes, 31 maps and the three role groups, generated from the legacy seed by `scripts/gen-reference-seed.mjs`. A test fails if the file drifts from the generator.
 
 ## Reruns
