@@ -29,5 +29,5 @@ name = "overlearn-prod"
 vars = { APP_ORIGIN = "https://overlearn.hayden.cool" }
 routes = [{ pattern = "overlearn.hayden.cool", custom_domain = true }]
 d1_databases = [
-  { binding = "DB", database_name = "overlearn-prod", database_id = "TODO-from-terraform-output", migrations_dir = "migrations" },
+  { binding = "DB", database_name = "overlearn-prod", database_id = "b7adca46-5ac8-4bcf-82fc-ce229218136e", migrations_dir = "migrations" },
 ]
