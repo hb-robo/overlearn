@@ -4,6 +4,8 @@ node_modules/
 # Player-zero import artifacts hold personal notes; never commit them.
 *.sqlite
 ow-db.sql
+ow-data.sql
+*-export.sql
 ow-schema.sql
 import.sql
 # Terraform

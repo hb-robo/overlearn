@@ -1,6 +1,6 @@
 # Overlearn — Player Zero Import Plan
 
-> Snapshot of the living doc at https://claude.ai/artifact/G9RwEGisD2LGUdgQFRwgFs (updated 2026-12-04). Implemented by `migrations/0006`, `migrations/0007`, `scripts/import-owdb.mjs` and `scripts/verify-owdb.mjs`.
+> Snapshot of the living doc at https://claude.ai/artifact/G9RwEGisD2LGUdgQFRwgFs (updated 2026-12-04). Implemented by `migrations/0006`, `migrations/0007`, `scripts/load-dump.mjs`, `scripts/import-owdb.mjs` and `scripts/verify-owdb.mjs`.
 
 Dec 4, 2026 · Hayden
 
@@ -10,20 +10,91 @@ Export ow-db once, then run one script that reads the dump and writes a SQL file
 
 ## Runbook
 
+Run everything from the repo root, in a bash shell (WSL is fine). Each step names the database it touches. Use the same `--email` and `--name` every time: the user id is derived from the email, so one `import.sql` works for local, staging and prod.
+
+| Target | Database name | Flags |
+| --- | --- | --- |
+| Old tracker | `ow-db` | `--remote` (the default is `--local`, which exports an empty local copy) |
+| Local dry run | `overlearn-db` | `--local` |
+| Staging | `overlearn-staging` | `--env staging --remote` |
+| Prod | `overlearn-prod` | `--env prod --remote` |
+
+### 0. Setup (once)
+
 ```bash
-npm run db:migrate:local                       # includes 0006 and 0007
-npx wrangler d1 export ow-db --remote --output=ow-db.sql
-sqlite3 owdb.sqlite < ow-db.sql
-
-node scripts/import-owdb.mjs owdb.sqlite --email you@example.com --name Hayden > import.sql
-npx wrangler d1 execute overlearn-db --local --file=import.sql
-node scripts/verify-owdb.mjs owdb.sqlite .wrangler/state/v3/d1/miniflare-D1DatabaseObject/<hash>.sqlite --email you@example.com
-
-# then, against the real database (after its migrations are applied):
-npx wrangler d1 execute overlearn-prod --env prod --remote --file=import.sql
-npx wrangler d1 export overlearn-prod --env prod --remote --output=prod.sql && sqlite3 prod.sqlite < prod.sql
-node scripts/verify-owdb.mjs owdb.sqlite prod.sqlite --email you@example.com
+node --version                 # 22.5 or newer: the scripts use the built-in node:sqlite
+npm ci
+unset CLOUDFLARE_API_TOKEN     # a token left from Terraform overrides `wrangler login`
+npx wrangler whoami            # should show your account
 ```
+
+The staging and prod entries in `wrangler.toml` need their real `database_id` (from `terraform output` or `npx wrangler d1 list`), or the remote steps can't find the database.
+
+### 1. Export the old tracker and turn it into a SQLite file
+
+```bash
+npx wrangler d1 export ow-db --remote --output=ow-data.sql
+node scripts/load-dump.mjs ow-data.sql ow.sqlite
+```
+
+The export is SQL text; the scripts read a SQLite database file, so `load-dump.mjs` replays the dump into `ow.sqlite` and prints each table's row count ("file is not a database" means a script was given the `.sql` file). `sqlite3 ow.sqlite < ow-data.sql` does the same if you have `sqlite3`. Delete `ow.sqlite` before re-running this step.
+
+### 2. Generate the import
+
+```bash
+node scripts/import-owdb.mjs ow.sqlite --email hb-robo@overlearn.gg --name ROBO > import.sql
+```
+
+Writes the upserts to `import.sql` and a report to the terminal: the user id, rows per table, and flags. Note the `cue_grade_gaps` count; step 4 should show the same number. Any `error:` line (such as a hero missing from the seed) stops it with no output. If you already have an Overlearn account in the target database, use `--user-id <your id>` instead of `--email`/`--name`. An `ExperimentalWarning` about SQLite is harmless.
+
+### 3. Dry run on a local database
+
+```bash
+npm run db:migrate:local
+npx wrangler d1 execute overlearn-db --local --file=import.sql
+```
+
+Creates the local D1 under `.wrangler/` with every migration, then applies the import. Running the `execute` line twice is safe and changes nothing.
+
+### 4. Verify the local copy
+
+```bash
+npx wrangler d1 export overlearn-db --local --output=local-export.sql
+rm -f local.sqlite && node scripts/load-dump.mjs local-export.sql local.sqlite
+node scripts/verify-owdb.mjs ow.sqlite local.sqlite --email hb-robo@overlearn.gg
+```
+
+Every line should start with `ok`; any `FAIL` exits non-zero and shows expected vs actual. The last line, `info cue grade gaps: N`, should match the count from step 2. Those are imported games that owe a cue a grade, to grade in review later; they're expected, not an error. Open `npm run dev` to look around if you like.
+
+### 5. Staging
+
+```bash
+npx wrangler d1 migrations apply overlearn-staging --env staging --remote
+npx wrangler d1 execute overlearn-staging --env staging --remote --file=import.sql
+npx wrangler d1 export overlearn-staging --env staging --remote --output=staging-export.sql
+rm -f staging.sqlite && node scripts/load-dump.mjs staging-export.sql staging.sqlite
+node scripts/verify-owdb.mjs ow.sqlite staging.sqlite --email hb-robo@overlearn.gg
+```
+
+Brings staging's schema up to date (0006 to 0008 if they aren't applied yet), applies the same `import.sql`, then pulls a copy back down and runs the same checks. Wrangler asks before the remote import; the database is briefly unavailable while it runs.
+
+### 6. Prod
+
+Same as staging with `overlearn-prod` and `--env prod`:
+
+```bash
+npx wrangler d1 migrations apply overlearn-prod --env prod --remote
+npx wrangler d1 execute overlearn-prod --env prod --remote --file=import.sql
+npx wrangler d1 export overlearn-prod --env prod --remote --output=prod-export.sql
+rm -f prod.sqlite && node scripts/load-dump.mjs prod-export.sql prod.sqlite
+node scripts/verify-owdb.mjs ow.sqlite prod.sqlite --email hb-robo@overlearn.gg
+```
+
+If a remote `execute` fails partway (D1 can't wrap a file in one transaction), fix the cause and run the same command again.
+
+### Clean up
+
+`ow-data.sql`, `ow.sqlite`, `import.sql` and the exports hold your notes. `.gitignore` already keeps them out of git. Delete them once prod verifies, keeping `ow-data.sql` somewhere private as the rollback copy.
 
 Options: `--tz` (default `America/New_York`, the zone the old tracker logged dates in), `--user-id` to attach to an existing Overlearn user instead of creating one, `--replace` to delete earlier imported rows first.
 

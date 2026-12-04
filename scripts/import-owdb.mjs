@@ -4,11 +4,12 @@
 // one user. It never talks to D1; wrangler applies the file. The plan and
 // the field mapping: docs/plans/05-player-zero-import.md.
 //
-//   npx wrangler d1 export ow-db --remote --output=ow-db.sql
-//   sqlite3 owdb.sqlite < ow-db.sql
-//   node scripts/import-owdb.mjs owdb.sqlite --email you@example.com --name Hayden > import.sql
+//   npx wrangler d1 export ow-db --remote --output=ow-data.sql
+//   node scripts/load-dump.mjs ow-data.sql ow.sqlite
+//   node scripts/import-owdb.mjs ow.sqlite --email you@example.com --name Hayden > import.sql
 //   npx wrangler d1 execute overlearn-db --local --file=import.sql
-//   node scripts/verify-owdb.mjs owdb.sqlite <local D1 .sqlite file> --email you@example.com
+//
+// Full runbook, including verify, staging and prod: docs/plans/05-player-zero-import.md.
 //
 // Reruns are safe: every id is derived from the old row (stableUlid), and
 // every statement is an upsert. History rows (matches and their children,
