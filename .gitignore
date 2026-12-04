@@ -1,0 +1,13 @@
+node_modules/
+.wrangler/
+.dev.vars
+# Player-zero import artifacts hold personal notes; never commit them.
+*.sqlite
+ow-db.sql
+ow-schema.sql
+import.sql
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars

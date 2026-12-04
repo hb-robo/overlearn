@@ -1,0 +1,388 @@
+:root {
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #fafafa;
+  color: #111;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
+  line-height: 1.6;
+}
+
+main {
+  width: min(65ch, calc(100% - 2rem));
+  margin: 3rem auto 6rem;
+}
+
+a {
+  color: inherit;
+}
+
+h1, h2 {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+strong {
+  font-weight: 700;
+}
+
+code {
+  background: #eee;
+  padding: 0 .15em;
+}
+
+.muted {
+  color: #666;
+}
+
+/* site header */
+
+header.site-header {
+  margin-bottom: 3rem;
+}
+
+header.site-header h1 {
+  margin: 0 0 .25rem;
+}
+
+/* home */
+
+.sections {
+  list-style: none;
+  padding: 0;
+}
+
+.sections li {
+  margin-bottom: .5rem;
+}
+
+/* blog feed */
+
+article {
+  margin: 0 0 4rem;
+  scroll-margin-top: 2rem;
+}
+
+article > header {
+  margin-bottom: 1rem;
+}
+
+article time {
+  color: #666;
+}
+
+article h2 {
+  margin: .25rem 0 0;
+}
+
+.body {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+footer {
+  border-top: 1px solid #ccc;
+  padding-top: 1rem;
+  color: #666;
+}
+
+/* forms */
+
+textarea,
+input[type="text"],
+input[type="password"] {
+  width: 100%;
+  border: 1px solid #999;
+  border-radius: 0;
+  background: #fff;
+  color: #111;
+  font: inherit;
+  padding: .6rem;
+}
+
+textarea {
+  min-height: 18rem;
+  resize: vertical;
+}
+
+button {
+  border: 1px solid #111;
+  border-radius: 0;
+  background: #111;
+  color: #fff;
+  font: inherit;
+  padding: .5rem .8rem;
+  cursor: pointer;
+}
+
+button.danger {
+  background: #fff;
+  color: #111;
+}
+
+form {
+  margin: 1rem 0 2rem;
+}
+
+label {
+  display: block;
+  margin-bottom: .4rem;
+}
+
+/* blog admin */
+
+.note {
+  border-top: 1px solid #ccc;
+  padding: 1rem 0;
+}
+
+.note-actions {
+  display: flex;
+  gap: .75rem;
+  margin-top: .75rem;
+}
+
+/* ow */
+
+/* Narrow screens scroll the table sideways instead of squeezing it. */
+.scroll {
+  overflow-x: auto;
+}
+
+.games {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.games td {
+  padding: .15rem .75rem .15rem 0;
+  white-space: nowrap;
+}
+
+.games td:last-child {
+  padding-right: 0;
+  text-align: right;
+}
+
+.games tr.day th {
+  padding: 2rem 0 .5rem;
+  text-align: left;
+}
+
+.flag {
+  color: #666;
+  cursor: help;
+}
+
+.legend {
+  margin-bottom: 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+}
+
+.filters label {
+  display: inline;
+  margin: 0;
+}
+
+select,
+input[type="date"],
+input[type="number"] {
+  border: 1px solid #999;
+  border-radius: 0;
+  background: #fff;
+  color: #111;
+  font: inherit;
+  padding: .3rem;
+}
+
+.item {
+  margin-bottom: 1rem;
+}
+
+.ow-form .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  align-items: center;
+  margin-bottom: .75rem;
+}
+
+.ow-form .row label {
+  display: inline-flex;
+  gap: .4rem;
+  align-items: center;
+  margin: 0;
+}
+
+.ow-form .row input[type="text"] {
+  width: 14em;
+  padding: .3rem;
+}
+
+.ow-form textarea {
+  min-height: 0;
+  margin-bottom: .75rem;
+}
+
+input.narrow {
+  width: 4.5em;
+}
+
+.error {
+  color: #a00;
+}
+
+.ow-form > input[type="text"] {
+  margin-bottom: .75rem;
+}
+
+.ow-form .row input.short {
+  width: 10em;
+}
+
+.games tr.head th {
+  color: #666;
+  font-weight: 400;
+  padding-right: 1rem;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* Last column's numbers are right-aligned; keep its header over them. */
+.games tr.head th:last-child {
+  padding-right: 0;
+  text-align: right;
+}
+
+.games .num {
+  padding-left: .75rem;
+  text-align: right;
+}
+
+.cal td.num {
+  min-width: 1.6em;
+  padding: .15rem .3rem;
+  text-align: center;
+}
+
+.cal td.n1 { background: #ececec; }
+.cal td.n2 { background: #dcdcdc; }
+.cal td.n3 { background: #c8c8c8; }
+.cal td.n4 { background: #b0b0b0; }
+
+.chart {
+  display: block;
+  margin: .5rem 0;
+  max-width: 100%;
+}
+
+.chart .grid { stroke: #e2e2e2; stroke-width: 1; }
+.chart .tick { fill: #666; font-size: 11px; text-anchor: end; }
+.chart .goal { stroke: #888; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.chart .line { fill: none; stroke: #111; stroke-width: 2; stroke-linejoin: round; }
+.chart .dot { fill: #111; stroke: #fafafa; stroke-width: 2; }
+
+.range { vertical-align: middle; }
+.normal { font-weight: 400; }
+.range .avg { stroke: #bbb; stroke-width: 1; }
+.range .line { stroke: #111; stroke-width: 2; stroke-linecap: round; }
+.range .dot { fill: #111; stroke: #fafafa; stroke-width: 2; }
+
+.tip {
+  cursor: help;
+  text-decoration: underline dotted #999;
+  text-underline-offset: 3px;
+}
+
+.tipbox {
+  background: #fff;
+  border: 1px solid #111;
+  color: #111;
+  font-size: .85em;
+  line-height: 1.4;
+  max-width: 30ch;
+  padding: .5rem .6rem;
+  position: absolute;
+  z-index: 1;
+}
+
+.lessons {
+  border: 0;
+  margin: 0 0 .75rem;
+  padding: 0;
+}
+
+.lessons legend {
+  margin-bottom: .4rem;
+  padding: 0;
+}
+
+.lesson {
+  display: flex;
+  gap: .5rem;
+  margin-bottom: .4rem;
+}
+
+.lesson select {
+  flex: 0 0 11em;
+}
+
+.lesson input[type="text"] {
+  flex: 1;
+  padding: .3rem;
+}
+
+.lesson input.about {
+  flex: 0 0 11em;
+}
+
+.lessons .existing {
+  margin: 0 0 .5rem;
+  padding-left: 1.2rem;
+}
+
+button.add-lesson {
+  background: #fff;
+  color: #111;
+  padding: .2rem .6rem;
+}
+
+.ow-form .row input.wide {
+  width: 22em;
+}
+
+.past-cards {
+  border: 0;
+  margin: 0 0 .75rem;
+  padding: 0;
+}
+
+.past-cards legend {
+  margin-bottom: .4rem;
+  padding: 0;
+}
+
+.card-row {
+  display: flex;
+  gap: .5rem;
+  align-items: baseline;
+  margin-bottom: .35rem;
+}
+
+.card-row select {
+  flex: 0 0 9.5em;
+  width: 9.5em;
+}

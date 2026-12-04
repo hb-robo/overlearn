@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Log a match</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&amp;family=Barlow+Semi+Condensed:wght@600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#12161C}
+a{color:#F2A541}a:hover{color:#E8E6E1}
+input,select,button{font:inherit}
+input:focus{outline:none;border-color:#F2A541;box-shadow:0 0 0 3px rgba(242,165,65,.25)}
+button:focus-visible{outline:2px solid #F2A541;outline-offset:2px}
+::placeholder{color:#6B7685}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #12161C; color: #E8E6E1; font-family: 'Barlow', system-ui, sans-serif; font-size: 15px; line-height: 1.5">
+<div style="max-width: 1160px; margin: 0 auto; padding: 32px 16px 72px; display: flex; flex-direction: column; gap: 24px">
+
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #F2A541">Overwatch · practice log</span>
+<h1 style="margin: 0; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; font-size: 36px; line-height: 1.1">Log a match</h1>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px"><button type="button" onClick="{{loadDemo}}" style="height: 36px; padding: 0 12px; border: 1px dashed #F2A541; border-radius: 4px; background: transparent; color: #F2A541; cursor: pointer; font-size: 13px">Demo: fill a tilt game</button>
+<label style="display: flex; align-items: center; gap: 10px; font-size: 14px; color: #9AA3AF; cursor: pointer; min-height: 44px"><input type="checkbox" checked="{{track}}" onChange="{{toggleTrack}}" style="width: 18px; height: 18px; accent-color: #F2A541">Record results</label></div>
+</header>
+
+<sc-if value="{{isLog}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+
+<form onSubmit="{{save}}" style="flex: 999 1 580px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<section style="display: flex; flex-direction: column; gap: 12px; padding: 20px; background: #1A2029; border: 1px solid #252E3A; border-radius: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #F2A541">01</span><h2  style="margin: 0; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 17px; color: #E8E6E1">Coming in <span style="font-family: 'Barlow', sans-serif; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; color: #9AA3AF">your state before this game</span></h2></div>
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 18px; font-weight: 600; color: #E8E6E1">{{startText}}</span>
+<span style="font-size: 13px; color: #9AA3AF">{{startSource}}</span>
+<sc-if value="{{hasLast}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{toggleEditStart}}" aria-expanded="{{showStartGrid}}" style="align-self: flex-start; margin-top: 4px; height: 36px; padding: 0 12px; border: 1px solid #334052; border-radius: 4px; background: transparent; color: #E8E6E1; cursor: pointer; font-size: 13px">{{editLabel}}</button></sc-if>
+</div>
+<sc-if value="{{showStartGrid}}" hint-placeholder-val="{{false}}">
+<div style="display: grid; grid-template-columns: auto auto; column-gap: 8px; row-gap: 6px; align-items: center">
+<div style="display: flex; flex-direction: column; justify-content: space-between; height: 192px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: #9AA3AF; text-align: right"><span>wired</span><span>calm</span></div>
+<div role="group" aria-label="How you felt coming in: pleasantness across, activation up and down" style="display: grid; grid-template-columns: repeat(5, 36px); grid-template-rows: repeat(5, 36px); gap: 3px"><sc-for list="{{startCells}}" as="m" hint-placeholder-count="25"><button type="button" onClick="{{m.pick}}" aria-pressed="{{m.on}}" aria-label="{{m.label}}" style="{{m.style}}"></button></sc-for></div>
+<span></span>
+<div style="display: flex; justify-content: space-between; width: 192px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: #9AA3AF"><span>unpleasant</span><span>pleasant</span></div>
+</div>
+</sc-if>
+</div>
+</section>
+<section style="display: flex; flex-direction: column; gap: 12px; padding: 20px; background: #1A2029; border: 1px solid #252E3A; border-radius: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #F2A541">02</span><h2  style="margin: 0; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 17px; color: #E8E6E1">Queue</h2></div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<div role="group" aria-label="Queue" style="display: inline-flex; flex-wrap: wrap; background: #12161C; border: 1px solid #334052; border-radius: 4px; padding: 3px; gap: 2px"><sc-for list="{{queueOpts}}" as="o" hint-placeholder-count="3"><button type="button" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+<div role="group" aria-label="Format" style="display: inline-flex; flex-wrap: wrap; background: #12161C; border: 1px solid #334052; border-radius: 4px; padding: 3px; gap: 2px"><sc-for list="{{formatOpts}}" as="o" hint-placeholder-count="3"><button type="button" onClick="{{o.pick}}" aria-pressed="{{o.on}}" disabled="{{o.disabled}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+</div>
+<sc-if value="{{isStadium}}" hint-placeholder-val="{{false}}"><span style="color: #9AA3AF; font-size: 13px">Stadium is always 5v5 role queue; sides become rounds.</span></sc-if>
+</section>
+<section style="display: flex; flex-direction: column; gap: 12px; padding: 20px; background: #1A2029; border: 1px solid #252E3A; border-radius: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #F2A541">03</span><label for="map" style="margin: 0; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 17px; color: #E8E6E1">Map</label></div>
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<div style="position: relative; flex: 1 1 280px; min-width: 0">
+<input id="map" placeholder="kr, gib, nqs, lij…" value="{{mapBox.text}}" onChange="{{mapBox.change}}" onFocus="{{mapBox.focus}}" onBlur="{{mapBox.blur}}" onKeyDown="{{mapBox.key}}" role="combobox" aria-expanded="{{mapBox.open}}" aria-autocomplete="list" autocomplete="off" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #334052; border-radius: 4px; background: #1A2029; color: #E8E6E1">
+<sc-if value="{{mapBox.open}}" hint-placeholder-val="{{false}}"><div role="listbox" style="position: absolute; top: 48px; left: 0; right: 0; z-index: 10; background: #232B36; border: 1px solid #334052; border-radius: 4px; box-shadow: 0 12px 32px rgba(0,0,0,.45); padding: 4px; display: flex; flex-direction: column"><sc-for list="{{mapBox.sugg}}" as="g"><button type="button" role="option" aria-selected="{{g.on}}" onMouseDown="{{g.pick}}" style="{{g.style}}"><span style="display: flex; align-items: center; gap: 10px"><sc-if value="{{g.isTank}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style="flex: none"><path d="M8 1.5 13.5 3.5v4.2c0 3.3-2.3 5.6-5.5 6.8-3.2-1.2-5.5-3.5-5.5-6.8V3.5Z" fill="none" stroke="#7FA7D9" stroke-width="1.7"></path></svg></sc-if><sc-if value="{{g.isDmg}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style="flex: none"><circle cx="8" cy="8" r="4.5" fill="none" stroke="#E58A7B" stroke-width="1.7"></circle><path d="M8 1v3M8 12v3M1 8h3M12 8h3" stroke="#E58A7B" stroke-width="1.7" stroke-linecap="round"></path></svg></sc-if><sc-if value="{{g.isSup}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style="flex: none"><path d="M8 2.5v11M2.5 8h11" stroke="#7CC4A0" stroke-width="2.4" stroke-linecap="round"></path></svg></sc-if>{{g.name}}</span><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: {{g.tagColor}}">{{g.tag}}</span></button></sc-for></div></sc-if>
+</div>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #9AA3AF; padding: 6px 10px; border: 1px solid #334052; border-radius: 4px">{{modeLabel}}</span>
+</div>
+</section>
+<section style="display: flex; flex-direction: column; gap: 12px; padding: 20px; background: #1A2029; border: 1px solid #252E3A; border-radius: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #F2A541">04</span><h2  style="margin: 0; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 17px; color: #E8E6E1">Played</h2></div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{heroRows}}" as="r" hint-placeholder-count="1">
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+<div style="position: relative; flex: 1 1 220px; min-width: 0">
+<input aria-label="Hero played" placeholder="rein, jpc, cass…" value="{{r.box.text}}" onChange="{{r.box.change}}" onFocus="{{r.box.focus}}" onBlur="{{r.box.blur}}" onKeyDown="{{r.box.key}}" role="combobox" aria-expanded="{{r.box.open}}" aria-autocomplete="list" autocomplete="off" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #334052; border-radius: 4px; background: #1A2029; color: #E8E6E1">
+<sc-if value="{{r.box.open}}" hint-placeholder-val="{{false}}"><div role="listbox" style="position: absolute; top: 48px; left: 0; right: 0; z-index: 10; background: #232B36; border: 1px solid #334052; border-radius: 4px; box-shadow: 0 12px 32px rgba(0,0,0,.45); padding: 4px; display: flex; flex-direction: column"><sc-for list="{{r.box.sugg}}" as="g"><button type="button" role="option" aria-selected="{{g.on}}" onMouseDown="{{g.pick}}" style="{{g.style}}"><span style="display: flex; align-items: center; gap: 10px"><sc-if value="{{g.isTank}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style="flex: none"><path d="M8 1.5 13.5 3.5v4.2c0 3.3-2.3 5.6-5.5 6.8-3.2-1.2-5.5-3.5-5.5-6.8V3.5Z" fill="none" stroke="#7FA7D9" stroke-width="1.7"></path></svg></sc-if><sc-if value="{{g.isDmg}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style="flex: none"><circle cx="8" cy="8" r="4.5" fill="none" stroke="#E58A7B" stroke-width="1.7"></circle><path d="M8 1v3M8 12v3M1 8h3M12 8h3" stroke="#E58A7B" stroke-width="1.7" stroke-linecap="round"></path></svg></sc-if><sc-if value="{{g.isSup}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style="flex: none"><path d="M8 2.5v11M2.5 8h11" stroke="#7CC4A0" stroke-width="2.4" stroke-linecap="round"></path></svg></sc-if>{{g.name}}</span><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: {{g.tagColor}}">{{g.tag}}</span></button></sc-for></div></sc-if>
+</div>
+<sc-if value="{{hasPhases}}" hint-placeholder-val="{{true}}">
+<div role="group" aria-label="Sides or rounds played on this hero" style="display: inline-flex; flex-wrap: wrap; background: #12161C; border: 1px solid #334052; border-radius: 4px; padding: 3px; gap: 2px">
+<sc-for list="{{r.phaseChips}}" as="p" hint-placeholder-count="3"><button type="button" onClick="{{p.toggle}}" aria-pressed="{{p.on}}" style="{{p.style}}">{{p.label}}</button></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{r.removable}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{r.remove}}" aria-label="Remove hero" style="width: 44px; height: 44px; border: 1px solid #334052; border-radius: 4px; background: transparent; color: #9AA3AF; cursor: pointer; font-size: 18px">×</button></sc-if>
+</div>
+</sc-for>
+<button type="button" onClick="{{addHero}}" style="align-self: flex-start; height: 40px; padding: 0 14px; border: 1px dashed #334052; border-radius: 4px; background: transparent; color: #E8E6E1; cursor: pointer; font-size: 14px">+ Swapped hero</button>
+</div>
+</section>
+<section style="display: flex; flex-direction: column; gap: 12px; padding: 20px; background: #1A2029; border: 1px solid #252E3A; border-radius: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #F2A541">05</span><h2  style="margin: 0; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 17px; color: #E8E6E1">Lobby</h2></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px">
+<sc-for list="{{sides}}" as="s" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="{{s.id}}" style="font-size: 14px; font-weight: 600; color: #E8E6E1">{{s.title}} <span style="font-family: 'IBM Plex Mono', monospace; font-weight: 400; color: #9AA3AF">{{s.count}}</span></label>
+<div style="position: relative">
+<input id="{{s.id}}" placeholder="hero, Enter to add" value="{{s.box.text}}" onChange="{{s.box.change}}" onFocus="{{s.box.focus}}" onBlur="{{s.box.blur}}" onKeyDown="{{s.box.key}}" role="combobox" aria-expanded="{{s.box.open}}" aria-autocomplete="list" autocomplete="off" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #334052; border-radius: 4px; background: #1A2029; color: #E8E6E1">
+<sc-if value="{{s.box.open}}" hint-placeholder-val="{{false}}"><div role="listbox" style="position: absolute; top: 48px; left: 0; right: 0; z-index: 10; background: #232B36; border: 1px solid #334052; border-radius: 4px; box-shadow: 0 12px 32px rgba(0,0,0,.45); padding: 4px; display: flex; flex-direction: column"><sc-for list="{{s.box.sugg}}" as="g"><button type="button" role="option" aria-selected="{{g.on}}" onMouseDown="{{g.pick}}" style="{{g.style}}"><span style="display: flex; align-items: center; gap: 10px"><sc-if value="{{g.isTank}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style="flex: none"><path d="M8 1.5 13.5 3.5v4.2c0 3.3-2.3 5.6-5.5 6.8-3.2-1.2-5.5-3.5-5.5-6.8V3.5Z" fill="none" stroke="#7FA7D9" stroke-width="1.7"></path></svg></sc-if><sc-if value="{{g.isDmg}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style="flex: none"><circle cx="8" cy="8" r="4.5" fill="none" stroke="#E58A7B" stroke-width="1.7"></circle><path d="M8 1v3M8 12v3M1 8h3M12 8h3" stroke="#E58A7B" stroke-width="1.7" stroke-linecap="round"></path></svg></sc-if><sc-if value="{{g.isSup}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style="flex: none"><path d="M8 2.5v11M2.5 8h11" stroke="#7CC4A0" stroke-width="2.4" stroke-linecap="round"></path></svg></sc-if>{{g.name}}</span><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: {{g.tagColor}}">{{g.tag}}</span></button></sc-for></div></sc-if>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; min-height: 32px">
+<sc-for list="{{s.chips}}" as="c"><button type="button" onClick="{{c.remove}}" aria-label="Remove {{c.name}}" style="height: 32px; padding: 0 8px; border: 1px solid #334052; border-radius: 4px; background: #232B36; color: #E8E6E1; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 14px"><sc-if value="{{c.isTank}}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" style="flex: none"><path d="M8 1.5 13.5 3.5v4.2c0 3.3-2.3 5.6-5.5 6.8-3.2-1.2-5.5-3.5-5.5-6.8V3.5Z" fill="none" stroke="#7FA7D9" stroke-width="1.7"></path></svg></sc-if><sc-if value="{{c.isDmg}}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" style="flex: none"><circle cx="8" cy="8" r="4.5" fill="none" stroke="#E58A7B" stroke-width="1.7"></circle><path d="M8 1v3M8 12v3M1 8h3M12 8h3" stroke="#E58A7B" stroke-width="1.7" stroke-linecap="round"></path></svg></sc-if><sc-if value="{{c.isSup}}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" style="flex: none"><path d="M8 2.5v11M2.5 8h11" stroke="#7CC4A0" stroke-width="2.4" stroke-linecap="round"></path></svg></sc-if>{{c.name}}<span aria-hidden="true" style="color: #9AA3AF">×</span></button></sc-for>
+</div>
+<span style="color: #9AA3AF; font-size: 13px">{{s.hint}}</span>
+</div>
+</sc-for>
+</div>
+</section>
+<section style="display: flex; flex-direction: column; gap: 12px; padding: 20px; background: #1A2029; border: 1px solid #252E3A; border-radius: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #F2A541">06</span><h2  style="margin: 0; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 17px; color: #E8E6E1">Now <span style="font-family: 'Barlow', sans-serif; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; color: #9AA3AF">optional · how you feel after this game</span></h2></div>
+<div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+<div style="display: grid; grid-template-columns: auto auto; column-gap: 8px; row-gap: 6px; align-items: center">
+<div style="display: flex; flex-direction: column; justify-content: space-between; height: 232px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: #9AA3AF; text-align: right"><span>wired</span><span>calm</span></div>
+<div role="group" aria-label="How you feel now: pleasantness across, activation up and down" style="display: grid; grid-template-columns: repeat(5, 44px); grid-template-rows: repeat(5, 44px); gap: 3px"><sc-for list="{{moodCells}}" as="m" hint-placeholder-count="25"><button type="button" onClick="{{m.pick}}" aria-pressed="{{m.on}}" aria-label="{{m.label}}" style="{{m.style}}"></button></sc-for></div>
+<span></span>
+<div style="display: flex; justify-content: space-between; width: 232px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: #9AA3AF"><span>unpleasant</span><span>pleasant</span></div>
+</div>
+<div style="flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; color: #9AA3AF">After this game</span><span style="font-size: 16px; font-weight: 600; color: #E8E6E1">{{moodText}}</span></div>
+<div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9AA3AF"><span style="width: 14px; height: 14px; border: 2px solid #F2A541; border-radius: 3px; box-sizing: border-box"></span>your state coming in</div>
+<sc-if value="{{spike}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span id="ctrl-l" style="font-size: 14px; color: #E8E6E1">That's a big drop from how you came in. What pushed it?</span>
+<div role="group" aria-labelledby="ctrl-l" style="display: inline-flex; flex-wrap: wrap; background: #12161C; border: 1px solid #334052; border-radius: 4px; padding: 3px; gap: 2px; align-self: flex-start"><sc-for list="{{ctrlOpts}}" as="o" hint-placeholder-count="3"><button type="button" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+</div>
+</sc-if>
+</div>
+</div>
+</section>
+<sc-if value="{{track}}" hint-placeholder-val="{{false}}">
+<section style="display: flex; flex-direction: column; gap: 12px; padding: 20px; background: #1A2029; border: 1px solid #252E3A; border-radius: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #F2A541">07</span><h2  style="margin: 0; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 17px; color: #E8E6E1">Result <span style="font-family: 'Barlow', sans-serif; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; color: #9AA3AF">optional, never shown in lists</span></h2></div>
+<div role="group" aria-label="Result" style="display: inline-flex; flex-wrap: wrap; background: #12161C; border: 1px solid #334052; border-radius: 4px; padding: 3px; gap: 2px; align-self: flex-start"><sc-for list="{{resultOpts}}" as="o" hint-placeholder-count="3"><button type="button" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+</section>
+</sc-if>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 6px">
+<span style="font-size: 14px; color: #9AA3AF">Played</span>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 14px; color: #E8E6E1">{{whenLabel}}</span>
+<button type="button" onClick="{{toggleWhen}}" style="height: 32px; padding: 0 10px; border: 1px solid #334052; border-radius: 4px; background: transparent; color: #E8E6E1; cursor: pointer; font-size: 13px">{{whenBtn}}</button>
+<sc-if value="{{editWhen}}" hint-placeholder-val="{{false}}"><input type="datetime-local" aria-label="When this game was played" value="{{playedAt}}" max="{{nowLocal}}" onChange="{{setPlayedAt}}" style="height: 36px; padding: 0 10px; border: 1px solid #334052; border-radius: 4px; background: #1A2029; color: #E8E6E1; color-scheme: dark; font: inherit; font-size: 14px"></sc-if>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+<button type="submit" style="height: 46px; padding: 0 22px; border: 0; border-radius: 4px; background: #F2A541; color: #12161C; cursor: pointer; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 16px">Save · review later <span style="font-family: 'IBM Plex Mono', monospace; text-transform: none; opacity: .75">↵</span></button>
+<span role="status" style="font-size: 14px; color: {{msgColor}}">{{msg}}</span>
+</div>
+<p style="margin: 0; color: #9AA3AF; font-size: 13px">↑ ↓ move · Enter or Tab picks · Esc closes. Shorthand, initials and loose spelling all match.</p>
+</form>
+
+<aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px">
+<h2 style="margin: 0; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 17px; color: #E8E6E1">To review</h2>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #9AA3AF">{{pendingCount}} matches</span>
+</div>
+<p style="margin: 0; color: #9AA3AF; font-size: 13px">Filled in during self VOD review: goal counts per hero, grades for the cues that came up, and the play-differently note.</p>
+<sc-for list="{{pending}}" as="p" hint-placeholder-count="2">
+<div style="padding: 14px; background: #1A2029; border: 1px solid #252E3A; border-radius: 6px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px"><span style="font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 16px; color: #E8E6E1">{{p.map}}</span><span style="font-family: 'IBM Plex Mono', monospace; color: #9AA3AF; font-size: 12px">{{p.when}}</span></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 14px; color: #E8E6E1"><sc-for list="{{p.heroList}}" as="h"><span style="display: inline-flex; align-items: center; gap: 4px"><sc-if value="{{h.arrow}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" style="color: #6B7685; margin-right: 4px">→</span></sc-if>{{h.name}}<sc-for list="{{h.tags}}" as="t"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 10px; line-height: 1; padding: 3px 5px; border: 1px solid #334052; border-radius: 2px; background: #12161C; color: #9AA3AF; letter-spacing: 0.04em">{{t.t}}</span></sc-for></span></sc-for></div>
+<span style="font-family: 'IBM Plex Mono', monospace; color: #9AA3AF; font-size: 12px">{{p.mode}}</span>
+<div style="display: flex; flex-wrap: wrap; gap: 12px"><sc-for list="{{p.todo}}" as="t"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #9AA3AF"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><rect x="0.5" y="0.5" width="11" height="11" rx="2" fill="none" stroke="#6B7685"></rect></svg>{{t.label}}</span></sc-for></div>
+<button type="button" onClick="{{p.toggle}}" aria-expanded="{{p.open}}" style="align-self: flex-start; height: 36px; padding: 0 12px; border: 1px solid #F2A541; border-radius: 4px; background: transparent; color: #F2A541; cursor: pointer; font-size: 13px; font-weight: 600">{{p.btn}}</button>
+<sc-if value="{{p.open}}" hint-placeholder-val="{{false}}">
+<ol style="margin: 0; padding-left: 20px; color: #E8E6E1; font-size: 13px; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{p.detail}}" as="d"><li>{{d.text}}</li></sc-for>
+</ol>
+</sc-if>
+</div>
+</sc-for>
+</aside>
+
+</div>
+</sc-if>
+<sc-if value="{{isReview}}" hint-placeholder-val="{{false}}">
+<div style="max-width: 860px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px">
+<button type="button" onClick="{{backToLog}}" style="height: 40px; padding: 0 12px; border: 1px solid #334052; border-radius: 4px; background: transparent; color: #E8E6E1; cursor: pointer; font-size: 14px">← Back to log</button>
+<sc-if value="{{rv.hasDemo}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{rv.fillDemo}}" style="height: 40px; padding: 0 12px; border: 1px dashed #F2A541; border-radius: 4px; background: transparent; color: #F2A541; cursor: pointer; font-size: 13px">Demo: fill a miss note</button></sc-if>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #9AA3AF">{{rv.when}} · {{rv.mode}}</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #F2A541">Self VOD review</span>
+<h2 style="margin: 0; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 28px; color: #E8E6E1">{{rv.map}}</h2>
+<span style="font-size: 14px; color: #9AA3AF">{{rv.lobby}}</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 14px"><sc-for list="{{rv.todo}}" as="t"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: {{t.color}}">{{t.mark}} {{t.label}}</span></sc-for></div>
+
+<sc-if value="{{rv.tilt}}" hint-placeholder-val="{{false}}">
+<div style="padding: 12px 14px; background: #12161C; border: 1px dashed #F2A541; border-radius: 4px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14px; font-weight: 600; color: #F2A541">Tilt game</span>
+<span style="font-size: 14px; color: #E8E6E1">{{rv.tiltText}}</span>
+<span style="font-size: 12px; color: #9AA3AF">Flagged automatically from your check-ins. Only shown here and in stats.</span>
+</div>
+</sc-if>
+
+<section style="display: flex; flex-direction: column; gap: 12px; padding: 20px; background: #1A2029; border: 1px solid #252E3A; border-radius: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #F2A541">A</span><h2  style="margin: 0; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 17px; color: #E8E6E1">Goals</h2></div>
+<sc-for list="{{rv.goals}}" as="g" hint-placeholder-count="1">
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid #252E3A">
+<div style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #9AA3AF">{{g.label}}</span>
+<span style="font-size: 16px; font-weight: 600; color: #E8E6E1">{{g.goal}}</span>
+<span style="font-size: 13px; color: #9AA3AF"><span style="color: #F2A541">success</span> {{g.ok}}</span>
+<span style="font-size: 13px; color: #9AA3AF"><span style="color: #E58A7B">failure</span> {{g.fail}}</span>
+</div>
+<div style="display: flex; align-items: center; gap: 18px">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 4px"><span style="font-size: 12px; color: #9AA3AF">correct</span><div style="display: flex; align-items: center; gap: 6px"><button type="button" onClick="{{g.decC}}" aria-label="One fewer correct" style="width: 36px; height: 36px; border: 1px solid {BORDER}; border-radius: 4px; background: {BG}; color: {TEXT}; cursor: pointer; font-size: 16px">−</button><span style="font-family: 'IBM Plex Mono', monospace; font-size: 18px; min-width: 28px; text-align: center; color: #E8E6E1">{{g.c}}</span><button type="button" onClick="{{g.incC}}" aria-label="One more correct" style="width: 36px; height: 36px; border: 1px solid {BORDER}; border-radius: 4px; background: {BG}; color: {TEXT}; cursor: pointer; font-size: 16px">+</button></div></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 4px"><span style="font-size: 12px; color: #9AA3AF">total</span><div style="display: flex; align-items: center; gap: 6px"><button type="button" onClick="{{g.decT}}" aria-label="One fewer attempt" style="width: 36px; height: 36px; border: 1px solid {BORDER}; border-radius: 4px; background: {BG}; color: {TEXT}; cursor: pointer; font-size: 16px">−</button><span style="font-family: 'IBM Plex Mono', monospace; font-size: 18px; min-width: 28px; text-align: center; color: #E8E6E1">{{g.t}}</span><button type="button" onClick="{{g.incT}}" aria-label="One more attempt" style="width: 36px; height: 36px; border: 1px solid {BORDER}; border-radius: 4px; background: {BG}; color: {TEXT}; cursor: pointer; font-size: 16px">+</button></div></div>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 20px; min-width: 56px; text-align: right; color: #F2A541">{{g.ratio}}</span>
+</div>
+<input value="{{g.note}}" onChange="{{g.setNote}}" aria-label="Note on this goal" placeholder="Note on this goal (optional): what made the misses misses?" style="flex: 1 1 100%; width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #334052; border-radius: 4px; background: #1A2029; color: #E8E6E1">
+<sc-if value="{{g.splitOn}}" hint-placeholder-val="{{false}}">
+<div style="flex: 1 1 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: #12161C; border-left: 2px solid #F2A541; border-radius: 0 4px 4px 0">
+<span style="font-size: 14px; color: #E8E6E1">{{g.splitHead}}</span>
+<span style="font-size: 13px; color: #9AA3AF">{{g.splitSub}}</span>
+<div style="display: flex; flex-direction: column; gap: 3px"><sc-for list="{{g.splitNotes}}" as="n"><span style="font-size: 13px; color: #9AA3AF"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: #6B7685; margin-right: 8px">{{n.d}}</span>{{n.t}}</span></sc-for></div>
+<button type="button" onClick="{{g.draftSplit}}" disabled="{{g.splitDone}}" style="align-self: flex-start; height: 36px; padding: 0 12px; border: 1px solid #F2A541; border-radius: 4px; background: transparent; color: #F2A541; cursor: pointer; font-size: 13px; font-weight: 600">{{g.splitBtn}}</button>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px; padding: 20px; background: #1A2029; border: 1px solid #252E3A; border-radius: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #F2A541">B</span><h2  style="margin: 0; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 17px; color: #E8E6E1">Cues that came up</h2></div>
+<span style="font-size: 13px; color: #9AA3AF"><b style="color: #E8E6E1">Missed</b> only saw it in the VOD · <b style="color: #E8E6E1">Late</b> remembered too late or half did it · <b style="color: #E8E6E1">Applied</b> did it, had to think · <b style="color: #E8E6E1">Automatic</b> did it without thinking · <b style="color: #E8E6E1">Didn't come up</b> the situation never happened, so the schedule doesn't move</span>
+<sc-if value="{{rv.noCues}}" hint-placeholder-val="{{false}}"><span style="font-size: 14px; color: #9AA3AF">No cues match this game's heroes, map, allies or enemies yet.</span></sc-if>
+<sc-for list="{{rv.cues}}" as="c" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid #252E3A">
+<span style="font-size: 15px; color: #E8E6E1">{{c.text}}</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{c.why}}" as="w"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; padding: 2px 8px; border: 1px solid #334052; border-radius: 3px; color: #9AA3AF">{{w.t}}</span></sc-for><span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; padding: 2px 8px; color: #9AA3AF">{{c.source}}</span></div>
+<div role="group" aria-label="Grade this cue" style="display: inline-flex; flex-wrap: wrap; background: #12161C; border: 1px solid #334052; border-radius: 4px; padding: 3px; gap: 2px; align-self: flex-start"><sc-for list="{{c.grades}}" as="o"><button type="button" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+<sc-if value="{{c.narrow}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 12px; background: #12161C; border-left: 2px solid #F2A541; border-radius: 0 4px 4px 0">
+<div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; color: #E8E6E1">This situation rarely happens. The wording may be too narrow to ever get practiced.</span><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #9AA3AF">{{c.narrowText}}</span></div>
+<button type="button" onClick="{{c.sharpenNow}}" disabled="{{c.sharpening}}" style="height: 36px; padding: 0 12px; border: 1px solid #F2A541; border-radius: 4px; background: transparent; color: #F2A541; cursor: pointer; font-size: 13px; font-weight: 600">{{c.sharpenBtn}}</button>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px; padding: 20px; background: #1A2029; border: 1px solid #252E3A; border-radius: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #F2A541">C</span><h2  style="margin: 0; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 17px; color: #E8E6E1">Lesson</h2><span style="font-size: 13px; color: #9AA3AF">required · one cue from this map or matchup</span></div>
+<sc-if value="{{rv.hasLesson}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; background: #12161C; border: 1px solid #F2A541; border-radius: 4px">
+<div style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: #F2A541">{{rv.lessonKind}}</span><span style="font-size: 15px; color: #E8E6E1">{{rv.lessonText}}</span><sc-if value="{{rv.lessonWas}}" hint-placeholder-val="{{false}}"><span style="font-size: 13px; color: #9AA3AF; text-decoration: line-through">{{rv.lessonWas}}</span></sc-if></div>
+<button type="button" onClick="{{rv.clearLesson}}" style="height: 36px; padding: 0 12px; border: 1px solid #334052; border-radius: 4px; background: transparent; color: #E8E6E1; cursor: pointer; font-size: 13px">Change</button>
+</div>
+</sc-if>
+<sc-if value="{{rv.noLesson}}" hint-placeholder-val="{{true}}">
+<div role="group" aria-label="Lesson type" style="display: inline-flex; flex-wrap: wrap; background: #12161C; border: 1px solid #334052; border-radius: 4px; padding: 3px; gap: 2px; align-self: flex-start"><sc-for list="{{rv.modes}}" as="o"><button type="button" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+<sc-if value="{{rv.showBuilder}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; background: #12161C; border: 1px solid #334052; border-radius: 4px">
+<sc-if value="{{rv.sharpening}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: #9AA3AF">sharpening</span><span style="font-size: 14px; color: #9AA3AF">{{rv.sharpening}}</span></div></sc-if>
+<span style="font-size: 13px; color: #9AA3AF">If… pick what the lesson depends on. Leave a row empty to cover any.</span>
+<div style="display: flex; flex-direction: column">
+<sc-for list="{{rv.ifGroups}}" as="gp"><div role="group" aria-label="{{gp.title}}" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-top: 1px solid #252E3A">
+<div style="flex: 0 0 96px; display: flex; flex-direction: column; gap: 1px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #E8E6E1">{{gp.title}}</span><span style="font-size: 11px; color: #9AA3AF">{{gp.hint}}</span></div>
+<div style="flex: 1 1 220px; display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{gp.chips}}" as="k"><button type="button" onClick="{{k.pick}}" aria-pressed="{{k.on}}" style="{{k.style}}">{{k.val}}</button></sc-for><sc-if value="{{gp.empty}}" hint-placeholder-val="{{false}}"><span style="font-size: 13px; color: #9AA3AF">{{gp.emptyText}}</span></sc-if></div>
+</div></sc-for>
+</div>
+<label for="rv-then" style="font-size: 13px; color: #9AA3AF">…then</label>
+<input id="rv-then" value="{{rv.then}}" onChange="{{rv.setThen}}" placeholder="clear the high ground on 1st attack" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #334052; border-radius: 4px; background: #1A2029; color: #E8E6E1">
+<span style="font-size: 15px; color: #E8E6E1">{{rv.preview}}</span>
+<sc-if value="{{rv.goalNudge}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px dashed #F2A541; border-radius: 4px">
+<span style="font-size: 14px; color: #E8E6E1"><b style="color: #F2A541">Goal or cue?</b> This applies all game. With only your hero as the trigger, it's probably a goal: something you can count correct/total every game, not a reminder for one situation.</span>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><button type="button" onClick="{{rv.makeGoal}}" disabled="{{rv.cantGoal}}" style="height: 40px; padding: 0 16px; border: 0; border-radius: 4px; background: #F2A541; color: #12161C; cursor: pointer; font-weight: 600">Save as goal</button><button type="button" onClick="{{rv.addCue}}" disabled="{{rv.cantAdd}}" style="height: 40px; padding: 0 16px; border: 1px solid #334052; border-radius: 4px; background: transparent; color: #E8E6E1; cursor: pointer; font-weight: 600">Save as cue</button></div>
+<span style="font-size: 12px; color: #9AA3AF">Add a map, part, ally or enemy above to make it a cue instead.</span>
+</div>
+</sc-if>
+<sc-if value="{{rv.noNudge}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{rv.addCue}}" disabled="{{rv.cantAdd}}" style="align-self: flex-start; height: 40px; padding: 0 16px; border: 0; border-radius: 4px; background: #F2A541; color: #12161C; cursor: pointer; font-weight: 600">{{rv.saveLabel}}</button></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{rv.showPicker}}" hint-placeholder-val="{{false}}">
+<span style="font-size: 13px; color: #9AA3AF">{{rv.pickHint}}</span>
+<sc-for list="{{rv.pickable}}" as="q"><button type="button" onClick="{{q.pick}}" style="display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid #334052; border-radius: 4px; background: #12161C; color: #E8E6E1; cursor: pointer; font: inherit; font-size: 14px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: {{q.gradeColor}}">{{q.grade}}</span><span>{{q.text}}</span></button></sc-for>
+</sc-if>
+</sc-if>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px">
+<button type="button" onClick="{{rv.finish}}" disabled="{{rv.cantFinish}}" style="height: 46px; padding: 0 22px; border: 0; border-radius: 4px; background: #F2A541; color: #12161C; cursor: pointer; opacity: {{rv.finishOpacity}}; font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 16px">Mark reviewed</button>
+<span style="font-size: 13px; color: #9AA3AF">{{rv.finishHint}}</span>
+</div>
+</div>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1700}}'>
+// name|role-or-mode|aliases (space separated)
+var HERO_SRC = 'D.Va|Tank|dva diva hana;Domina|Tank|dom;Doomfist|Tank|doom fist;Hazard|Tank|haz;Junker Queen|Tank|jq queen;Mauga|Tank|;Orisa|Tank|ori;Ramattra|Tank|ram rama;Reinhardt|Tank|rein;Roadhog|Tank|hog;Sigma|Tank|sig;Winston|Tank|monkey winnie;Wrecking Ball|Tank|ball hammond hamster wb;Zarya|Tank|zar;Anran|Damage|;Shion|Damage|;Ashe|Damage|;Bastion|Damage|bast;Cassidy|Damage|cass mccree cowboy;Echo|Damage|;Emre|Damage|;Freja|Damage|;Genji|Damage|;Hanzo|Damage|;Junkrat|Damage|junk rat;Mei|Damage|;Pharah|Damage|phara rocket;Reaper|Damage|;Sojourn|Damage|soj sojo;Soldier: 76|Damage|soldier 76 s76;Sombra|Damage|;Symmetra|Damage|sym symm;Torbjörn|Damage|torb;Tracer|Damage|;Vendetta|Damage|vend;Venture|Damage|;Widowmaker|Damage|widow;Ana|Support|;Baptiste|Support|bap bapt;Brigitte|Support|brig;Illari|Support|;Jetpack Cat|Support|jpc cat jetpack;Juno|Support|;Kiriko|Support|kiri;Lifeweaver|Support|lw weaver;Lúcio|Support|lu;Mercy|Support|;Mizuki|Support|;Moira|Support|;Wuyang|Support|wu;Zenyatta|Support|zen';
+var MAP_SRC = 'Colosseo|Push|colo;Esperança|Push|esp;New Queen Street|Push|nqs;Runasapi|Push|runa;Blizzard World|Hybrid|bw;Eichenwalde|Hybrid|eich eichen;Hollywood|Hybrid|holly;King\'s Row|Hybrid|kr kings;Midtown|Hybrid|;Numbani|Hybrid|;Paraíso|Hybrid|;Circuit Royal|Escort|cr circuit;Dorado|Escort|;Havana|Escort|;Junkertown|Escort|jt;Rialto|Escort|;Route 66|Escort|r66 route;Shambali Monastery|Escort|shambali;Watchpoint: Gibraltar|Escort|gib wpg gibraltar;Antarctic Peninsula|Control|ap antarctic;Busan|Control|;Ilios|Control|;Lijiang Tower|Control|lij lijiang;Nepal|Control|;Oasis|Control|;Samoa|Control|;Aatlis|Flashpoint|;New Junk City|Flashpoint|njc;Suravasa|Flashpoint|sura';
+function norm(t){return (t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,'').trim();}
+function parse(src){return src.split(';').map(function(row){var p=row.split('|'),n=norm(p[0]),w=n.split(' ').filter(Boolean);return {name:p[0],tag:p[1],n:n.replace(/ /g,''),words:w,init:w.map(function(x){return x[0];}).join(''),aliases:(p[2]||'').split(' ').filter(Boolean)};});}
+var HEROES=parse(HERO_SRC),MAPS=parse(MAP_SRC);
+var SUBMAPS={'Antarctic Peninsula':['Icebreaker','Labs','Sublevel'],'Busan':['Downtown','Sanctuary','MEKA Base'],'Ilios':['Lighthouse','Well','Ruins'],'Lijiang Tower':['Night Market','Garden','Control Center'],'Nepal':['Village','Shrine','Sanctum'],'Oasis':['City Center','Gardens','University'],'Samoa':['Downtown','Beach','Volcano']};
+function subseq(q,t){var i=0;for(var j=0;j<t.length&&i<q.length;j++){if(t[j]===q[i])i++;}return i===q.length;}
+function match(text,list){var q=norm(text).replace(/ /g,'');if(!q)return [];
+return list.map(function(e){var sc=0,via='';
+if(e.aliases.indexOf(q)>=0){sc=100;via=q;}
+else if(e.n.indexOf(q)===0)sc=90;
+else if(e.words.some(function(w){return w.indexOf(q)===0;}))sc=80;
+else if(e.aliases.some(function(a){return a.indexOf(q)===0;})){sc=75;via=e.aliases.filter(function(a){return a.indexOf(q)===0;})[0];}
+else if(q.length>1&&e.init.indexOf(q)===0)sc=70;
+else if(q.length>2&&subseq(q,e.n))sc=40;
+return {e:e,sc:sc,via:via};}).filter(function(x){return x.sc>0;}).sort(function(a,b){return b.sc-a.sc||a.e.name.localeCompare(b.e.name);}).slice(0,6);}
+function modeOf(m){var f=MAPS.filter(function(x){return x.name===m;})[0];return f?f.tag:'';}
+function btn(on){return 'height: 38px; padding: 0 14px; cursor: pointer; border: 0; border-radius: 3px; font-size: 14px; font-weight: 600; background: '+(on?'#F2A541':'transparent')+'; color: '+(on?'#12161C':'#9AA3AF')+';';}
+function abbr(p){return ({Attack:'ATT',Defense:'DEF'}[p]||p).toUpperCase();}
+function groupChips(chips,mapOn,hasParts){var G=[['me',"I'm playing",'pick one'],['map','On map','optional'],['part','Part','optional'],['ally','With','optional'],['enemy','Against','optional']];
+return G.map(function(g){var cs=chips.filter(function(k){return k.kind===g[0];});var empty=!cs.length;
+if(empty&&!(g[0]==='part'&&hasParts))return null;return {title:g[1],hint:g[2],chips:cs,empty:empty,emptyText:g[0]==='part'?'Pick the map first.':''};}).filter(Boolean);}
+var GOAL_NOTES={'Cassidy':[{d:'Dec 1',t:'Tracer blinked behind me and I rolled toward her, into the open'},{d:'Nov 30',t:'rolled off the balcony on 2nd point with no cover below'},{d:'Nov 29',t:'chased Tracer with roll instead of holding the corner'},{d:'Nov 27',t:'Tracer again: rolled out to finish her and got picked by Widow'}],'Tracer':[{d:'Dec 1',t:'Cassidy flashed me and I recalled too late'},{d:'Nov 30',t:'dove the backline at half HP and got hooked'},{d:'Nov 28',t:'Cassidy again, waited on recall until 30%'}]};
+var DEMO_NOTE={'Cassidy':'Tracer blinked in again and I rolled at her instead of to the pillar','Tracer':'took the Cassidy duel at half HP and recalled after the flash'};
+function aliasesOf(v){var e=HEROES.filter(function(x){return x.name===v;})[0];return e?e.aliases.filter(function(a){return a.length>=3;}):[];}
+function mentions(text,v){var keys=[v].concat(aliasesOf(v));return keys.some(function(k){return new RegExp('(^|[^a-z])'+k.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'($|[^a-z])').test((text||'').toLowerCase());});}
+function splitFor(row,st,p,d,upd){var off={splitOn:false};var cur=st.note||'';if(!cur.trim())return off;var past=GOAL_NOTES[row.hero]||[];
+var cands=[];p.against.forEach(function(h){cands.push({kind:'enemy',val:h,label:'vs '+h});});p.with.forEach(function(h){cands.push({kind:'ally',val:h,label:'with '+h});});cands.push({kind:'map',val:p.map,label:'on '+p.map});(p.allParts||[]).forEach(function(x){if(x!=='Attack'&&x!=='Defense'&&x!=='OT')cands.push({kind:'part',val:x,label:'on '+p.map+' '+x});});
+var best=null;cands.forEach(function(c){if(!mentions(cur,c.val))return;var hits=past.filter(function(n){return mentions(n.t,c.val);});if(hits.length>=2&&(!best||hits.length>best.hits.length))best={c:c,hits:hits};});
+if(!best)return off;var c=best.c,n=best.hits.length+1,of=past.length+1;
+var done=d.me===row.hero&&(c.kind==='map'?d.map:c.kind==='part'?(d.map&&d.part===c.val):d[c.kind]===c.val);
+return {splitOn:true,splitHead:'Your misses on this goal keep naming '+c.val+': '+n+' of your last '+of+' notes, counting this one.',splitSub:'A goal should hold in every game. The '+c.val+' part is a situation, so it belongs in a cue.',
+splitNotes:best.hits.map(function(h){return {d:h.d,t:h.t};}),splitBtn:done?'Drafted in Lesson below ↓':'Draft a cue: '+row.hero+' '+c.label,splitDone:done,
+draftSplit:function(){var nd={me:row.hero,map:false,part:'',ally:'',enemy:'',then:''};if(c.kind==='map')nd.map=true;else if(c.kind==='part'){nd.map=true;nd.part=c.val;}else nd[c.kind]=c.val;upd({mode:'new',lesson:null,draft:nd});}};}
+function pad2(n){return (n<10?'0':'')+n;}
+function localNow(){var d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+'T'+pad2(d.getHours())+':'+pad2(d.getMinutes());}
+function fmtWhen(v){var t=v.split('T'),hm=t[1]||'';if(t[0]===localNow().split('T')[0])return 'today '+hm;var p=t[0].split('-');return ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+p[1]-1]+' '+(+p[2])+' '+hm;}
+var nextId=2;
+var GOALS={'Cassidy':{title:'Roll to cover, never into open ground',ok:'the roll ends behind cover',fail:'the roll ends in the open or toward the enemy'},'Sojourn':{title:'Save a full rail for a pick',ok:'charged rail fired at a squishy, not poke',fail:'rail spent on a tank or into shields'},'Tracer':{title:'Recall before 50% HP in a duel',ok:'recall used above half health when losing',fail:'recall used below half, or killed with it up'},'Ana':{title:'Sleep the diver, not the first target',ok:'sleep lands on the diving hero',fail:'sleep used on the first target in range'},'*':{title:'Ping before you commit',ok:'ping placed before engaging',fail:'engaged without a ping'}};
+var CUES=[{me:'Cassidy',enemy:'Tracer',text:"If I'm Cassidy vs Tracer, then hold flashbang until she blinks in.",source:'self'},{me:'Cassidy',enemy:'Genji',text:"If I'm Cassidy vs Genji, then shoot after his deflect ends, not into it.",source:'coach: Tale'},{me:'Cassidy',map:'Hollywood',hist:{games:7,seen:1},text:"If I'm Cassidy on Hollywood, then roll-tech onto the 2nd point balcony from the hotel lobby.",source:'adopted: community'},{me:'Sojourn',enemy:'Winston',text:"If I'm Sojourn vs Winston, then slide away from his bubble, not through it.",source:'self'},{me:'Tracer',map:'Busan',part:'Sanctuary',hist:{games:6,seen:1},text:"If I'm Tracer on Busan Sanctuary, then contest the side health packs before the first fight.",source:'self'},{me:'Shion',map:'Busan',part:'MEKA Base',text:"If I'm Shion on Busan MEKA Base, then take the off-angle high ground before the first fight, not the point.",source:'self'},{me:'Shion',enemy:'Winston',text:"If I'm Shion vs Winston, then save my escape for after he commits his jump.",source:'coach: Tale'},{me:'Sojourn',map:'Hollywood',part:'Defense',text:"If I'm Sojourn on Hollywood Defense, then hold the second-floor window over first point.",source:'self'},{me:'Tracer',enemy:'Cassidy',text:"If I'm Tracer vs Cassidy, then bait the flash before blinking in.",source:'coach: Tale'},{me:'Vendetta',ally:'Zarya',text:"If I'm Vendetta with a Zarya, then ping I'm Going In so she can bubble me.",source:'self'}];
+function cueMatch(c,p){var me=p.rows.map(function(r){return r.hero;});if(c.part&&!p.rows.some(function(r){return (!c.me||r.hero===c.me)&&(!(r.parts&&r.parts.length)||r.parts.indexOf(c.part)>=0);}))return false;return (!c.me||me.indexOf(c.me)>=0)&&(!c.map||c.map===p.map)&&(!c.ally||p.with.indexOf(c.ally)>=0)&&(!c.enemy||p.against.indexOf(c.enemy)>=0);}
+function reviewState(s,id){return (s.reviews||{})[id]||{goals:{},grades:{},lesson:null,mode:'new',draft:null};}
+function progress(s,p){var r=reviewState(s,p.id),cues=CUES.filter(function(c){return cueMatch(c,p);});return {goals:p.rows.every(function(x,i){return r.goals[i]&&r.goals[i].t>0;}),cues:cues.every(function(c,i){return !!r.grades[i];}),lesson:!!r.lesson};}
+function afterNote(m){var h=m?HIST[m.v+','+m.a]:null;if(!h||h.n<8)return '';return ' Games that started from '+cellText(m)+' have a '+h.rate+'% goal rate vs your '+AVG+'% average ('+h.n+' games)'+(h.rate<=AVG-10?'. Consider a break or a warm-up.':'.');}
+var VAL=['very unpleasant','unpleasant','neutral','pleasant','very pleasant'],ARO=['very calm','calm','steady','activated','wired'];
+function cellText(m){return VAL[m.v+2]+', '+ARO[m.a+2];}
+// sample history per starting cell (valence,arousal) -> games, goal success %
+var AVG=68,HIST={'1,0':{n:21,rate:74},'0,0':{n:30,rate:69},'0,1':{n:14,rate:55},'-1,1':{n:11,rate:52},'-2,2':{n:9,rate:38},'1,1':{n:12,rate:71},'-1,0':{n:5,rate:60}};
+class Component extends DCLogic {
+constructor(p){super(p);this.state={queue:'Competitive',format:'5v5 RQ',map:'',heroes:[{id:1,hero:'',phases:null}],allyText:'',allies:[],enemyText:'',enemies:[],track:false,result:'',msg:'',err:false,openId:null,view:'log',reviewId:null,reviews:{},focus:'',hi:0,mood:null,ctrl:'',start:null,editStart:false,last:{v:0,a:1,mins:6},
+pending:[{id:'a',map:'Hollywood',when:'today 21:14',heroes:'Cassidy (attack) → Sojourn (attack, defense, ot)',rows:[{hero:'Cassidy',label:'Cassidy (attack)',tags:['ATT'],parts:['Attack']},{hero:'Sojourn',label:'Sojourn (attack, defense, ot)',tags:['ATT','DEF','OT'],parts:['Attack','Defense','OT']}],allParts:['Attack','Defense','OT'],mode:'Competitive · 5v5 RQ',with:['Zarya'],against:['Winston','Genji','Tracer']},{id:'b',map:'Busan',when:'today 20:52',heroes:'Tracer (downtown, sanctuary) → Shion (meka base)',rows:[{hero:'Tracer',label:'Tracer (downtown, sanctuary)',tags:['DOWNTOWN','SANCTUARY'],parts:['Downtown','Sanctuary']},{hero:'Shion',label:'Shion (meka base)',tags:['MEKA BASE'],parts:['MEKA Base']}],allParts:['Downtown','Sanctuary','MEKA Base'],mode:'Competitive · 5v5 RQ',with:['D.Va'],against:['Cassidy','Winston']}]};}
+combo(fid,text,list,setText,pick){var self=this,s=this.state,sugg=s.focus===fid?match(text,list):[];
+if(sugg.length===1&&sugg[0].e.name===text)sugg=[];
+var hi=Math.min(s.hi,Math.max(sugg.length-1,0));
+function choose(i){pick(sugg[i].e.name);self.setState({hi:0,focus:fid});}
+return {text:text,open:sugg.length>0,
+change:function(e){setText(e.target.value);self.setState({hi:0,focus:fid});},
+focus:function(){self.setState({focus:fid,hi:0});},
+blur:function(){if(self.state.focus===fid)self.setState({focus:''});},
+key:function(e){if(!sugg.length)return;
+if(e.key==='ArrowDown'){e.preventDefault();self.setState({hi:(hi+1)%sugg.length});}
+else if(e.key==='ArrowUp'){e.preventDefault();self.setState({hi:(hi-1+sugg.length)%sugg.length});}
+else if(e.key==='Enter'||(e.key==='Tab'&&!e.shiftKey)){if(e.key==='Enter')e.preventDefault();choose(hi);}
+else if(e.key==='Escape'){self.setState({focus:''});}},
+sugg:sugg.map(function(x,i){var on=i===hi;return {name:x.e.name,tag:x.via?x.e.tag+' · '+x.via:x.e.tag,on:on,tagColor:'#9AA3AF',isTank:x.e.tag==='Tank',isDmg:x.e.tag==='Damage',isSup:x.e.tag==='Support',
+style:'display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 40px; padding: 0 10px; border: 0; border-radius: 3px; text-align: left; cursor: pointer; font-size: 14px; color: #E8E6E1; background: '+(on?'#2E3847':'transparent')+'; box-shadow: '+(on?'inset 2px 0 0 #F2A541':'none')+';',
+pick:function(e){e.preventDefault();choose(i);}};})};}
+renderVals(){
+var s=this.state,self=this;
+var stadium=s.queue==='Stadium';
+var eff=s.start||s.last;
+var spike=!!(s.mood&&eff&&(eff.v-s.mood.v)>=2&&s.mood.a>=eff.a);
+var h=eff?HIST[eff.v+','+eff.a]:null;
+var mode=modeOf(s.map);
+var phases=stadium?['R1','R2','R3','R4','R5','R6','R7']:mode==='Control'?(SUBMAPS[s.map]||['R1','R2','R3']).slice():(mode==='Escort'||mode==='Hybrid')?['Attack','Defense','OT']:[];
+function rowPhases(r){return r.phases===null?phases.slice():r.phases.filter(function(p){return phases.indexOf(p)>=0;});}
+function label(r){var v=rowPhases(r);return r.hero+(v.length&&v.length<phases.length?' ('+v.join(', ').toLowerCase()+')':'');}
+function side(key,title,hint){var list=s[key],tk=key==='allies'?'allyText':'enemyText';
+var box=self.combo(key,s[tk],HEROES,function(v){var o={};o[tk]=v;self.setState(o);},function(name){var o={};o[tk]='';if(list.indexOf(name)<0)o[key]=list.concat([name]);self.setState(o);});
+return {id:key,title:title,count:list.length?'('+list.length+')':'',hint:hint,box:box,
+chips:list.map(function(n){var rl=(HEROES.filter(function(h){return h.name===n;})[0]||{}).tag;return {name:n,isTank:rl==='Tank',isDmg:rl==='Damage',isSup:rl==='Support',remove:function(){var o={};o[key]=list.filter(function(x){return x!==n;});self.setState(o);}};})};}
+function setRow(id,patch){self.setState({heroes:self.state.heroes.map(function(x){return x.id===id?Object.assign({},x,patch):x;})});}
+return {
+loadDemo:function(){self.setState({queue:'Competitive',format:'5v5 RQ',map:'Busan',heroes:[{id:nextId++,hero:'Ana',phases:null}],allies:['Zarya'],enemies:['Sombra','Tracer'],last:{v:0,a:1,mins:6},start:null,editStart:false,mood:{v:-2,a:2},ctrl:'',focus:'',msg:'Demo filled: coming in neutral, activated; now very unpleasant, wired. Answer the prompt in 06, then Save.',err:false});},
+editWhen:!!s.editWhen,playedAt:s.playedAt||'',nowLocal:localNow(),
+whenLabel:s.playedAt?fmtWhen(s.playedAt):'now, when you save',whenBtn:s.editWhen?'Use time of saving':'Change',
+toggleWhen:function(){if(s.editWhen)self.setState({editWhen:false,playedAt:''});else self.setState({editWhen:true,playedAt:s.playedAt||localNow()});},
+setPlayedAt:function(e){self.setState({playedAt:e.target.value});},
+track:s.track,toggleTrack:function(){self.setState({track:!s.track,result:''});},
+isStadium:stadium,
+queueOpts:['Competitive','Quick Play','Stadium'].map(function(q){return {label:q,on:s.queue===q,style:btn(s.queue===q),pick:function(){self.setState({queue:q,format:q==='Stadium'?'5v5 RQ':s.format});}};}),
+formatOpts:['5v5 RQ','6v6 RQ','6v6 OQ'].map(function(f){var dis=stadium&&f!=='5v5 RQ';return {label:f,on:s.format===f,disabled:dis,style:btn(s.format===f)+(dis?' color: #4A5361; cursor: not-allowed;':''),pick:function(){self.setState({format:f});}};}),
+mapBox:self.combo('map',s.map,MAPS,function(v){self.setState({map:v});},function(name){self.setState({map:name});}),
+modeLabel:stadium?'Stadium':(mode||'—'),
+hasPhases:phases.length>0,
+heroRows:s.heroes.map(function(r){var cur=rowPhases(r);return {removable:s.heroes.length>1,
+phaseChips:phases.map(function(p){var on=cur.indexOf(p)>=0;return {label:p,on:on,style:'height: 38px; min-width: 44px; padding: 0 12px; cursor: pointer; border: 0; border-radius: 3px; font-size: 13px; font-weight: 600; background: '+(on?'#2E3847':'transparent')+'; color: '+(on?'#F2A541':'#9AA3AF')+';',toggle:function(){setRow(r.id,{phases:on?cur.filter(function(x){return x!==p;}):cur.concat([p])});}};}),
+box:self.combo('hero-'+r.id,r.hero,HEROES,function(v){setRow(r.id,{hero:v});},function(name){setRow(r.id,{hero:name});}),
+remove:function(){self.setState({heroes:s.heroes.filter(function(x){return x.id!==r.id;})});}};}),
+addHero:function(){self.setState({heroes:s.heroes.concat([{id:nextId++,hero:'',phases:[]}])});},
+sides:[side('allies','Played with','allies your cues care about; add their swaps too'),side('enemies','Played against','every enemy hero seen, swaps included')],
+resultOpts:['Win','Loss','Draw'].map(function(r){return {label:r,on:s.result===r,style:btn(s.result===r),pick:function(){self.setState({result:s.result===r?'':r});}};}),
+moodCells:[2,1,0,-1,-2].reduce(function(acc,a){return acc.concat([-2,-1,0,1,2].map(function(v){var on=!!s.mood&&s.mood.v===v&&s.mood.a===a,was=!!eff&&eff.v===v&&eff.a===a,mid=v===0||a===0;return {on:on,label:VAL[v+2]+', '+ARO[a+2]+(was?' (coming in)':''),style:'border: '+(was?'2px solid #F2A541':'1px solid '+(on?'#F2A541':'#334052'))+'; border-radius: 3px; cursor: pointer; padding: 0; background: '+(on?'#F2A541':(mid?'#1F2732':'#232B36'))+';',pick:function(){self.setState({mood:on?null:{v:v,a:a},ctrl:''});}};}));},[]),
+moodText:s.mood?cellText(s.mood):'Not recorded',
+hasLast:!!s.last,showStartGrid:!s.last||s.editStart,editLabel:s.editStart?'Done':'Not right? Adjust',toggleEditStart:function(){self.setState({editStart:!s.editStart});},
+startText:eff?cellText(eff):'Not recorded',
+startSource:s.start?'Set by you for this game.':(s.last?'Carried over from your last game ('+(s.last.mins?s.last.mins+' min ago':'just now')+'), within the 30-minute window.':'First game of the session. Optional: tap how you felt going in.'),
+startCells:[2,1,0,-1,-2].reduce(function(acc,a){return acc.concat([-2,-1,0,1,2].map(function(v){var on=!!eff&&eff.v===v&&eff.a===a,last=!!s.last&&s.last.v===v&&s.last.a===a,mid=v===0||a===0;return {on:on,label:VAL[v+2]+', '+ARO[a+2]+(last?' (last game)':''),style:'border: 1px solid '+(on?'#F2A541':'#334052')+'; border-radius: 3px; cursor: pointer; padding: 0; background: '+(on?'#F2A541':(mid?'#1F2732':'#232B36'))+';',pick:function(){self.setState({start:{v:v,a:a},ctrl:''});}};}));},[]),lastWhen:s.last?(s.last.mins?s.last.mins+' min ago':'just now'):'',lastText:s.last?cellText(s.last):'',
+insightText:!eff?'':!h?'No earlier games from this state yet.':(h.n<8?'Not enough games from this state yet to compare.':'Games starting here: '+h.rate+'% goal rate, vs your '+AVG+'% average.'+(h.rate<=AVG-10?' Consider a break or a warm-up.':'')),
+insightSub:h?h.n+' games from this state · a pattern, not proof of cause':'',
+insightColor:h&&h.n>=8&&h.rate<=AVG-10?'#F2A541':'#E8E6E1',
+spike:spike,
+ctrlOpts:['In my control','Partly','Not in my control'].map(function(c){var on=s.ctrl===c;return {label:c,on:on,style:btn(on),pick:function(){self.setState({ctrl:on?'':c});}};}),
+msg:s.msg,msgColor:s.err?'#F08A7A':'#7CC4A0',
+save:function(e){e.preventDefault();
+function resolve(t,list){var m=match(t,list);return m.length?m[0].e.name:'';}
+var mp=resolve(s.map,MAPS);var hs=s.heroes.map(function(h){return Object.assign({},h,{hero:resolve(h.hero,HEROES)});}).filter(function(h){return h.hero;});
+if(!mp||!hs.length){self.setState({msg:'Add a map and at least one hero.',err:true});return;}
+var item={rows:hs.map(function(h){var v=rowPhases(h);var part=v.length&&v.length<phases.length;return {hero:h.hero,label:label(h),tags:part?v.map(abbr):[],parts:part?v:[]};}),allParts:phases.slice(),tilt:spike,ctrl:s.ctrl,from:eff?cellText(eff):'',to:s.mood?cellText(s.mood):'',id:'n'+nextId++,map:mp,when:s.playedAt?fmtWhen(s.playedAt):'just now',heroes:hs.map(label).join(' → '),mode:s.queue+' · '+(stadium?'5v5 RQ':s.format),with:s.allies,against:s.enemies};
+self.setState({pending:[item].concat(s.pending),map:'',heroes:[{id:nextId++,hero:'',phases:null}],allies:[],enemies:[],allyText:'',enemyText:'',result:'',focus:'',mood:null,ctrl:'',start:null,editStart:false,last:s.mood?{v:s.mood.v,a:s.mood.a,mins:0}:null,playedAt:'',editWhen:false,msg:'Saved. Queue and format kept for the next game.'+afterNote(s.mood),err:false});},
+isLog:s.view!=='review',isReview:s.view==='review',
+backToLog:function(){self.setState({view:'log',reviewId:null});},
+rv:(function(){var p=s.pending.filter(function(x){return x.id===s.reviewId;})[0];if(!p)return {};var r=reviewState(s,p.id);
+function upd(patch){var all=Object.assign({},s.reviews||{});all[p.id]=Object.assign({},r,patch);self.setState({reviews:all});}
+var cues=CUES.filter(function(c){return cueMatch(c,p);}),pr=progress(s,p),d=r.draft||{me:p.rows[0].hero,map:true,ally:'',enemy:'',then:''};
+function mark(ok,label){return {label:label,mark:ok?'✓':'○',color:ok?'#F2A541':'#9AA3AF'};}
+var ifChips=[];{p.rows.forEach(function(x){ifChips.push({kind:'me',val:x.hero,label:"I'm "+x.hero});});ifChips.push({kind:'map',val:p.map,label:'on '+p.map});if(d.map){var myRow=p.rows.filter(function(x){return x.hero===d.me;})[0];var pl=(myRow&&myRow.parts&&myRow.parts.length)?myRow.parts:(p.allParts||[]);pl.forEach(function(x){ifChips.push({kind:'part',val:x,label:x});});}p.with.forEach(function(h){ifChips.push({kind:'ally',val:h,label:'with '+h});});p.against.forEach(function(h){ifChips.push({kind:'enemy',val:h,label:'vs '+h});});}
+var parts=[d.me?"I'm "+d.me:'',d.map?'on '+p.map+(d.part?' '+d.part:''):'',d.ally?'with '+d.ally:'',d.enemy?'vs '+d.enemy:''].filter(Boolean);
+var R={map:p.map,when:p.when,mode:p.mode,lobby:p.heroes+(p.with.length?' · with '+p.with.join(', '):'')+(p.against.length?' · vs '+p.against.join(', '):''),
+todo:[mark(pr.goals,'goal counts'),mark(pr.cues,'cues graded'),mark(pr.lesson,'lesson')],
+tilt:!!p.tilt,tiltText:p.tilt?p.from+' → '+p.to+(p.ctrl?' · cause in your control: '+p.ctrl.toLowerCase():''):'',
+goals:p.rows.map(function(row,i){var g=GOALS[row.hero]||GOALS['*'],st=r.goals[i]||{c:0,t:0};function set(c,t){var gs=Object.assign({},r.goals);gs[i]=Object.assign({},st,{c:c,t:t});upd({goals:gs});}
+return Object.assign(splitFor(row,st,p,d,upd),{label:row.label,goal:g.title,ok:g.ok,c:st.c,t:st.t,ratio:st.t?Math.round(st.c/st.t*100)+'%':'—',
+incC:function(){set(st.c+1,Math.max(st.t,st.c+1));},decC:function(){set(Math.max(0,st.c-1),st.t);},incT:function(){set(st.c,st.t+1);},decT:function(){var t=Math.max(0,st.t-1);set(Math.min(st.c,t),t);},note:st.note||'',fail:g.fail,setNote:function(e){var gs=Object.assign({},r.goals);gs[i]=Object.assign({c:0,t:0},st,{note:e.target.value});upd({goals:gs});}});}),
+noCues:cues.length===0,
+cues:cues.map(function(c,i){var g=r.grades[i],H=c.hist,narrow=false,narrowText='';if(H&&g==="Didn't come up"){var games=H.games+1;narrow=games>=5&&H.seen/games<=0.25;narrowText='came up in '+H.seen+' of the last '+games+' games it was shown';}var sharpening=d.sharpen===c.text;
+return {narrow:narrow,narrowText:narrowText,sharpening:sharpening,sharpenBtn:sharpening?'Sharpening in Lesson below ↓':'Sharpen it',sharpenNow:function(){var th=c.text.split(', then ')[1]||'';upd({mode:'old',lesson:null,draft:{me:c.me,map:!!c.map,part:c.part||'',ally:c.ally||'',enemy:c.enemy||'',then:th.replace(/\.$/,''),sharpen:c.text}});},text:c.text,source:c.source,why:[c.me,c.map?c.map+(c.part?' '+c.part:''):'',c.ally?'with '+c.ally:'',c.enemy?'vs '+c.enemy:''].filter(Boolean).map(function(t){return {t:t};}),
+grades:['Missed','Late','Applied','Automatic',"Didn't come up"].map(function(gl){var on=r.grades[i]===gl;return {label:gl,on:on,style:btn(on),pick:function(){var gr=Object.assign({},r.grades);gr[i]=on?undefined:gl;upd({grades:gr});}};})};}),
+hasLesson:!!r.lesson,noLesson:!r.lesson,lessonKind:r.lesson?({'new':'new cue','sharpen':'sharpened cue','goal':'new goal · queued'}[r.lesson.kind]):'',lessonText:r.lesson?r.lesson.text:'',lessonWas:r.lesson&&r.lesson.was?r.lesson.was:'',
+clearLesson:function(){upd({lesson:null,draft:null});},
+goalNudge:!!d.me&&!d.map&&!d.ally&&!d.enemy,noNudge:!(d.me&&!d.map&&!d.ally&&!d.enemy),cantGoal:!d.then.trim(),
+makeGoal:function(){if(!d.then.trim())return;upd({lesson:{kind:'goal',text:d.me+': '+d.then.trim()+'. Starts after the current '+d.me+' goal is learned.',was:d.sharpen||''},draft:null});},
+hasDemo:!!DEMO_NOTE[p.rows[0].hero],fillDemo:function(){var gs=Object.assign({},r.goals);gs[0]={c:2,t:5,note:DEMO_NOTE[p.rows[0].hero]};upd({goals:gs});},
+showBuilder:r.mode!=='old'||!!d.sharpen,showPicker:r.mode==='old'&&!d.sharpen,sharpening:d.sharpen||'',saveLabel:d.sharpen?'Save sharpened cue':'Save as lesson',
+modes:[['new','New cue'],['old','Sharpen a cue']].map(function(o){var on=(r.mode||'new')===o[0];return {label:o[1],on:on,style:btn(on),pick:function(){upd({mode:o[0],draft:null});}};}),
+pickHint:cues.some(function(c,i){return !!r.grades[i];})?'Pick a cue you graded above and fix its If or Then.':'Grade a cue in section B first.',
+pickable:cues.map(function(c,i){return {c:c,g:r.grades[i]};}).filter(function(x){return !!x.g;}).sort(function(a,b){var o={'Missed':0,'Late':1,"Didn't come up":2,'Applied':3,'Automatic':4};return o[a.g]-o[b.g];}).map(function(x){var c=x.c;return {text:c.text,grade:x.g.toLowerCase(),gradeColor:(x.g==='Missed'||x.g==='Late')?'#E58A7B':(x.g==='Applied'||x.g==='Automatic')?'#7CC4A0':'#9AA3AF',pick:function(){var th=c.text.split(', then ')[1]||'';upd({draft:{me:c.me,map:!!c.map,part:c.part||'',ally:c.ally||'',enemy:c.enemy||'',then:th.replace(/\.$/,''),sharpen:c.text}});}};}),
+ifChips:ifChips.map(function(k){var on=k.kind==='map'?!!d.map:d[k.kind]===k.val;return {kind:k.kind,val:k.val,label:k.label,on:on,style:btn(on),pick:function(){var nd=Object.assign({},d);if(k.kind==='map'){nd.map=!d.map;if(!nd.map)nd.part='';}else{nd[k.kind]=on?'':k.val;if(k.kind==='me')nd.part='';}upd({draft:nd});}};}),
+then:d.then,setThen:function(e){upd({draft:Object.assign({},d,{then:e.target.value})});},
+preview:'If '+(parts.join(' ')||'…')+', then '+(d.then||'…')+'.',
+cantAdd:!d.then.trim()||!parts.length||('If '+parts.join(' ')+', then '+d.then.trim()+'.')===d.sharpen,
+addCue:function(){var t='If '+parts.join(' ')+', then '+d.then.trim()+'.';if(!d.then.trim()||!parts.length||t===d.sharpen)return;upd({lesson:d.sharpen?{kind:'sharpen',text:t,was:d.sharpen}:{kind:'new',text:t},draft:null});},
+cantFinish:!(pr.goals&&pr.cues&&pr.lesson),finishOpacity:(pr.goals&&pr.cues&&pr.lesson)?1:0.45,finishHint:(pr.goals&&pr.cues&&pr.lesson)?'Ready to save.':'Still needed: '+[pr.goals?'':'goal counts',pr.cues?'':'a grade on every cue',pr.lesson?'':'a lesson'].filter(Boolean).join(', ')+'.',
+finish:function(){if(!(pr.goals&&pr.cues&&pr.lesson))return;self.setState({pending:s.pending.filter(function(x){return x.id!==p.id;}),view:'log',reviewId:null,msg:'Review saved for '+p.map+'.',err:false});}};R.ifGroups=groupChips(R.ifChips,d.map,(p.allParts||[]).length>0);return R;})(),
+pendingCount:s.pending.length,
+pending:s.pending.map(function(p){var open=s.openId===p.id;return {map:p.map,when:p.when,heroes:p.heroes,heroList:(p.rows||[]).map(function(r,i){return {name:r.hero,arrow:i>0,tags:(r.tags||[]).map(function(t){return {t:t};})};}),mode:p.mode,open:open,btn:'Review →',
+todo:(function(){var pr=progress(s,p);return [{label:(pr.goals?'✓ ':'')+'goal counts'},{label:(pr.cues?'✓ ':'')+'cues'},{label:(pr.lesson?'✓ ':'')+'lesson'}];})(),
+toggle:function(){self.setState({view:'review',reviewId:p.id});},
+detail:(p.tilt?[{text:'Tilt game (logged silently): '+p.from+' → '+p.to+(p.ctrl?'; cause in control: '+p.ctrl.toLowerCase():'')}]:[]).concat([{text:'Goal correct/total for each hero row: '+p.heroes},{text:'Cues that match '+p.map+(p.with.length?', with '+p.with.join(', '):'')+(p.against.length?', vs '+p.against.join(', '):'')+': applied / missed / didn’t come up'},{text:'How will you play this map & matchup differently? (becomes a new cue)'}])};})
+};}
+}
+</script>
+</body>
+</html>
