@@ -1,8 +1,17 @@
 # State lives in HCP Terraform (free tier), workspace set to Local execution,
 # so plan/apply run here or in CI and the Cloudflare token never leaves.
 terraform {
+  # Root modules must name the provider source too; without this, Terraform
+  # looks for hashicorp/cloudflare (which does not exist) and init fails.
+  required_providers {
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "~> 5.0"
+    }
+  }
+
   cloud {
-    organization = "TODO-hcp-org"
+    organization = "hb-robo"
     workspaces {
       name = "overlearn-staging"
     }

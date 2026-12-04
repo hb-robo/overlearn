@@ -59,14 +59,14 @@ mark it reviewed). No registration yet; one password signs in as the owner.
 echo "OWNER_PASSWORD_HASH=\"$(npm run --silent hash-password)\"" > .dev.vars
 # staging / prod: type the password, Enter, Ctrl-D
 npm run --silent hash-password | npx wrangler secret put OWNER_PASSWORD_HASH --env staging
-echo "you@example.com" | npx wrangler secret put OWNER_EMAIL --env staging
+printf '%s' "you@example.com" | npx wrangler secret put OWNER_EMAIL --env staging
 ```
 
 Sessions are rows in `sessions` (the cookie holds a random token, the table
 its SHA-256). Logging out deletes the row; `DELETE FROM sessions` signs every
 browser out.
 
-Deploys: Terraform creates each environment's D1 and R2 (`infra/README.md`),
-then `npm run deploy:staging` / `deploy:prod`. Pilot domain is
-`overlearn.hayden.cool`, kept in `APP_ORIGIN` so a later move to `overlearn.gg`
-is one config change.
+Deploys run in GitHub Actions: merge to `main` deploys staging, a `v*` tag
+deploys prod. See [docs/ci.md](docs/ci.md) for the flow and the secrets to set.
+Pilot domain is `overlearn.hayden.cool`, kept in `APP_ORIGIN` so a later move
+to `overlearn.gg` is one config change.

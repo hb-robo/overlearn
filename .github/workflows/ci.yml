@@ -1,0 +1,85 @@
+# Runs on every pull request. Nothing here can change Cloudflare: tests run
+# against in-memory SQLite, the Worker bundle is built with --dry-run, and the
+# Terraform plan uses a read-only Cloudflare token.
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      # Bundles the Worker and checks wrangler.toml for both envs without
+      # talking to Cloudflare, so config mistakes fail here, not at deploy.
+      - name: Build Worker (dry run)
+        run: |
+          npx wrangler deploy --dry-run --env staging --outdir dist/staging
+          npx wrangler deploy --dry-run --env prod --outdir dist/prod
+
+  terraform-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hashicorp/setup-terraform@v4
+      - run: terraform fmt -check -recursive infra
+      - name: Validate each environment
+        run: |
+          for env in staging prod; do
+            terraform -chdir=infra/envs/$env init -backend=false -input=false
+            terraform -chdir=infra/envs/$env validate
+          done
+
+  terraform-plan:
+    # Pull requests from forks get no secrets; skip rather than fail.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: terraform-validate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [staging, prod]
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CF_TERRAFORM_READ_TOKEN }}
+      TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
+      TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      TF_IN_AUTOMATION: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - run: terraform -chdir=infra/envs/${{ matrix.env }} init -input=false
+      # -lock=false: a PR plan only reads state, and must never hold the lock
+      # that a deploy on main is waiting for.
+      - name: Plan
+        run: |
+          set -o pipefail
+          terraform -chdir=infra/envs/${{ matrix.env }} plan -input=false -lock=false -no-color | tee plan.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Terraform plan: ${{ matrix.env }}"
+            echo '```'
+            grep -E '^(Plan:|No changes|Error)|# .* will be|must be replaced' plan.txt || echo "(no plan output)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

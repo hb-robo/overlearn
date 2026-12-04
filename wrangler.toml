@@ -18,16 +18,16 @@ migrations_dir = "migrations"
 
 [env.staging]
 name = "overlearn-staging"
-vars = { APP_ORIGIN = "https://staging.overlearn.hayden.cool" }
+vars = { APP_ORIGIN = "https://staging.overlearn.hayden.cool", PUBLIC_BROWSE = "1" }
 routes = [{ pattern = "staging.overlearn.hayden.cool", custom_domain = true }]
 d1_databases = [
-  { binding = "DB", database_name = "overlearn-staging", database_id = "TODO-from-terraform-output", migrations_dir = "migrations" },
+  { binding = "DB", database_name = "overlearn-staging", database_id = "f2a11f8e-8560-43e6-87fb-949131400fac", migrations_dir = "migrations" },
 ]
 
 [env.prod]
 name = "overlearn-prod"
-vars = { APP_ORIGIN = "https://overlearn.hayden.cool" }
+vars = { APP_ORIGIN = "https://overlearn.hayden.cool", PUBLIC_BROWSE = "1" }
 routes = [{ pattern = "overlearn.hayden.cool", custom_domain = true }]
 d1_databases = [
-  { binding = "DB", database_name = "overlearn-prod", database_id = "TODO-from-terraform-output", migrations_dir = "migrations" },
+  { binding = "DB", database_name = "overlearn-prod", database_id = "b7adca46-5ac8-4bcf-82fc-ce229218136e", migrations_dir = "migrations" },
 ]

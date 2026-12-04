@@ -7,6 +7,8 @@
     "deploy:staging": "wrangler deploy --env staging",
     "deploy:prod": "wrangler deploy --env prod",
     "db:migrate:local": "wrangler d1 migrations apply overlearn-db --local",
+    "db:migrate:staging": "wrangler d1 migrations apply overlearn-staging --env staging --remote",
+    "db:migrate:prod": "wrangler d1 migrations apply overlearn-prod --env prod --remote",
     "test": "node --test test/*.test.js",
     "hash-password": "node scripts/hash-password.mjs"
   },

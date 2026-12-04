@@ -2,9 +2,11 @@
 // Checks an applied player-zero import against ow-db. Run it on the local D1
 // copy after the dry run, then on a dump of the remote database:
 //
-//   node scripts/verify-owdb.mjs owdb.sqlite .wrangler/state/v3/d1/miniflare-D1DatabaseObject/<hash>.sqlite --email you@example.com
-//   npx wrangler d1 export overlearn-prod --remote --output=prod.sql && sqlite3 prod.sqlite < prod.sql
-//   node scripts/verify-owdb.mjs owdb.sqlite prod.sqlite --email you@example.com
+//   npx wrangler d1 export overlearn-db --local --output=local-export.sql
+//   node scripts/load-dump.mjs local-export.sql local.sqlite
+//   node scripts/verify-owdb.mjs ow.sqlite local.sqlite --email you@example.com
+//
+// Staging and prod are the same with --env staging --remote / --env prod --remote.
 //
 // Exits non-zero if any check fails.
 import { parseArgs } from "node:util";
@@ -65,5 +67,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (!user) { console.error(`no user with email ${values.email}`); process.exit(1); }
   const checks = verifyImport(oldDb, newDb, user.id, values.tz);
   for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : `: expected ${JSON.stringify(c.expected)}, got ${JSON.stringify(c.actual)}`}`);
+  // Not a pass/fail check: games that owe a cue a grade, to grade in review.
+  // It should equal the cue_grade_gaps count the import printed.
+  const gaps = one(newDb, `SELECT COUNT(*) FROM cue_grade_gaps WHERE match_id IN
+    (SELECT id FROM matches WHERE user_id = ? AND source = '${SOURCE}')`, user.id);
+  console.log(`info cue grade gaps: ${gaps}`);
   process.exit(checks.every((c) => c.ok) ? 0 : 1);
 }
