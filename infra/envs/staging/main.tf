@@ -11,7 +11,7 @@ terraform {
   }
 
   cloud {
-    organization = "TODO-hcp-org"
+    organization = "hb-robo"
     workspaces {
       name = "overlearn-staging"
     }
