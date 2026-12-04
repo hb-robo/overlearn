@@ -1,0 +1,95 @@
+import { nowIso } from "../lib/time.js";
+import { ulid } from "../lib/ulid.js";
+
+export const GRADES = [
+  { value: "missed", label: "Missed" },
+  { value: "late", label: "Late" },
+  { value: "applied", label: "Applied" },
+  { value: "automatic", label: "Automatic" },
+  { value: "not_seen", label: "Didn't come up" },
+];
+export const STATES = ["suggested", "learning", "learned"];
+
+export async function listCues(db, userId, gameId, { state = null, archived = false } = {}) {
+  const { results } = await db
+    .prepare(
+      `SELECT c.*,
+         (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade != 'not_seen') AS seen,
+         (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'automatic') AS automatic,
+         (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'missed') AS missed,
+         (SELECT COUNT(*) FROM cue_grade_gaps x WHERE x.cue_id = c.id
+            AND NOT EXISTS (SELECT 1 FROM cue_grades g WHERE g.cue_id = x.cue_id AND g.match_id = x.match_id)) AS open_gaps
+       FROM cues c
+       WHERE c.user_id = ?1 AND c.game_id = ?2 AND (c.archived_at IS NULL) = ?3 AND (?4 IS NULL OR c.state = ?4)
+       ORDER BY CASE c.state WHEN 'suggested' THEN 0 WHEN 'learning' THEN 1 ELSE 2 END, c.due_at, c.created_at`,
+    )
+    .bind(userId, gameId, archived ? 0 : 1, state)
+    .all();
+  return results;
+}
+
+export async function getCue(db, userId, id) {
+  return db.prepare("SELECT * FROM cues WHERE id = ? AND user_id = ?").bind(id, userId).first();
+}
+
+export async function cueHistory(db, cueId) {
+  const [grades, gaps, lessons] = await db.batch([
+    db
+      .prepare(
+        `SELECT g.grade, g.graded_at, m.id AS match_id, m.played_at, m.map_id FROM cue_grades g
+         JOIN matches m ON m.id = g.match_id WHERE g.cue_id = ? ORDER BY m.played_at DESC`,
+      )
+      .bind(cueId),
+    db
+      .prepare(
+        `SELECT x.old_status, m.id AS match_id, m.played_at, m.map_id FROM cue_grade_gaps x
+         JOIN matches m ON m.id = x.match_id WHERE x.cue_id = ?
+           AND NOT EXISTS (SELECT 1 FROM cue_grades g WHERE g.cue_id = x.cue_id AND g.match_id = x.match_id)
+         ORDER BY m.played_at DESC`,
+      )
+      .bind(cueId),
+    db
+      .prepare(
+        `SELECT l.kind, l.before_if, l.before_then, m.id AS match_id, m.played_at FROM lessons l
+         JOIN matches m ON m.id = l.match_id WHERE l.cue_id = ? ORDER BY m.played_at DESC`,
+      )
+      .bind(cueId),
+  ]);
+  return { grades: grades.results, gaps: gaps.results, lessons: lessons.results };
+}
+
+export async function allCues(db, userId, gameId) {
+  const { results } = await db
+    .prepare("SELECT id, if_text, then_text, state FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL ORDER BY created_at DESC")
+    .bind(userId, gameId)
+    .all();
+  return results;
+}
+
+const SLOTS = ["if_text", "then_text", "me_ref", "map_id", "part_id", "ally_ref", "enemy_ref", "state"];
+
+export async function saveCue(db, { userId, gameId, id, cue }) {
+  const now = nowIso();
+  const archived = cue.archived ? now : null;
+  const vals = SLOTS.map((k) => cue[k]);
+  if (id) {
+    await db
+      .prepare(
+        `UPDATE cues SET ${SLOTS.map((k) => `${k} = ?`).join(", ")},
+           archived_at = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(archived_at, ?) END, updated_at = ?
+         WHERE id = ? AND user_id = ?`,
+      )
+      .bind(...vals, archived, archived, now, id, userId)
+      .run();
+    return id;
+  }
+  const newId = ulid();
+  await db
+    .prepare(
+      `INSERT INTO cues (id, user_id, author_id, game_id, ${SLOTS.join(", ")}, archived_at)
+       VALUES (?, ?, ?, ?, ${SLOTS.map(() => "?").join(", ")}, ?)`,
+    )
+    .bind(newId, userId, userId, gameId, ...vals, archived)
+    .run();
+  return newId;
+}
