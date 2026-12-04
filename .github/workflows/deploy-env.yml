@@ -98,10 +98,20 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEPLOY_TOKEN }}
         run: npm run deploy:${{ inputs.env }}
 
+      # Bot Fight Mode on the zone challenges curl from GitHub's (Azure) IPs and
+      # can't be skipped per path on the free plan. A challenge means the edge
+      # answered but the Worker was never reached: warn, don't fail. Anything
+      # else that isn't {"ok":true} fails the deploy.
       - name: Smoke test /healthz
         run: |
+          url="${{ inputs.url }}/healthz"
           for i in 1 2 3 4 5 6; do
-            body=$(curl -fsS "${{ inputs.url }}/healthz") && echo "$body" | grep -q '"ok":true' && { echo "$body"; exit 0; }
-            sleep 10
+            code=$(curl -sS -o body.txt -D headers.txt -w '%{http_code}' "$url" || echo 000)
+            if [ "$code" = 200 ] && grep -q '"ok":true' body.txt; then cat body.txt; exit 0; fi
+            if grep -qi '^cf-mitigated: *challenge' headers.txt; then
+              echo "::warning::$url was challenged by Cloudflare bot protection, so CI cannot reach the Worker. Check it in a browser."
+              exit 0
+            fi
+            echo "attempt $i: HTTP $code"; sleep 10
           done
-          echo "::error::${{ inputs.url }}/healthz did not return ok"; exit 1
+          echo "::error::$url did not return ok"; cat body.txt; exit 1
