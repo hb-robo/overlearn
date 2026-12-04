@@ -88,9 +88,9 @@ Replay codes are the default review format; video is only for coordinated team p
 
 ### Billing
 
-- Stripe Checkout for sign-up, the Customer Portal for card changes and cancellation, and a webhook endpoint that writes an `entitlements` row. The app checks entitlements, never Stripe, at request time.
+- Stripe Managed Payments (Stripe as merchant of record), using Stripe Checkout for sign-up, the Customer Portal for card changes and cancellation, and a webhook endpoint that writes an `entitlements` row. The app checks entitlements, never Stripe, at request time.
 - Verify webhooks with the async signature check (Workers have Web Crypto, not Node crypto) and handle each event id once.
-- **Concept: sales tax.** Selling subscriptions to players in many countries makes you liable for VAT and US sales tax. Stripe Tax calculates it but you still file. A merchant of record (Paddle, Lemon Squeezy) files for you at a higher fee. For a solo developer, a merchant of record is usually worth it.
+- **Concept: sales tax.** Selling subscriptions to players in many countries makes you liable for VAT and US sales tax. Stripe Tax calculates it but you still file. A merchant of record (Paddle, Lemon Squeezy) files for you at a higher fee. Decided (2026-12-04): Stripe Managed Payments, about 6.4% + 30¢ a charge, so Stripe files sales tax and VAT. Tips go through Ko-fi: a link on the site, with no integration, no webhook, and nothing unlocked. Connect Ko-fi to PayPal so tips stay out of the coach-billing Stripe account.
 - Decide who pays before building: the coach per student seat, or the student directly. It changes the entitlements table.
 
 ## Environments and deploys
@@ -136,7 +136,7 @@ Cloudflare costs $5/month through 500 users and about $43 at 5,000; the cheapest
 | Queues, cron, auth, Terraform state | $0 | $0 | $0 | $0 | $0 | $0 |
 | VOD uploads, if offered (R2; S3 + CloudFront) | $0 | $2.85 | $29.85 | $0 | $4.60 | $131.00 |
 
-Not included because they are the same on both: domain registration, Stripe or merchant-of-record fees (roughly 2.9% + $0.30 or 5% + $0.50 per charge), the uploader's code-signing certificate, and OverFast.
+Not included because they are the same on both: domain registration, Stripe Managed Payments fees (about 6.4% + $0.30 per charge), the uploader's code-signing certificate, and OverFast.
 
 ### What drives the difference
 
@@ -212,8 +212,8 @@ Build in the order the pilot needs it; billing and the uploader wait until the p
 
 **Open questions for you**
 
-- Who pays: the coach per student seat, or each student?
-- Stripe with Stripe Tax, or a merchant of record that files sales tax for you?
+- Decided 2026-12-04: the coach pays, per coach, in tiers by student count (tier prices decided later). Students and solo players are free.
+- Decided 2026-12-04: Stripe Managed Payments as merchant of record, and Ko-fi for tips. See [business model](06-business-model.md).
 - Is self-reported rank enough for the pilot, so OverFast can wait?
 - Do players need to upload VODs, or are YouTube/Twitch links plus replay codes enough?
 
