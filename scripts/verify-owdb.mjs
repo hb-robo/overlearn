@@ -1,0 +1,69 @@
+#!/usr/bin/env node
+// Checks an applied player-zero import against ow-db. Run it on the local D1
+// copy after the dry run, then on a dump of the remote database:
+//
+//   node scripts/verify-owdb.mjs owdb.sqlite .wrangler/state/v3/d1/miniflare-D1DatabaseObject/<hash>.sqlite --email you@example.com
+//   npx wrangler d1 export overlearn-prod --remote --output=prod.sql && sqlite3 prod.sqlite < prod.sql
+//   node scripts/verify-owdb.mjs owdb.sqlite prod.sqlite --email you@example.com
+//
+// Exits non-zero if any check fails.
+import { parseArgs } from "node:util";
+import { DatabaseSync } from "node:sqlite";
+import { localDate } from "./lib/time.mjs";
+import { LEGACY_TZ, SOURCE } from "./import-owdb.mjs";
+
+const one = (db, sql, ...args) => Object.values(db.prepare(sql).get(...args))[0];
+
+export function verifyImport(oldDb, newDb, userId, tz = LEGACY_TZ) {
+  const checks = [];
+  const check = (name, expected, actual) =>
+    checks.push({ name, ok: JSON.stringify(expected) === JSON.stringify(actual), expected, actual });
+  const mine = `user_id = '${userId}' AND source = '${SOURCE}'`;
+  const myMatches = `SELECT id FROM matches WHERE ${mine}`;
+
+  check("matches", one(oldDb, "SELECT COUNT(*) FROM matches"), one(newDb, `SELECT COUNT(*) FROM matches WHERE ${mine}`));
+  check("match_heroes", one(oldDb, "SELECT COUNT(*) FROM matches"), one(newDb, `SELECT COUNT(*) FROM match_heroes WHERE match_id IN (${myMatches})`));
+  check("goals", one(oldDb, "SELECT COUNT(*) FROM practice_items"), one(newDb, `SELECT COUNT(*) FROM goals WHERE ${mine}`));
+  check("cues from cards", one(oldDb, "SELECT COUNT(*) FROM cards"), one(newDb, `SELECT COUNT(*) FROM cues WHERE ${mine} AND state != 'suggested'`));
+  check("cue_grades", one(oldDb, "SELECT COUNT(*) FROM card_reviews"), one(newDb, `SELECT COUNT(*) FROM cue_grades WHERE match_id IN (${myMatches})`));
+  check("match_others", one(oldDb, "SELECT COUNT(*) FROM match_opponents"), one(newDb, `SELECT COUNT(*) FROM match_others WHERE match_id IN (${myMatches})`));
+  check("goal_results", one(oldDb, "SELECT COUNT(*) FROM matches WHERE focus_total IS NOT NULL"),
+    one(newDb, `SELECT COUNT(*) FROM goal_results r JOIN match_heroes h ON h.id = r.match_hero_id WHERE h.match_id IN (${myMatches})`));
+
+  // Per-goal totals, matched by title (titles are unique in ow-db).
+  const oldTotals = oldDb.prepare(`SELECT p.title, SUM(m.focus_correct) AS correct, SUM(m.focus_total) AS total
+    FROM matches m JOIN practice_items p ON p.id = m.focus_item_id WHERE m.focus_total IS NOT NULL
+    GROUP BY p.title ORDER BY p.title`).all().map((r) => ({ ...r }));
+  const newTotals = newDb.prepare(`SELECT g.title, SUM(r.correct) AS correct, SUM(r.total) AS total
+    FROM goal_results r JOIN goals g ON g.id = r.goal_id WHERE g.user_id = '${userId}' AND g.source = '${SOURCE}'
+    GROUP BY g.title ORDER BY g.title`).all().map((r) => ({ ...r }));
+  check("correct/total per goal", oldTotals, newTotals);
+
+  // Games per play day, in the player's zone: catches any UTC day shift.
+  const perDay = (dates) => Object.entries(dates.reduce((a, d) => ({ ...a, [d]: (a[d] ?? 0) + 1 }), {})).sort();
+  check("games per play day",
+    perDay(oldDb.prepare("SELECT played_on FROM matches").all().map((r) => r.played_on)),
+    perDay(newDb.prepare(`SELECT played_at FROM matches WHERE ${mine}`).all().map((r) => localDate(Date.parse(r.played_at), tz))));
+
+  check("cue grade gaps have no grade", 0, one(newDb, `SELECT COUNT(*) FROM cue_grade_gaps g JOIN cue_grades r
+    ON r.cue_id = g.cue_id AND r.match_id = g.match_id WHERE g.match_id IN (${myMatches})`));
+  check("legacy matches unreviewed", 0, one(newDb, `SELECT COUNT(*) FROM matches WHERE ${mine} AND reviewed_at IS NOT NULL`));
+  check("foreign keys", 0, newDb.prepare("PRAGMA foreign_key_check").all().length);
+  return checks;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { email: { type: "string" }, tz: { type: "string", default: LEGACY_TZ } } });
+  const [oldPath, newPath] = positionals;
+  if (!oldPath || !newPath || !values.email) {
+    console.error("usage: node scripts/verify-owdb.mjs <owdb.sqlite> <overlearn.sqlite> --email <email>");
+    process.exit(2);
+  }
+  const oldDb = new DatabaseSync(oldPath, { readOnly: true });
+  const newDb = new DatabaseSync(newPath, { readOnly: true });
+  const user = newDb.prepare("SELECT id FROM users WHERE email = ?").get(values.email);
+  if (!user) { console.error(`no user with email ${values.email}`); process.exit(1); }
+  const checks = verifyImport(oldDb, newDb, user.id, values.tz);
+  for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : `: expected ${JSON.stringify(c.expected)}, got ${JSON.stringify(c.actual)}`}`);
+  process.exit(checks.every((c) => c.ok) ? 0 : 1);
+}

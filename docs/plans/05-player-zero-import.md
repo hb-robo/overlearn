@@ -1,135 +1,105 @@
 # Overlearn — Player Zero Import Plan
 
-> Snapshot of the living doc at https://claude.ai/artifact/G9RwEGisD2LGUdgQFRwgFs (copied 2026-12-04). The real ow-db schema is now in this repo at `legacy/ow-tracker/migrations/ow/`, so the provisional column names below can be checked against it.
+> Snapshot of the living doc at https://claude.ai/artifact/G9RwEGisD2LGUdgQFRwgFs (updated 2026-12-04). Implemented by `migrations/0006`, `migrations/0007`, `scripts/import-owdb.mjs` and `scripts/verify-owdb.mjs`.
 
 Dec 4, 2026 · Hayden
 
 ## Summary
 
-Export ow-db once, then run one script that reads the dump and writes a SQL file of upserts into the Overlearn database, with every row owned by your user and tagged `source = 'owdb'`. IDs are derived from the old row ids, so re-running the script changes nothing. You test it against a local D1 copy first, check counts against the old site, then apply it remotely. Nothing in the old database is changed, and hayden.cool/ow keeps running until the checks pass.
+Export ow-db once, then run one script that reads the dump and writes a SQL file of upserts into the Overlearn database, with every row owned by your user and tagged `source = 'owdb'`. IDs are derived from the old row ids, so re-running the script changes nothing. You test it against a local D1 copy first, check it with the verify script, then apply it remotely. Nothing in the old database is changed, and hayden.cool/ow keeps running until the checks pass.
 
-## Old schema and assumptions
-
-The mapping below uses the tables listed in the [development plan](https://claude.ai/artifact/FB8WPC8tfYebhiEMGtPQkD): `heroes`, `maps`, `seasons`, `matches`, `practice_items`, plus Phase 2's `cards` and `card_reviews` and Phase 4's `match_heroes` and `match_context` if they shipped. The live schema has drifted since that plan (PR 5b dropped `status` and `min_attempts`; migration 0007 changed completeness), so treat the column names as provisional.
-
-**Needed from you:** the real schema. Note that `.schema` is a `sqlite3` shell command, not SQL, so `wrangler d1 execute` can't run it. Use either of these:
+## Runbook
 
 ```bash
-npx wrangler d1 export ow-db --remote --no-data --output=ow-schema.sql
-# or
-npx wrangler d1 execute ow-db --remote --json \
-  --command "SELECT name, sql FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE '_cf%'"
+npm run db:migrate:local                       # includes 0006 and 0007
+npx wrangler d1 export ow-db --remote --output=ow-db.sql
+sqlite3 owdb.sqlite < ow-db.sql
+
+node scripts/import-owdb.mjs owdb.sqlite --email you@example.com --name Hayden > import.sql
+npx wrangler d1 execute overlearn-db --local --file=import.sql
+node scripts/verify-owdb.mjs owdb.sqlite .wrangler/state/v3/d1/miniflare-D1DatabaseObject/<hash>.sqlite --email you@example.com
+
+# then, against the real database (after its migrations are applied):
+npx wrangler d1 execute overlearn-prod --env prod --remote --file=import.sql
+npx wrangler d1 export overlearn-prod --env prod --remote --output=prod.sql && sqlite3 prod.sqlite < prod.sql
+node scripts/verify-owdb.mjs owdb.sqlite prod.sqlite --email you@example.com
 ```
 
-Also useful: whether Phase 2 (cards) and any of Phase 4 are live, and roughly how many matches exist now.
+Options: `--tz` (default `America/New_York`, the zone the old tracker logged dates in), `--user-id` to attach to an existing Overlearn user instead of creating one, `--replace` to delete earlier imported rows first.
+
+## Old schema
+
+The real ow-db schema is in `legacy/ow-tracker/migrations/ow/` (0001 to 0011). What matters for the import, as of 0011:
+
+| Old table | Columns that carry data | Notes |
+| --- | --- | --- |
+| `heroes`, `maps` | integer id, name, role / mode_type | Capitalised enums (`Tank`, `Escort`) |
+| `seasons` | name, starts_on, ends_on | Inclusive date ranges |
+| `practice_items` | title, hero_id or role, success_def, failure_def, direction, goal_pct, short_name | `status` and `min_attempts` dropped in 0006; state is computed by `schedule.js` |
+| `matches` | played_on (date only), map_id, format, competitive, stack_size, main_hero_id, result (W, L, D), note, focus_item_id, focus_correct, focus_total, focus_note, note_reviewed_at, created_at (unix seconds) | A focus can be chosen but not yet counted |
+| `cards` | kind (map, matchup, general), hero_id, map_id, vs_hero_id, body, source_match_id, created_at | No stored schedule: `scheduleCard()` replays the grades |
+| `card_reviews` | card_id, match_id, grade (applied, partly, missed, na, again), created_at | Key is (card_id, match_id) |
+| `match_opponents` | match_id, hero_id | Enemy heroes from the "vs" field |
+
+Phase 4 never shipped, so there is no replay code, rank, mental rating or leaver data to carry over.
 
 ## Field mapping
 
-Import order follows foreign keys: user, reference lookups, goals, cues, matches, then match children. Names on the [data plan](https://claude.ai/artifact/3gn7TLGHrHKsNqXh7K8Se3) side are as written there.
+Import order follows foreign keys: user, goals, cues, matches, match children, grades, lessons, suggested cues. Every new id is `stableUlid(ms, "owdb:<table>:<old key>")`, with the time part from the old row's `created_at` (it never changes, unlike `played_on`).
 
-| Old (ow-db) | New (Overlearn) | How |
+| Old | New | How |
 | --- | --- | --- |
-| (none) | `users` | Create your row first: email, display_name, tz, `track_results = 1` (you already log W/L) |
-| `heroes`, `maps` | `heroes`, `maps` (shared) | Not copied. Build an old id to new id lookup by slug of the name; stop and report on any miss |
-| `seasons` | (none) | Not imported. Seed `game_patches` back to your first logged game instead, so `patch_id` resolves |
-| `practice_items` | `goals` | title; hero_id to `scope_kind = 'hero'`, role to `'group'` + the system role group, null to `'all'`; success_def, failure_def to success_text, failure_text; goal_pct to target_pct; completed items `status = 'done'`, others `'active'` |
-| `matches` | `matches` | played_at to ISO UTC; map via lookup; mode from the map; result kept as-is; replay_code from `match_context` if present; `patch_id` = latest patch at played_at; `reviewed_at` null |
-| `matches.main_hero_id` | `match_heroes` | One row, `ordinal = 0`, part_id null, goal_id = the mapped focus_item_id |
-| `matches.focus_*` | `goal_results` | One row on that match_hero when focus_item_id is set: correct, total, note = focus_note. No focus, no row |
-| `matches.note_play_differently` | `legacy_notes` (new, see Gaps) | Raw text kept; turned into suggested cues later |
-| `cards` (Phase 2) | `cues` | body to then_text, if_text built from scope ("On Circuit Royal"); hero_id to me_ref, map_id to map_id, vs_hero_id to enemy_ref; due to due_at; stability to interval_days; ease 2.5; `state = 'learning'`; author_id = you |
-| `card_reviews` | `cue_grades` | applied to applied, partly to late, missed to missed, didn't come up to not_seen |
-| `match_heroes` (Phase 4) | `match_heroes` / `match_others` | is_mine rows become extra match_heroes (ordinal by order); ally/enemy rows become match_others with side |
-| `match_context.rank_tier` | `rank_snapshots` | `source = 'self'`, taken_at = played_at |
-| `match_context` leavers, mental | (none) | Kept in `legacy_notes.extra` as JSON; see Gaps |
+| (none) | `users` | One row for you: email, display_name, tz, `track_results = 1` |
+| `heroes`, `maps` | `heroes`, `maps` (shared) | Not copied. Seeded by migration 0007 with ids derived from slugs (`scripts/lib/ref.mjs`), so the import computes them without reading the database. A name missing from the seed stops the run |
+| `seasons` | (none) | Dropped. `patch_id` stays null until `game_patches` is seeded |
+| `practice_items` | `goals` | title; hero_id to `scope_kind 'hero'`, role to `'group'` + the system role group, neither to `'all'`; success_def, failure_def to success_text, failure_text; goal_pct to target_pct; `status 'active'` |
+| `practice_items.direction`, `short_name` | (none) | Dropped. Direction is display-only in the old code and every "decrease" title already starts "Don't" |
+| `matches` | `matches` | played_on + created_at to `played_at` (below); `mode` from the map; W, L, D to win, loss, draw; format, competitive, stack_size copied; `reviewed_at` null |
+| `matches.main_hero_id`, `focus_item_id` | `match_heroes` | One row, `ordinal 0`, `goal_id` = the mapped item |
+| `matches.focus_correct`, `focus_total`, `focus_note` | `goal_results` | Only when focus_total is set (new rows require counts). A chosen-but-uncounted focus keeps just `match_heroes.goal_id`, and its focus note goes into `legacy_note` |
+| `match_opponents` | `match_others` | `side 'enemy'` |
+| `cards` | `cues` | then_text = body; if_text from kind: map "On <map>", matchup "Vs <hero>", general "Playing <hero>"; me_ref = hero; map_id or enemy_ref from the target |
+| card schedule | `cues.state` | Every card comes in as `learning` with no due date, whatever its old status. The old tracker graduated a card after two days of "applied"; Overlearn needs three "automatic" grades on separate days, which no old card has |
+| ungraded games | `cue_grade_gaps` | One row per imported game that a card's scope matches (same hero; same map or enemy for map and matchup cards), played after the card was written, other than its source game, with no grade. `old_status` is the card's old state in that game (`scheduled` = graduated early). A gap stays open until the cue is graded in that game, and keeps the game incomplete |
+| `card_reviews` | `cue_grades` | applied to applied, partly to late, missed to missed, na to not_seen, again to missed |
+| `cards.source_match_id` | `lessons` | `kind 'new'` for the first map or matchup card written from each game |
+| `matches.note` | `matches.legacy_note` | Raw text kept. Notes never reviewed (`note_reviewed_at` null) also become `state 'suggested'` cues via the legacy `guessLessons()` split |
 
-## Gaps: what the old data lacks
+**played_at.** If `created_at`, in your time zone, falls on `played_on`, the game was logged right after it was played, so that instant is used. Otherwise noon on `played_on` in your time zone. Stored in UTC; the verify script checks no game moved to another day.
 
-The rule throughout: missing stays missing. Never invent a grade, a check-in or a lesson to satisfy a rule that only the review flow enforces.
+## Gaps
+
+Missing stays missing: the import never invents a grade, a check-in or a lesson. The review-flow rules live in code, not constraints, so unreviewed legacy matches are valid rows.
 
 | Gap | Handling |
 | --- | --- |
-| No lesson, no cue grades per match | Imported matches keep `reviewed_at` null and `source = 'owdb'`. The review queue and completeness stats skip legacy matches; you can still open one and review it by choice |
-| Free-text "play differently" notes | New table `legacy_notes (match_id, body, extra)`. A one-time page splits lines into `cues` with `state = 'suggested'`, which you accept, edit or skip, like the old Phase 2 "old notes review" |
-| No affect | No `checkins` rows. The old 1–5 mental rating is one axis and can't be placed on the 5x5 grid honestly, so it stays in `extra` |
-| W/L | Copied as-is. Lists never show it anyway, and `track_results = 1` on your user only |
-| queue (comp_5v5, comp_6v6, qp) and stack_size | The new `matches` has no home for them. Recommended: add both columns to Overlearn now, since every player will want those splits |
-| direction (build or break) | No column on `goals`. Prefix the title ("Stop: waving into crowds") or add a column; your call |
-| Ungraded cards | Fine as-is: no `cue_grades` row means it never came up |
-| Old replay codes | Copied, but most are past a wiping patch; the deadline logic marks them expired automatically |
-| No `match_heroes.part_id` | Left null (the column is nullable) |
+| No review in the new sense | `reviewed_at` stays null. The review queue and completeness stats must skip `source = 'owdb'` matches |
+| No affect | No `checkins` rows |
+| W/L | Copied; lists never show it |
+| No replay codes, ranks or patches | Left null |
+| No map parts | `part_id` null |
 
-**Legacy marking.** Add two columns to each table the import writes: `source TEXT NOT NULL DEFAULT 'app'` and `source_id TEXT`, with `UNIQUE (source, source_id)`. That marks imported rows, makes them easy to filter or delete as a group, and gives the upsert a conflict target.
+## Migrations
 
-## Export
+- `0006_match_context_and_source.sql`: `matches.format`, `competitive`, `stack_size` (nullable, useful for every player), `matches.legacy_note`, and `source` on matches, goals and cues. Child rows follow their parent and cascade on delete.
+- `0007_seed_ow2_reference.sql`: the game, 54 heroes, 31 maps and the three role groups, generated from the legacy seed by `scripts/gen-reference-seed.mjs`. A test fails if the file drifts from the generator.
 
-One command dumps ow-db as a plain SQL file, which you then load into a local SQLite file the script can read with no network.
+## Reruns
 
-```bash
-npx wrangler d1 export ow-db --remote --output=ow-db.sql
-sqlite3 owdb.sqlite < ow-db.sql
-```
+Every statement is an upsert on the deterministic id. History rows (matches, match_heroes, goal_results, match_others, cue_grades) are refreshed from ow-db on each run. Goals and cues are insert-only (`ON CONFLICT DO NOTHING`), because you keep editing them in Overlearn. Rows deleted from ow-db after a run stay in Overlearn; `--replace` starts over, but only before you've used the imported goals and cues (deleting a goal that an app match points at fails).
 
-- The export briefly holds the database while it runs; at your size that is seconds, but don't log a game during it.
-- Keep `ow-db.sql` out of git (it has your notes) and store it in a private R2 bucket as the rollback copy.
-- D1 Time Travel already keeps 30 days of point-in-time restores, so the dump is for reading, not for safety of the old site.
-
-## Import script
-
-`scripts/import-owdb.mjs` reads `owdb.sqlite`, writes `import.sql`, and prints a report. It never talks to D1 itself; wrangler applies the file. That split is what makes dry runs cheap.
-
-**Stable ids.** Each new id is a ULID whose time part comes from the old row's own time (played_at, started_on) and whose random part is the first 80 bits of `sha256("owdb:<table>:<old id>")`. Same input, same id, every run, and imported games still sort by when they were played.
-
-```js
-import { createHash } from 'node:crypto';
-const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-export function stableUlid(ms, key) {
-  let n = BigInt(ms) << 80n |
-    BigInt('0x' + createHash('sha256').update(key).digest('hex').slice(0, 20));
-  let s = '';
-  for (let i = 0; i < 26; i++) { s = B32[Number(n & 31n)] + s; n >>= 5n; }
-  return s;
-}
-```
-
-**Upserts.** Every statement is `INSERT ... ON CONFLICT (source, source_id) DO UPDATE SET ...` for the fields the import owns. A rerun after fixing a mapping updates rows in place instead of duplicating them, and leaves fields you've since edited in Overlearn alone if you exclude them from the `SET`.
-
-**Steps.**
-
-1. Load lookups: old hero and map ids to new ids by slug, patches by date. Any miss goes in the report and the script exits non-zero before writing.
-2. Upsert your `users` row, then `goals`, `cues`, `matches`, `match_heroes`, `goal_results`, `cue_grades`, `match_others`, `rank_snapshots`, `legacy_notes`.
-3. Convert times: a date-only value becomes noon in your `users.tz`, then UTC, so no game shifts to the wrong day.
-4. Print per-table counts (inserted vs already present) and every flagged row.
-
-**Dry run, then real run.**
-
-```bash
-node scripts/import-owdb.mjs owdb.sqlite > import.sql   # report on stderr
-npx wrangler d1 execute overlearn-db --local  --file=import.sql   # dry run
-# check the local app and the verification queries, then:
-npx wrangler d1 execute overlearn-db --remote --file=import.sql
-```
-
-D1 rejects `BEGIN`/`COMMIT` in a file, so a remote run that fails halfway can leave a partial import. Idempotency is the fix: correct the cause and run the same file again.
+D1 rejects `BEGIN`/`COMMIT` in a file, so a failed remote run can leave a partial import. Fix the cause and apply the same file again.
 
 ## Verification
 
-The import passes when these hold on the local copy, and again on remote. Put them in `scripts/verify-owdb.mjs` so the check is a command, not eyeballing.
+`scripts/verify-owdb.mjs` checks, and exits non-zero on any failure:
 
-- [ ] Row counts match: old matches = new matches where `source = 'owdb'`; practice_items = goals; cards = cues; card_reviews = cue_grades; matches with a focus = goal_results.
-- [ ] Per-goal `SUM(correct)` / `SUM(total)` match the old per-item totals (the Wuyang wave item's 177/245 is a good spot check).
-- [ ] Games per play day match, compared in your time zone, which catches any UTC shift.
-- [ ] A second run of `import.sql` reports 0 inserted and leaves `SELECT COUNT(*)` unchanged on every table.
-- [ ] No orphans: every match_heroes, goal_results and cue_grades row joins to a match owned by you.
-- [ ] A second test user reads zero of your rows through the data module (the access-rule test from the data plan).
-- [ ] The review queue and completeness stats show no legacy matches.
+- Row counts: matches, match_heroes, goals, cues from cards, cue_grades, match_others, goal_results.
+- No cue grade gap already has a grade.
+- Per-goal `SUM(correct)` / `SUM(total)` equal the old per-item totals.
+- Games per play day, in your time zone.
+- No imported match is marked reviewed; `PRAGMA foreign_key_check` is clean.
 
-After it passes, keep hayden.cool/ow read-only for a week, then point it at Overlearn or retire it.
+`test/import-owdb.test.js` runs the whole path on a fixture built from the real legacy migrations, including a second apply that must change no counts.
 
-## Concepts worth knowing
-
-- **Idempotent import.** Running it once or ten times gives the same database. Deterministic ids plus `ON CONFLICT` upserts get you there without a separate id-mapping table.
-- **Natural keys for reference data.** Old and new hero ids differ, so join on a stable name (the slug), never on the id. This is also why heroes and maps aren't copied: they're shared rows, not yours.
-- **Provenance columns.** `source` and `source_id` answer "where did this row come from" forever, and let you undo the whole import with one `DELETE ... WHERE source = 'owdb'` per table.
-- **Rules live in flows, not rows.** "One lesson per reviewed match" and "every surfaced cue graded" are checks in the review request, not table constraints, which is what lets imported matches sit unreviewed without breaking anything.
-- **Generate SQL, then apply.** Writing a file instead of calling D1 directly gives you a diffable artifact, a free dry run against `--local`, and no API tokens in the script.
+After it passes on remote, keep hayden.cool/ow read-only for a week, then point it at Overlearn or retire it.
