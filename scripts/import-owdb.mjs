@@ -60,7 +60,7 @@ function upsert(table, row, update) {
 
 // db: a node:sqlite DatabaseSync over ow-db. Returns { sql, report, userId }.
 // report.errors non-empty means the SQL must not be applied.
-export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, today, replace = false, now = Date.now() } = {}) {
+export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace = false, now = Date.now() } = {}) {
   if (!userId && (!email || !name)) throw new Error("need --email and --name, or --user-id for an existing user");
   const all = (sql, ...args) => db.prepare(sql).all(...args);
   const report = { counts: {}, flags: [], errors: [] };
@@ -68,7 +68,6 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, today, re
   const out = [];
   const emit = (table, row, update) => { out.push(upsert(table, row, update)); count(table); };
   const stamp = isoUtc(now);
-  today ??= localDate(now, LEGACY_TZ);
 
   // Reference lookups. New ids are computed from slugs, so check each old
   // name against the seeded list instead of reading the target database.
@@ -118,7 +117,11 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, today, re
     }, null);
   }
 
-  // ---- cues (cards), scheduled by replaying their grades ----
+  // ---- cues (cards) ----
+  // Every card comes in as learning, with no due date. The old tracker
+  // graduated a card after two days of "applied"; Overlearn needs three
+  // "automatic" grades on separate days, a grade the old tracker never had,
+  // so no card has met the bar yet. Old grades still come in as history.
   const cardId = (c) => stableUlid(sec(c.created_at), `${SOURCE}:cards:${c.id}`);
   const cards = all("SELECT * FROM cards ORDER BY id");
   const reviews = all(`SELECT r.*, m.played_on FROM card_reviews r JOIN matches m ON m.id = r.match_id
@@ -127,8 +130,6 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, today, re
   for (const c of cards) {
     const target = c.kind === "map" ? mapById.get(c.map_id).name
       : c.kind === "matchup" ? heroById.get(c.vs_hero_id).name : heroById.get(c.hero_id).name;
-    const s = scheduleCard(reviews.filter((r) => r.card_id === c.id), today);
-    const learned = s.status !== "learning";
     const id = cardId(c);
     cueIdByCard.set(c.id, id);
     emit("cues", {
@@ -137,11 +138,7 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, today, re
       me_ref: hero(c.hero_id),
       map_id: c.kind === "map" ? map(c.map_id) : null,
       enemy_ref: c.kind === "matchup" ? hero(c.vs_hero_id) : null,
-      // Past the old learning stage = on a review interval, which the new
-      // model calls learned; it then surfaces only when due.
-      due_at: learned ? isoUtc(zonedToUtc(s.due, 0, tz)) : null,
-      interval_days: learned ? s.interval : 1,
-      state: learned ? "learned" : "learning",
+      state: "learning",
       source: SOURCE, created_at: isoUtc(sec(c.created_at)),
     }, null);
   }
@@ -202,6 +199,34 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, today, re
     }, ["grade", "graded_at"]);
   }
 
+  // ---- cue grade gaps ----
+  // A learning cue surfaces in every game its scope matches, so each game
+  // played after a card was written, with the card's hero and (for map and
+  // matchup cards) its map or enemy, owes that cue a grade. Where ow-db has
+  // none, record the gap and the old card's status in that game: "scheduled"
+  // means the old tracker had graduated it and only offered "again".
+  const opponentsOf = new Map();
+  for (const o of opponents) opponentsOf.set(o.match_id, [...(opponentsOf.get(o.match_id) ?? []), o.hero_id]);
+  const graded = new Set(reviews.map((r) => `${r.card_id}:${r.match_id}`));
+  const order = new Map(matches.map((m, i) => [m.id, i]));
+  for (const c of cards) {
+    const cardReviews = reviews.filter((r) => r.card_id === c.id);
+    for (const m of matches) {
+      if (m.id === c.source_match_id || m.main_hero_id !== c.hero_id) continue;
+      if (playedAt(m) <= sec(c.created_at) || graded.has(`${c.id}:${m.id}`)) continue;
+      if (c.kind === "map" && m.map_id !== c.map_id) continue;
+      if (c.kind === "matchup" && !(opponentsOf.get(m.id) ?? []).includes(c.vs_hero_id)) continue;
+      const before = cardReviews.filter((r) => order.get(r.match_id) < order.get(m.id));
+      emit("cue_grade_gaps", {
+        cue_id: cueIdByCard.get(c.id), match_id: matchIds.get(m.id),
+        old_status: scheduleCard(before, m.played_on).status,
+      }, null);
+    }
+  }
+  if (report.counts.cue_grade_gaps) {
+    report.flags.push(`${report.counts.cue_grade_gaps} imported games are missing a cue grade (see cue_grade_gaps)`);
+  }
+
   // A card written from a game is that game's lesson. lessons allows one per
   // match, so the first map or matchup card wins (general ones never counted).
   const lessonFor = new Map();
@@ -253,18 +278,18 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     options: {
       email: { type: "string" }, name: { type: "string" },
       tz: { type: "string", default: LEGACY_TZ }, "user-id": { type: "string" },
-      today: { type: "string" }, replace: { type: "boolean", default: false },
+      replace: { type: "boolean", default: false },
     },
   });
   const [dbPath] = positionals;
   if (!dbPath) {
-    console.error("usage: node scripts/import-owdb.mjs <owdb.sqlite> --email <email> --name <name> [--tz <zone>] [--user-id <id>] [--today YYYY-MM-DD] [--replace] > import.sql");
+    console.error("usage: node scripts/import-owdb.mjs <owdb.sqlite> --email <email> --name <name> [--tz <zone>] [--user-id <id>] [--replace] > import.sql");
     process.exit(2);
   }
   const db = new DatabaseSync(dbPath, { readOnly: true });
   const { sql, report, userId } = buildImport(db, {
     email: values.email, name: values.name, tz: values.tz,
-    userId: values["user-id"], today: values.today, replace: values.replace,
+    userId: values["user-id"], replace: values.replace,
   });
   console.error(`user ${userId}`);
   for (const [t, n] of Object.entries(report.counts)) console.error(`  ${t.padEnd(16)} ${n}`);

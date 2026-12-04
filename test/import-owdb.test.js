@@ -39,8 +39,10 @@ function fixture() {
   ins.run(3, "2026-11-25", busan, "5v5_role", 0, 1, wuyang, "L", null, 1, 9, 10, null, null, unix("2026-11-26T02:30:00Z"));
   ins.run(4, "2026-11-26", busan, "5v5_role", 1, 1, orisa, "D", null, 3, null, null, null, null, unix("2026-11-27T01:00:00Z"));
   ins.run(5, "2026-10-31", ilios, "5v5_role", 1, 1, kiriko, null, null, null, null, null, null, null, csvImport);
+  // 6: Wuyang on Busan vs Orisa after both Wuyang cards exist, with no grades.
+  ins.run(6, "2026-11-28", busan, "5v5_role", 1, 1, wuyang, "W", null, null, null, null, null, null, unix("2026-11-29T01:00:00Z"));
   db.exec(`
-    INSERT INTO match_opponents (match_id, hero_id) VALUES (3, ${orisa}), (3, ${kiriko}), (4, ${wuyang});
+    INSERT INTO match_opponents (match_id, hero_id) VALUES (3, ${orisa}), (3, ${kiriko}), (4, ${wuyang}), (6, ${orisa});
     INSERT INTO cards (id, kind, hero_id, map_id, vs_hero_id, body, source_match_id, created_at) VALUES
       (1, 'map', ${wuyang}, ${busan}, NULL, 'Play the left flank', 3, ${unix("2026-11-26T02:31:00Z")}),
       (2, 'matchup', ${wuyang}, NULL, ${orisa}, 'Wait out javelin', 3, ${unix("2026-11-26T02:32:00Z")}),
@@ -54,7 +56,7 @@ function fixture() {
   return db;
 }
 
-const opts = { email: "zero@example.com", name: "Player Zero", today: "2026-12-04", now: Date.parse("2026-12-04T05:00:00Z") };
+const opts = { email: "zero@example.com", name: "Player Zero", now: Date.parse("2026-12-04T05:00:00Z") };
 
 test("import applies, verifies, and is idempotent", () => {
   const old = fixture();
@@ -66,7 +68,7 @@ test("import applies, verifies, and is idempotent", () => {
   const failed = verifyImport(old, db, userId).filter((c) => !c.ok);
   assert.deepEqual(failed, []);
 
-  const tables = ["users", "goals", "cues", "matches", "match_heroes", "goal_results", "match_others", "cue_grades", "lessons"];
+  const tables = ["users", "goals", "cues", "matches", "match_heroes", "goal_results", "match_others", "cue_grades", "cue_grade_gaps", "lessons"];
   const counts = () => Object.fromEntries(tables.map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n]));
   const before = counts();
   db.exec(sql);
@@ -106,17 +108,26 @@ test("field mapping", () => {
   assert.equal(get("SELECT COUNT(*) AS n FROM match_heroes WHERE goal_id IS NOT NULL").n, 4);
   assert.equal(get("SELECT note FROM goal_results WHERE correct = 177").note, "good day");
 
-  // Cards: map card applied on two play days = learned, due 7 days after the second.
+  // Cards: all learning, even one the old tracker graduated (applied on two play days).
   const busan = get("SELECT * FROM cues WHERE then_text = 'Play the left flank'");
-  assert.equal(busan.state, "learned");
+  assert.equal(busan.state, "learning");
   assert.equal(busan.if_text, "On Busan");
   assert.equal(busan.map_id, mapId("Busan"));
-  assert.equal(busan.due_at, "2026-12-03T05:00:00Z");
-  assert.equal(busan.interval_days, 7);
+  assert.equal(busan.due_at, null);
+  assert.equal(busan.interval_days, 1);
   const orisa = get("SELECT * FROM cues WHERE then_text = 'Wait out javelin'");
   assert.equal(orisa.state, "learning");
   assert.equal(orisa.enemy_ref, heroId("Orisa"));
   assert.equal(get("SELECT if_text FROM cues WHERE then_text = 'Breathe between fights'").if_text, "Playing Kiriko");
+
+  // Gaps: game 6 matches both Wuyang cards and has no grades. The Busan card
+  // was graduated then (scheduled); the Orisa one had lapsed back to learning.
+  // Their own source game (3) and other heroes' games (4, Orisa) owe nothing.
+  assert.deepEqual(all(`SELECT c.then_text, m.played_at, g.old_status FROM cue_grade_gaps g
+    JOIN cues c ON c.id = g.cue_id JOIN matches m ON m.id = g.match_id ORDER BY c.then_text`), [
+    { then_text: "Play the left flank", played_at: "2026-11-29T01:00:00Z", old_status: "scheduled" },
+    { then_text: "Wait out javelin", played_at: "2026-11-29T01:00:00Z", old_status: "learning" },
+  ]);
 
   // Grades: again -> missed, na -> not_seen.
   assert.deepEqual(all("SELECT grade FROM cue_grades ORDER BY graded_at").map((r) => r.grade), ["not_seen", "applied", "applied", "missed"]);
@@ -144,5 +155,5 @@ test("--replace clears imported rows first", () => {
   db.exec(buildImport(old, opts).sql);
   old.exec("DELETE FROM match_opponents WHERE match_id = 4");
   db.exec(buildImport(old, { ...opts, replace: true }).sql);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM match_others").get().n, 2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM match_others").get().n, 3);
 });

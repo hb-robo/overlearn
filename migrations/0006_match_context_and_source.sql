@@ -15,10 +15,29 @@ ALTER TABLE matches ADD COLUMN legacy_note TEXT;
 -- Where a row came from. Child rows (match_heroes, goal_results,
 -- match_others, cue_grades, lessons) follow their parent, so only the three
 -- parents carry it. The review queue and completeness stats skip
--- source = 'owdb' matches; DELETE ... WHERE source = 'owdb' undoes the import.
+-- source = 'owdb' matches, except for open cue_grade_gaps (below);
+-- DELETE ... WHERE source = 'owdb' undoes the import.
 ALTER TABLE matches ADD COLUMN source TEXT NOT NULL DEFAULT 'app'
   CHECK (source IN ('app', 'owdb'));
 ALTER TABLE goals ADD COLUMN source TEXT NOT NULL DEFAULT 'app'
   CHECK (source IN ('app', 'owdb'));
 ALTER TABLE cues ADD COLUMN source TEXT NOT NULL DEFAULT 'app'
   CHECK (source IN ('app', 'owdb'));
+
+-- Imported games that owe a cue a grade. The old tracker graduated a card
+-- after two days of "applied" and then only offered "again" until it was
+-- due, so games played while it was graduated (or where a grade was left
+-- blank) have none. Under Overlearn's rules the cue was still learning and
+-- would have surfaced. old_status is the old card's state in that game:
+-- 'scheduled' = graduated early, 'learning' or 'due' = left blank.
+-- A gap is open while no cue_grades row exists for the same (cue, match);
+-- grading the cue in that game closes it. An imported game with an open
+-- gap counts as incomplete.
+CREATE TABLE cue_grade_gaps (
+  cue_id TEXT NOT NULL REFERENCES cues (id) ON DELETE CASCADE,
+  match_id TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+  old_status TEXT NOT NULL CHECK (old_status IN ('learning', 'scheduled', 'due')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  PRIMARY KEY (cue_id, match_id)
+);
+CREATE INDEX cue_grade_gaps_match_idx ON cue_grade_gaps (match_id);
