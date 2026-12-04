@@ -25,7 +25,7 @@ npx wrangler d1 export overlearn-prod --env prod --remote --output=prod.sql && s
 node scripts/verify-owdb.mjs owdb.sqlite prod.sqlite --email you@example.com
 ```
 
-Options: `--tz` (default `America/New_York`, the zone the old tracker logged dates in), `--user-id` to attach to an existing Overlearn user instead of creating one, `--today` to pin the date card schedules are computed for, `--replace` to delete earlier imported rows first.
+Options: `--tz` (default `America/New_York`, the zone the old tracker logged dates in), `--user-id` to attach to an existing Overlearn user instead of creating one, `--replace` to delete earlier imported rows first.
 
 ## Old schema
 
@@ -59,7 +59,8 @@ Import order follows foreign keys: user, goals, cues, matches, match children, g
 | `matches.focus_correct`, `focus_total`, `focus_note` | `goal_results` | Only when focus_total is set (new rows require counts). A chosen-but-uncounted focus keeps just `match_heroes.goal_id`, and its focus note goes into `legacy_note` |
 | `match_opponents` | `match_others` | `side 'enemy'` |
 | `cards` | `cues` | then_text = body; if_text from kind: map "On <map>", matchup "Vs <hero>", general "Playing <hero>"; me_ref = hero; map_id or enemy_ref from the target |
-| card schedule | `cues.due_at`, `interval_days`, `state` | The legacy `scheduleCard()` replays the card's grades as of import day. Still learning stays `learning`; past learning (on a review interval) becomes `learned` with its due date and interval, so it surfaces only when due |
+| card schedule | `cues.state` | Every card comes in as `learning` with no due date, whatever its old status. The old tracker graduated a card after two days of "applied"; Overlearn needs three "automatic" grades on separate days, which no old card has |
+| ungraded games | `cue_grade_gaps` | One row per imported game that a card's scope matches (same hero; same map or enemy for map and matchup cards), played after the card was written, other than its source game, with no grade. `old_status` is the card's old state in that game (`scheduled` = graduated early). A gap stays open until the cue is graded in that game, and keeps the game incomplete |
 | `card_reviews` | `cue_grades` | applied to applied, partly to late, missed to missed, na to not_seen, again to missed |
 | `cards.source_match_id` | `lessons` | `kind 'new'` for the first map or matchup card written from each game |
 | `matches.note` | `matches.legacy_note` | Raw text kept. Notes never reviewed (`note_reviewed_at` null) also become `state 'suggested'` cues via the legacy `guessLessons()` split |
@@ -94,6 +95,7 @@ D1 rejects `BEGIN`/`COMMIT` in a file, so a failed remote run can leave a partia
 `scripts/verify-owdb.mjs` checks, and exits non-zero on any failure:
 
 - Row counts: matches, match_heroes, goals, cues from cards, cue_grades, match_others, goal_results.
+- No cue grade gap already has a grade.
 - Per-goal `SUM(correct)` / `SUM(total)` equal the old per-item totals.
 - Games per play day, in your time zone.
 - No imported match is marked reviewed; `PRAGMA foreign_key_check` is clean.

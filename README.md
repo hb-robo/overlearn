@@ -30,6 +30,7 @@ test/           node --test
 | [Infrastructure](docs/plans/03-infrastructure.md) | [link](https://claude.ai/artifact/YVx1uNU9xmxQNGCkDL9SsV) |
 | [Data plan](docs/plans/04-data-plan.md) | [link](https://claude.ai/artifact/3gn7TLGHrHKsNqXh7K8Se3) |
 | [Player zero import](docs/plans/05-player-zero-import.md) | [link](https://claude.ai/artifact/G9RwEGisD2LGUdgQFRwgFs) |
+| [Business model](docs/plans/06-business-model.md) | [link](https://claude.ai/artifact/K1CFVVkq4RXimeehLTUd81) |
 | Game log + review sketch ([source](docs/design/game-log-sketch/)) | [link](https://claude.ai/artifact/BkNz9gFWkKkKm14pnPejgr) |
 
 ## Develop

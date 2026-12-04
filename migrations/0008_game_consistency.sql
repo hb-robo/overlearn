@@ -133,6 +133,18 @@ BEGIN
   SELECT RAISE(ABORT, 'cue_grades: cue is from another game than the match');
 END;
 
+-- cue_grade_gaps
+CREATE TRIGGER cue_grade_gaps_game_ins BEFORE INSERT ON cue_grade_gaps
+FOR EACH ROW WHEN (SELECT game_id FROM cues WHERE id = NEW.cue_id) IS NOT (SELECT game_id FROM matches WHERE id = NEW.match_id)
+BEGIN
+  SELECT RAISE(ABORT, 'cue_grade_gaps: cue is from another game than the match');
+END;
+CREATE TRIGGER cue_grade_gaps_game_upd BEFORE UPDATE OF cue_id, match_id ON cue_grade_gaps
+FOR EACH ROW WHEN (SELECT game_id FROM cues WHERE id = NEW.cue_id) IS NOT (SELECT game_id FROM matches WHERE id = NEW.match_id)
+BEGIN
+  SELECT RAISE(ABORT, 'cue_grade_gaps: cue is from another game than the match');
+END;
+
 -- lessons
 CREATE TRIGGER lessons_game_ins BEFORE INSERT ON lessons
 FOR EACH ROW WHEN (SELECT game_id FROM cues WHERE id = NEW.cue_id) IS NOT (SELECT game_id FROM matches WHERE id = NEW.match_id)

@@ -68,6 +68,7 @@ Every table also has `id` and `created_at`; owned tables have `user_id` and `upd
 | note_mentions | goal_result_id, kind (hero, map, part), entity_id | extracted at save time |
 | cues | user_id, game_id, author_id, source_cue_id, if_text, then_text, me_ref, map_id, part_id, ally_ref, enemy_ref, due_at, interval_days, ease, automatic_streak, state (suggested, learning, learned), archived_at | each `_ref` is a hero or group; null = any |
 | cue_grades | cue_id, match_id, grade (missed, late, applied, automatic, not_seen), graded_at | not_seen never moves the schedule |
+| cue_grade_gaps | cue_id, match_id, old_status (learning, scheduled, due) | imported games that owe a cue a grade; open until graded, and the game counts as incomplete |
 | lessons | match_id (unique), cue_id, kind (new, sharpen), before_if, before_then | exactly one per reviewed match |
 
 ### Mental
@@ -87,7 +88,7 @@ Every table also has `id` and `created_at`; owned tables have `user_id` and `upd
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| entitlements | user_id, plan, status, current_period_end, provider, provider_customer_id, provider_subscription_id | the app checks this, never the provider |
+| entitlements | user_id, plan, status, current_period_end, provider, provider_customer_id, provider_subscription_id | the app checks this, never the provider. provider = 'stripe' (Stripe Managed Payments, decided 2026-12-04). plan covers the coach tiers and the yearly supporter plan. Ko-fi tips never create a row. The Academy tier will need an entitlement owned by a coach group, not a single user_id. |
 | webhook_events | provider, event_id (unique), received_at, processed_at | idempotency |
 
 ## Access rules

@@ -45,6 +45,8 @@ export function verifyImport(oldDb, newDb, userId, tz = LEGACY_TZ) {
     perDay(oldDb.prepare("SELECT played_on FROM matches").all().map((r) => r.played_on)),
     perDay(newDb.prepare(`SELECT played_at FROM matches WHERE ${mine}`).all().map((r) => localDate(Date.parse(r.played_at), tz))));
 
+  check("cue grade gaps have no grade", 0, one(newDb, `SELECT COUNT(*) FROM cue_grade_gaps g JOIN cue_grades r
+    ON r.cue_id = g.cue_id AND r.match_id = g.match_id WHERE g.match_id IN (${myMatches})`));
   check("legacy matches unreviewed", 0, one(newDb, `SELECT COUNT(*) FROM matches WHERE ${mine} AND reviewed_at IS NOT NULL`));
   check("foreign keys", 0, newDb.prepare("PRAGMA foreign_key_check").all().length);
   return checks;
