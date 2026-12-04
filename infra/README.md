@@ -34,3 +34,9 @@ then from the repo root: `npm run db:migrate:staging && npm run deploy:staging`.
 
 Fallback if HCP's free tier changes: an R2 bucket via the `s3` backend and
 `terraform init -migrate-state` (no locking, so use a CI concurrency group).
+
+## CI
+
+After the first manual apply, GitHub Actions runs plan on PRs and apply on
+deploy (`.github/workflows/`, setup in `docs/ci.md`). Commit each env's
+`.terraform.lock.hcl` so CI uses the same provider build.

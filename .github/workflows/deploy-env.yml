@@ -1,0 +1,107 @@
+# One environment's deploy, called by deploy.yml. Order matters:
+# infra first (the database must exist), then migrations (the schema the new
+# code expects), then code.
+name: Deploy one environment
+
+on:
+  workflow_call:
+    inputs:
+      env:
+        description: staging or prod (Terraform dir and wrangler --env)
+        type: string
+        required: true
+      github_environment:
+        type: string
+        required: true
+      url:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.github_environment }}
+      url: ${{ inputs.url }}
+    # One deploy per environment at a time, and never cancel one halfway
+    # through a migration. HCP also locks state; this just avoids waiting on it.
+    concurrency:
+      group: deploy-${{ inputs.env }}
+      cancel-in-progress: false
+    env:
+      TF_DIR: infra/envs/${{ inputs.env }}
+      TF_IN_AUTOMATION: "1"
+      TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
+      TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Only deploy prod from commits on main
+        if: inputs.env == 'prod'
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$GITHUB_SHA is not on main. Merge first, then tag."; exit 1; }
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      # --- Terraform: long-lived resources (D1, R2) ---
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - run: terraform -chdir="$TF_DIR" init -input=false
+      - name: Plan
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_TERRAFORM_TOKEN }}
+        run: terraform -chdir="$TF_DIR" plan -input=false -out=tfplan
+      # Deleting or replacing a D1 database deletes its data. Refuse any plan
+      # that would delete something; do that by hand, on purpose.
+      - name: Refuse destructive plans
+        run: |
+          deletes=$(terraform -chdir="$TF_DIR" show -json tfplan \
+            | jq -r '.resource_changes[]? | select(.change.actions | index("delete")) | .address')
+          if [ -n "$deletes" ]; then
+            echo "::error::Plan deletes or replaces: $deletes"
+            exit 1
+          fi
+      - name: Apply
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_TERRAFORM_TOKEN }}
+        run: terraform -chdir="$TF_DIR" apply -input=false tfplan
+
+      # wrangler.toml holds the D1 id by hand; fail loudly if it drifted from
+      # what Terraform manages, instead of migrating the wrong database.
+      - name: Check wrangler.toml D1 id
+        run: |
+          want=$(terraform -chdir="$TF_DIR" output -raw d1_database_id)
+          grep -q "database_name = \"overlearn-${{ inputs.env }}\", database_id = \"$want\"" wrangler.toml \
+            || { echo "::error::wrangler.toml [env.${{ inputs.env }}] database_id should be $want"; exit 1; }
+
+      # --- Wrangler: schema, then code ---
+      - name: Apply D1 migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEPLOY_TOKEN }}
+        run: npm run db:migrate:${{ inputs.env }}
+      - name: Deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEPLOY_TOKEN }}
+        run: npm run deploy:${{ inputs.env }}
+
+      - name: Smoke test /healthz
+        run: |
+          for i in 1 2 3 4 5 6; do
+            body=$(curl -fsS "${{ inputs.url }}/healthz") && echo "$body" | grep -q '"ok":true' && { echo "$body"; exit 0; }
+            sleep 10
+          done
+          echo "::error::${{ inputs.url }}/healthz did not return ok"; exit 1
