@@ -1,11 +1,17 @@
 -- Logging (quick log) and practice (review). Rules such as "one lesson per
 -- reviewed match" and "every surfaced cue graded" live in the review flow,
 -- not in constraints, so legacy imports can sit unreviewed.
+--
+-- Every practice row carries game_id, so a goal or cue scoped to "any" still
+-- belongs to one game and lists filter without joining through maps. SQLite
+-- can't check with a foreign key that a cue's hero is from the cue's game;
+-- the triggers in 0008 do.
 
 CREATE TABLE goals (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   assigned_by TEXT REFERENCES users (id) ON DELETE SET NULL,
+  game_id TEXT NOT NULL REFERENCES games (id),
   scope_kind TEXT NOT NULL CHECK (scope_kind IN ('all', 'group', 'hero')),
   scope_ref TEXT, -- hero_groups.id or heroes.id; NULL when scope_kind = 'all'
   title TEXT NOT NULL,
@@ -19,22 +25,28 @@ CREATE TABLE goals (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
   CHECK ((scope_kind = 'all') = (scope_ref IS NULL))
 );
-CREATE INDEX goals_user_idx ON goals (user_id, status);
+CREATE INDEX goals_user_idx ON goals (user_id, game_id, status);
 
 CREATE TABLE matches (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  game_id TEXT NOT NULL REFERENCES games (id),
   played_at TEXT NOT NULL,
   map_id TEXT NOT NULL REFERENCES maps (id),
-  mode TEXT NOT NULL,
+  -- Usually the map's mode; separate because arcade modes reuse maps.
+  mode_id TEXT NOT NULL REFERENCES game_modes (id),
   result TEXT CHECK (result IN ('win', 'loss', 'draw')), -- only if users.track_results
   replay_code TEXT,
   patch_id TEXT REFERENCES game_patches (id),
   reviewed_at TEXT,
+  -- Game-specific, display-only details as a JSON object (e.g. Deadlock
+  -- souls), checked against the game module in src/games/. Anything that is
+  -- filtered, scoped or aggregated on gets a real column or lookup instead.
+  ext TEXT CHECK (ext IS NULL OR (json_valid(ext) AND json_type(ext) = 'object')),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
-CREATE INDEX matches_user_played_idx ON matches (user_id, played_at DESC);
+CREATE INDEX matches_user_played_idx ON matches (user_id, game_id, played_at DESC);
 
 -- One row per hero played. The goal lives here, not on matches.
 CREATE TABLE match_heroes (
@@ -42,6 +54,7 @@ CREATE TABLE match_heroes (
   match_id TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
   hero_id TEXT NOT NULL REFERENCES heroes (id),
   part_id TEXT REFERENCES map_parts (id),
+  position_id TEXT REFERENCES game_positions (id), -- e.g. Deadlock lane
   goal_id TEXT REFERENCES goals (id),
   ordinal INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
@@ -84,6 +97,7 @@ CREATE TABLE cues (
   user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   author_id TEXT REFERENCES users (id) ON DELETE SET NULL,
   source_cue_id TEXT REFERENCES cues (id) ON DELETE SET NULL,
+  game_id TEXT NOT NULL REFERENCES games (id),
   if_text TEXT NOT NULL,
   then_text TEXT NOT NULL,
   me_ref TEXT,
@@ -101,7 +115,7 @@ CREATE TABLE cues (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
-CREATE INDEX cues_due_idx ON cues (user_id, state, due_at);
+CREATE INDEX cues_due_idx ON cues (user_id, game_id, state, due_at);
 
 CREATE TABLE cue_grades (
   id TEXT PRIMARY KEY,

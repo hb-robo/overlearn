@@ -19,7 +19,7 @@
 import { parseArgs } from "node:util";
 import { DatabaseSync } from "node:sqlite";
 import { stableUlid } from "./lib/ulid.mjs";
-import { heroId, mapId, roleGroupId, slugify } from "./lib/ref.mjs";
+import { formatId, gameId, heroId, mapId, modeId, roleGroupId, slugify } from "./lib/ref.mjs";
 import { guessLessons } from "./lib/guess-lessons.mjs";
 import { isoUtc, localDate, zonedToUtc } from "./lib/time.mjs";
 import { legacyPairs } from "./gen-reference-seed.mjs";
@@ -69,6 +69,7 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, today, re
   const emit = (table, row, update) => { out.push(upsert(table, row, update)); count(table); };
   const stamp = isoUtc(now);
   today ??= localDate(now, LEGACY_TZ);
+  const game = gameId(); // ow-db only ever held Overwatch 2
 
   // Reference lookups. New ids are computed from slugs, so check each old
   // name against the seeded list instead of reading the target database.
@@ -112,7 +113,7 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, today, re
   for (const i of all("SELECT * FROM practice_items ORDER BY id")) {
     const scope = i.hero_id ? ["hero", hero(i.hero_id)] : i.role ? ["group", roleGroupId(i.role)] : ["all", null];
     emit("goals", {
-      id: goalId(i.id), user_id: userId, scope_kind: scope[0], scope_ref: scope[1],
+      id: goalId(i.id), user_id: userId, game_id: game, scope_kind: scope[0], scope_ref: scope[1],
       title: i.title, success_text: i.success_def, failure_text: i.failure_def,
       target_pct: i.goal_pct, status: "active", source: SOURCE,
     }, null);
@@ -132,7 +133,7 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, today, re
     const id = cardId(c);
     cueIdByCard.set(c.id, id);
     emit("cues", {
-      id, user_id: userId, author_id: userId,
+      id, user_id: userId, author_id: userId, game_id: game,
       if_text: IF_TEXT[c.kind](target), then_text: c.body.trim(),
       me_ref: hero(c.hero_id),
       map_id: c.kind === "map" ? map(c.map_id) : null,
@@ -163,13 +164,13 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, today, re
     if (m.focus_item_id !== null && !counted) report.flags.push(`match ${m.id} (${m.played_on}): focus chosen but never counted; no goal_results row`);
 
     emit("matches", {
-      id, user_id: userId, played_at: isoUtc(playedAt(m)),
-      map_id: map(m.map_id), mode: mapById.get(m.map_id).mode_type.toLowerCase(),
+      id, user_id: userId, game_id: game, played_at: isoUtc(playedAt(m)),
+      map_id: map(m.map_id), mode_id: modeId(mapById.get(m.map_id).mode_type),
       result: RESULT[m.result] ?? null,
-      format: m.format, competitive: m.competitive, stack_size: m.stack_size,
+      format_id: m.format ? formatId(m.format) : null, competitive: m.competitive, stack_size: m.stack_size,
       legacy_note: legacyNote, source: SOURCE,
       created_at: isoUtc(ms), updated_at: stamp,
-    }, ["played_at", "map_id", "mode", "result", "format", "competitive", "stack_size", "legacy_note", "updated_at"]);
+    }, ["played_at", "map_id", "mode_id", "result", "format_id", "competitive", "stack_size", "legacy_note", "updated_at"]);
 
     const mhId = stableUlid(ms, `${SOURCE}:match_heroes:${m.id}`);
     emit("match_heroes", {
@@ -227,7 +228,7 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, today, re
       const heroName = heroById.get(m.main_hero_id).name;
       emit("cues", {
         id: stableUlid(sec(m.created_at), `${SOURCE}:note:${m.id}:${i}`),
-        user_id: userId, author_id: userId,
+        user_id: userId, author_id: userId, game_id: game,
         if_text: IF_TEXT[kind](mapRow?.name ?? vs?.name ?? heroName), then_text: l.body,
         me_ref: hero(m.main_hero_id),
         map_id: mapRow ? mapId(mapRow.name) : null, enemy_ref: vs ? heroId(vs.name) : null,

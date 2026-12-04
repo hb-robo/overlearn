@@ -92,7 +92,7 @@ test("field mapping", () => {
   ]);
 
   // played_at: sheet games at noon New York (EST = UTC-5), same-day logs keep their time.
-  const played = Object.fromEntries(all("SELECT legacy_note, played_at, result, format, competitive, stack_size FROM matches ORDER BY played_at").map((m) => [m.played_at, m]));
+  const played = Object.fromEntries(all("SELECT legacy_note, played_at, result, f.slug AS format, competitive, stack_size FROM matches LEFT JOIN game_formats f ON f.id = format_id ORDER BY played_at").map((m) => [m.played_at, m]));
   assert.ok(played["2026-11-10T17:00:00Z"], "noon EST");
   assert.ok(played["2026-10-31T16:00:00Z"], "noon EDT (UTC-4)");
   assert.ok(played["2026-11-26T02:30:00Z"], "logged the same evening");
