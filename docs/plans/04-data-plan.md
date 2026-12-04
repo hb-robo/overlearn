@@ -85,7 +85,7 @@ Every table also has `id` and `created_at`; owned tables have `user_id` and `upd
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| entitlements | user_id, plan, status, current_period_end, provider, provider_customer_id, provider_subscription_id | the app checks this, never the provider |
+| entitlements | user_id, plan, status, current_period_end, provider, provider_customer_id, provider_subscription_id | the app checks this, never the provider. provider = 'stripe' (Stripe Managed Payments, decided 2026-12-04). plan covers the coach tiers and the yearly supporter plan. Ko-fi tips never create a row. The Academy tier will need an entitlement owned by a coach group, not a single user_id. |
 | webhook_events | provider, event_id (unique), received_at, processed_at | idempotency |
 
 ## Access rules
