@@ -8,7 +8,7 @@ Dec 4, 2026 · Hayden
 
 Export ow-db once, then run one script that reads the dump and writes a SQL file of upserts into the Overlearn database, with every row owned by your user and tagged `source = 'owdb'`. IDs are derived from the old row ids, so re-running the script changes nothing. You test it against a local D1 copy first, check it with the verify script, then apply it remotely. Nothing in the old database is changed, and hayden.cool/ow keeps running until the checks pass.
 
-**Status: done, 4 Dec 2026.** Built in [PR 1](https://github.com/hb-robo/overlearn/pull/1) (import, verify, reference seed) and [PR 5](https://github.com/hb-robo/overlearn/pull/5) (tested runbook, `load-dump.mjs`), then run against the real ow-db. Every old card came in as a learning cue, and each imported game a card should have been graded in is a `cue_grade_gaps` row to grade in review. [PR 11](https://github.com/hb-robo/overlearn/pull/11) (pending) labels those rows `reason = 'import'`, next to the new `widened` gaps.
+**Status: done, 4 Dec 2026.** Built in [PR 1](https://github.com/hb-robo/overlearn/pull/1) (import, verify, reference seed) and [PR 5](https://github.com/hb-robo/overlearn/pull/5) (tested runbook, `load-dump.mjs`), then run against the real ow-db. Every old card came in as a learning cue, and each imported game a card should have been graded in is a `cue_grade_gaps` row to grade in review. [PR 11](https://github.com/hb-robo/overlearn/pull/11) labels those rows `reason = 'import'`, next to the new `widened` gaps.
 
 ## Runbook
 
@@ -133,7 +133,7 @@ Import order follows foreign keys: user, goals, cues, matches, match children, g
 | `match_opponents` | `match_others` | `side 'enemy'` |
 | `cards` | `cues` | then_text = body; if_text from kind: map "On <map>", matchup "Vs <hero>", general "Playing <hero>"; me_ref = hero; map_id or enemy_ref from the target |
 | card schedule | `cues.state` | Every card comes in as `learning` with no due date, whatever its old status. The old tracker graduated a card after two days of "applied"; Overlearn needs three "automatic" grades on separate days, which no old card has |
-| ungraded games | `cue_grade_gaps` | One row per imported game that a card's scope matches (same hero; same map or enemy for map and matchup cards), played after the card was written, other than its source game, with no grade. `old_status` is the card's old state in that game (`scheduled` = graduated early). A gap stays open until the cue is graded in that game, and keeps the game incomplete. PR 11 (pending) adds `reason = 'import'` to these rows |
+| ungraded games | `cue_grade_gaps` | One row per imported game that a card's scope matches (same hero; same map or enemy for map and matchup cards), played after the card was written, other than its source game, with no grade. `old_status` is the card's old state in that game (`scheduled` = graduated early). A gap stays open until the cue is graded in that game, and keeps the game incomplete. PR 11 adds `reason = 'import'` to these rows |
 | `card_reviews` | `cue_grades` | applied to applied, partly to late, missed to missed, na to not_seen, again to missed |
 | `cards.source_match_id` | `lessons` | `kind 'new'` for the first map or matchup card written from each game |
 | `matches.note` | `matches.legacy_note` | Raw text kept. Notes never reviewed (`note_reviewed_at` null) also become `state 'suggested'` cues via the legacy `guessLessons()` split |
