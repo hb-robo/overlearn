@@ -18,6 +18,7 @@ import * as games from "./pages/games.js";
 import * as goals from "./pages/goals.js";
 import * as log from "./pages/log.js";
 import * as login from "./pages/login.js";
+import * as about from "./pages/about.js";
 import * as review from "./pages/review.js";
 import { CLIENT_JS } from "./client.js";
 import { CSS } from "./style.js";
@@ -26,6 +27,8 @@ const ID = "([0-9A-Z]{26})";
 // [method, path pattern, handler, access]: "public" = no login needed,
 // "read" = login or PUBLIC_BROWSE, "owner" = login.
 const ROUTES = [
+  ["GET", "/", about.home, "public"],
+  ["GET", "/methods", about.methods, "public"],
   ["GET", "/login", login.form, "public"],
   ["POST", "/login", login.submit, "public"],
   ["POST", "/logout", login.logout, "public"],
@@ -86,7 +89,6 @@ export default {
     }
     if (url.pathname === "/games/new") return redirect("/log");
 
-    if (url.pathname === "/") return redirect((await currentUser(request, env)) ? "/log" : "/games");
     const { route, params, pathMatched } = match(request.method, url.pathname.replace(/\/+$/, "") || "/");
     if (!route) return new Response(pathMatched ? "Method not allowed" : "Not found", { status: pathMatched ? 405 : 404 });
     if (request.method === "POST" && !sameOrigin(request)) return new Response("Cross-site form posts are refused.", { status: 403 });

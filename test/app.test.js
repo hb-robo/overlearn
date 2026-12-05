@@ -401,3 +401,20 @@ test("check-ins save and list on their own", async () => {
   r = await req("/checkins/new", { method: "POST", form: { created_at: "2026-12-03T20:00", phase: "now", affect: "9,9", in_control: "" } });
   assert.equal(r.status, 400);
 });
+
+test("home and methods pages are public and cite their sources", async () => {
+  const { req } = setup();
+  const home = await req("/");
+  assert.equal(home.status, 200);
+  assert.match(home.text, /Practice past correct\./);
+  assert.match(home.text, /href="\/methods#if-then-cues"/);
+  const m = await req("/methods");
+  assert.equal(m.status, 200);
+  for (const id of ["overlearning", "if-then-cues", "spacing", "process-goals", "automaticity", "self-review", "affect", "sources"]) {
+    assert.match(m.text, new RegExp(`id="${id}"`));
+  }
+  // Every external link is https.
+  const hrefs = [...m.text.matchAll(/href="(https?:[^"]+)"/g)].map((x) => x[1]).filter((u) => !u.includes("fonts.googleapis"));
+  assert.ok(hrefs.length >= 17);
+  for (const u of hrefs) assert.match(u, /^https:\/\//);
+});
