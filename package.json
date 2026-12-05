@@ -10,7 +10,8 @@
     "db:migrate:staging": "wrangler d1 migrations apply overlearn-staging --env staging --remote",
     "db:migrate:prod": "wrangler d1 migrations apply overlearn-prod --env prod --remote",
     "test": "node --test test/*.test.js",
-    "hash-password": "node scripts/hash-password.mjs"
+    "hash-password": "node scripts/hash-password.mjs",
+    "set-password": "node scripts/set-password.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.131.1"
