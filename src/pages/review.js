@@ -7,7 +7,8 @@ import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime } from "../lib/time.js";
 import { GRADES } from "../data/cues.js";
 import { goalsForPicking } from "../data/goals.js";
-import { getMatch, pickGoal, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
+import { cueRates, getMatch, pickGoal, recentGoalNotes, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
+import { mentions } from "../lib/match.js";
 import { cueScope, cueSentence, cueSource, lessonSummary } from "./cue-bits.js";
 import { errorBox, heroName, page, partTags } from "./layout.js";
 import { moodText } from "./mood.js";
@@ -46,7 +47,62 @@ async function cuesFor(ctx, ref, m) {
   return { surfaced, rows };
 }
 
-function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null, values = null }) {
+// History the hints need: recent notes per goal and, per cue, how often
+// its situation came up in other graded games.
+async function hintData(ctx, m, cues) {
+  const notes = {};
+  for (const h of m.heroes) {
+    const goalId = h.goal_id;
+    if (goalId && !notes[goalId]) notes[goalId] = await recentGoalNotes(ctx.db, goalId, m.id);
+  }
+  return { notes, rates: await cueRates(ctx.db, cues.map((c) => c.id), m.id) };
+}
+
+// Things in this game a goal note can name, each with the words that count
+// as naming it and what a drafted cue would scope to.
+function noteEntities(ref, m, aliases, heroId) {
+  const words = (id, name) => [name, ...(aliases.get(id) ?? []).filter((a) => a.length >= 3)];
+  const out = [];
+  for (const o of m.others) {
+    const name = ref.name(o.hero_id);
+    out.push({ key: `${o.side}:${o.hero_id}`, terms: words(o.hero_id, name), label: `${o.side === "ally" ? "with" : "vs"} ${name}`, draft: { me: heroId, [o.side]: o.hero_id } });
+  }
+  out.push({ key: `map:${m.map_id}`, terms: words(m.map_id, ref.name(m.map_id)), label: `on ${ref.name(m.map_id)}`, draft: { me: heroId, map: "1" } });
+  for (const pid of new Set(m.heroes.flatMap((h) => h.parts))) {
+    const label = ref.name(pid);
+    if (/^R\d+$/.test(label)) continue; // rounds aren't named in notes
+    out.push({ key: `part:${pid}`, terms: [label], label: `on ${ref.name(m.map_id)} ${label}`, draft: { me: heroId, map: "1", part: pid } });
+  }
+  return out;
+}
+
+function splitHints(ref, m, h, note, past, tz) {
+  if (!past?.length) return "";
+  const aliases = new Map([...ref.heroEntries, ...ref.mapEntries].map((e) => [e.id, e.aliases]));
+  return noteEntities(ref, m, aliases, h.hero_id).map((e) => {
+    const hits = past.filter((p) => p.note && mentions(p.note, e.terms));
+    if (hits.length < 2) return "";
+    return html`<div class="dashed split" data-split data-terms="${JSON.stringify(e.terms)}"${mentions(note, e.terms) ? "" : raw(" hidden")}>
+  <span class="small"><b>Same thing again?</b> Your notes on this goal named it in ${hits.length} of the last ${past.length} games:</span>
+  ${hits.slice(0, 3).map((p) => html`<span class="small muted">${fmtDateTime(p.played_at, tz)}: ${p.note}</span>`)}
+  <span class="small">If it keeps costing you, it may be its own cue.</span>
+  <button type="button" class="btn sm accent jsonly" style="align-self:flex-start" data-draft="${JSON.stringify(e.draft)}">Draft a cue: ${ref.name(h.hero_id)} ${e.label}</button>
+</div>`;
+  });
+}
+
+// Shown after a cue is graded "Didn't come up" when, counting this game,
+// its situation came up in 25% or fewer of at least 5 graded games.
+const gradeColor = (g) => (g === "missed" || g === "late" ? "var(--bad)" : g === "not_seen" ? "var(--muted)" : "var(--good)");
+
+const NARROW = { min: 5, rate: 0.25 };
+const isNarrow = (r, grade) => {
+  if (grade !== "not_seen") return false;
+  const shown = (r?.shown ?? 0) + 1;
+  return shown >= NARROW.min && (r?.cameUp ?? 0) / shown <= NARROW.rate;
+};
+
+function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null, values = null, hints = { notes: {}, rates: {} } }) {
   const tz = ctx.user.tz;
   const current = values?.grades ?? Object.fromEntries(m.grades.map((g) => [g.cue_id, g.grade]));
   const missing = reviewGaps(m, surfaced, current, m.lesson);
@@ -78,18 +134,25 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
     <div class="stepper">total<div><button type="button" class="jsonly" data-step="-1" aria-label="One fewer attempt">−</button><input type="number" min="0" name="t_${h.id}" value="${t}" inputmode="numeric" aria-label="Total" data-t><button type="button" class="jsonly" data-step="1" aria-label="One more attempt">+</button></div></div>
     <span class="ratio" data-ratio>${t ? `${Math.round((100 * c) / t)}%` : "—"}</span>
   </div>
-  <input class="field" name="note_${h.id}" value="${note}" placeholder="Note on this goal (optional): what made the misses misses?" aria-label="Note on this goal">
+  <input class="field" name="note_${h.id}" value="${note}" placeholder="Note on this goal (optional): what made the misses misses?" aria-label="Note on this goal" data-note>
+  ${g && splitHints(ref, m, h, note, hints.notes[g.id], tz)}
 </div>`;
   });
 
   // B. cues
   const cueRows = cues.map((c) => {
     const why = cueScope(ref, c).split(" · ").filter((x) => x !== "any game");
-    const owed = m.gaps.some((g) => g.cue_id === c.id && !g.closed);
-    return html`<div class="cue-row" data-cue-row>
+    const gap = m.gaps.find((g) => g.cue_id === c.id && !g.closed);
+    const owed = !!gap;
+    const r = hints.rates[c.id];
+    return html`<div class="cue-row" data-cue-row data-cue="${c.id}" data-shown="${r?.shown ?? 0}" data-came-up="${r?.cameUp ?? 0}">
   <span class="cue-text">${cueSentence(c)}</span>
-  <div class="row" style="gap:6px">${why.map((w) => html`<span class="why">${w}</span>`)}<span class="tiny mono muted">${cueSource(c)}</span>${owed ? html`<span class="tag bad">owed from the old tracker</span>` : ""}${surfaced.some((s) => s.id === c.id) ? "" : html`<span class="tag">out of scope now</span>`}</div>
+  <div class="row" style="gap:6px">${why.map((w) => html`<span class="why">${w}</span>`)}<span class="tiny mono muted">${cueSource(c)}</span>${owed ? html`<span class="tag bad">${gap.reason === "widened" ? "owed: scope widened" : "owed from the old tracker"}</span>` : ""}${surfaced.some((s) => s.id === c.id) ? "" : html`<span class="tag">out of scope now</span>`}</div>
   <div class="seg" role="radiogroup" aria-label="Grade this cue">${GRADES.map((g) => chip(`g_${c.id}`, g.value, g.label, current[c.id] === g.value))}</div>
+  <div class="dashed" data-narrow${isNarrow(r, current[c.id]) ? "" : raw(" hidden")}>
+    <span class="small"><b>May be too narrow.</b> Counting this game, its situation came up in <span data-narrow-text>${r?.cameUp ?? 0} of ${(r?.shown ?? 0) + 1}</span> games where the cue was in play. If the moment happens but looks different from how the cue describes it, rewrite the then so you'd recognize it.</span>
+    <button type="button" class="btn sm jsonly" style="align-self:flex-start" data-sharpen="${c.id}">Sharpen it</button>
+  </div>
 </div>`;
   });
 
@@ -119,10 +182,11 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   <div class="dashed" data-goal-nudge${d.me && d.map !== "1" && !d.part && !d.ally && !d.enemy ? "" : raw(" hidden")}><span class="small"><b>This saves as a goal.</b> With only your hero set, nothing in the game triggers it: it applies every game, so you count it correct/total instead of waiting for it to come up. If a goal already covers this hero, the new one queues behind it. Add a map, part, ally or enemy to make it a cue.</span></div>
 </div>`;
   const sharpen = html`<div class="builder when-sharpen" style="flex-direction:column">
-  ${gradedHere.length ? html`<span class="small muted">Pick a cue you graded above and rewrite its then.</span>
-  <div class="pick">${gradedHere.map((c) => html`<label><input type="radio" name="sharpen_cue" value="${c.id}" data-then="${c.then_text}"${values?.sharpenCue === c.id ? raw(" checked") : ""}><span class="tiny mono" style="color:${current[c.id] === "missed" || current[c.id] === "late" ? "var(--bad)" : current[c.id] === "not_seen" ? "var(--muted)" : "var(--good)"}">${GRADES.find((g) => g.value === current[c.id]).label.toLowerCase()}</span><span>${cueSentence(c)}</span></label>`)}</div>
+  <span class="small muted" data-sharpen-has${gradedHere.length ? "" : raw(" hidden")}>Pick a cue you graded above and rewrite its then.</span>
+  <span class="small muted" data-sharpen-none${gradedHere.length ? raw(" hidden") : ""}>Grade a cue in section B first, then pick it here.</span>
+  <div class="pick">${[...gradedHere, ...cues.filter((c) => !current[c.id])].map((c) => html`<label${current[c.id] ? "" : raw(" hidden")} data-sharpen-pick="${c.id}"><input type="radio" name="sharpen_cue" value="${c.id}" data-then="${c.then_text}"${values?.sharpenCue === c.id ? raw(" checked") : ""}><span class="tiny mono" data-grade-label style="color:${gradeColor(current[c.id])}">${current[c.id] ? GRADES.find((g) => g.value === current[c.id]).label.toLowerCase() : ""}</span><span>${cueSentence(c)}</span></label>`)}</div>
   <label class="lbl" for="rv-sharpen">…then, sharpened</label>
-  <input class="field" id="rv-sharpen" name="sharpen_then" value="${values?.sharpenThen ?? ""}" placeholder="the sharper version" autocomplete="off">` : html`<span class="small muted">Grade a cue in section B first, then save to pick it here.</span>`}
+  <input class="field" id="rv-sharpen" name="sharpen_then" value="${values?.sharpenThen ?? ""}" placeholder="the sharper version" autocomplete="off">
 </div>`;
   const lessonBody = html`<div class="lesson" style="display:flex;flex-direction:column;gap:12px">
   ${m.lesson && lessonSummary(ref, m.lesson)}
@@ -181,7 +245,7 @@ export async function form(ctx) {
   const { surfaced, rows } = await cuesFor(ctx, ref, m);
   const goals = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);
   const notice = ctx.url.searchParams.has("saved") ? "Saved. Not marked reviewed yet." : null;
-  return render(ctx, { ref, m, surfaced, cues: rows, goals, notice });
+  return render(ctx, { ref, m, surfaced, cues: rows, goals, notice, hints: await hintData(ctx, m, rows) });
 }
 
 const lc = (s) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -262,7 +326,7 @@ export async function save(ctx) {
 
   if (errors.length) {
     m.tilt = await tiltLine(ctx, m);
-    return render(ctx, { ref, m, surfaced, cues: rows, goals: goalsList, errors: [...new Set(errors)], values });
+    return render(ctx, { ref, m, surfaced, cues: rows, goals: goalsList, errors: [...new Set(errors)], values, hints: await hintData(ctx, m, rows) });
   }
   const hasLesson = lesson.kind !== "keep" || !!m.lesson;
   const missing = reviewGaps(m, surfaced, grades, hasLesson);

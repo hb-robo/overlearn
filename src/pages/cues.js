@@ -2,6 +2,7 @@ import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime } from "../lib/time.js";
 import { cueHistory, getCue, listCues, saveCue, STATES } from "../data/cues.js";
+import { owedAfterWidening } from "../data/matches.js";
 import { scopeOptions } from "../data/ref.js";
 import { cueScope, cueText, gradeTag, stateTag } from "./cue-bits.js";
 import { errorBox, page } from "./layout.js";
@@ -43,7 +44,9 @@ export async function show(ctx) {
   const ref = await ctx.ref();
   const h = await cueHistory(ctx.db, c.id);
   const tz = ctx.user.tz;
+  const owed = Number(ctx.url.searchParams.get("owed")) || 0;
   const body = html`
+${owed > 0 && html`<div class="notice" role="status">The wider scope fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} this cue a grade, listed below.</div>`}
 <p class="sub">${cueScope(ref, c)} · ${stateTag(c.state)}${c.archived_at ? html` <span class="tag">archived</span>` : ""}${c.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</p>
 <div class="grid2">
   <section class="panel">${cueText(c)}</section>
@@ -55,7 +58,7 @@ export async function show(ctx) {
 </div>
 ${h.gaps.length ? html`<h2>Owed grades</h2><table><tbody>${h.gaps.map((g) => html`<tr>
   <td class="num"><a href="/games/${g.match_id}/review">${fmtDateTime(g.played_at, tz)}</a></td><td>${ref.name(g.map_id)}</td>
-  <td class="faint">${g.old_status === "scheduled" ? "old tracker had graduated it" : "left blank in the old tracker"}</td></tr>`)}</tbody></table>` : ""}
+  <td class="faint">${g.reason === "widened" ? "fits the widened scope; replay still live" : g.old_status === "scheduled" ? "old tracker had graduated it" : "left blank in the old tracker"}</td></tr>`)}</tbody></table>` : ""}
 <h2>Grades</h2>
 ${h.grades.length ? html`<table><tbody>${h.grades.map((g) => html`<tr>
   <td class="num"><a href="/games/${g.match_id}">${fmtDateTime(g.played_at, tz)}</a></td><td>${ref.name(g.map_id)}</td><td class="r">${gradeTag(g.grade)}</td></tr>`)}</tbody></table>`
@@ -128,8 +131,13 @@ export async function save(ctx) {
   if (!errors.length) {
     const cue = Object.fromEntries(FIELDS.map((k) => [k, v[k] || null]));
     cue.archived = v.archived;
+    const before = ctx.params.id ? await getCue(ctx.db, ctx.user.id, ctx.params.id) : null;
     const id = await saveCue(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: ctx.params.id, cue });
-    return redirect(`/cues/${id}`);
+    // A wider scope reaches games it didn't before; the ones whose replay
+    // can still be watched now owe this cue a grade.
+    let owed = 0;
+    if (before && !cue.archived) owed = await owedAfterWidening(ctx.db, ref, ctx.game, before, await getCue(ctx.db, ctx.user.id, id));
+    return redirect(`/cues/${id}${owed ? `?owed=${owed}` : ""}`);
   }
   return cueForm(ctx, { ref, v, errors, action: ctx.params.id ? `/cues/${ctx.params.id}/edit` : "/cues/new", title: ctx.params.id ? "Edit cue" : "New cue" });
 }

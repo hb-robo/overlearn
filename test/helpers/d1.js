@@ -28,7 +28,9 @@ class Stmt {
   }
   runSync() {
     const s = this.db.prepare(this.sql);
-    return s.columns().length ? { results: s.all(...this.args).map(plain) } : (s.run(...this.args), { results: [] });
+    if (s.columns().length) return { results: s.all(...this.args).map(plain), meta: { changes: 0 } };
+    const r = s.run(...this.args);
+    return { results: [], meta: { changes: Number(r.changes) } };
   }
 }
 

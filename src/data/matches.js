@@ -191,19 +191,101 @@ export async function surfacedCues(db, ref, m) {
     .prepare("SELECT * FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'suggested' ORDER BY created_at")
     .bind(m.user_id, m.game_id)
     .all();
+  return results.filter((c) => (c.state === "learning" || !c.due_at || c.due_at <= m.played_at) && scopeMatches(ref, c, m));
+}
+
+// Does a cue's scope (me / ally / enemy / map / part) fit a match? m needs
+// heroes (with parts), others, map_id and played_at.
+export function scopeMatches(ref, c, m) {
   const mine = m.heroes.map((h) => h.hero_id);
   const allies = m.others.filter((o) => o.side === "ally").map((o) => o.hero_id);
   const enemies = m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id);
   const parts = [...m.heroes.flatMap((h) => h.parts ?? []), ...m.others.map((o) => o.part_id).filter(Boolean)];
-  return results.filter(
-    (c) =>
-      (c.state === "learning" || !c.due_at || c.due_at <= m.played_at) &&
-      refMatches(ref, c.me_ref, mine, m.played_at) &&
-      refMatches(ref, c.ally_ref, allies, m.played_at) &&
-      refMatches(ref, c.enemy_ref, enemies, m.played_at) &&
-      (!c.map_id || c.map_id === m.map_id) &&
-      (!c.part_id || parts.includes(c.part_id)),
+  return (
+    refMatches(ref, c.me_ref, mine, m.played_at) &&
+    refMatches(ref, c.ally_ref, allies, m.played_at) &&
+    refMatches(ref, c.enemy_ref, enemies, m.played_at) &&
+    (!c.map_id || c.map_id === m.map_id) &&
+    (!c.part_id || parts.includes(c.part_id))
   );
+}
+
+// Matches whose replay can still be watched: they have a code and no
+// replay-wiping patch has come out since (or the TTL hasn't run out),
+// with their heroes, parts and others loaded.
+export async function liveReplayMatches(db, game, userId) {
+  const live =
+    game.replay_policy === "ttl_days"
+      ? `AND m.played_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${Number(game.replay_ttl_days) || 0} days')`
+      : game.replay_policy === "patch_wipe"
+        ? "AND NOT EXISTS (SELECT 1 FROM game_patches p WHERE p.game_id = m.game_id AND p.wipes_replays = 1 AND p.released_at > m.played_at)"
+        : "AND 0";
+  const { results: ms } = await db
+    .prepare(`SELECT m.id, m.user_id, m.game_id, m.map_id, m.played_at FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.replay_code IS NOT NULL ${live}`)
+    .bind(userId, game.id)
+    .all();
+  if (!ms.length) return [];
+  const marks = ms.map(() => "?").join(",");
+  const ids = ms.map((m) => m.id);
+  const [heroes, parts, others] = await db.batch([
+    db.prepare(`SELECT id, match_id, hero_id FROM match_heroes WHERE match_id IN (${marks})`).bind(...ids),
+    db.prepare(`SELECT hp.match_hero_id, hp.part_id FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id IN (${marks})`).bind(...ids),
+    db.prepare(`SELECT match_id, side, hero_id, part_id FROM match_others WHERE match_id IN (${marks})`).bind(...ids),
+  ]);
+  for (const m of ms) {
+    m.heroes = heroes.results.filter((h) => h.match_id === m.id);
+    for (const h of m.heroes) h.parts = parts.results.filter((p) => p.match_hero_id === h.id).map((p) => p.part_id);
+    m.others = others.results.filter((o) => o.match_id === m.id);
+  }
+  return ms;
+}
+
+// After a cue's scope changes: games with a live replay that fit the new
+// scope but not the old one, and have no grade for it, now owe one.
+export async function owedAfterWidening(db, ref, game, before, after) {
+  const ms = await liveReplayMatches(db, game, after.user_id);
+  const owe = ms.filter((m) => scopeMatches(ref, after, m) && !scopeMatches(ref, before, m));
+  if (!owe.length) return 0;
+  const status = after.state === "learning" ? "learning" : "scheduled";
+  const res = await db.batch(
+    owe.map((m) =>
+      db
+        .prepare(
+          `INSERT INTO cue_grade_gaps (cue_id, match_id, old_status, reason)
+           SELECT ?1, ?2, ?3, 'widened' WHERE NOT EXISTS (SELECT 1 FROM cue_grades WHERE cue_id = ?1 AND match_id = ?2)
+           ON CONFLICT (cue_id, match_id) DO NOTHING`,
+        )
+        .bind(after.id, m.id, status),
+    ),
+  );
+  return res.reduce((n, r) => n + (r.meta?.changes ?? 0), 0);
+}
+
+// Goal-split hints: the last few notes on this goal from other games.
+export async function recentGoalNotes(db, goalId, matchId, limit = 5) {
+  const { results } = await db
+    .prepare(
+      `SELECT gr.note, m.played_at, m.id AS match_id FROM goal_results gr
+       JOIN match_heroes mh ON mh.id = gr.match_hero_id JOIN matches m ON m.id = mh.match_id
+       WHERE gr.goal_id = ? AND m.id != ? ORDER BY m.played_at DESC LIMIT ?`,
+    )
+    .bind(goalId, matchId, limit)
+    .all();
+  return results;
+}
+
+// Narrow-cue check: in how many graded games (other than this one) the
+// cue's situation came up. Ungraded games don't count.
+export async function cueRates(db, cueIds, matchId) {
+  if (!cueIds.length) return {};
+  const { results } = await db
+    .prepare(
+      `SELECT cue_id, COUNT(*) AS shown, SUM(grade != 'not_seen') AS came_up FROM cue_grades
+       WHERE cue_id IN (${cueIds.map(() => "?").join(",")}) AND match_id != ? GROUP BY cue_id`,
+    )
+    .bind(...cueIds, matchId)
+    .all();
+  return Object.fromEntries(results.map((r) => [r.cue_id, { shown: r.shown, cameUp: r.came_up ?? 0 }]));
 }
 
 // What still stops a match from counting as reviewed.

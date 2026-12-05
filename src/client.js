@@ -4,8 +4,8 @@
 // tilt prompt, the lesson preview and the Mark reviewed gate.
 //
 // client() is shipped via toString, so it must stay self-contained (it may
-// only use matchNames, which /app.js defines next to it).
-import { matchNames } from "./lib/match.js";
+// only use matchNames and mentions, which /app.js defines next to it).
+import { matchNames, mentions } from "./lib/match.js";
 
 export function client() {
   document.documentElement.classList.add("js");
@@ -352,6 +352,82 @@ export function client() {
     });
     form.addEventListener("input", update);
 
+    // Goal-split hint: show a strip when the note names something past
+    // notes on this goal kept naming.
+    form.addEventListener("input", (e) => {
+      if (!e.target.matches("[data-note]")) return;
+      for (const strip of e.target.closest("[data-goal-row]").querySelectorAll("[data-split]")) {
+        strip.hidden = !mentions(e.target.value, JSON.parse(strip.dataset.terms));
+      }
+    });
+    const lessonDetails = form.querySelector(".lesson details");
+    const pickRadio = (name, value) => {
+      for (const el of form.querySelectorAll(`input[name=${name}]`)) el.checked = value != null && el.value === value;
+    };
+    form.addEventListener("click", (e) => {
+      const draft = e.target.closest("[data-draft]");
+      const sharpen = e.target.closest("[data-sharpen]");
+      if (!draft && !sharpen) return;
+      if (lessonDetails) lessonDetails.open = true;
+      if (draft) {
+        const d = JSON.parse(draft.dataset.draft);
+        pickRadio("lesson_mode", "new");
+        pickRadio("if_me", d.me);
+        pickRadio("if_map", d.map);
+        pickRadio("if_part", d.part);
+        pickRadio("if_ally", d.ally);
+        pickRadio("if_enemy", d.enemy);
+        const then = form.querySelector("input[name=then]");
+        update();
+        then.scrollIntoView({ block: "center" });
+        then.focus();
+      } else {
+        const id = sharpen.dataset.sharpen;
+        pickRadio("lesson_mode", "sharpen");
+        pickRadio("sharpen_cue", id);
+        const pick = form.querySelector(`[data-sharpen-pick="${id}"] input`);
+        const then = form.querySelector("input[name=sharpen_then]");
+        if (pick && then && !then.value) then.value = pick.dataset.then || "";
+        update();
+        if (then) {
+          then.scrollIntoView({ block: "center" });
+          then.focus();
+        }
+      }
+    });
+
+    // After a grade: the narrow-cue strip, and the cue becomes pickable
+    // for Sharpen with its grade beside it.
+    const GRADE_LABEL = { missed: "missed", late: "late", applied: "applied", automatic: "automatic", not_seen: "didn't come up" };
+    function syncCue(row) {
+      const id = row.dataset.cue;
+      const g = (row.querySelector(`input[name="g_${id}"]:checked`) || {}).value || "";
+      const shown = Number(row.dataset.shown) + 1;
+      const cameUp = Number(row.dataset.cameUp);
+      const strip = row.querySelector("[data-narrow]");
+      if (strip) {
+        strip.hidden = !(g === "not_seen" && shown >= 5 && cameUp / shown <= 0.25);
+        strip.querySelector("[data-narrow-text]").textContent = `${cameUp} of ${shown}`;
+      }
+      const pick = form.querySelector(`[data-sharpen-pick="${id}"]`);
+      if (pick) {
+        pick.hidden = !g;
+        if (!g) pick.querySelector("input").checked = false;
+        const lab = pick.querySelector("[data-grade-label]");
+        lab.textContent = GRADE_LABEL[g] || "";
+        lab.style.color = g === "missed" || g === "late" ? "var(--bad)" : g === "not_seen" ? "var(--muted)" : "var(--good)";
+      }
+      const any = [...form.querySelectorAll("[data-sharpen-pick]")].some((p) => !p.hidden);
+      const has = form.querySelector("[data-sharpen-has]");
+      const none = form.querySelector("[data-sharpen-none]");
+      if (has) has.hidden = !any;
+      if (none) none.hidden = any;
+    }
+    form.addEventListener("change", (e) => {
+      const row = e.target.closest("[data-cue-row]");
+      if (row) syncCue(row);
+    });
+
     function update() {
       for (const row of form.querySelectorAll("[data-goal-row]")) {
         const c = Number(row.querySelector("[data-c]").value) || 0;
@@ -403,4 +479,4 @@ export function client() {
 
 // Wrangler's bundler (esbuild, keepNames) wraps nested functions in
 // __name(fn, "name") calls, so the shipped source needs a stand-in.
-export const CLIENT_JS = `"use strict";\nvar __name = (fn) => fn;\nconst matchNames = ${matchNames.toString()};\n(${client.toString()})();\n`;
+export const CLIENT_JS = `"use strict";\nvar __name = (fn) => fn;\nconst matchNames = ${matchNames.toString()};\nconst mentions = ${mentions.toString()};\n(${client.toString()})();\n`;

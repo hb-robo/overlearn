@@ -8,7 +8,7 @@ import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replaySchedule } from "../src/data/schedule.js";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { heroId, mapId } from "../scripts/lib/ref.mjs";
+import { heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
 const ORIGIN = "https://overlearn.test";
 const PASSWORD = "correct horse battery";
@@ -311,6 +311,74 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   r = await req("/log", { method: "POST", form: pairs({ ...base, queue: "stadium", hero_0: "Qqqqzz" }) });
   assert.match(r.text, /name="parts_0" value="r1" checked>R1/);
   assert.doesNotMatch(r.text, /value="attack"/);
+});
+
+test("review hints: repeated note mentions, narrow cues; widening a cue reopens live-replay games", async () => {
+  const { req, db } = await signedIn();
+  let r = await req("/goals/new", { method: "POST", form: { title: "Track cooldowns", scope: "", target_pct: "80", status: "active" } });
+  const goalId = r.location.split("/").pop();
+  r = await req("/cues/new", {
+    method: "POST",
+    form: { if_text: "Orisa is on the enemy team", then_text: "bait javelin first", me_ref: "", enemy_ref: heroId("Orisa"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
+  });
+  const cueId = r.location.split("/").pop();
+
+  // Five games vs Orisa and Winston. The first four: notes name Winston
+  // twice, and the cue's situation never came up.
+  const games = [];
+  for (let i = 0; i < 5; i++) {
+    r = await req("/log", { method: "POST", form: logForm({ map: "kr", hero: "tracer", allies: "", enemies: "orisa, winston", played_at: `2026-11-2${i + 1}T20:00` }) });
+    assert.equal(r.status, 303, r.text);
+    games.push(r.location.split("saved=")[1]);
+  }
+  const mhOf = (g) => db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(g).id;
+  const notes = ["Winston dove me every fight", "slow rotations", "winnie jumped me on first point", ""];
+  for (let i = 0; i < 4; i++) {
+    const mh = mhOf(games[i]);
+    r = await req(`/games/${games[i]}/review`, {
+      method: "POST",
+      form: { [`goal_${mh}`]: goalId, [`c_${mh}`]: "3", [`t_${mh}`]: "5", [`note_${mh}`]: notes[i], [`g_${cueId}`]: "not_seen", action: "save" },
+    });
+    assert.equal(r.status, 303, r.text);
+  }
+  const mh = mhOf(games[4]);
+  r = await req(`/games/${games[4]}/review`, {
+    method: "POST",
+    form: { [`goal_${mh}`]: goalId, [`c_${mh}`]: "2", [`t_${mh}`]: "5", [`note_${mh}`]: "Winston again on the high ground", [`g_${cueId}`]: "not_seen", action: "save" },
+  });
+  r = await req(`/games/${games[4]}/review`);
+  assert.match(r.text, /<div class="dashed split" data-split data-terms="[^"]*">/, "the strip shows: the note names Winston, as 2 of the last notes did");
+  assert.match(r.text, /Draft a cue: Tracer vs Winston/);
+  assert.doesNotMatch(r.text, /Draft a cue: Tracer vs Orisa/, "Orisa was never in a note");
+  assert.match(r.text, /<div class="dashed" data-narrow>/, "came up in 0 of 5 games: may be too narrow");
+  assert.match(r.text, /data-narrow-text>0 of 5</);
+
+  // Widen a cue from Orisa to every support: games with a live replay that
+  // fit the new scope (and have no grade for it) now owe one.
+  r = await req("/cues/new", {
+    method: "POST",
+    form: { if_text: "Ana is on the enemy team", then_text: "play around sleep", me_ref: "", enemy_ref: heroId("Ana"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
+  });
+  const anaCue = r.location.split("/").pop();
+  r = await req("/log", { method: "POST", form: logForm({ map: "kr", hero: "tracer", allies: "", enemies: "kiriko", played_at: "2026-12-04T22:00" }) });
+  const kiriGame = r.location.split("saved=")[1];
+  r = await req("/log", { method: "POST", form: logForm({ map: "kr", hero: "tracer", allies: "", enemies: "baptiste", played_at: "2026-12-04T23:00" }) });
+  const deadGame = r.location.split("saved=")[1];
+  db.prepare("UPDATE matches SET replay_code = 'LIVE01' WHERE id = ?").run(kiriGame);
+  db.prepare("UPDATE matches SET replay_code = 'DEAD01' WHERE id = ?").run(deadGame);
+  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, wipes_replays) SELECT 'P1', game_id, '2026-12-05T05:00:00Z', 'x', 1 FROM matches WHERE id = ?").run(deadGame);
+  db.prepare("UPDATE matches SET played_at = '2026-12-05T06:00:00Z' WHERE id = ?").run(kiriGame);
+  r = await req(`/cues/${anaCue}/edit`, {
+    method: "POST",
+    form: { if_text: "a support is on the enemy team", then_text: "play around their cooldowns", me_ref: "", enemy_ref: roleGroupId("Support"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
+  });
+  assert.equal(r.location, `/cues/${anaCue}?owed=1`);
+  const gaps = db.prepare("SELECT match_id, reason FROM cue_grade_gaps WHERE cue_id = ?").all(anaCue).map((g) => ({ ...g }));
+  assert.deepEqual(gaps, [{ match_id: kiriGame, reason: "widened" }], "the Baptiste game's replay was wiped by a patch, so it doesn't reopen");
+  r = await req(`/cues/${anaCue}?owed=1`);
+  assert.match(r.text, /fits the widened scope/);
+  r = await req(`/games/${kiriGame}/review`);
+  assert.match(r.text, /owed: scope widened/);
 });
 
 test("the browser script parses and carries the matcher", async () => {
