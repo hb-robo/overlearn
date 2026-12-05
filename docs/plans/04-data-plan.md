@@ -1,12 +1,12 @@
 # Coaching Platform — Data Plan
 
-> Snapshot of the living doc at https://claude.ai/artifact/3gn7TLGHrHKsNqXh7K8Se3 (updated 2026-12-05). Migrations 0001 to 0008 implement this plan; rows marked *pending* come from PR 11. Diagrams, charts and screenshots stay in the live doc.
+> Snapshot of the living doc at https://claude.ai/artifact/3gn7TLGHrHKsNqXh7K8Se3 (updated 2026-12-05). Migrations 0001 to 0012 implement this plan. Diagrams, charts and screenshots stay in the live doc.
 
 Dec 3, 2026 · Hayden
 
 One D1 (SQLite) database per environment, about 25 tables in seven domains. Every row a person creates belongs to exactly one user, and coaches see students' data only through an active coaching link. Companion to the [infrastructure plan](https://claude.ai/artifact/YVx1uNU9xmxQNGCkDL9SsV).
 
-**Status, 5 Dec 2026.** Migrations 0001 to 0008 are merged and running on staging and prod. Migrations 0009 to 0012 (per-hero map parts, the map part seed, goal lessons, widened-cue gaps) are in [PR 11](https://github.com/hb-robo/overlearn/pull/11), which is not merged yet; rows marked *pending* below come from it. The schema is game-generic: one set of tables for every game, with each game's vocabulary in lookup rows (decided 4 Dec 2026).
+**Status, 5 Dec 2026.** Migrations 0001 to 0012 are merged. Migrations 0009 to 0012 (per-hero map parts, the map part seed, goal lessons, widened-cue gaps) came in [PR 11](https://github.com/hb-robo/overlearn/pull/11), merged 5 Dec 2026 and deployed to staging; prod gets them with the next release tag. The schema is game-generic: one set of tables for every game, with each game's vocabulary in lookup rows (decided 4 Dec 2026).
 
 ## Principles
 
@@ -50,7 +50,7 @@ Every table also has `id` and `created_at`; owned tables have `user_id` and `upd
 | hero_groups | game_id, owner_id (null = system), kind (role, curated, custom), name | roles are system groups |
 | hero_group_members | group_id, hero_id, valid_from | valid_from keeps old games grouped as they were |
 | maps | game_id, slug, name, mode_id | Clash was removed from OW in 2026 |
-| map_parts | map_id, slug, label, ordinal | seed pending (0010): ATT, DEF, OT on escort and hybrid; Control sub-maps; R1 to R7 on every map for Stadium; none for Flashpoint |
+| map_parts | map_id, slug, label, ordinal | seeded by 0010: ATT, DEF, OT on escort and hybrid; Control sub-maps; R1 to R7 on every map for Stadium; none for Flashpoint |
 | game_patches | game_id, released_at, version, wipes_replays, source_url | drives replay deadlines |
 
 ### Logging
@@ -59,7 +59,7 @@ Every table also has `id` and `created_at`; owned tables have `user_id` and `upd
 | --- | --- | --- |
 | matches | user_id, game_id, played_at, map_id, mode_id, format_id, competitive, stack_size, result (nullable), replay_code, patch_id, reviewed_at, source (app, owdb), legacy_note, ext | played_at defaults to submit time; result only if track_results; ext is a JSON object for display-only per-game details |
 | match_heroes | match_id, hero_id, goal_id (nullable), position_id, ordinal | one row per hero stint; the goal lives here, not on matches. Log a hero twice to give each side its own goal. part_id is unused from 0009 |
-| match_hero_parts (pending) | match_hero_id, part_id | the parts a stint covered, all on by default; a trigger keeps parts on the match's map |
+| match_hero_parts | match_hero_id, part_id | the parts a stint covered, all on by default; a trigger keeps parts on the match's map |
 | match_others | match_id, side (ally, enemy), hero_id | no limit on rows; not tagged by part (decided 5 Dec 2026: "didn't come up" covers it) |
 
 ### Practice
@@ -71,8 +71,8 @@ Every table also has `id` and `created_at`; owned tables have `user_id` and `upd
 | note_mentions | goal_result_id, kind (hero, map, part), entity_id | unused: the split hint matches past note text when the review loads (5 Dec 2026) |
 | cues | user_id, game_id, author_id, source_cue_id, source, if_text, then_text, me_ref, map_id, part_id, ally_ref, enemy_ref, due_at, interval_days, ease, automatic_streak, state (suggested, learning, learned), archived_at | each `_ref` is a hero or group; null = any. Several cues may share one scope |
 | cue_grades | cue_id, match_id, grade (missed, late, applied, automatic, not_seen), graded_at | not_seen never moves the schedule |
-| cue_grade_gaps | cue_id, match_id, old_status, reason (import, widened) | a game that owes a cue a grade and stays incomplete until graded: imported games, or live-replay games a widened cue now matches (reason pending, 0012) |
-| lessons | match_id (unique), cue_id or goal_id, kind (new, sharpen, goal), before_if, before_then | exactly one per reviewed match; kind goal (pending, 0011) when the only trigger is the hero played |
+| cue_grade_gaps | cue_id, match_id, old_status, reason (import, widened) | a game that owes a cue a grade and stays incomplete until graded: imported games, or live-replay games a widened cue now matches (reason added in 0012) |
+| lessons | match_id (unique), cue_id or goal_id, kind (new, sharpen, goal), before_if, before_then | exactly one per reviewed match; kind goal (0011) when the only trigger is the hero played |
 
 ### Mental
 
@@ -119,11 +119,11 @@ Each flow is one request and one D1 `batch()` call, which runs its statements as
 ### Quick log (right after the game)
 
 1. Insert `matches` with `played_at` (default now, override allowed, never in the future), map, mode, optional replay code, and `patch_id` = latest patch at `played_at`.
-2. Insert one `match_heroes` row per hero stint with that hero's current goal (hero goal first, then group, then all-heroes), plus a match_hero_parts row for each part it covered (pending).
+2. Insert one `match_heroes` row per hero stint with that hero's current goal (hero goal first, then group, then all-heroes), plus a match_hero_parts row for each part it covered.
 3. Insert `match_others` rows for allies and enemies.
 4. Insert the `now` check-in; compute `tilt_flag` against the `coming_in` check-in if one exists within 30 minutes of `played_at`.
 
-The quick log as built in PR 11 (pending): coming-in state, queue and format, map, heroes played, lobby, and the post-game check-in with its tilt prompt.
+The quick log as built in PR 11: coming-in state, queue and format, map, heroes played, lobby, and the post-game check-in with its tilt prompt.
 
 *[Image: Quick log page (see the live doc)]*
 
@@ -132,12 +132,12 @@ The quick log as built in PR 11 (pending): coming-in state, queue and format, ma
 1. Load cues whose scope matches the match (me, map, part, ally, enemy; a group matches any member) and that are due by `played_at`, plus every learning cue that matches, plus any cue with an open cue_grade_gaps row for this match. A part-scoped cue surfaces when any logged hero played that part.
 2. Save `goal_results` for each hero's goal (count required). The split hint (a goal note naming the same ally, enemy, map or part as 2 or more recent notes) drafts a new cue from past note text on the fly, so `note_mentions` stays empty.
 3. Save one `cue_grades` row per surfaced cue; the request is rejected if any surfaced cue is ungraded.
-4. Save exactly one `lessons` row: a new cue, a sharpen that stores the old if/then and updates the cue, or a new goal when the only trigger is the hero played (queued behind that hero's current goal, or active if none; pending).
+4. Save exactly one `lessons` row: a new cue, a sharpen that stores the old if/then and updates the cue, or a new goal when the only trigger is the hero played (queued behind that hero's current goal, or active if none).
 5. Update each graded cue's schedule (below) and set `matches.reviewed_at`.
 
-**Narrow and widened cues (pending).** The "may be too narrow" warning counts only games where the cue's context was present, so a rare map or matchup isn't punished; the fix is then a then-edit through Sharpen. Widening a cue's scope (Winston to dive tanks) is a manual edit on the cue page. Saving it adds a cue_grade_gaps row, reason widened, for each past game the cue now matches whose replay code is still live, so those games owe it a grade.
+**Narrow and widened cues.** The "may be too narrow" warning counts only games where the cue's context was present, so a rare map or matchup isn't punished; the fix is then a then-edit through Sharpen. Widening a cue's scope (Winston to dive tanks) is a manual edit on the cue page. Saving it adds a cue_grade_gaps row, reason widened, for each past game the cue now matches whose replay code is still live, so those games owe it a grade.
 
-The self VOD review as built in PR 11 (pending): goal counts per hero, grades for the cues that came up, and the one lesson.
+The self VOD review as built in PR 11: goal counts per hero, grades for the cues that came up, and the one lesson.
 
 *[Image: Self VOD review page (see the live doc)]*
 
