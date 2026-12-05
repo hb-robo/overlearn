@@ -367,7 +367,10 @@ export function client() {
       const then = thenEl ? thenEl.value.trim() : "";
       const bits = [me && `I'm ${me}`, map && `${map}${part ? " " + part : ""}`, ally, enemy].filter(Boolean);
       if (preview) preview.textContent = `If ${bits.join(" ") || "…"}, then ${then || "…"}.`;
-      if (nudge) nudge.hidden = !(me && !map && !ally && !enemy);
+      // Only the hero set: no trigger the game hands you, so it saves as a goal.
+      const asGoal = !!(me && !map && !part && !ally && !enemy);
+      if (nudge) nudge.hidden = !asGoal;
+      if (preview && asGoal) preview.textContent = `New goal for ${me}: ${then || "…"}`;
 
       const missing = [];
       const goalsOk = [...form.querySelectorAll("[data-goal-row]")].every((row) => {
@@ -382,6 +385,7 @@ export function client() {
       const newOk = mode === "new" && then && bits.length;
       if (!(hasLesson || sharpenOk || newOk)) missing.push("a lesson");
       finish.disabled = missing.length > 0;
+      finish.textContent = mode === "new" && asGoal && then ? "Save as goal · mark reviewed" : "Mark reviewed";
       hint.textContent = missing.length ? `Still needed: ${missing.join(", ")}.` : "Ready to save.";
     }
     update();

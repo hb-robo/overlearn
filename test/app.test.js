@@ -214,6 +214,21 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.deepEqual({ ...sharp }, { kind: "sharpen", before_then: "Wait it out" });
   assert.equal(db.prepare("SELECT then_text FROM cues WHERE id = ?").get(cueId).then_text, "wait out javelin behind hard cover");
 
+  // The Kiriko cue from the first lesson now surfaces here too.
+  const kiriCue = db.prepare("SELECT id FROM cues WHERE enemy_ref = ?").get(heroId("Kiriko")).id;
+  // A hero-only lesson has no trigger, so it becomes a goal for that hero,
+  // queued behind the all-heroes goal Wuyang plays under now.
+  r = await req(`/games/${gameId}/review`, {
+    method: "POST",
+    form: { ...base, [`g_${cueId}`]: "automatic", [`g_${kiriCue}`]: "not_seen", if_me: heroId("Wuyang"), then: "roll to cover, never into open ground.", action: "finish" },
+  });
+  assert.equal(r.location, `/log?reviewed=${gameId}`);
+  const asGoal = db.prepare("SELECT l.kind, l.cue_id, g.scope_kind, g.scope_ref, g.title, g.status FROM lessons l JOIN goals g ON g.id = l.goal_id").get();
+  assert.deepEqual({ ...asGoal }, { kind: "goal", cue_id: null, scope_kind: "hero", scope_ref: heroId("Wuyang"), title: "Roll to cover, never into open ground", status: "queued" });
+  r = await req(`/games/${gameId}`);
+  assert.match(r.text, /new goal · queued/);
+  assert.match(r.text, /Add success and failure criteria/);
+
   // Editing keeps goal counts with their hero.
   r = await req(`/games/${gameId}/edit`);
   assert.match(r.text, /Edit game/);

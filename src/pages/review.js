@@ -7,8 +7,8 @@ import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime } from "../lib/time.js";
 import { GRADES } from "../data/cues.js";
 import { goalsForPicking } from "../data/goals.js";
-import { getMatch, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
-import { cueScope, cueSentence, cueSource } from "./cue-bits.js";
+import { getMatch, pickGoal, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
+import { cueScope, cueSentence, cueSource, lessonSummary } from "./cue-bits.js";
 import { errorBox, heroName, page, partTags } from "./layout.js";
 import { moodText } from "./mood.js";
 
@@ -116,7 +116,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   <label class="lbl" for="rv-then">…then</label>
   <input class="field" id="rv-then" name="then" value="${d.then}" placeholder="clear the high ground on 1st attack" autocomplete="off">
   <span class="small muted jsonly" data-preview></span>
-  <div class="dashed" data-goal-nudge hidden><span class="small"><b>Goal or cue?</b> With only your hero as the trigger, this applies all game. That's usually a goal: something you count correct/total every game. Add a map, part, ally or enemy above to make it a cue, or <a href="/goals/new">write it as a goal</a>.</span></div>
+  <div class="dashed" data-goal-nudge${d.me && d.map !== "1" && !d.part && !d.ally && !d.enemy ? "" : raw(" hidden")}><span class="small"><b>This saves as a goal.</b> With only your hero set, nothing in the game triggers it: it applies every game, so you count it correct/total instead of waiting for it to come up. If a goal already covers this hero, the new one queues behind it. Add a map, part, ally or enemy to make it a cue.</span></div>
 </div>`;
   const sharpen = html`<div class="builder when-sharpen" style="flex-direction:column">
   ${gradedHere.length ? html`<span class="small muted">Pick a cue you graded above and rewrite its then.</span>
@@ -125,13 +125,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   <input class="field" id="rv-sharpen" name="sharpen_then" value="${values?.sharpenThen ?? ""}" placeholder="the sharper version" autocomplete="off">` : html`<span class="small muted">Grade a cue in section B first, then save to pick it here.</span>`}
 </div>`;
   const lessonBody = html`<div class="lesson" style="display:flex;flex-direction:column;gap:12px">
-  ${m.lesson && html`<div class="lesson-now">
-    <div style="display:flex;flex-direction:column;gap:2px;min-width:0">
-      <span class="tiny mono" style="color:var(--accent)">${m.lesson.kind === "new" ? "new cue" : "sharpened cue"}</span>
-      <span>${cueSentence(m.lesson)}</span>
-      ${m.lesson.kind === "sharpen" && m.lesson.before_then ? html`<span class="was">${cueSentence({ if_text: m.lesson.before_if, then_text: m.lesson.before_then })}</span>` : ""}
-    </div>
-  </div>`}
+  ${m.lesson && lessonSummary(ref, m.lesson)}
   <details${m.lesson && !values ? "" : raw(" open")} style="display:flex;flex-direction:column;gap:12px">
     ${m.lesson ? html`<summary class="btn sm" style="margin-bottom:12px">Change</summary>` : html`<summary hidden></summary>`}
     <div class="seg" role="radiogroup" aria-label="Lesson type" style="margin-bottom:12px">${chip("lesson_mode", "new", "New cue", lessonMode === "new", { toggle: false })}${chip("lesson_mode", "sharpen", "Sharpen a cue", lessonMode === "sharpen", { toggle: false })}</div>
@@ -158,7 +152,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   ${panel("A", "Goals", null, goalRows)}
   ${panel("B", "Cues that came up", null, html`<span class="legend"><b>Missed</b> only saw it in the VOD · <b>Late</b> remembered too late or half did it · <b>Applied</b> did it, had to think · <b>Automatic</b> did it without thinking · <b>Didn't come up</b> the situation never happened, so the schedule doesn't move</span>
   ${cueRows.length ? cueRows : html`<span class="small muted">No cues match this game's heroes, map, allies or enemies yet.</span>`}`)}
-  ${panel("C", "Lesson", "required · one cue from this map or matchup", lessonBody)}
+  ${panel("C", "Lesson", "required · one cue from this map or matchup, or a goal", lessonBody)}
   <div class="finish">
     <button class="btn big" name="action" value="finish" data-finish>Mark reviewed</button>
     <button class="btn" name="action" value="save">Save for later</button>
@@ -245,7 +239,13 @@ export async function save(ctx) {
     const onMap = d.map === "1";
     const part = onMap && ref.parts.some((p) => p.id === d.part && p.map_id === m.map_id) ? d.part : null;
     if (!me && !onMap && !ally && !enemy) errors.push("Pick at least one thing the lesson depends on.");
-    else {
+    else if (!onMap && !ally && !enemy) {
+      // Only the hero: nothing in the game triggers it, so it's a goal.
+      // It queues behind whatever goal that hero plays under now.
+      const current = pickGoal(goalsList, ref, me, m.played_at);
+      const title = d.then.replace(/[.\s]+$/, "");
+      lesson = { kind: "goal", goal: { scope_ref: me, title: title.charAt(0).toUpperCase() + title.slice(1), status: current ? "queued" : "active" } };
+    } else {
       const ifText = [
         me && `I'm ${ref.name(me)}`,
         onMap && `on ${ref.name(m.map_id)}${part ? ` ${ref.name(part)}` : ""}`,

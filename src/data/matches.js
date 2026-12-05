@@ -84,7 +84,10 @@ export async function getMatch(db, userId, id) {
       )
       .bind(id),
     db
-      .prepare("SELECT l.*, c.if_text, c.then_text FROM lessons l JOIN cues c ON c.id = l.cue_id WHERE l.match_id = ?")
+      .prepare(
+        `SELECT l.*, c.if_text, c.then_text, g.title AS goal_title, g.scope_ref AS goal_hero, g.status AS goal_status
+         FROM lessons l LEFT JOIN cues c ON c.id = l.cue_id LEFT JOIN goals g ON g.id = l.goal_id WHERE l.match_id = ?`,
+      )
       .bind(id),
   ]);
   m.heroes = heroes.results;
@@ -223,6 +226,7 @@ export function reviewGaps(m, surfaced, grades, lesson) {
 //   grades:  { cueId: grade | "" }
 //   lesson:  null | { kind: "new", cue: {...new cue fields} }
 //                 | { kind: "sharpen", cue_id, then_text }
+//                 | { kind: "goal", goal: { scope_ref, title, status } }
 //                 | { kind: "keep" }
 export async function saveReview(db, { m, replay_code, goals = [], grades = {}, lesson = { kind: "keep" }, reviewed }) {
   const existing = new Map(m.grades.map((g) => [g.cue_id, g.grade]));
@@ -278,7 +282,7 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
       db
         .prepare(
           `INSERT INTO lessons (id, match_id, cue_id, kind) VALUES (?, ?, ?, 'new')
-           ON CONFLICT (match_id) DO UPDATE SET cue_id = excluded.cue_id, kind = 'new', before_if = NULL, before_then = NULL`,
+           ON CONFLICT (match_id) DO UPDATE SET cue_id = excluded.cue_id, goal_id = NULL, kind = 'new', before_if = NULL, before_then = NULL`,
         )
         .bind(ulid(), m.id, lessonCueId),
     );
@@ -289,11 +293,30 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
         .prepare(
           `INSERT INTO lessons (id, match_id, cue_id, kind, before_if, before_then)
            SELECT ?1, ?2, c.id, 'sharpen', c.if_text, c.then_text FROM cues c WHERE c.id = ?3
-           ON CONFLICT (match_id) DO UPDATE SET cue_id = excluded.cue_id, kind = 'sharpen',
+           ON CONFLICT (match_id) DO UPDATE SET cue_id = excluded.cue_id, goal_id = NULL, kind = 'sharpen',
              before_if = excluded.before_if, before_then = excluded.before_then`,
         )
         .bind(ulid(), m.id, lesson.cue_id),
       db.prepare("UPDATE cues SET then_text = ?, updated_at = ? WHERE id = ?").bind(lesson.then_text, now, lesson.cue_id),
+    );
+  } else if (lesson?.kind === "goal") {
+    // A hero-only lesson becomes a hero goal at the back of the queue.
+    const goalId = ulid();
+    const g = lesson.goal;
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos)
+           VALUES (?1, ?2, ?3, 'hero', ?4, ?5, 80, ?6,
+             (SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3))`,
+        )
+        .bind(goalId, m.user_id, m.game_id, g.scope_ref, g.title, g.status),
+      db
+        .prepare(
+          `INSERT INTO lessons (id, match_id, goal_id, kind) VALUES (?, ?, ?, 'goal')
+           ON CONFLICT (match_id) DO UPDATE SET goal_id = excluded.goal_id, cue_id = NULL, kind = 'goal', before_if = NULL, before_then = NULL`,
+        )
+        .bind(ulid(), m.id, goalId),
     );
   } else if (lesson === null) {
     stmts.push(db.prepare("DELETE FROM lessons WHERE match_id = ?").bind(m.id));

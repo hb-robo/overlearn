@@ -2,7 +2,7 @@ import { html, raw } from "../lib/html.js";
 import { HttpError, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime } from "../lib/time.js";
 import { deleteMatch, FILTERS, getMatch, listMatches, replayDeadline } from "../data/matches.js";
-import { cueSentence, gradeTag } from "./cue-bits.js";
+import { cueSentence, gradeTag, lessonSummary } from "./cue-bits.js";
 import { heroName, meter, page, partTags } from "./layout.js";
 
 const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes cue grades", reviewed: "Reviewed", imported: "Imported" };
@@ -89,9 +89,7 @@ export async function show(ctx) {
 </section>
 <section class="panel">
   <div class="panel-h"><span class="num-tag">C</span><h2>Lesson</h2></div>
-  ${m.lesson ? html`<div class="lesson-now"><div style="display:flex;flex-direction:column;gap:2px"><span class="tiny mono" style="color:var(--accent)">${m.lesson.kind === "new" ? "new cue" : "sharpened cue"}</span><span>${cueSentence(m.lesson)}</span>${
-    m.lesson.kind === "sharpen" && m.lesson.before_then ? html`<span class="was">${cueSentence({ if_text: m.lesson.before_if, then_text: m.lesson.before_then })}</span>` : ""
-  }</div></div>` : html`<span class="small faint">None yet.</span>`}
+  ${m.lesson ? lessonSummary(ref, m.lesson) : html`<span class="small faint">None yet.</span>`}
 </section>
 ${m.legacy_note && html`<section class="panel"><h2>Old tracker note</h2><div class="note">${m.legacy_note}</div></section>`}
 ${ctx.signedIn && html`<form method="post" action="/games/${m.id}/delete" class="row"><button class="btn danger">Delete this game</button>
