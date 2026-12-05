@@ -1,5 +1,6 @@
 import { html } from "../lib/html.js";
 import { htmlResponse } from "../lib/http.js";
+import { assetUrl } from "../assets.js";
 
 const NAV = [
   ["/log", "Log"],
@@ -27,8 +28,8 @@ export function page(ctx, { title, eyebrow, heading, actions, body, status = 200
 <title>${title ? `${title} · Overlearn` : "Overlearn"}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="${FONTS}">
-<link rel="stylesheet" href="/app.css">
-<script src="/app.js"></script>
+<link rel="stylesheet" href="${assetUrl("/app.css")}">
+<script src="${assetUrl("/app.js")}"></script>
 </head>
 <body>
 <div class="wrap">

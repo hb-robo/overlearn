@@ -32,7 +32,7 @@ function setup(extraEnv = {}) {
     const res = await worker.fetch(new Request(ORIGIN + path, { method, headers, body, redirect: "manual" }), env);
     const set = res.headers.get("set-cookie");
     if (set) cookie = set.split(";")[0];
-    return { status: res.status, location: res.headers.get("location"), text: await res.text(), setCookie: set };
+    return { status: res.status, location: res.headers.get("location"), text: await res.text(), setCookie: set, headers: res.headers };
   }
   return { db, env, req };
 }
@@ -387,6 +387,20 @@ test("the browser script parses and carries the matcher", async () => {
   assert.equal(r.status, 200);
   assert.doesNotThrow(() => new Function(r.text));
   assert.match(r.text, /const matchNames = function matchNames/);
+});
+
+test("pages link the stylesheet and script by content hash, so a deploy never mixes versions", async () => {
+  const { req } = setup();
+  const r = await req("/login");
+  const css = r.text.match(/href="(\/app\.css\?v=[0-9a-z]+)"/)?.[1];
+  const js = r.text.match(/src="(\/app\.js\?v=[0-9a-z]+)"/)?.[1];
+  assert.ok(css && js, "versioned asset URLs in the page");
+  const fresh = await req(css);
+  assert.match(fresh.headers.get("cache-control"), /immutable/);
+  assert.match(fresh.headers.get("content-type"), /text\/css/);
+  assert.equal((await req("/app.css")).headers.get("cache-control"), "no-cache", "unversioned requests revalidate");
+  assert.equal((await req("/app.js?v=old")).headers.get("cache-control"), "no-cache");
+  assert.match((await req(js)).headers.get("cache-control"), /immutable/);
 });
 
 test("check-ins save and list on their own", async () => {
