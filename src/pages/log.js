@@ -1,0 +1,315 @@
+// The quick log, laid out as in the game log sketch: numbered panels on the
+// left (01 coming in ... 07 result), the review queue on the right. Works
+// without JavaScript; /app.js adds shorthand suggestions, hero chips, the
+// swapped-hero rows and the tilt prompt.
+import { html, raw } from "../lib/html.js";
+import { HttpError, readForm, redirect } from "../lib/http.js";
+import { fmtDateTime, fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
+import { goalsForPicking } from "../data/goals.js";
+import { carriedCheckin, getMatch, lastLogged, pickGoal, reviewQueue, saveMatch } from "../data/matches.js";
+import { errorBox, heroName, page } from "./layout.js";
+import { CONTROL, isSpike, moodGrid, moodText, parseMood } from "./mood.js";
+
+const QUEUES = [
+  { value: "competitive", label: "Competitive" },
+  { value: "quickplay", label: "Quick Play" },
+  { value: "stadium", label: "Stadium" },
+];
+const shortFormat = (name) => name.replace(/ role queue$/i, " RQ").replace(/ open queue$/i, " OQ");
+const ago = (iso) => {
+  const mins = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  return mins < 1 ? "just now" : `${mins} min ago`;
+};
+
+const panel = (n, title, aside, body) => html`<section class="panel">
+  <div class="panel-h"><span class="num-tag">${n}</span><h2>${title}${aside ? html` <span class="aside">${aside}</span>` : ""}</h2></div>
+  ${body}
+</section>`;
+
+function seg(name, items, value, { sub = false, label } = {}) {
+  return html`<div class="seg${sub ? " sub-seg" : ""}" role="radiogroup" aria-label="${label ?? name}">${items.map(
+    (o) => html`<label><input type="radio" name="${name}" value="${o.value}"${String(o.value) === String(value ?? "") ? raw(" checked") : ""}${o.disabled ? raw(" disabled") : ""}${o.toggle ? raw(" data-toggleable") : ""}>${o.label}</label>`,
+  )}</div>`;
+}
+
+// Hero and map lists for the browser's suggestions, in the page as JSON.
+export function refData(ref) {
+  const json = JSON.stringify({
+    heroes: ref.heroEntries.map(({ name, tag, aliases }) => ({ name, tag, aliases })),
+    maps: ref.mapEntries.map(({ name, tag, aliases }) => ({ name, tag, aliases })),
+  }).replace(/</g, "\\u003c");
+  return html`<script type="application/json" id="ref-data">${raw(json)}</script>`;
+}
+
+function heroRow(value, { spare = false, first = false } = {}) {
+  return html`<div class="row${spare ? " spare" : ""}" data-hero-row>
+  <div class="grow" style="flex-basis:220px"><input class="field" name="hero" value="${value}" placeholder="${first ? "rein, jpc, cass…" : "swapped to…"}" aria-label="Hero played" autocomplete="off" data-combo="heroes"></div>
+  <button type="button" class="icon-btn jsonly" aria-label="Remove hero" data-remove-row>×</button>
+</div>`;
+}
+
+function sideBlock(id, title, value, hint) {
+  return html`<div class="side" data-chips>
+  <label class="lbl" for="${id}">${title}</label>
+  <div class="grow"><input class="field" id="${id}" name="${id}" value="${value}" placeholder="hero, Enter to add" autocomplete="off" data-combo="heroes"></div>
+  <div class="chips jsonly"></div>
+  <span class="hint">${hint}<span class="nojs"> Separate heroes with commas.</span></span>
+</div>`;
+}
+
+// One form for logging a new game and editing an existing one. Editing
+// leaves out the check-in panels: check-ins are edited on their own page.
+export function logForm(ctx, { ref, v, errors = [], editing = null, carried = null, queue = null, saved = null }) {
+  const tz = ctx.user.tz;
+  const start = v.start ?? (carried ? { valence: carried.valence, arousal: carried.arousal } : null);
+  const formats = ref.formats.map((f) => ({ value: f.id, label: shortFormat(f.name), stadiumOk: /5v5/.test(f.name) }));
+  const heroes = v.heroes.length ? v.heroes : [""];
+  const spares = Math.max(1, 4 - heroes.length);
+  const action = editing ? `/games/${editing.id}/edit` : "/log";
+  const sections = [];
+  if (!editing) {
+    sections.push(panel("01", "Coming in", "your state before this game", html`<div class="row" style="align-items:flex-start;gap:24px">
+  <div style="flex:1 1 300px;display:flex;flex-direction:column;gap:6px">
+    <span class="state-big">${start ? moodText(start.valence, start.arousal) : "Not recorded"}</span>
+    <span class="small muted">${v.start ? "Set by you for this game." : carried ? `Carried over from your last ${carried.phase === "now" ? "game" : "check-in"} (${ago(carried.created_at)}), within the 30-minute window.` : "First game of the session. Optional: pick how you felt going in."}</span>
+  </div>
+  <details${!carried || v.start ? raw(" open") : ""}>
+    ${carried ? html`<summary class="btn sm">Not right? Adjust</summary>` : html`<summary hidden></summary>`}
+    <div style="margin-top:10px">${moodGrid({ name: "start", value: v.start, label: "How you felt coming in" })}</div>
+  </details>
+</div>
+${start && html`<input type="hidden" name="carried" value="${start.valence},${start.arousal}">`}`));
+  }
+  sections.push(panel(editing ? "01" : "02", "Queue", null, html`<div class="row">
+  ${seg("queue", QUEUES, v.queue, { label: "Queue" })}
+  ${seg("format_id", formats, v.format_id, { label: "Format" })}
+</div>`));
+  sections.push(panel(editing ? "02" : "03", html`<label for="map">Map</label>`, null, html`<div class="row">
+  <div class="grow"><input class="field" id="map" name="map" value="${v.map}" placeholder="kr, gib, nqs, lij…" autocomplete="off" data-combo="maps" required></div>
+  <span class="mode-tag" data-mode-label>${v.map ? ref.findMap(v.map) ? ref.name(ref.findMap(v.map).mode_id) : "—" : "—"}</span>
+</div>`));
+  sections.push(panel(editing ? "03" : "04", "Played", null, html`<div style="display:flex;flex-direction:column;gap:10px" data-hero-rows>
+  ${heroes.map((h, i) => heroRow(h, { first: i === 0 }))}
+  ${Array.from({ length: spares }, () => heroRow("", { spare: true }))}
+  <button type="button" class="btn dashed jsonly" style="align-self:flex-start" data-add-row>+ Swapped hero</button>
+</div>`));
+  sections.push(panel(editing ? "04" : "05", "Lobby", null, html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px">
+  ${sideBlock("allies", "Played with", v.allies, "allies your cues care about; add their swaps too")}
+  ${sideBlock("enemies", "Played against", v.enemies, "every enemy hero seen, swaps included")}
+</div>`));
+  if (!editing) {
+    const now = v.now;
+    sections.push(panel("06", "Now", "optional · how you feel after this game", html`<div class="row" style="align-items:flex-start;gap:24px" data-now${start ? raw(` data-start="${start.valence},${start.arousal}"`) : ""}>
+  ${moodGrid({ name: "now", value: now, was: start, large: true, label: "How you feel now" })}
+  <div style="flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;flex-direction:column;gap:2px"><span class="tiny muted">After this game</span><span style="font-size:16px;font-weight:600" data-now-text>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span></div>
+    ${start && html`<div class="row tiny muted" style="gap:8px"><span style="width:14px;height:14px;border:2px solid var(--accent);border-radius:3px"></span>your state coming in</div>`}
+    <div style="display:flex;flex-direction:column;gap:8px" data-spike${isSpike(start, now) ? "" : raw(" data-spike-hidden")}>
+      <span class="small" id="ctrl-l">That's a big drop from how you came in. What pushed it?</span>
+      ${seg("ctrl", CONTROL.map((c) => ({ ...c, toggle: true })), v.ctrl, { label: "Was the cause in your control" })}
+    </div>
+  </div>
+</div>`));
+  }
+  if (ctx.user.track_results) {
+    sections.push(panel(editing ? "05" : "07", "Result", "optional, never shown in lists",
+      seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })));
+  }
+
+  const form = html`<form class="main" method="post" action="${action}" data-log>
+${errorBox(errors)}
+${saved && html`<div class="notice ok" role="status">${saved}</div>`}
+${sections}
+<div class="row small" style="gap:10px;padding-top:6px">
+  <span class="muted">Played</span>
+  <details${v.played_at ? raw(" open") : ""} class="row" style="gap:10px">
+    <summary class="row" style="gap:10px"><span class="mono">${v.played_at ? "" : "now, when you save"}</span><span class="btn sm">Change</span></summary>
+    <input class="field sm" type="datetime-local" name="played_at" value="${v.played_at}" max="${toLocalInput(nowIso(), tz)}" aria-label="When this game was played">
+  </details>
+</div>
+<div class="row" style="gap:14px">
+  <button class="btn big">${editing ? "Save changes" : html`Save · review later <span class="k">↵</span>`}</button>
+  ${editing && html`<a class="btn" href="/games/${editing.id}">Cancel</a>`}
+</div>
+<p class="hint jsonly">↑ ↓ move · Enter or Tab picks · Esc closes. Shorthand, initials and loose spelling all match.</p>
+<p class="hint nojs">Shorthand works: kr, gib, nqs for maps; rein, jpc, cass for heroes.</p>
+</form>`;
+
+  const aside = queue && html`<aside>
+  <div class="card-h"><h2>To review</h2><span class="tiny mono muted">${queue.total} match${queue.total === 1 ? "" : "es"}</span></div>
+  <p class="hint">Filled in during self VOD review: goal counts per hero, grades for the cues that came up, and the lesson.</p>
+  ${queue.items.length ? queue.items.map(({ m, goalsDone, cuesDone, lessonDone }) => html`<div class="card">
+    <div class="card-h"><span class="card-title">${ref.name(m.map_id)}</span><span class="tiny mono muted">${fmtDateTime(m.played_at, tz)}</span></div>
+    <div class="herolist">${m.heroes.map((h, i) => html`<span class="role-line">${i > 0 ? html`<span class="arrow">→</span>` : ""}${heroName(ref, h.hero_id)}${h.part_id ? html` <span class="ptag">${ref.name(h.part_id)}</span>` : ""}</span>`)}</div>
+    <span class="tiny mono muted">${[m.competitive == null ? null : m.competitive ? "Competitive" : "Quick Play", m.format_id ? shortFormat(ref.name(m.format_id)) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ")}</span>
+    <div class="todo"><span class="box${goalsDone ? " done" : ""}">goal counts</span><span class="box${cuesDone ? " done" : ""}">cues</span><span class="box${lessonDone ? " done" : ""}">lesson</span></div>
+    <a class="btn sm accent" style="align-self:flex-start" href="/games/${m.id}/review">Review →</a>
+  </div>`) : html`<div class="empty">Nothing waiting. Log a game and it shows up here.</div>`}
+  ${queue.total > queue.items.length && html`<a class="small" href="/games?f=to_review">All ${queue.total} →</a>`}
+</aside>`;
+
+  const actions = !editing && html`<form method="post" action="/settings/results" class="row">
+  <label class="check"><input type="checkbox" name="track_results" value="1"${ctx.user.track_results ? raw(" checked") : ""} data-autosubmit>Record results</label>
+  <button class="btn sm nojs">Save</button>
+</form>`;
+
+  return page(ctx, {
+    title: editing ? "Edit game" : "Log a match",
+    heading: editing ? "Edit game" : "Log a match",
+    actions,
+    status: errors.length ? 400 : 200,
+    body: html`${refData(ref)}<div class="cols">${form}${aside}</div>`,
+  });
+}
+
+// ---------- parsing ----------
+
+function readValues(f, editing) {
+  return {
+    queue: f.get("queue"), format_id: f.get("format_id"), map: f.get("map"),
+    heroes: f.getAll("hero").filter(Boolean), allies: f.get("allies"), enemies: f.get("enemies"),
+    start: editing ? null : parseMood(f.get("start")), carried: parseMood(f.get("carried")),
+    now: parseMood(f.get("now")), ctrl: f.get("ctrl"), result: f.get("result"), played_at: f.get("played_at"),
+  };
+}
+
+function resolveAll(ref, v, errors) {
+  const map = v.map ? ref.findMap(v.map) : null;
+  if (!map) errors.push(v.map ? `No map matches "${v.map}".` : "Add a map.");
+  const heroes = [];
+  for (const t of v.heroes) {
+    const h = ref.findHero(t);
+    if (h) heroes.push(h);
+    else errors.push(`No hero matches "${t}".`);
+  }
+  if (!v.heroes.length) errors.push("Add at least one hero.");
+  const others = [];
+  for (const side of ["ally", "enemy"]) {
+    const text = side === "ally" ? v.allies : v.enemies;
+    for (const name of text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)) {
+      const h = ref.findHero(name);
+      if (!h) errors.push(`No hero matches "${name}".`);
+      else if (!others.some((o) => o.side === side && o.hero_id === h.id)) others.push({ side, hero_id: h.id });
+    }
+  }
+  return { map, heroes, others };
+}
+
+function matchFields(ctx, ref, v, map, errors) {
+  let played = nowIso();
+  if (v.played_at) {
+    played = fromLocalInput(v.played_at, ctx.user.tz);
+    if (!played) errors.push("Played needs a date and time.");
+    else if (played > nowIso(Date.now() + 5 * 60000)) errors.push("Played can't be in the future.");
+  }
+  if (!QUEUES.some((q) => q.value === v.queue)) errors.push("Pick a queue.");
+  if (v.format_id && !ref.formats.some((f) => f.id === v.format_id)) errors.push("Unknown format.");
+  const stadium = ref.modes.find((m) => m.slug === "stadium");
+  return {
+    played_at: played,
+    map_id: map?.id,
+    mode_id: v.queue === "stadium" && stadium ? stadium.id : map?.mode_id,
+    format_id: v.format_id || null,
+    competitive: v.queue === "competitive" ? 1 : v.queue === "quickplay" ? 0 : null,
+    stack_size: null,
+    replay_code: null,
+    result: ctx.user.track_results && ["win", "loss", "draw"].includes(v.result) ? v.result : null,
+  };
+}
+
+// ---------- handlers ----------
+
+async function queueFor(ctx, ref) {
+  return reviewQueue(ctx.db, ref, ctx.user.id, ctx.game.id);
+}
+
+export async function show(ctx) {
+  const ref = await ctx.ref();
+  const last = await lastLogged(ctx.db, ctx.user.id, ctx.game.id);
+  const stadium = ref.modes.find((m) => m.slug === "stadium");
+  const v = {
+    queue: last ? (stadium && last.mode_id === stadium.id ? "stadium" : last.competitive === 0 ? "quickplay" : "competitive") : "competitive",
+    format_id: last?.format_id ?? ref.formats[0]?.id ?? "",
+    map: "", heroes: [], allies: "", enemies: "", start: null, now: null, ctrl: "", result: "", played_at: "",
+  };
+  const carried = await carriedCheckin(ctx.db, ctx.user.id, ctx.game.id);
+  const savedId = ctx.url.searchParams.get("saved") ?? ctx.url.searchParams.get("reviewed");
+  let saved = null;
+  if (savedId) {
+    const m = await ctx.db.prepare("SELECT map_id FROM matches WHERE id = ? AND user_id = ?").bind(savedId, ctx.user.id).first();
+    if (m) saved = ctx.url.searchParams.has("reviewed") ? `Review saved for ${ref.name(m.map_id)}.` : `Saved ${ref.name(m.map_id)}. Queue and format kept for the next game.`;
+  }
+  return logForm(ctx, { ref, v, carried, queue: await queueFor(ctx, ref), saved });
+}
+
+export async function save(ctx) {
+  const ref = await ctx.ref();
+  const f = await readForm(ctx.request);
+  const v = readValues(f, false);
+  const errors = [];
+  const { map, heroes, others } = resolveAll(ref, v, errors);
+  const match = matchFields(ctx, ref, v, map, errors);
+  if (errors.length) {
+    const carried = await carriedCheckin(ctx.db, ctx.user.id, ctx.game.id);
+    return logForm(ctx, { ref, v, errors: [...new Set(errors)], carried, queue: await queueFor(ctx, ref) });
+  }
+  const goals = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);
+  const rows = heroes.map((h) => ({ hero_id: h.id, part_id: null, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null }));
+  const start = v.start ?? v.carried;
+  const checkins = [];
+  if (start) checkins.push({ phase: "coming_in", ...start, created_at: match.played_at });
+  if (v.now) {
+    const tilt = isSpike(start, v.now);
+    checkins.push({ phase: "now", ...v.now, in_control: CONTROL.some((c) => c.value === v.ctrl) ? v.ctrl : null, tilt_flag: tilt, created_at: nowIso() });
+  }
+  const id = await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, match, heroes: rows, others, checkins });
+  return redirect(`/log?saved=${id}`);
+}
+
+// Edit an existing game in the same form. Goal counts and notes stay with
+// their hero; heroes that are new get their current goal.
+export async function editForm(ctx) {
+  const ref = await ctx.ref();
+  const m = await getMatch(ctx.db, ctx.user.id, ctx.params.id);
+  if (!m || m.game_id !== ctx.game.id) throw new HttpError(404, "No such game.");
+  const stadium = ref.modes.find((x) => x.slug === "stadium");
+  const names = (side) => m.others.filter((o) => o.side === side).map((o) => ref.name(o.hero_id)).join(", ");
+  const v = {
+    queue: stadium && m.mode_id === stadium.id ? "stadium" : m.competitive === 0 ? "quickplay" : "competitive",
+    format_id: m.format_id ?? "", map: ref.name(m.map_id), heroes: m.heroes.map((h) => h.hero_name),
+    allies: names("ally"), enemies: names("enemy"), result: m.result ?? "", played_at: toLocalInput(m.played_at, ctx.user.tz),
+  };
+  return logForm(ctx, { ref, v, editing: m });
+}
+
+export async function editSave(ctx) {
+  const ref = await ctx.ref();
+  const m = await getMatch(ctx.db, ctx.user.id, ctx.params.id);
+  if (!m || m.game_id !== ctx.game.id) throw new HttpError(404, "No such game.");
+  const f = await readForm(ctx.request);
+  const v = readValues(f, true);
+  const errors = [];
+  const { map, heroes, others } = resolveAll(ref, v, errors);
+  const match = matchFields(ctx, ref, v, map, errors);
+  if (!v.played_at) match.played_at = m.played_at;
+  match.replay_code = m.replay_code;
+  match.stack_size = m.stack_size;
+  if (!ctx.user.track_results) match.result = m.result;
+  if (errors.length) return logForm(ctx, { ref, v, errors: [...new Set(errors)], editing: m });
+  const goals = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);
+  const pool = [...m.heroes];
+  const rows = heroes.map((h) => {
+    const i = pool.findIndex((x) => x.hero_id === h.id);
+    const old = i >= 0 ? pool.splice(i, 1)[0] : null;
+    if (old) return { hero_id: h.id, part_id: old.part_id, goal_id: old.goal_id, correct: old.correct, total: old.total, note: old.note };
+    return { hero_id: h.id, part_id: null, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null };
+  });
+  await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: m.id, match, heroes: rows, others });
+  return redirect(`/games/${m.id}`);
+}
+
+export async function setTrackResults(ctx) {
+  const f = await readForm(ctx.request);
+  await ctx.db.prepare("UPDATE users SET track_results = ?, updated_at = ? WHERE id = ?").bind(f.get("track_results") === "1" ? 1 : 0, nowIso(), ctx.user.id).run();
+  return redirect("/log");
+}

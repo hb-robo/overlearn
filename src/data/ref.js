@@ -6,7 +6,9 @@ export async function currentGame(db, slug) {
   return (slug ? stmt.bind(slug) : stmt).first();
 }
 
-export async function loadRef(db, gameId) {
+import { resolveName } from "../lib/match.js";
+
+export async function loadRef(db, gameId, mod = {}) {
   const q = (sql) => db.prepare(sql).bind(gameId);
   const [heroes, maps, modes, formats, groups, members, parts] = await db.batch([
     q("SELECT id, slug, name FROM heroes WHERE game_id = ? ORDER BY name"),
@@ -36,14 +38,20 @@ export async function loadRef(db, gameId) {
     const r = id && ref.byId.get(id);
     return r ? r.name ?? r.label : null;
   };
-  // "ana" / "Soldier: 76" / "soldier-76" -> hero row.
-  const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
-  const heroByKey = new Map();
-  for (const h of ref.heroes) {
-    heroByKey.set(norm(h.name), h);
-    heroByKey.set(norm(h.slug), h);
-  }
-  ref.findHero = (s) => heroByKey.get(norm(s)) ?? null;
+  // Role of each hero (from role groups) and mode of each map, for the tags
+  // the quick log shows next to suggestions.
+  const roleGroups = new Map(ref.groups.filter((g) => g.kind === "role").map((g) => [g.id, g.name]));
+  ref.roleOf = new Map();
+  for (const m of ref.members) if (roleGroups.has(m.group_id)) ref.roleOf.set(m.hero_id, roleGroups.get(m.group_id));
+  const aliases = mod.aliases ?? {};
+  ref.heroEntries = ref.heroes.map((h) => ({ id: h.id, name: h.name, tag: ref.roleOf.get(h.id) ?? "", aliases: aliases.heroes?.[h.slug] ?? [] }));
+  ref.mapEntries = ref.maps.map((m) => ({ id: m.id, name: m.name, tag: ref.name(m.mode_id) ?? "", aliases: aliases.maps?.[m.slug] ?? [] }));
+  const byName = (entries) => new Map(entries.map((e) => [e.name, e]));
+  const heroByName = byName(ref.heroEntries);
+  const mapByName = byName(ref.mapEntries);
+  // "ana" / "Soldier: 76" / "s76" / "jpc" -> hero row (best match), or null.
+  ref.findHero = (s) => ref.byId.get(heroByName.get(resolveName(s, ref.heroEntries))?.id) ?? null;
+  ref.findMap = (s) => ref.byId.get(mapByName.get(resolveName(s, ref.mapEntries))?.id) ?? null;
   return ref;
 }
 

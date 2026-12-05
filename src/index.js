@@ -16,7 +16,10 @@ import * as checkins from "./pages/checkins.js";
 import * as cues from "./pages/cues.js";
 import * as games from "./pages/games.js";
 import * as goals from "./pages/goals.js";
+import * as log from "./pages/log.js";
 import * as login from "./pages/login.js";
+import * as review from "./pages/review.js";
+import { CLIENT_JS } from "./client.js";
 import { CSS } from "./style.js";
 
 const ID = "([0-9A-Z]{26})";
@@ -26,14 +29,15 @@ const ROUTES = [
   ["GET", "/login", login.form, "public"],
   ["POST", "/login", login.submit, "public"],
   ["POST", "/logout", login.logout, "public"],
+  ["GET", "/log", log.show, "owner"],
+  ["POST", "/log", log.save, "owner"],
+  ["POST", "/settings/results", log.setTrackResults, "owner"],
   ["GET", "/games", games.list, "read"],
-  ["GET", "/games/new", games.form, "owner"],
-  ["POST", "/games/new", games.save, "owner"],
   ["GET", `/games/${ID}`, games.show, "read"],
-  ["GET", `/games/${ID}/edit`, games.form, "owner"],
-  ["POST", `/games/${ID}/edit`, games.save, "owner"],
-  ["GET", `/games/${ID}/review`, games.reviewForm, "owner"],
-  ["POST", `/games/${ID}/review`, games.reviewSave, "owner"],
+  ["GET", `/games/${ID}/edit`, log.editForm, "owner"],
+  ["POST", `/games/${ID}/edit`, log.editSave, "owner"],
+  ["GET", `/games/${ID}/review`, review.form, "owner"],
+  ["POST", `/games/${ID}/review`, review.save, "owner"],
   ["POST", `/games/${ID}/delete`, games.remove, "owner"],
   ["GET", "/goals", goals.list, "read"],
   ["GET", "/goals/new", goals.form, "owner"],
@@ -77,8 +81,12 @@ export default {
     if (url.pathname === "/app.css") {
       return new Response(CSS, { headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=300" } });
     }
-    if (url.pathname === "/") return redirect("/games");
+    if (url.pathname === "/app.js") {
+      return new Response(CLIENT_JS, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" } });
+    }
+    if (url.pathname === "/games/new") return redirect("/log");
 
+    if (url.pathname === "/") return redirect((await currentUser(request, env)) ? "/log" : "/games");
     const { route, params, pathMatched } = match(request.method, url.pathname.replace(/\/+$/, "") || "/");
     if (!route) return new Response(pathMatched ? "Method not allowed" : "Not found", { status: pathMatched ? 405 : 404 });
     if (request.method === "POST" && !sameOrigin(request)) return new Response("Cross-site form posts are refused.", { status: 403 });
@@ -101,7 +109,7 @@ export default {
         if (!ctx.game) throw new HttpError(503, "No game is seeded. Run the migrations.");
         ctx.gameModule = GAMES[ctx.game.slug];
         let ref;
-        ctx.ref = () => (ref ??= loadRef(env.DB, ctx.game.id));
+        ctx.ref = () => (ref ??= loadRef(env.DB, ctx.game.id, ctx.gameModule));
       }
       return await route.handler(ctx);
     } catch (e) {

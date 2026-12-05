@@ -14,11 +14,8 @@ export async function list(ctx) {
   const cues = await listCues(ctx.db, ctx.user.id, ctx.game.id, { state, archived });
   const tab = (href, label, on) => html`<a href="${href}"${on ? raw(' class="on"') : ""}>${label}</a>`;
   const body = html`
-<div class="bar">
-  <div><h1>Cues</h1><p class="sub">If-then checks that come up by hero, map and matchup.</p></div>
-  ${ctx.signedIn && html`<a class="btn primary" href="/cues/new">New cue</a>`}
-</div>
-<div class="bar"><div class="tabs">
+<p class="sub">If-then checks that come up by hero, map and matchup.</p>
+<div><div class="tabs">
   ${tab("/cues", "All", !state && !archived)}
   ${STATES.map((s) => tab(`/cues?state=${s}`, s[0].toUpperCase() + s.slice(1), state === s && !archived))}
   ${tab("/cues?archived=1", "Archived", archived)}
@@ -31,8 +28,8 @@ ${cues.length ? html`<table>
   <td>${stateTag(c.state)}${c.open_gaps > 0 ? html` <span class="tag bad">owes ${c.open_gaps}</span>` : ""}</td>
   <td class="r num">${c.seen}</td><td class="r num">${c.automatic}</td><td class="r num">${c.missed}</td>
   <td class="num muted">${c.state === "learning" ? "every game" : fmtDate(c.due_at, ctx.user.tz)}</td>
-</tr>`)}</tbody></table>` : html`<div class="card empty">No cues here.</div>`}`;
-  return page(ctx, { title: "Cues", body });
+</tr>`)}</tbody></table>` : html`<div class="empty">No cues here.</div>`}`;
+  return page(ctx, { title: "Cues", heading: "Cues", eyebrow: `${ctx.game.name} · practice`, actions: ctx.signedIn && html`<a class="btn solid" href="/cues/new">New cue</a>`, body });
 }
 
 async function load(ctx) {
@@ -47,17 +44,14 @@ export async function show(ctx) {
   const h = await cueHistory(ctx.db, c.id);
   const tz = ctx.user.tz;
   const body = html`
-<div class="bar">
-  <div><h1>Cue</h1><p class="sub">${cueScope(ref, c)} · ${stateTag(c.state)}${c.archived_at ? html` <span class="tag">archived</span>` : ""}${c.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</p></div>
-  ${ctx.signedIn && html`<a class="btn" href="/cues/${c.id}/edit">Edit</a>`}
-</div>
+<p class="sub">${cueScope(ref, c)} · ${stateTag(c.state)}${c.archived_at ? html` <span class="tag">archived</span>` : ""}${c.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</p>
 <div class="grid2">
-  <div class="card">${cueText(c)}</div>
-  <div class="card"><dl class="kv">
+  <section class="panel">${cueText(c)}</section>
+  <section class="panel"><dl class="kv">
     <dt>Due</dt><dd class="num">${c.state === "learning" ? "every game in scope" : c.due_at ? fmtDate(c.due_at, tz) : "—"}</dd>
     <dt>Interval</dt><dd class="num">${c.interval_days} days</dd>
     <dt>Automatic streak</dt><dd class="num">${c.automatic_streak} of 3</dd>
-  </dl></div>
+  </dl></section>
 </div>
 ${h.gaps.length ? html`<h2>Owed grades</h2><table><tbody>${h.gaps.map((g) => html`<tr>
   <td class="num"><a href="/games/${g.match_id}/review">${fmtDateTime(g.played_at, tz)}</a></td><td>${ref.name(g.map_id)}</td>
@@ -69,16 +63,15 @@ ${h.grades.length ? html`<table><tbody>${h.grades.map((g) => html`<tr>
 ${h.lessons.length ? html`<h2>Lessons</h2><table><tbody>${h.lessons.map((l) => html`<tr>
   <td class="num"><a href="/games/${l.match_id}">${fmtDateTime(l.played_at, tz)}</a></td><td>${l.kind === "new" ? "Written" : "Sharpened"}</td>
   <td class="muted">${l.before_if ? `was: ${l.before_if} → ${l.before_then}` : ""}</td></tr>`)}</tbody></table>` : ""}`;
-  return page(ctx, { title: "Cue", body });
+  return page(ctx, { title: "Cue", heading: "Cue", eyebrow: "Cue", actions: ctx.signedIn && html`<a class="btn" href="/cues/${c.id}/edit">Edit</a>`, body });
 }
 
 function cueForm(ctx, { ref, v, errors, action, title }) {
   const mapOpts = [{ value: "", label: "Any map" }, ...ref.maps.map((m) => ({ value: m.id, label: m.name }))];
   const partOpts = [{ value: "", label: "Whole map" }, ...ref.parts.map((p) => ({ value: p.id, label: `${ref.name(p.map_id)}: ${p.label}` }))];
   const body = html`
-<h1>${title}</h1>
 ${errorBox(errors)}
-<form class="edit" method="post" action="${action}">
+<form class="stack panel" method="post" action="${action}">
   <label>If<textarea name="if_text" required placeholder="Orisa has javelin up">${v.if_text}</textarea></label>
   <label>Then<textarea name="then_text" required placeholder="Wait it out behind cover before diving">${v.then_text}</textarea></label>
   <div class="row">
@@ -95,7 +88,7 @@ ${errorBox(errors)}
   <p class="faint">State changes from grades on the next review; set it here only to correct it.</p>
   <div><button class="primary">Save</button> <a class="btn" href="${ctx.params.id ? `/cues/${ctx.params.id}` : "/cues"}">Cancel</a></div>
 </form>`;
-  return page(ctx, { title, body, status: errors?.length ? 400 : 200 });
+  return page(ctx, { title, heading: title, eyebrow: "Cue", body, status: errors?.length ? 400 : 200 });
 }
 
 const FIELDS = ["if_text", "then_text", "me_ref", "map_id", "part_id", "ally_ref", "enemy_ref", "state"];

@@ -10,7 +10,17 @@ export function cueScope(ref, c) {
   return bits.length ? bits.join(" · ") : "any game";
 }
 
-export const cueText = (c) => html`<div class="cue"><div class="if">${c.if_text}</div><div class="then">${c.then_text}</div></div>`;
+// One sentence, as the sketch writes cues: "If I'm Cassidy vs Tracer, then
+// hold flashbang until she blinks in."
+const lead = (s) => String(s).trim().replace(/^(On|Vs|Playing|With|When|Against)\b/, (w) => w.toLowerCase());
+export function cueSentence(c) {
+  const then = String(c.then_text).trim().replace(/[.\s]+$/, "");
+  return `If ${lead(c.if_text)}, then ${then}.`;
+}
+export const cueText = (c) => html`<span class="cue-text">${cueSentence(c)}</span>`;
+
+const SOURCE = { owdb: "imported", app: "self" };
+export const cueSource = (c) => (c.author_id && c.author_id !== c.user_id ? "coach" : SOURCE[c.source] ?? "self");
 
 const GRADE_TAG = { missed: "bad", late: "info", applied: "", automatic: "good", not_seen: "" };
 const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic", not_seen: "Didn't come up" };

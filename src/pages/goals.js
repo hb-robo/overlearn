@@ -13,11 +13,8 @@ export async function list(ctx) {
   const archived = ctx.url.searchParams.get("archived") === "1";
   const goals = await listGoals(ctx.db, ctx.user.id, ctx.game.id, { archived });
   const body = html`
-<div class="bar">
-  <div><h1>Goals</h1><p class="sub">Process goals, counted correct out of total each game.</p></div>
-  ${ctx.signedIn && html`<a class="btn primary" href="/goals/new">New goal</a>`}
-</div>
-<div class="bar"><div class="tabs"><a href="/goals"${archived ? "" : raw(' class="on"')}>Current</a><a href="/goals?archived=1"${archived ? raw(' class="on"') : ""}>Archived</a></div></div>
+<p class="sub">Process goals, counted correct out of total each game.</p>
+<div><div class="tabs"><a href="/goals"${archived ? "" : raw(' class="on"')}>Current</a><a href="/goals?archived=1"${archived ? raw(' class="on"') : ""}>Archived</a></div></div>
 ${goals.length ? html`<table>
 <thead><tr><th>Goal</th><th>Scope</th><th>Status</th><th class="r">Games</th><th style="width:180px">All-time vs target</th></tr></thead>
 <tbody>${goals.map((g) => html`<tr>
@@ -26,8 +23,8 @@ ${goals.length ? html`<table>
   <td><span class="tag ${g.status === "active" ? "accent" : ""}">${g.status}</span></td>
   <td class="r num">${g.games}</td>
   <td>${meter(g.correct, g.total, g.target_pct)}</td>
-</tr>`)}</tbody></table>` : html`<div class="card empty">No goals here.</div>`}`;
-  return page(ctx, { title: "Goals", body });
+</tr>`)}</tbody></table>` : html`<div class="empty">No goals here.</div>`}`;
+  return page(ctx, { title: "Goals", heading: "Goals", eyebrow: `${ctx.game.name} · practice`, actions: ctx.signedIn && html`<a class="btn solid" href="/goals/new">New goal</a>`, body });
 }
 
 async function load(ctx) {
@@ -42,16 +39,13 @@ export async function show(ctx) {
   const rows = await goalResults(ctx.db, g.id);
   const sum = rows.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
   const body = html`
-<div class="bar">
-  <div><h1>${g.title}</h1><p class="sub">${scopeLabel(ref, g)} · target ${g.target_pct}% · <span class="tag">${g.status}</span>${g.archived_at ? html` <span class="tag">archived</span>` : ""}</p></div>
-  ${ctx.signedIn && html`<a class="btn" href="/goals/${g.id}/edit">Edit</a>`}
-</div>
+<p class="sub">${scopeLabel(ref, g)} · target ${g.target_pct}% · <span class="tag">${g.status}</span>${g.archived_at ? html` <span class="tag">archived</span>` : ""}</p>
 <div class="grid2">
-  <div class="card"><dl class="kv">
+  <section class="panel"><dl class="kv">
     ${g.success_text && html`<dt>Success</dt><dd>${g.success_text}</dd>`}
     ${g.failure_text && html`<dt>Failure</dt><dd>${g.failure_text}</dd>`}
     <dt>Last ${rows.length} games</dt><dd>${meter(sum[0], sum[1], g.target_pct)}</dd>
-  </dl></div>
+  </dl></section>
 </div>
 <h2>Games</h2>
 ${rows.length ? html`<table><thead><tr><th>Played</th><th>Hero</th><th>Map</th><th>Counts</th><th>Note</th></tr></thead><tbody>
@@ -60,14 +54,13 @@ ${rows.map((r) => html`<tr>
   <td>${ref.name(r.hero_id)}</td><td>${ref.name(r.map_id)}</td>
   <td>${meter(r.correct, r.total, g.target_pct)}</td><td class="note">${r.note}</td>
 </tr>`)}</tbody></table>` : html`<p class="faint">Not counted in any game yet.</p>`}`;
-  return page(ctx, { title: g.title, body });
+  return page(ctx, { title: g.title, heading: g.title, eyebrow: "Goal", actions: ctx.signedIn && html`<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
 }
 
 function goalForm(ctx, { ref, v, errors, action, title }) {
   const body = html`
-<h1>${title}</h1>
 ${errorBox(errors)}
-<form class="edit" method="post" action="${action}">
+<form class="stack panel" method="post" action="${action}">
   <label>Goal<input name="title" value="${v.title}" required maxlength="200" placeholder="Path to high ground before each fight"></label>
   <div class="row">
     <label>For<select name="scope">${options(scopeOptions(ref, "Every hero"), v.scope)}</select></label>
@@ -79,7 +72,7 @@ ${errorBox(errors)}
   <label class="check"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}> Archived</label>
   <div><button class="primary">Save</button> <a class="btn" href="${ctx.params.id ? `/goals/${ctx.params.id}` : "/goals"}">Cancel</a></div>
 </form>`;
-  return page(ctx, { title, body, status: errors?.length ? 400 : 200 });
+  return page(ctx, { title, heading: title, eyebrow: "Goal", body, status: errors?.length ? 400 : 200 });
 }
 
 export async function form(ctx) {

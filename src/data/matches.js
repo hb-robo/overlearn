@@ -90,7 +90,7 @@ const PATCH_AT = "(SELECT id FROM game_patches WHERE game_id = ?1 AND released_a
 // Create or replace a match from a validated form. Heroes and allies/enemies
 // are rewritten whole: deleting match_heroes cascades their goal_results,
 // and the new rows are inserted in the same batch (one transaction).
-export async function saveMatch(db, { userId, gameId, id = null, match, heroes, others }) {
+export async function saveMatch(db, { userId, gameId, id = null, match, heroes, others, checkins = [] }) {
   const stmts = [];
   const matchId = id ?? ulid(Date.parse(match.played_at));
   const cols = [match.played_at, match.map_id, match.mode_id, match.format_id, match.competitive, match.stack_size, match.replay_code, match.result];
@@ -137,6 +137,17 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
       db.prepare("INSERT INTO match_others (id, match_id, side, hero_id) VALUES (?, ?, ?, ?)").bind(ulid(), matchId, o.side, o.hero_id),
     );
   }
+  // Check-ins from the quick log land in the same transaction.
+  for (const c of checkins) {
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO checkins (id, user_id, match_id, game_id, phase, valence, arousal, in_control, tilt_flag, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(ulid(), userId, matchId, gameId, c.phase, c.valence, c.arousal, c.in_control ?? null, c.tilt_flag ? 1 : 0, c.created_at),
+    );
+  }
   await db.batch(stmts);
   return matchId;
 }
@@ -180,7 +191,7 @@ export async function surfacedCues(db, ref, m) {
 export function reviewGaps(m, surfaced, grades, lesson) {
   const missing = [];
   for (const h of m.heroes) {
-    if (h.goal_id && h.total == null) missing.push(`goal counts for ${h.hero_name ?? "a hero"}`);
+    if (h.goal_id && !(h.total > 0)) missing.push(`goal counts for ${h.hero_name ?? "a hero"}`);
   }
   const graded = new Set(Object.keys(grades).filter((k) => grades[k]));
   const owed = surfaced.filter((c) => !graded.has(c.id));
@@ -189,13 +200,38 @@ export function reviewGaps(m, surfaced, grades, lesson) {
   return missing;
 }
 
-// Save grades + lesson (+ reviewed_at) in one batch, then replay the
-// schedule of every cue whose grades changed. grades: { cueId: grade | "" }.
-export async function saveReview(db, { m, grades, lesson, reviewed }) {
+// Save a self VOD review in one batch: replay code, goal counts, cue grades,
+// the lesson (an existing cue, a new cue, or a sharpened one) and
+// reviewed_at. Then replay the schedule of every cue whose grades changed.
+//   goals:   [{ match_hero_id, goal_id, correct, total, note }]
+//   grades:  { cueId: grade | "" }
+//   lesson:  null | { kind: "new", cue: {...new cue fields} }
+//                 | { kind: "sharpen", cue_id, then_text }
+//                 | { kind: "keep" }
+export async function saveReview(db, { m, replay_code, goals = [], grades = {}, lesson = { kind: "keep" }, reviewed }) {
   const existing = new Map(m.grades.map((g) => [g.cue_id, g.grade]));
   const now = nowIso();
   const stmts = [];
   const touched = new Set();
+  if (replay_code !== undefined) {
+    stmts.push(db.prepare("UPDATE matches SET replay_code = ? WHERE id = ?").bind(replay_code, m.id));
+  }
+  for (const g of goals) {
+    stmts.push(db.prepare("UPDATE match_heroes SET goal_id = ? WHERE id = ? AND match_id = ?").bind(g.goal_id, g.match_hero_id, m.id));
+    if (g.goal_id && g.total != null) {
+      stmts.push(
+        db
+          .prepare(
+            `INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total, note) VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT (match_hero_id) DO UPDATE SET goal_id = excluded.goal_id, correct = excluded.correct,
+               total = excluded.total, note = excluded.note`,
+          )
+          .bind(ulid(), g.match_hero_id, g.goal_id, g.correct, g.total, g.note),
+      );
+    } else {
+      stmts.push(db.prepare("DELETE FROM goal_results WHERE match_hero_id = ?").bind(g.match_hero_id));
+    }
+  }
   for (const [cueId, grade] of Object.entries(grades)) {
     if (existing.get(cueId) === (grade || undefined)) continue;
     touched.add(cueId);
@@ -212,19 +248,38 @@ export async function saveReview(db, { m, grades, lesson, reviewed }) {
       stmts.push(db.prepare("DELETE FROM cue_grades WHERE cue_id = ? AND match_id = ?").bind(cueId, m.id));
     }
   }
-  if (lesson) {
+  let lessonCueId = null;
+  if (lesson?.kind === "new") {
+    lessonCueId = ulid();
+    const c = lesson.cue;
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, me_ref, map_id, part_id, ally_ref, enemy_ref, state)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'learning')`,
+        )
+        .bind(lessonCueId, m.user_id, m.user_id, m.game_id, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref),
+      db
+        .prepare(
+          `INSERT INTO lessons (id, match_id, cue_id, kind) VALUES (?, ?, ?, 'new')
+           ON CONFLICT (match_id) DO UPDATE SET cue_id = excluded.cue_id, kind = 'new', before_if = NULL, before_then = NULL`,
+        )
+        .bind(ulid(), m.id, lessonCueId),
+    );
+  } else if (lesson?.kind === "sharpen") {
+    // Keep the old wording on the lesson, then rewrite the cue.
     stmts.push(
       db
         .prepare(
           `INSERT INTO lessons (id, match_id, cue_id, kind, before_if, before_then)
-           SELECT ?1, ?2, c.id, ?3, CASE WHEN ?3 = 'sharpen' THEN c.if_text END, CASE WHEN ?3 = 'sharpen' THEN c.then_text END
-           FROM cues c WHERE c.id = ?4
-           ON CONFLICT (match_id) DO UPDATE SET cue_id = excluded.cue_id, kind = excluded.kind,
-             before_if = COALESCE(lessons.before_if, excluded.before_if), before_then = COALESCE(lessons.before_then, excluded.before_then)`,
+           SELECT ?1, ?2, c.id, 'sharpen', c.if_text, c.then_text FROM cues c WHERE c.id = ?3
+           ON CONFLICT (match_id) DO UPDATE SET cue_id = excluded.cue_id, kind = 'sharpen',
+             before_if = excluded.before_if, before_then = excluded.before_then`,
         )
-        .bind(ulid(), m.id, lesson.kind, lesson.cue_id),
+        .bind(ulid(), m.id, lesson.cue_id),
+      db.prepare("UPDATE cues SET then_text = ?, updated_at = ? WHERE id = ?").bind(lesson.then_text, now, lesson.cue_id),
     );
-  } else {
+  } else if (lesson === null) {
     stmts.push(db.prepare("DELETE FROM lessons WHERE match_id = ?").bind(m.id));
   }
   stmts.push(
@@ -234,6 +289,7 @@ export async function saveReview(db, { m, grades, lesson, reviewed }) {
   );
   await db.batch(stmts);
   await reschedule(db, [...touched]);
+  return lessonCueId;
 }
 
 export async function reschedule(db, cueIds) {
@@ -274,4 +330,63 @@ export async function replayDeadline(db, game, m) {
     .bind(m.game_id, m.played_at)
     .first();
   return p ? { at: p.released_at, version: p.version } : { at: null };
+}
+
+// The most recent check-in in the last 30 minutes: how the player probably
+// still feels coming into the next game.
+export async function carriedCheckin(db, userId, gameId, nowMs = Date.now()) {
+  return db
+    .prepare(
+      `SELECT phase, valence, arousal, created_at FROM checkins
+       WHERE user_id = ? AND game_id = ? AND created_at >= ? AND created_at <= ?
+       ORDER BY created_at DESC, CASE phase WHEN 'now' THEN 0 ELSE 1 END LIMIT 1`,
+    )
+    .bind(userId, gameId, nowIso(nowMs - 30 * 60000), nowIso(nowMs + 60000))
+    .first();
+}
+
+// Queue and format of the last logged game, kept for the next one.
+export async function lastLogged(db, userId, gameId) {
+  return db
+    .prepare("SELECT competitive, format_id, mode_id FROM matches WHERE user_id = ? AND game_id = ? AND source = 'app' ORDER BY created_at DESC LIMIT 1")
+    .bind(userId, gameId)
+    .first();
+}
+
+// Unreviewed games logged in the app, newest first, with what each review
+// still needs. Imported games stay out (they're reviewed in the games list).
+export async function reviewQueue(db, ref, userId, gameId, limit = 12) {
+  const { results } = await db
+    .prepare("SELECT id FROM matches WHERE user_id = ? AND game_id = ? AND source = 'app' AND reviewed_at IS NULL ORDER BY played_at DESC LIMIT ?")
+    .bind(userId, gameId, limit)
+    .all();
+  const { results: count } = await db
+    .prepare("SELECT COUNT(*) AS n FROM matches WHERE user_id = ? AND game_id = ? AND source = 'app' AND reviewed_at IS NULL")
+    .bind(userId, gameId)
+    .all();
+  const items = [];
+  for (const { id } of results) {
+    const m = await getMatch(db, userId, id);
+    const surfaced = await surfacedCues(db, ref, m);
+    const graded = new Set(m.grades.map((g) => g.cue_id));
+    items.push({
+      m,
+      goalsDone: m.heroes.every((h) => !h.goal_id || h.total > 0),
+      cuesDone: surfaced.every((c) => graded.has(c.id)),
+      lessonDone: !!m.lesson,
+    });
+  }
+  return { items, total: count[0]?.n ?? 0 };
+}
+
+// The goal a hero plays under: the earliest active goal for that hero, else
+// for a group the hero is in, else for every hero.
+export function pickGoal(goals, ref, heroId, at) {
+  const active = goals.filter((g) => g.status === "active" && !g.archived_at);
+  return (
+    active.find((g) => g.scope_kind === "hero" && g.scope_ref === heroId) ??
+    active.find((g) => g.scope_kind === "group" && refMatches(ref, g.scope_ref, [heroId], at)) ??
+    active.find((g) => g.scope_kind === "all") ??
+    null
+  );
 }
