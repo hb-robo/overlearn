@@ -50,15 +50,15 @@ mark it reviewed). No registration yet; one password signs in as the owner.
 
 | Setting | Kind | What it does |
 | --- | --- | --- |
-| `OWNER_PASSWORD_HASH` | secret | PBKDF2 hash of the login password, from `npm run hash-password` |
+| `OWNER_PASSWORD_HASH` | secret | PBKDF2 hash of the login password, set with `npm run set-password` |
 | `OWNER_EMAIL` | secret, optional | which `users` row is the owner; unset = the only user |
 | `PUBLIC_BROWSE` | var, optional | `"1"` lets signed-out visitors read games, goals and cues (never check-ins or edits) |
 
 ```bash
-# local: writes .dev.vars (gitignored), which wrangler dev reads
-echo "OWNER_PASSWORD_HASH=\"$(npm run --silent hash-password)\"" > .dev.vars
-# staging / prod: type the password, Enter, Ctrl-D
-npm run --silent hash-password | npx wrangler secret put OWNER_PASSWORD_HASH --env staging
+# asks for the password twice (typing hidden) and stores only its hash
+npm run set-password -- local     # writes .dev.vars (gitignored) for wrangler dev
+npm run set-password -- staging   # wrangler secret put OWNER_PASSWORD_HASH --env staging
+npm run set-password -- prod
 printf '%s' "you@example.com" | npx wrangler secret put OWNER_EMAIL --env staging
 ```
 

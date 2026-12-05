@@ -1,6 +1,6 @@
 // Owner password check. The secret OWNER_PASSWORD_HASH holds a PBKDF2 hash,
 // never the password: "pbkdf2-sha256$<iterations>$<salt b64>$<hash b64>".
-// Make one with `npm run hash-password`. 100k iterations is the most the
+// Set it with `npm run set-password -- <env>`. 100k iterations is the most the
 // Workers runtime allows for PBKDF2.
 const ITERATIONS = 100_000;
 const enc = new TextEncoder();
