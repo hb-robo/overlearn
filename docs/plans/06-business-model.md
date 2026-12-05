@@ -1,6 +1,6 @@
 # Overlearn business model
 
-> Snapshot of the living doc at https://claude.ai/artifact/K1CFVVkq4RXimeehLTUd81 (copied 2026-12-04). The chart in the live doc is shown here as a table.
+> Snapshot of the living doc at https://claude.ai/artifact/K1CFVVkq4RXimeehLTUd81 (updated 2026-12-05). Diagrams, charts and screenshots stay in the live doc.
 
 Dec 4, 2026 · Hayden
 
@@ -52,22 +52,28 @@ Overlearn counts active players and asks gently, so it should land near the low 
 
 ## Game order and triggers
 
-Add games in order of overlap with the players and coaches you already have, so each one brings people over from the last. The niche for now is hero shooters. A new game opens only when all three of these hold:
+Add games in order of overlap with the players and coaches you already have, so each one brings people over from the last. The niche for now is hero shooters. A new game opens only when all three of these hold, and no second game is seeded before then (decided 4 Dec 2026):
 
 - **Retention:** at least 70% of paid coaches who joined 3 or more months ago are still paying.
 - **Size:** total paid coaches across all games reach the number shown for that game below.
 - **A founding coach:** at least one coach in the new game has agreed to use it from day one on a locked-in rate.
-
 1. **Overwatch:** the pilot, then paid launch.
-2. **Marvel Rivals**, at 10 paid coaches. Expected Q3 2027.
-3. **Deadlock**, at 25 coaches, once each game has its own role list and match phases. Expected Q1 2028.
-4. **Valorant**, at 50 coaches. Expected Q4 2028.
-5. **Rainbow Six Siege**, at 90 coaches. Expected Q4 2029.
-6. **League of Legends and Dota 2**, at 150 coaches, once Deadlock shows that match phases work. Expected after 2029.
+2. **Marvel Rivals**, at 10 paid coaches. It has the most overlap with Overwatch and is nearly free to add, since many coaches coach both.
+    - Expected: Q3 2027.
+3. **Deadlock**, at 25 coaches, once its game module is written (heroes, lanes as positions, and laning, mid game and late game as parts of its one map); the game-generic schema built on 4 Dec 2026 already fits it. Its many new learners grow the free tier.
+    - Expected: Q1 2028.
+4. **Valorant**, at 50 coaches. It's the biggest coaching market in this group, but has less overlap and more competing tools.
+    - Expected: Q4 2028.
+5. **Rainbow Six Siege**, at 90 coaches. Operators and attack/defense sides fit easily after Valorant.
+    - Expected: Q4 2029.
+6. **League of Legends and Dota 2**, at 150 coaches, once Deadlock shows that match phases work.
+    - Expected: after 2029.
 
 ## Projection, 2027 to 2029
 
-The pilot runs free in early 2027, and paid plans launch in April. End-of-quarter counts:
+The pilot runs free in early 2027, and paid plans launch in April. Each new game adds a coaching base as the triggers above are met.
+
+End-of-quarter counts (the live doc shows these as a chart):
 
 | Quarter | OW | Rivals | Deadlock | Valorant | Siege | Total coaches | Active players | Monthly net |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -87,15 +93,17 @@ Added up by year, that's about $740 in 2027 (April to December), $3,500 in 2028,
 
 ## Risks and what to check
 
+The projection depends most on how many coaches keep paying, and the pilot is the first real test of that.
+
 - **Coach retention:** coaches stop paying when they stop coaching. A 70% three-month rate is a guess.
 - **Plan mix:** if most coaches stay on the $5 plan, net per coach falls toward $4.50, and every total drops by about 40%.
-- **Academy timing:** until the coach-group feature ships, Academy can't be sold.
-- **One person's time:** each new game needs reference data loaded, patches tracked, and a founding coach found.
-- **Player giving:** could be half to double the assumption, but moves the totals by less than 10%.
+- **Academy timing:** until the coach-group feature ships, Academy can't be sold. Its 10% share then shifts down to Studio, which lowers income a little.
+- **One person's time:** each new game needs reference data loaded, patches tracked, and a founding coach found. The triggers exist so games are only added once the current ones run without constant attention.
+- **Player giving:** it could reasonably be anywhere from half to double the assumption, but it moves the totals by less than 10%.
 
 - [ ] After the pilot: replace the plan-mix and retention guesses with real numbers.
 - [ ] Decide the tier prices and limits.
-- [ ] Turn on Stripe Managed Payments in the Stripe account before building billing.
+- [ ] Turn on Stripe Managed Payments in the Stripe account before building billing (US-based, so it is supported).
 
 ## Sources
 

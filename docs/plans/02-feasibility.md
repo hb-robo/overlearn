@@ -1,10 +1,20 @@
 # OW Tracker → Habit & Coaching Platform: Feasibility
 
-> Snapshot of the living doc at https://claude.ai/artifact/9FiNAQSc1wXzD3Gc7H8aEn (copied 2026-12-04). Some names here predate the Overlearn brand; "goals" and "cues" are the current terms.
+> Snapshot of the living doc at https://claude.ai/artifact/9FiNAQSc1wXzD3Gc7H8aEn (updated 2026-12-05). Some names here predate the Overlearn brand; "goals" and "cues" are the current terms. Diagrams, charts and screenshots stay in the live doc.
 
 Dec 3, 2026 · Hayden
 
 **Verdict:** worth scaling as a coach–student habit tool, not as another coaching marketplace or stat tracker. (1) The gap is real but paying demand is unproven. (2) The parts are well supported: specific goal-directed practice and self-monitoring of behavior both have meta-analytic backing, though no study tests this exact format in esports. (3) Aim training fits as a second item type with score ladders. (4) Linking works officially for Riot games and Steam/FACEIT. Overwatch has no official rank API, so OW rank must be scraped or self-reported. Reviewed against the [tracker's development plan](https://claude.ai/artifact/FB8WPC8tfYebhiEMGtPQkD).
+
+**Since this review (5 Dec 2026).** The verdict held. The product is now Overlearn ("Practice past correct."), with a repo, staging and prod sites, and a working single-owner app holding the old /ow data. The [data plan](https://claude.ai/artifact/3gn7TLGHrHKsNqXh7K8Se3) and [infrastructure plan](https://claude.ai/artifact/YVx1uNU9xmxQNGCkDL9SsV) are now the reference for schema and hosting, and the [business model](https://claude.ai/artifact/K1CFVVkq4RXimeehLTUd81) for pricing. Decisions that changed the proposals in section 5:
+
+- Cue grades are Missed, Late, Applied, Automatic and Didn't come up. A cue counts as learned after 3 Automatic grades on separate days.
+- Each reviewed game adds exactly one lesson: a new cue, a sharpened cue, or a goal when the only trigger is the hero played. The only free text is a note per goal.
+- A hero stint logs the map parts it covered (sides, Control sub-maps, Stadium rounds) through a link table. Allies and enemies are not tagged by part.
+- Cues are never promoted to goals: their conditions (map, ally, enemy) are outside the player's control. Several cues may share one scope.
+- Check-ins are their own table, not columns on a match context row.
+- One game-generic schema: each game's heroes, maps, modes and parts are lookup rows. No second game is added until the business model's triggers are met.
+- Coaches pay per coach in tiers; students and solo players are free.
 
 ## 1. Is there a need?
 
@@ -104,7 +114,7 @@ A VOD review assigns two kinds of checks, and the app keeps them separate becaus
 | --- | --- | --- |
 | What it is | A process goal: how you execute, not stats or wins | An if-then plan (implementation intention): if situation X, then do Y |
 | Comes up | Every game, many times | Rarely, only in a specific map, matchup or hero context |
-| Measured as | A rate (correct/total) over many attempts | One grade per time it appears: applied, missed, didn't come up |
+| Measured as | A rate (correct/total) over many attempts | One grade per time it appears: missed, late, applied, automatic, or didn't come up |
 | Active at once | One per hero played in a game | Many, each hidden until its context appears |
 | Scheduling | Goal % over play days, or trend mode | Spaced review, Anki style |
 | From Tale's writeups | Close conditions | Secondary issues and themed notes |
@@ -122,7 +132,7 @@ Today's scopes, from the personal tracker: goals are all-heroes, role or hero; c
 
 - **hero_groups** (id, name, owner_id, kind): kind is system (Tank, Damage, Support, seeded), curated (hitscan, shield tanks, maintained by you), or custom (made by a coach or player). **hero_group_members** (group_id, hero_id).
 - **Goal scope** becomes one of: all heroes, one hero, or one group. That replaces the separate hero and role columns.
-- **Cue scope** has four optional slots: *me* (hero or group), *map* (map or mode type), *ally* (hero or group), *enemy* (hero or group). "If I'm hitscan vs a shield tank on Control" fills three. The ally slot covers synergy cues in solo queue: "If I'm Vendetta with a Zarya, then ping I'm Going In so she can bubble me before the dive." The log form gets an optional ally field next to the enemy field (match_heroes with side = ally); solo players enter only the allies that matter, not all four.
+- **Cue scope** has five optional slots: *me* (hero or group), *map*, *part* (a side, sub-map or round; only with a map), *ally* (hero or group), *enemy* (hero or group). "If I'm hitscan vs a shield tank on Control" fills three. The ally slot covers synergy cues in solo queue: "If I'm Vendetta with a Zarya, then ping I'm Going In so she can bubble me before the dive." The log form has a "played with" field next to "played against"; solo players enter only the allies their cues care about, not all four. A lesson whose only slot is *me* is saved as a goal, not a cue, because nothing in the game triggers it.
 - **Matching:** a cue shows for a hero row when every filled slot matches. The enemy slot matches if any logged enemy is in the group, so it needs the enemy field from Phase 2. Show the most specific cues first and cap the list (5, say) so the pre-game screen stays short.
 - **Coach groups** ship with a curriculum, so a coach's "dive threats" group means the same thing to every student.
 - **Reworks:** membership changes with patches (a tank losing its shield). Store valid_from on members so old games keep the grouping they had when played.
@@ -137,9 +147,9 @@ Today's scopes, from the personal tracker: goals are all-heroes, role or hero; c
 
 **Several heroes per match.** Players swap between attack and defense on payload maps, and high-ranked tanks swap often. The sheet allows one hero per row.
 
-- Pull Phase 4's match_heroes forward: (match_id, hero_id, side, is_mine, seq) plus match_hero_phases (match_hero_id, phase): a hero can cover any set of attack, defense and OT (or rounds on Control and Stadium), and two heroes can share a side when you swapped mid-attack. No phases means the whole match. The first row of mine is the main hero, so existing stats keep working.
+- Pull Phase 4's match_heroes forward: one row per hero stint (match_id, hero_id, goal_id, ordinal), plus match_hero_parts (match_hero_id, part_id): a stint can cover any set of attack, defense and OT (or sub-maps on Control, rounds on Stadium), all on by default. Two stints can share a part when you swapped mid-attack. Allies and enemies sit in match_others and are not tagged by part. The first stint is the main hero, so existing stats keep working.
 - Cues surface for every hero you log, plus the map and enemy heroes. The "if" can be the exact context: "If Tracer on Hollywood attack…".
-- One goal per hero played, not per game. Each match_heroes row carries its own focus_item_id, focus_correct and focus_total, with the same CHECK constraint the match has today. You're only on one hero at a time, so you still have one thing to think about at a time. On the form, "Add hero" adds a row with hero, phase, a goal preselected from that hero's active goal, and its own steppers. Scheduling and completion sum attempts across rows, so a goal used on both attack and defense still counts once per play day. Migration: move each match's focus columns into its first match_heroes row, then drop them from matches.
+- One goal per hero stint, not per game. Each match_heroes row carries its own goal_id, and its counts go in goal_results (correct, total, note). Log a hero twice to give attack and defense different goals. You're only on one hero at a time, so you still have one thing to think about at a time. On the form, "+ Swapped hero" adds a row with hero, parts and the hero's current goal; counts are filled in later during the self VOD review. Scheduling and completion sum attempts across rows, so a goal used on both sides still counts once per play day. The player-zero import moved each old match's focus into its first match_heroes row.
 - Per-hero stats count a game for each hero played in it, so totals by hero can exceed total games. Label that on the page.
 
 ### Mental state: a check-in, not a slider
@@ -151,7 +161,7 @@ The research describes no stages of performance anxiety and no single "mental" s
 
   **Carry-over window:** emotion length varies widely. Across 27 emotions, irritation was among the short-lived ones and shame averaged about half an hour, while sadness averaged 120 hours; event importance and rumination explained half the variation ([BPS on Verduyn & Lavrijsen 2014](https://www.bps.org.uk/research-digest/why-sadness-lasts-longer-other-emotions)). Anger outlasted fear, shame and disgust in a 408-student study, where reappraisal and rumination shortened and lengthened episodes ([Brans & Verduyn 2014](https://pmc.ncbi.nlm.nih.gov/articles/PMC3966809)). So: default 30 minutes, then learn each player's own recovery time from how many check-ins it takes to return to their baseline.
 - **Personal zone:** with enough games, show goal success rate per grid cell, per Hanin's individual zones of optimal functioning, where the best state differs by person ([Yao & Li 2022](https://www.frontiersin.org/articles/10.3389/fpsyg.2022.764147/full)). Suggest a break when check-ins fall outside it.
-- **Schema:** match_context gets mood_valence and mood_arousal (−2 to 2, nullable), is_tilt (computed from the spike rule, stored so the rule can change later) and tilt_in_control (yes, partly, no, nullable), replacing Phase 4's 1–5 mental rating.
+- **Schema****, as built:** a checkins table, one row per check-in: phase (coming_in or now), valence and arousal (−2 to 2), in_control (yes, partly, no) and tilt_flag, linked to the match when there is one. It replaces Phase 4's 1–5 mental rating.
 
 Async "return for review" timing:
 
