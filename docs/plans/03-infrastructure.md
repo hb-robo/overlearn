@@ -1,6 +1,6 @@
 # Coaching Platform — Infrastructure Plan
 
-> Snapshot of the living doc at https://claude.ai/artifact/YVx1uNU9xmxQNGCkDL9SsV (copied 2026-12-04).
+> Snapshot of the living doc at https://claude.ai/artifact/YVx1uNU9xmxQNGCkDL9SsV (updated 2026-12-05). Diagrams, charts and screenshots stay in the live doc.
 
 Dec 3, 2026 · Hayden
 
@@ -11,6 +11,8 @@ Stay on Cloudflare (Workers, D1, R2, Queues, Cron Triggers) for the pilot and th
 AWS is not needed. Terraform state lives in HCP Terraform's free tier (local execution mode) and transactional email goes through Cloudflare Email Service, so the whole platform sits in one Cloudflare account and one bill. Move the database to Postgres only if one of the exit triggers in the comparison below fires. The plan keeps that move cheap by putting all SQL behind one data layer.
 
 The real work for the platform is not infrastructure. It is multi-user auth, row-level authorization on every query, billing entitlements, and the uploader. Those cost the same effort on either cloud.
+
+**Status, 5 Dec 2026.** The foundation is built and running: repo [hb-robo/overlearn](https://github.com/hb-robo/overlearn), HCP Terraform (org hb-robo, workspaces overlearn-staging and overlearn-prod, local execution), one D1 database and R2 bucket per environment, and GitHub Actions deploys. Staging serves staging.overlearn.hayden.cool and prod serves overlearn.hayden.cool. The app has a single owner login by password; multi-user auth, Queues, the jobs Worker, Email Service, billing and the uploader are not built yet.
 
 ## Cloudflare vs AWS for this workload
 
@@ -42,7 +44,7 @@ If one fires, the cheapest path is Postgres (Neon, or RDS on AWS) reached from t
 
 One Worker serves pages and the API; a second consumer Worker runs queued and scheduled jobs. Everything else is a binding (D1, R2, Queues) or an outside API (Stripe, OverFast, email).
 
-_(Architecture diagram: Cloudflare plus four outside services. See the live doc.)_
+*[Image: platform architecture · Cloudflare plus four outside services (see the live doc)]*
 
 Requests flow down from the three clients into the app Worker; only the jobs Worker talks to OverFast and email, so slow outside calls never block a page.
 
@@ -65,7 +67,7 @@ Requests flow down from the three clients into the app Worker; only the jobs Wor
 Replay codes are the default review format; video is only for coordinated team play, where comms matter.
 
 - **Replay codes (default).** Store the code with map, date and timestamped notes. In-game replays give the coach a free camera, which is more instructive than a fixed POV recording, and they cost nothing to store.
-- **Concept: replay codes expire.** A code lives until the next update that wipes replays. Not every update does: patch notes say either "Replay codes have been wiped" or that the previous patch's codes are still available, and both bug-fix patches and hotfixes have gone each way. So a code is a short-lived pointer, and the review notes and cues are the durable record. The app keeps a small `game_patches` table (date, wipes_replays, source link), entered by an admin when Blizzard announces a patch. A daily cron can watch the patch notes page for those phrases and flag a new entry for review. Each shared code shows "review by <next wiping patch>" when one is announced, otherwise "valid until the next wiping patch". The in-game replay list is long (about 50 recent matches as of Dec 2026), so the wiping patch is the deadline that matters; the quick log can still offer a code field so it is captured while the game is fresh.
+- **Concept: replay codes expire.** A code lives until the next update that wipes replays. Not every update does: patch notes say either "Replay codes have been wiped" or that the previous patch's codes are still available, and both bug-fix patches and hotfixes have gone each way. So a code is a short-lived pointer, and the review notes and cues are the durable record. The app keeps a small \`game_patches\` table (date, wipes_replays, source link), entered by an admin when Blizzard announces a patch. A daily cron can watch the patch notes page for those phrases and flag a new entry for review. Each shared code shows "review by \<next wiping patch\>" when one is announced, otherwise "valid until the next wiping patch". The in-game replay list is long (about 50 recent matches as of Dec 2026), so the wiping patch is the deadline that matters; the quick log can still offer a code field so it is captured while the game is fresh.
 - **Team comms video (later, team phase).** Only coordinated play needs video, to capture voice comms. Accept a link first (YouTube unlisted, Twitch, Medal). If uploads are needed, the browser uploads straight to R2 through a presigned multipart URL, and an R2 lifecycle rule deletes them after N days.
 - **Other games** fit the same model with a per-game replay type: CS2 and Dota 2 produce demo files (small uploads to R2), and League of Legends and Valorant have in-client replays. Check each game's expiry rules before relying on them.
 
@@ -91,7 +93,7 @@ Replay codes are the default review format; video is only for coordinated team p
 - Stripe Managed Payments (Stripe as merchant of record), using Stripe Checkout for sign-up, the Customer Portal for card changes and cancellation, and a webhook endpoint that writes an `entitlements` row. The app checks entitlements, never Stripe, at request time.
 - Verify webhooks with the async signature check (Workers have Web Crypto, not Node crypto) and handle each event id once.
 - **Concept: sales tax.** Selling subscriptions to players in many countries makes you liable for VAT and US sales tax. Stripe Tax calculates it but you still file. A merchant of record (Paddle, Lemon Squeezy) files for you at a higher fee. Decided (2026-12-04): Stripe Managed Payments, about 6.4% + 30¢ a charge, so Stripe files sales tax and VAT. Tips go through Ko-fi: a link on the site, with no integration, no webhook, and nothing unlocked. Connect Ko-fi to PayPal so tips stay out of the coach-billing Stripe account.
-- Decide who pays before building: the coach per student seat, or the student directly. It changes the entitlements table.
+- Decided 4 Dec 2026: the coach pays, per coach, in tiers by student count. Players can buy only the yearly supporter plan.
 
 ## Environments and deploys
 
@@ -99,13 +101,15 @@ Three environments, each with its own Worker, D1 database, R2 bucket and queues,
 
 | Env | Where | Data | Deploys |
 | --- | --- | --- | --- |
-| local | `wrangler dev` with local D1 and R2 (Miniflare) | seed script | on save |
-| staging | `staging.<domain>`, Workers Paid account | seed + anonymized copy | every merge to main |
-| prod | `<domain>`, same account | real users | tagged release, manual approve |
+| local | wrangler dev with local D1 `overlearn-db` (Miniflare) | migrations, optional player-zero import | on save |
+| staging | staging.overlearn.hayden.cool | player-zero import | every merge to main, by GitHub Actions |
+| prod | overlearn.hayden.cool | your data now; pilot users later | push a `v*` tag on main, or run the Deploy workflow by hand |
 
 - Put the platform in its own repository and on its own domain, separate from the hayden.cool Worker. Move existing /ow data once with a D1 export and import, assigning it to your new user id.
 - GitHub Actions: lint and test, then `wrangler d1 migrations apply`, then `wrangler deploy --env <env>`. Stripe test mode keys on staging, live keys on prod, all as Worker secrets.
 - **Concept: migrations go forward only.** D1 cannot run a migration inside a rollback-safe deploy. Write additive migrations (add column, backfill, switch reads, drop later) so the previous Worker version still works if you roll back code.
+
+**As built** (`docs/ci.md`): pull requests run tests, a Worker dry-run build for both envs, `terraform validate` and a read-only plan. A deploy runs one at a time per environment, refuses any plan that deletes or replaces a resource, and fails if `wrangler.toml`'s D1 id differs from Terraform's output. GitHub Free has no required reviewers on a private repo, so the prod gate is that only you push tags. Runtime secrets (`OWNER_PASSWORD_HASH`, optional `OWNER_EMAIL`) are set per env with `npm run set-password -- staging|prod`, not in CI. Bot Fight Mode on hayden.cool challenged the `/healthz` check from GitHub's runners; the check now warns on a challenge, and with Bot Fight Mode off it is a real check again.
 
 ## Cost: Cloudflare vs AWS, end to end
 
@@ -168,28 +172,31 @@ Terraform outputs the D1 and queue ids; the Wrangler config for each environment
 
 ### Layout
 
-```
+```text
 infra/
-  modules/platform/ # one environment: D1, R2, queues, DNS, email domain
-  envs/staging/     # module call + cloud block (workspace coach-staging)
-  envs/prod/        # module call + cloud block (workspace coach-prod)
+  modules/platform/ # one environment: D1 and R2 today; queues, DNS, email domain later
+  envs/staging/     # module call + cloud block (workspace overlearn-staging)
+  envs/prod/        # module call + cloud block (workspace overlearn-prod)
 ```
 
-- **State and locking: HCP Terraform, local execution mode.** Each environment has a `cloud { organization = "..."; workspaces { name = "coach-prod" } }` block in place of `backend`, and each workspace is set to Local execution. HCP stores state, versions it and locks it; `plan` and `apply` still run on your machine or in GitHub Actions, so the Cloudflare token never goes to HashiCorp.
+- **State and locking: HCP Terraform, local execution mode.** Each environment has a `cloud { organization = "..."; workspaces { name = "overlearn-prod" } }` block in place of `backend`, and each workspace is set to Local execution. HCP stores state, versions it and locks it; `plan` and `apply` still run on your machine or in GitHub Actions, so the Cloudflare token never goes to HashiCorp.
 - **Setup:** create a free HCP organization and the two workspaces, run `terraform login` locally, and give CI an HCP team token as `TF_TOKEN_app_terraform_io`. No bootstrap bucket is needed.
 - **Free tier fit:** 500 managed resources and one concurrent run; this platform has roughly 20 to 40 resources, and one run at a time suits a solo workflow.
 - **Fallback:** if HCP's free tier changes, move state to an R2 bucket through the `s3` backend (Cloudflare's [remote R2 backend](https://developers.cloudflare.com/terraform/advanced-topics/remote-backend/) guide) with `terraform init -migrate-state`. R2 has no documented locking, so that setup needs a GitHub Actions `concurrency` group instead.
-- Run `terraform plan` on pull requests and `apply` only from main, with prod behind a manual approval.
+- Run `terraform plan` on pull requests (read-only token, no lock), apply staging on merges to main, and apply prod on `v*` tags.
 
 ### Tokens and isolation
 
 Cloudflare's isolation unit is the account, and its permissions are scoped API tokens. Make one token per job rather than one global key:
 
-| Token | Scope | Used by |
+| Token (GitHub secret) | Scope | Used by |
 | --- | --- | --- |
-| Terraform | this account: D1, R2, Queues, DNS for the platform zone, Email Service | GitHub Actions `plan` / `apply` |
-| Wrangler deploy | Workers scripts, D1 (for migrations) | GitHub Actions deploy job |
-| HCP Terraform team token | read and write state in the coach-staging and coach-prod workspaces | GitHub Actions (TF_TOKEN_app_terraform_io) |
+| `CF_TERRAFORM_TOKEN` | Account: D1 Edit, Workers R2 Storage Edit; this account only | `terraform apply` in deploys, and your shell |
+| `CF_TERRAFORM_READ_TOKEN` | D1 Read, Workers R2 Storage Read | read-only plans on pull requests |
+| `CF_DEPLOY_TOKEN` | Workers Scripts Edit, D1 Edit, Account Settings Read; Workers Routes Edit and Zone Read on hayden.cool | `wrangler deploy` and migrations. D1 Edit must be scoped to the account, or deploys fail with error 7403 |
+| `TF_API_TOKEN` | HCP Terraform team token for overlearn-staging and overlearn-prod | GitHub Actions |
+
+Queues, DNS and Email Service scopes get added to the Terraform token when those resources move into Terraform.
 
 If the platform later takes outside money or a co-founder, move it into its own Cloudflare account so billing and access separate cleanly. For the pilot, a dedicated zone and scoped tokens in your existing account are enough.
 
@@ -203,17 +210,18 @@ If the platform later takes outside money or a co-founder, move it into its own 
 
 Build in the order the pilot needs it; billing and the uploader wait until the pilot shows players keep logging.
 
-1. **Foundation:** new repo and domain, Terraform bootstrap (HCP Terraform workspaces, scoped API tokens), Email Service sending domain, staging and prod D1/R2, CI deploys.
-2. **Multi-user:** auth (magic link + Discord), `user_id` everywhere, query helper with stranger-gets-nothing tests, import your /ow data.
-3. **Coach loop:** invites, `coach_students`, coach views of assigned goals, cues and reviews; replay codes with timestamped notes.
-4. **Pilot** (one coach, 3 to 20 students, about four weeks). Gate: logging retention good enough to justify the next steps.
-5. **Paid tier:** billing provider, entitlements, email.
-6. **Extras:** rank snapshots, KovaaK's uploader (signed), VOD uploads to R2.
+1. **Foundation (done 4 Dec 2026):** repo, HCP Terraform workspaces, scoped API tokens, staging and prod D1 and R2, CI deploys. The Email Service sending domain waits for the final domain.
+2. **Owner app (done, with two PRs pending):** password login for one owner, quick log, self VOD review, goals, cues and check-ins, and the player-zero import of the /ow data. [PR 11](https://github.com/hb-robo/overlearn/pull/11) rebuilds the log and review pages to match the game log sketch and adds map parts, goal lessons and widened-cue gaps. [PR 12](https://github.com/hb-robo/overlearn/pull/12) adds the public home and Methods pages. Both wait on HCP Terraform maintenance before their checks pass.
+3. **Multi-user:** auth (magic link + Discord), user_id scoping through the data module, stranger-gets-nothing tests.
+4. **Coach loop:** invites, coach_students, coach views of assigned goals, cues and reviews; replay codes with timestamped notes.
+5. **Pilot** (one coach, 3 to 20 students, about four weeks). Gate: logging retention good enough to justify the next steps.
+6. **Paid tier:** Stripe Managed Payments, entitlements, email.
+7. **Extras:** rank snapshots, KovaaK's uploader (signed), VOD uploads to R2.
 
 **Open questions for you**
 
 - Decided 2026-12-04: the coach pays, per coach, in tiers by student count (tier prices decided later). Students and solo players are free.
-- Decided 2026-12-04: Stripe Managed Payments as merchant of record, and Ko-fi for tips. See [business model](06-business-model.md).
+- Decided 2026-12-04: Stripe Managed Payments as merchant of record, and Ko-fi for tips. Details are in the business model doc: https://claude.ai/artifact/K1CFVVkq4RXimeehLTUd81
 - Is self-reported rank enough for the pilot, so OverFast can wait?
 - Do players need to upload VODs, or are YouTube/Twitch links plus replay codes enough?
 
@@ -225,9 +233,12 @@ Build in the order the pilot needs it; billing and the uploader wait until the p
 - [D1 free-tier limit enforcement, 2026-09-01](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/)
 - [Aurora pricing](https://aws.amazon.com/rds/aurora/pricing/) and [Aurora Serverless v2 auto-pause](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2-auto-pause.html)
 - [Feasibility doc](https://claude.ai/artifact/9FiNAQSc1wXzD3Gc7H8aEn) and [development plan](https://claude.ai/artifact/FB8WPC8tfYebhiEMGtPQkD)
+
 - [Remote R2 backend for Terraform](https://developers.cloudflare.com/terraform/advanced-topics/remote-backend/)
 - [Email Service](https://developers.cloudflare.com/email-service/), [its pricing](https://developers.cloudflare.com/email-service/platform/pricing/) and [changelog](https://developers.cloudflare.com/changelog/product/email-service/)
+
 - [HCP Terraform plans](https://developer.hashicorp.com/terraform/cloud-docs/overview) and [free tier announcement](https://www.hashicorp.com/en/blog/continuing-hcp-terraform-s-enhanced-free-tier-experience)
+
 - AWS: [Lambda](https://aws.amazon.com/lambda/pricing/), [API Gateway](https://aws.amazon.com/api-gateway/pricing/), [RDS for PostgreSQL](https://aws.amazon.com/rds/postgresql/pricing/) (instance and gp3 rates read from the [Price List API](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/us-east-1/index.json)), [VPC (IPv4, NAT)](https://aws.amazon.com/vpc/pricing/), [S3](https://aws.amazon.com/s3/pricing/), [CloudFront](https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/), [SES](https://aws.amazon.com/ses/pricing/), [Route 53](https://aws.amazon.com/route53/pricing/), [CloudWatch](https://aws.amazon.com/cloudwatch/pricing/), [Cognito](https://aws.amazon.com/cognito/pricing/), [Free Tier](https://aws.amazon.com/free/)
 
 Figures marked approximate are from memory, not a fetched page.

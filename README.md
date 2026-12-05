@@ -31,6 +31,7 @@ test/           node --test
 | [Data plan](docs/plans/04-data-plan.md) | [link](https://claude.ai/artifact/3gn7TLGHrHKsNqXh7K8Se3) |
 | [Player zero import](docs/plans/05-player-zero-import.md) | [link](https://claude.ai/artifact/G9RwEGisD2LGUdgQFRwgFs) |
 | [Business model](docs/plans/06-business-model.md) | [link](https://claude.ai/artifact/K1CFVVkq4RXimeehLTUd81) |
+| [Launch walkthrough](docs/plans/07-launch-walkthrough.md) | [link](https://claude.ai/artifact/Gj4EPs1ZU49ma89ng3xDTP) |
 | Game log + review sketch ([source](docs/design/game-log-sketch/)) | [link](https://claude.ai/artifact/BkNz9gFWkKkKm14pnPejgr) |
 
 ## Develop

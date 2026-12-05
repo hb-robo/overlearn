@@ -1,8 +1,18 @@
 # Overwatch Tracker — Development Plan
 
-> Snapshot of the living doc at https://claude.ai/artifact/FB8WPC8tfYebhiEMGtPQkD (copied 2026-12-04). This is the plan for the original tracker at `hayden.cool/ow`, which Overlearn grows out of. Edit the live doc for discussion; update this copy when a decision changes.
+> Snapshot of the living doc at https://claude.ai/artifact/FB8WPC8tfYebhiEMGtPQkD (updated 2026-12-05). This is the plan for the original tracker at `hayden.cool/ow`, which Overlearn grows out of; the live doc marks it superseded. Diagrams, charts and screenshots stay in the live doc.
 
 Nov 28, 2026 · Hayden
+
+**Status, 5 Dec 2026: superseded by Overlearn.** Phases 0 to 3 shipped on hayden.cool/ow; Phase 4 never did. The tracker's code is kept in [hb-robo/overlearn](https://github.com/hb-robo/overlearn) under `legacy/ow-tracker` (hayden.cool at commit 4301552), and its data moved into Overlearn with the [player zero import](https://claude.ai/artifact/G9RwEGisD2LGUdgQFRwgFs) on 4 Dec 2026. The rest of this page is the plan as it was. What carried over:
+
+- Practice items became **goals**, one per hero played in a game, with counts filled in during a later self VOD review.
+- Cards became **cues** in if-then form, graded Missed, Late, Applied, Automatic or Didn't come up on an SM-2-style schedule. Old cards came in as learning, and games where they should have been graded are queued for grading.
+- The "play differently" note became exactly one **lesson** per reviewed game: a new cue, a sharpened cue, or a goal.
+- Phase 4's ideas landed in Overlearn's design: several heroes per match with the map parts each covered, allies and enemies, replay codes with patch deadlines, and a 5x5 check-in with a tilt flag instead of a 1 to 5 mental rating.
+- The paths-or-subdomains question below was answered for Overlearn: its own subdomain, overlearn.hayden.cool.
+
+Current plans: [data](https://claude.ai/artifact/3gn7TLGHrHKsNqXh7K8Se3), [infrastructure](https://claude.ai/artifact/YVx1uNU9xmxQNGCkDL9SsV), [business model](https://claude.ai/artifact/K1CFVVkq4RXimeehLTUd81).
 
 ## Overview
 
@@ -17,7 +27,7 @@ What the sheet does today, from the 2.1 export:
 
 What it can't do, and the app should: no win/loss or rank, no leavers or comps, and notes are written once and never resurfaced. That last gap is where the Anki idea fits: each "play differently" note becomes a card tagged by map and matchup, shown again before you queue into that map and scheduled by how well you applied it.
 
-_(Roadmap diagram: 4 phases, 3 gates. See the live doc.)_
+*[Image: roadmap · 4 phases, 3 gates (see the live doc)]*
 
 A short Phase 0 (splitting the blog out of the Worker) comes before all of this. Phases 2 and 3 can swap if you'd rather see stats before building review; both depend only on phase 1.
 
@@ -27,9 +37,9 @@ Normalize the sheet's wide row into a match plus child rows, so a game can carry
 
 | Table | Key columns | Replaces in the sheet | Phase |
 | --- | --- | --- | --- |
-| `heroes` | id, name, role, active | [X] Information heroes | 1 |
-| `maps` | id, name, mode_type (Push, Hybrid, Flashpoint, Escort, Control) | [X] Information maps | 1 |
-| `seasons` | id, name, starts_on, ends_on | [X] Information seasons | 1 |
+| `heroes` | id, name, role, active | \[X\] Information heroes | 1 |
+| `maps` | id, name, mode_type (Push, Hybrid, Flashpoint, Escort, Control) | \[X\] Information maps | 1 |
+| `seasons` | id, name, starts_on, ends_on | \[X\] Information seasons | 1 |
 | `matches` | id, played_at, map_id, queue (`comp_5v5`, `comp_6v6`, `qp`), stack_size, main_hero_id, result, note_play_differently, focus_item_id, focus_correct, focus_total, focus_note | Game Data, all columns | 1 |
 | `practice_items` | id, title, hero_id or role (null = all), success_def, failure_def, direction, goal_pct, min_attempts, status, started_on, completed_on | Practice Items | 1 |
 | `cards` | id, body, map_id?, hero_id?, vs_hero_id?, source_match_id, FSRS state (due, stability, difficulty, reps, lapses) | nothing — notes die in the sheet today | 2 |
@@ -72,11 +82,11 @@ Why not add a framework: the site has no build step beyond wrangler, and the tra
 
 ## Phase 0 — Split the site
 
-Before any tracker code, give the blog its own section in the code and the database, and turn `/` into a plain index of sections. It ships as one deploy. Status: built and tested locally in [PR #1](https://github.com/hb-robo/hayden.cool/pull/1), merged and deployed.
+Before any tracker code, give the blog its own section in the code and the database, and turn `/` into a plain index of sections. It ships as one deploy. Status: built and tested locally in [PR \#1](https://github.com/hb-robo/hayden.cool/pull/1), merged and deployed.
 
 Target layout:
 
-```
+```text
 worker.js            router only: picks a section by path, else static assets
 src/shared/auth.js   cookies, sessions, login/logout (moved out of worker.js)
 src/shared/html.js   escapeHtml, page layout, inline markdown
@@ -102,20 +112,20 @@ Done when:
 
 ## Phase 1 — Base functionality
 
-Goal: you can stop using the sheet. Status: done (PRs #2–#10), plus W/L in completeness (#11) and a habit-vs-wins analysis on item pages (#12).
+Goal: you can stop using the sheet. Status: done (PRs \#2–#10), plus W/L in completeness (#11) and a habit-vs-wins analysis on item pages (#12).
 
 1. **Schema and seed** — create the ow-db D1 database (wrangler d1 create ow-db), bind it as OW_DB with migrations in migrations/ow, then a first migration for the five phase-1 tables and a seed migration loading the 31 maps, 54 heroes and 5 seasons from the sheet's `[X] Information` tab.
 2. **Routing and auth** — the `/ow` branch in `worker.js`; public GETs, and every POST behind `isAuthenticated()`.
 3. **Log a match** — one keyboard-first form for a desktop browser, built for the 30 seconds between games (tab order follows the fields, Enter saves):
-   - Date defaults to today; queue, stack size and hero default to your last entry.
-   - Map is a type-to-filter field; the hero list is grouped by role.
-   - **One focus per match.** Picking a hero preselects its active focus item (or the all-heroes one). You can switch it or log with no focus, but the form has one slot, never two.
-   - Correct/total as +/− steppers with a live ratio, so you can count during the match.
-   - Result is a quiet W/L/D toggle, stored for stats only.
-   - The "play differently" note is a multi-line field.
+    - Date defaults to today; queue, stack size and hero default to your last entry.
+    - Map is a type-to-filter field; the hero list is grouped by role.
+    - **One focus per match.** Picking a hero preselects its active focus item (or the all-heroes one). You can switch it or log with no focus, but the form has one slot, never two.
+    - Correct/total as +/− steppers with a live ratio, so you can count during the match.
+    - Result is a quiet W/L/D toggle, stored for stats only.
+    - The "play differently" note is a multi-line field.
 4. **Match list** — newest first, filterable by date range, hero, map, queue. No result column and no win/loss colors; rows show map, hero, focus item and its ratio. Edit and delete when logged in.
 5. **Practice items** — create and edit with success/failure definitions, direction, goal %, min attempts (default 10), and hero or role scope.
-6. **Schedule (spaced repetition)** — computed from counted games, never stored. *Learning*: two separate play days with the item, ≥ 1 counted game each and ≥ 5 between them, pooled at or above the goal; first review 7 days later. *Review*: the first counted game on or after the due date, graded easy (≥ +15 points) ×3.5, good ×2.5, hard (≥ −10) ×1.2, else a lapse back to learning. Mature from a 21-day interval. Due hero items surface only when that hero is picked. Built as a pure function with `node --test` tests ([PR #9](https://github.com/hb-robo/hayden.cool/pull/9)); 5b wires it in and drops `status` and `min_attempts`.
+6. **Schedule (spaced repetition)** — computed from counted games, never stored. *Learning*: two separate play days with the item, ≥ 1 counted game each and ≥ 5 between them, pooled at or above the goal; first review 7 days later. *Review*: the first counted game on or after the due date, graded easy (≥ +15 points) ×3.5, good ×2.5, hard (≥ −10) ×1.2, else a lapse back to learning. Mature from a 21-day interval. Due hero items surface only when that hero is picked. Built as a pure function with `node --test` tests ([PR \#9](https://github.com/hb-robo/hayden.cool/pull/9)); 5b wires it in and drops `status` and `min_attempts`.
 7. **Item detail page** — the `[Analysis] Practice` table: date, correct, total, daily %, 2-day %, goal.
 8. **Import** — parse the sheet's Game Data CSV, map names to ids, and report any unmatched map or hero before writing.
 
@@ -123,7 +133,7 @@ Done when:
 
 - [ ] 30 imported games and per-item totals match the sheet (e.g. the Wuyang wave item shows 177/245 across 4 playdays).
 - [ ] "Don't wave into crowds at full HP" computes as complete on 11/20, matching the sheet's status.
-- [ ] Inserting a match with two focus items is impossible, and a focus with correct > total is rejected by the database.
+- [ ] Inserting a match with two focus items is impossible, and a focus with correct \> total is rejected by the database.
 - [ ] Logging a new game takes under 30 seconds in a desktop browser without touching the mouse.
 - [ ] Every `/ow` page loads logged out; every POST without the session redirects to login.
 
@@ -137,7 +147,7 @@ Goal: lessons written after a game come back before the next game where they mat
 - **Past cards before writing.** Once hero and map (and vs) are filled in, the form lists your existing cards for them. A lesson that's already there gets marked **again** instead of written twice; repeating a lesson counts as a miss on that card.
 - **Grading, on the item scheduler.** Each card shown for a game is graded *applied* (good), *partly* (hard), *missed* (lapse), or *didn't come up* (no review). Learning: applied on two separate play days. Any past game can be graded later.
 - **No promotion.** Cards are too situational to become practice items.
-- **Completeness.** A game is complete with a result, counts if focused, and at least one **map or matchup** card for it: a new map/matchup lesson from that game, or a resurfaced map/matchup card graded (any grade) or marked again. General lessons are welcome but never count on their own. The card part can't live in a generated column (those see only their own row), so it moves to a view; the stored values are copied as-is. No exception for older games: they're incomplete until cards are attached, through the old-notes review or grading.
+- **Completeness.** A game is complete with a result, counts if focused, and at least one \*\*map or matchup\*\* card for it: a new map/matchup lesson from that game, or a resurfaced map/matchup card graded (any grade) or marked again. General lessons are welcome but never count on their own. The card part can't live in a generated column (those see only their own row), so it moves to a view; the stored values are copied as-is. No exception for older games: they're incomplete until cards are attached, through the old-notes review or grading.
 - **Old notes.** A one-time review page splits the existing notes by line and prefix into suggested cards to accept, edit, merge or skip; prefixes like "Soldier/Sierra:" or "Vs. Dive:" need a person to decide.
 
 Proposed PRs, in order:
