@@ -20,8 +20,7 @@ import * as log from "./pages/log.js";
 import * as login from "./pages/login.js";
 import * as about from "./pages/about.js";
 import * as review from "./pages/review.js";
-import { CLIENT_JS } from "./client.js";
-import { CSS } from "./style.js";
+import { serveAsset } from "./assets.js";
 
 const ID = "([0-9A-Z]{26})";
 // [method, path pattern, handler, access]: "public" = no login needed,
@@ -81,12 +80,8 @@ export default {
       const row = await env.DB.prepare("SELECT 1 AS ok").first();
       return Response.json({ ok: row?.ok === 1 });
     }
-    if (url.pathname === "/app.css") {
-      return new Response(CSS, { headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=300" } });
-    }
-    if (url.pathname === "/app.js") {
-      return new Response(CLIENT_JS, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" } });
-    }
+    const asset = serveAsset(url.pathname, url);
+    if (asset) return asset;
     if (url.pathname === "/games/new") return redirect("/log");
 
     const { route, params, pathMatched } = match(request.method, url.pathname.replace(/\/+$/, "") || "/");
