@@ -5,19 +5,18 @@ import { verifyPassword } from "../lib/password.js";
 import { errorBox, page } from "./layout.js";
 
 // Only same-site paths, so ?next= can't bounce a login to another site.
-const safeNext = (n) => (n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/games");
+const safeNext = (n) => (n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/log");
 
 function loginPage(ctx, { error, next, status = 200 }) {
-  const body = html`<div class="login card">
-<h1>Log in</h1>
-<p class="sub">Practice past correct.</p>
+  const body = html`<div class="login panel">
+<div style="display:flex;flex-direction:column;gap:2px"><span class="eyebrow">Practice past correct.</span><h1 class="sm">Log in</h1></div>
 ${errorBox(error ? [error] : [])}
-<form class="edit" method="post" action="/login">
+<form class="stack" method="post" action="/login">
   <input type="hidden" name="next" value="${next}">
-  <label>Password<input type="password" name="password" autocomplete="current-password" required autofocus></label>
-  <div><button class="primary">Log in</button></div>
+  <label class="lbl">Password<input class="field" type="password" name="password" autocomplete="current-password" required autofocus></label>
+  <button class="btn big">Log in</button>
 </form></div>`;
-  return page(ctx, { title: "Log in", body, status });
+  return page(ctx, { title: "Log in", body, status, bare: true });
 }
 
 export async function form(ctx) {

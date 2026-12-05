@@ -1,0 +1,482 @@
+// Browser behavior for the log and review pages, served as /app.js. Every
+// page works without it; this adds the sketch's interactions on top:
+// shorthand suggestions, hero chips, swapped-hero rows, - / + steppers, the
+// tilt prompt, the lesson preview and the Mark reviewed gate.
+//
+// client() is shipped via toString, so it must stay self-contained (it may
+// only use matchNames and mentions, which /app.js defines next to it).
+import { matchNames, mentions } from "./lib/match.js";
+
+export function client() {
+  document.documentElement.classList.add("js");
+
+  function ready(fn) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
+    else fn();
+  }
+
+  // Radios marked data-toggleable can be clicked off again (result, grades,
+  // lesson chips), like the sketch's pressed buttons.
+  document.addEventListener("pointerdown", (e) => {
+    const label = e.target.closest("label");
+    const input = label ? label.querySelector("input[data-toggleable]") : e.target.closest("input[data-toggleable]");
+    if (input) input.dataset.was = input.checked ? "1" : "";
+  });
+  document.addEventListener("click", (e) => {
+    const input = e.target.closest("input[data-toggleable]");
+    if (input && input.dataset.was === "1") {
+      input.checked = false;
+      input.dataset.was = "";
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  });
+  document.addEventListener("change", (e) => {
+    if (e.target.matches("[data-autosubmit]")) e.target.form.submit();
+  });
+
+  let uid = 0;
+  function combo(input, list, onPick, onEnterEmpty) {
+    const box = document.createElement("div");
+    box.className = "combo-list";
+    box.setAttribute("role", "listbox");
+    box.id = "cb" + ++uid;
+    box.hidden = true;
+    input.after(box);
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-controls", box.id);
+    input.setAttribute("aria-expanded", "false");
+    let items = [];
+    let hi = 0;
+    function close() {
+      items = [];
+      box.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+    }
+    function render() {
+      box.textContent = "";
+      items.forEach((it, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("role", "option");
+        b.setAttribute("aria-selected", String(i === hi));
+        const name = document.createElement("span");
+        name.className = "role " + (it.tag || "").toLowerCase();
+        name.textContent = it.name;
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = it.via ? `${it.tag} · ${it.via}` : it.tag;
+        b.append(name, tag);
+        b.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          choose(i);
+        });
+        box.append(b);
+      });
+      box.hidden = !items.length;
+      input.setAttribute("aria-expanded", String(!!items.length));
+    }
+    function choose(i) {
+      const it = items[i];
+      close();
+      if (it) onPick(it.name, it);
+    }
+    input.addEventListener("input", () => {
+      items = matchNames(input.value, list);
+      if (items.length === 1 && items[0].name === input.value) items = [];
+      hi = 0;
+      render();
+    });
+    input.addEventListener("keydown", (e) => {
+      if (!items.length) {
+        if (e.key === "Enter" && onEnterEmpty && input.value.trim()) {
+          e.preventDefault();
+          onEnterEmpty();
+        }
+        return;
+      }
+      if (e.key === "ArrowDown") { e.preventDefault(); hi = (hi + 1) % items.length; render(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); hi = (hi - 1 + items.length) % items.length; render(); }
+      else if (e.key === "Enter") { e.preventDefault(); choose(hi); }
+      else if (e.key === "Tab" && !e.shiftKey) choose(hi);
+      else if (e.key === "Escape") close();
+    });
+    input.addEventListener("blur", () => setTimeout(close, 100));
+  }
+
+  function chips(block, list) {
+    const input = block.querySelector("input[data-combo]");
+    const holder = block.querySelector(".chips");
+    const label = block.querySelector("label");
+    const hidden = document.createElement("input");
+    hidden.type = "hidden";
+    hidden.name = input.name;
+    input.removeAttribute("name");
+    block.append(hidden);
+    let names = input.value.split(",").map((s) => s.trim()).filter(Boolean);
+    input.value = "";
+    const base = label.textContent;
+    function sync() {
+      hidden.value = names.join(", ");
+      label.textContent = base + (names.length ? ` (${names.length})` : "");
+      holder.textContent = "";
+      for (const n of names) {
+        const entry = list.find((x) => x.name === n);
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip";
+        b.setAttribute("aria-label", "Remove " + n);
+        const s = document.createElement("span");
+        s.className = "role " + ((entry && entry.tag) || "").toLowerCase();
+        s.textContent = n;
+        const x = document.createElement("span");
+        x.className = "x";
+        x.textContent = "×";
+        b.append(s, x);
+        b.addEventListener("click", () => {
+          names = names.filter((y) => y !== n);
+          sync();
+        });
+        holder.append(b);
+      }
+    }
+    function add(name) {
+      if (name && !names.includes(name)) names.push(name);
+      input.value = "";
+      sync();
+    }
+    combo(input, list, add, () => {
+      const best = matchNames(input.value, list)[0];
+      if (best) add(best.name);
+    });
+    // Anything typed but not picked when the form is sent still counts.
+    input.form.addEventListener("submit", () => {
+      if (input.value.trim()) {
+        const best = matchNames(input.value, list)[0];
+        add(best ? best.name : input.value.trim());
+      }
+    });
+    sync();
+  }
+
+  const VAL = ["very unpleasant", "unpleasant", "neutral", "pleasant", "very pleasant"];
+  const ARO = ["very calm", "calm", "steady", "activated", "wired"];
+  const parseMood = (s) => {
+    const p = String(s || "").split(",").map(Number);
+    return p.length === 2 && !p.some(isNaN) ? { v: p[0], a: p[1] } : null;
+  };
+
+  function setupLog(form, ref) {
+    const modeLabel = form.querySelector("[data-mode-label]");
+    const mapInput = form.querySelector("input[name=map]");
+    const findMap = (text) => {
+      const best = text ? matchNames(text, ref.maps)[0] : null;
+      return best ? ref.maps.find((m) => m.name === best.name) : null;
+    };
+    for (const input of form.querySelectorAll("input[data-combo]")) {
+      const list = ref[input.dataset.combo];
+      if (input.closest("[data-chips]")) continue;
+      combo(input, list, (name, it) => {
+        input.value = name;
+        if (input.dataset.combo === "maps") {
+          if (modeLabel) modeLabel.textContent = it.tag || "—";
+          syncParts();
+        }
+      });
+    }
+    mapInput && mapInput.addEventListener("change", () => {
+      const m = findMap(mapInput.value.trim());
+      if (modeLabel) modeLabel.textContent = m ? m.tag || "—" : "—";
+      syncParts();
+    });
+
+    // Sides, sub-maps or Stadium rounds per hero, rebuilt when the map or
+    // queue changes. A row keeps its picks while the choices stay the same;
+    // otherwise every chip starts on.
+    let partKey = null;
+    function syncParts() {
+      const stadium = (form.querySelector("input[name=queue]:checked") || {}).value === "stadium";
+      const m = findMap(mapInput ? mapInput.value.trim() : "");
+      const list = stadium ? (m ? ref.rounds : []) : m ? m.parts : [];
+      const key = list.map((p) => p.slug).join(",");
+      if (key === partKey) return;
+      const first = partKey === null;
+      partKey = key;
+      rows().forEach((row, i) => {
+        const slot = row.querySelector("[data-parts-slot]");
+        if (!slot) return;
+        const existing = slot.querySelector("[data-parts]");
+        const shownKey = existing ? [...existing.querySelectorAll("input[type=checkbox]")].map((c) => c.value).join(",") : "";
+        if (first && shownKey === key) return; // server already rendered these
+        slot.textContent = "";
+        if (!list.length) return;
+        const group = document.createElement("div");
+        group.className = "seg sub-seg";
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-label", "Sides or rounds played on this hero");
+        group.dataset.parts = "";
+        const pv = document.createElement("input");
+        pv.type = "hidden";
+        pv.name = `pv_${i}`;
+        pv.value = "1";
+        group.append(pv);
+        for (const p of list) {
+          const label = document.createElement("label");
+          const box = document.createElement("input");
+          box.type = "checkbox";
+          box.name = `parts_${i}`;
+          box.value = p.slug;
+          box.checked = true;
+          label.append(box, p.label);
+          group.append(label);
+        }
+        slot.append(group);
+      });
+    }
+    // Rows can be removed and re-added in any order; number them in the
+    // order they show before sending.
+    form.addEventListener("submit", () => {
+      rows().forEach((row, i) => {
+        for (const el of row.querySelectorAll("input[name]")) el.name = el.name.replace(/^(hero|parts|pv)_\d+$/, `$1_${i}`);
+      });
+    });
+    for (const block of form.querySelectorAll("[data-chips]")) chips(block, ref.heroes);
+
+    // Swapped heroes: spare rows stay hidden until asked for.
+    const rows = () => [...form.querySelectorAll("[data-hero-row]")];
+    for (const r of rows()) if (r.classList.contains("spare")) r.hidden = true;
+    const addBtn = form.querySelector("[data-add-row]");
+    function syncRows() {
+      const shown = rows().filter((r) => !r.hidden);
+      for (const r of shown) r.querySelector("[data-remove-row]").hidden = shown.length < 2;
+      if (addBtn) addBtn.hidden = !rows().some((r) => r.hidden);
+    }
+    addBtn && addBtn.addEventListener("click", () => {
+      const next = rows().find((r) => r.hidden);
+      if (next) {
+        next.hidden = false;
+        next.querySelector("input").focus();
+      }
+      syncRows();
+    });
+    form.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-remove-row]");
+      if (!btn) return;
+      const row = btn.closest("[data-hero-row]");
+      row.querySelector("input").value = "";
+      row.hidden = true;
+      row.parentElement.insertBefore(row, addBtn);
+      syncRows();
+    });
+    syncRows();
+
+    // Tilt prompt: a big drop in feeling with energy held or rising.
+    const now = form.querySelector("[data-now]");
+    if (now) {
+      const spike = form.querySelector("[data-spike]");
+      const text = form.querySelector("[data-now-text]");
+      const update = () => {
+        const n = parseMood((form.querySelector("input[name=now]:checked") || {}).value);
+        const picked = form.querySelector("input[name=start]:checked");
+        const s = parseMood(picked ? picked.value : now.dataset.start);
+        text.textContent = n ? `${VAL[n.v + 2]}, ${ARO[n.a + 2]}` : "Not recorded";
+        const on = !!(n && s && s.v - n.v >= 2 && n.a >= s.a);
+        spike.hidden = !on;
+        if (!on) for (const r of spike.querySelectorAll("input")) r.checked = false;
+      };
+      form.addEventListener("change", (e) => {
+        if (e.target.name === "now" || e.target.name === "start") update();
+      });
+      update();
+    }
+
+    // Stadium is always 5v5 role queue.
+    const fmt = [...form.querySelectorAll("input[name=format_id]")];
+    const queue = () => (form.querySelector("input[name=queue]:checked") || {}).value;
+    const syncQueue = () => {
+      const stadium = queue() === "stadium";
+      for (const r of fmt) {
+        const ok = /5v5/i.test(r.parentElement.textContent);
+        r.disabled = stadium && !ok;
+        if (stadium && ok) r.checked = true;
+      }
+    };
+    form.addEventListener("change", (e) => {
+      if (e.target.name !== "queue") return;
+      syncQueue();
+      syncParts();
+    });
+    syncQueue();
+    syncParts();
+  }
+
+  function setupReview(form) {
+    const finish = form.querySelector("[data-finish]");
+    const hint = form.querySelector("[data-finish-hint]");
+    const hasLesson = !!form.querySelector(".lesson-now");
+
+    form.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-step]");
+      if (!b) return;
+      const row = b.closest("[data-goal-row]");
+      const c = row.querySelector("[data-c]");
+      const t = row.querySelector("[data-t]");
+      const isC = b.closest(".stepper").contains(c);
+      const step = Number(b.dataset.step);
+      let cv = Number(c.value) || 0;
+      let tv = Number(t.value) || 0;
+      if (isC) {
+        cv = Math.max(0, cv + step);
+        if (cv > tv) tv = cv;
+      } else {
+        tv = Math.max(0, tv + step);
+        if (cv > tv) cv = tv;
+      }
+      c.value = cv;
+      t.value = tv;
+      update();
+    });
+
+    const preview = form.querySelector("[data-preview]");
+    const nudge = form.querySelector("[data-goal-nudge]");
+    const val = (n) => {
+      const el = form.querySelector(`input[name=${n}]:checked`);
+      return el ? el.parentElement.textContent.trim() : "";
+    };
+    form.addEventListener("change", (e) => {
+      if (e.target.name === "sharpen_cue") {
+        const t = form.querySelector("input[name=sharpen_then]");
+        if (t && !t.value) t.value = e.target.dataset.then || "";
+      }
+      update();
+    });
+    form.addEventListener("input", update);
+
+    // Goal-split hint: show a strip when the note names something past
+    // notes on this goal kept naming.
+    form.addEventListener("input", (e) => {
+      if (!e.target.matches("[data-note]")) return;
+      for (const strip of e.target.closest("[data-goal-row]").querySelectorAll("[data-split]")) {
+        strip.hidden = !mentions(e.target.value, JSON.parse(strip.dataset.terms));
+      }
+    });
+    const lessonDetails = form.querySelector(".lesson details");
+    const pickRadio = (name, value) => {
+      for (const el of form.querySelectorAll(`input[name=${name}]`)) el.checked = value != null && el.value === value;
+    };
+    form.addEventListener("click", (e) => {
+      const draft = e.target.closest("[data-draft]");
+      const sharpen = e.target.closest("[data-sharpen]");
+      if (!draft && !sharpen) return;
+      if (lessonDetails) lessonDetails.open = true;
+      if (draft) {
+        const d = JSON.parse(draft.dataset.draft);
+        pickRadio("lesson_mode", "new");
+        pickRadio("if_me", d.me);
+        pickRadio("if_map", d.map);
+        pickRadio("if_part", d.part);
+        pickRadio("if_ally", d.ally);
+        pickRadio("if_enemy", d.enemy);
+        const then = form.querySelector("input[name=then]");
+        update();
+        then.scrollIntoView({ block: "center" });
+        then.focus();
+      } else {
+        const id = sharpen.dataset.sharpen;
+        pickRadio("lesson_mode", "sharpen");
+        pickRadio("sharpen_cue", id);
+        const pick = form.querySelector(`[data-sharpen-pick="${id}"] input`);
+        const then = form.querySelector("input[name=sharpen_then]");
+        if (pick && then && !then.value) then.value = pick.dataset.then || "";
+        update();
+        if (then) {
+          then.scrollIntoView({ block: "center" });
+          then.focus();
+        }
+      }
+    });
+
+    // After a grade: the narrow-cue strip, and the cue becomes pickable
+    // for Sharpen with its grade beside it.
+    const GRADE_LABEL = { missed: "missed", late: "late", applied: "applied", automatic: "automatic", not_seen: "didn't come up" };
+    function syncCue(row) {
+      const id = row.dataset.cue;
+      const g = (row.querySelector(`input[name="g_${id}"]:checked`) || {}).value || "";
+      const shown = Number(row.dataset.shown) + 1;
+      const cameUp = Number(row.dataset.cameUp);
+      const strip = row.querySelector("[data-narrow]");
+      if (strip) {
+        strip.hidden = !(g === "not_seen" && shown >= 5 && cameUp / shown <= 0.25);
+        strip.querySelector("[data-narrow-text]").textContent = `${cameUp} of ${shown}`;
+      }
+      const pick = form.querySelector(`[data-sharpen-pick="${id}"]`);
+      if (pick) {
+        pick.hidden = !g;
+        if (!g) pick.querySelector("input").checked = false;
+        const lab = pick.querySelector("[data-grade-label]");
+        lab.textContent = GRADE_LABEL[g] || "";
+        lab.style.color = g === "missed" || g === "late" ? "var(--bad)" : g === "not_seen" ? "var(--muted)" : "var(--good)";
+      }
+      const any = [...form.querySelectorAll("[data-sharpen-pick]")].some((p) => !p.hidden);
+      const has = form.querySelector("[data-sharpen-has]");
+      const none = form.querySelector("[data-sharpen-none]");
+      if (has) has.hidden = !any;
+      if (none) none.hidden = any;
+    }
+    form.addEventListener("change", (e) => {
+      const row = e.target.closest("[data-cue-row]");
+      if (row) syncCue(row);
+    });
+
+    function update() {
+      for (const row of form.querySelectorAll("[data-goal-row]")) {
+        const c = Number(row.querySelector("[data-c]").value) || 0;
+        const t = Number(row.querySelector("[data-t]").value) || 0;
+        row.querySelector("[data-ratio]").textContent = t ? Math.round((100 * c) / t) + "%" : "—";
+      }
+      const me = val("if_me");
+      const map = val("if_map");
+      const part = val("if_part");
+      const ally = val("if_ally");
+      const enemy = val("if_enemy");
+      const thenEl = form.querySelector("input[name=then]");
+      const then = thenEl ? thenEl.value.trim() : "";
+      const bits = [me && `I'm ${me}`, map && `${map}${part ? " " + part : ""}`, ally, enemy].filter(Boolean);
+      if (preview) preview.textContent = `If ${bits.join(" ") || "…"}, then ${then || "…"}.`;
+      // Only the hero set: no trigger the game hands you, so it saves as a goal.
+      const asGoal = !!(me && !map && !part && !ally && !enemy);
+      if (nudge) nudge.hidden = !asGoal;
+      if (preview && asGoal) preview.textContent = `New goal for ${me}: ${then || "…"}`;
+
+      const missing = [];
+      const goalsOk = [...form.querySelectorAll("[data-goal-row]")].every((row) => {
+        const sel = row.querySelector("select");
+        return !sel.value || Number(row.querySelector("[data-t]").value) > 0;
+      });
+      if (!goalsOk) missing.push("goal counts");
+      const cuesOk = [...form.querySelectorAll("[data-cue-row]")].every((row) => row.querySelector("input:checked"));
+      if (!cuesOk) missing.push("a grade on every cue");
+      const mode = (form.querySelector("input[name=lesson_mode]:checked") || {}).value;
+      const sharpenOk = mode === "sharpen" && form.querySelector("input[name=sharpen_cue]:checked") && (form.querySelector("input[name=sharpen_then]") || {}).value;
+      const newOk = mode === "new" && then && bits.length;
+      if (!(hasLesson || sharpenOk || newOk)) missing.push("a lesson");
+      finish.disabled = missing.length > 0;
+      finish.textContent = mode === "new" && asGoal && then ? "Save as goal · mark reviewed" : "Mark reviewed";
+      hint.textContent = missing.length ? `Still needed: ${missing.join(", ")}.` : "Ready to save.";
+    }
+    update();
+  }
+
+  ready(() => {
+    const data = document.getElementById("ref-data");
+    const ref = data ? JSON.parse(data.textContent) : { heroes: [], maps: [] };
+    const log = document.querySelector("form[data-log]");
+    if (log) setupLog(log, ref);
+    const review = document.querySelector("form[data-review]");
+    if (review) setupReview(review);
+  });
+}
+
+// Wrangler's bundler (esbuild, keepNames) wraps nested functions in
+// __name(fn, "name") calls, so the shipped source needs a stand-in.
+export const CLIENT_JS = `"use strict";\nvar __name = (fn) => fn;\nconst matchNames = ${matchNames.toString()};\nconst mentions = ${mentions.toString()};\n(${client.toString()})();\n`;

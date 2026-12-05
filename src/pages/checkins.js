@@ -6,20 +6,16 @@ import { fmtDateTime, fromLocalInput, nowIso, toLocalInput } from "../lib/time.j
 import { deleteCheckin, getCheckin, listCheckins, saveCheckin } from "../data/checkins.js";
 import { recentMatches } from "../data/matches.js";
 import { errorBox, page } from "./layout.js";
+import { ARO, moodGrid, VAL } from "./mood.js";
 
 const PHASES = [{ value: "coming_in", label: "Coming in" }, { value: "now", label: "After the game" }];
-const CONTROL = [{ value: "", label: "—" }, { value: "yes", label: "Yes" }, { value: "partly", label: "Partly" }, { value: "no", label: "No" }];
-const VAL = ["very unpleasant", "unpleasant", "neutral", "pleasant", "very pleasant"];
-const ARO = ["very calm", "calm", "neutral", "wired", "very wired"];
+const CONTROL = [{ value: "", label: "—" }, { value: "yes", label: "In my control" }, { value: "partly", label: "Partly" }, { value: "no", label: "Not in my control" }];
 const sign = (n) => (n > 0 ? `+${n}` : String(n));
 
 export async function list(ctx) {
   const rows = await listCheckins(ctx.db, ctx.user.id, ctx.game.id);
   const body = html`
-<div class="bar">
-  <div><h1>Check-ins</h1><p class="sub">How you felt coming in and after games.</p></div>
-  <a class="btn primary" href="/checkins/new">New check-in</a>
-</div>
+<p class="sub">How you felt coming in and after games. Only you see these.</p>
 ${rows.length ? html`<table><thead><tr><th>When</th><th>Phase</th><th>Feeling</th><th>Energy</th><th>In control</th><th>Game</th><th></th></tr></thead><tbody>
 ${rows.map((c) => html`<tr>
   <td class="num">${fmtDateTime(c.created_at, ctx.user.tz)}</td>
@@ -29,20 +25,8 @@ ${rows.map((c) => html`<tr>
   <td>${c.in_control ?? ""}</td>
   <td>${c.match_id ? html`<a href="/games/${c.match_id}">game</a>` : ""}</td>
   <td class="r"><a href="/checkins/${c.id}/edit">Edit</a></td>
-</tr>`)}</tbody></table>` : html`<div class="card empty">No check-ins yet.</div>`}`;
-  return page(ctx, { title: "Check-ins", body });
-}
-
-function affectGrid(v) {
-  const cells = [];
-  for (let a = 2; a >= -2; a--) {
-    cells.push(html`<span class="ax">${a === 2 ? "wired" : a === -2 ? "calm" : ""}</span>`);
-    for (let val = -2; val <= 2; val++) {
-      const on = String(v.valence) === String(val) && String(v.arousal) === String(a);
-      cells.push(html`<label title="${VAL[val + 2]}, ${ARO[a + 2]}"><input type="radio" name="affect" value="${val},${a}"${on ? raw(" checked") : ""} required></label>`);
-    }
-  }
-  return html`<div class="affect">${cells}<span></span><span>unpleasant</span><span></span><span></span><span></span><span>pleasant</span></div>`;
+</tr>`)}</tbody></table>` : html`<div class="empty">No check-ins yet.</div>`}`;
+  return page(ctx, { title: "Check-ins", heading: "Check-ins", eyebrow: "Mental", actions: html`<a class="btn solid" href="/checkins/new">New check-in</a>`, body });
 }
 
 async function checkinForm(ctx, { v, errors, action, title }) {
@@ -50,20 +34,19 @@ async function checkinForm(ctx, { v, errors, action, title }) {
   const games = await recentMatches(ctx.db, ctx.user.id, ctx.game.id);
   const gameOpts = [{ value: "", label: "None" }, ...games.map((m) => ({ value: m.id, label: `${fmtDateTime(m.played_at, ctx.user.tz)} · ${ref.name(m.map_id)}` }))];
   const body = html`
-<h1>${title}</h1>
 ${errorBox(errors)}
-<form class="edit" method="post" action="${action}">
+<form class="stack panel" method="post" action="${action}">
   <div class="row">
     <label>When<input type="datetime-local" name="created_at" value="${v.created_at}" required></label>
     <label>Phase<select name="phase">${options(PHASES, v.phase)}</select></label>
     <label>Game<select name="match_id">${options(gameOpts, v.match_id)}</select></label>
   </div>
-  <fieldset><legend>Feeling and energy</legend>${affectGrid(v)}</fieldset>
+  <div class="lbl">Feeling and energy${moodGrid({ name: "affect", value: Number.isInteger(v.valence) ? { valence: Number(v.valence), arousal: Number(v.arousal) } : null, large: true, label: "Feeling and energy", required: true })}</div>
   <label style="max-width:240px">Felt in control?<select name="in_control">${options(CONTROL, v.in_control)}</select></label>
   <div><button class="primary">Save</button> <a class="btn" href="/checkins">Cancel</a></div>
 </form>
 ${ctx.params.id && html`<form method="post" action="/checkins/${ctx.params.id}/delete" class="more"><button class="danger">Delete check-in</button></form>`}`;
-  return page(ctx, { title, body, status: errors?.length ? 400 : 200 });
+  return page(ctx, { title, heading: title, eyebrow: "Mental", body, status: errors?.length ? 400 : 200 });
 }
 
 async function load(ctx) {

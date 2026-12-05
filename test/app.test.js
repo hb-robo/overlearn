@@ -8,7 +8,7 @@ import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replaySchedule } from "../src/data/schedule.js";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { heroId, mapId } from "../scripts/lib/ref.mjs";
+import { heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
 const ORIGIN = "https://overlearn.test";
 const PASSWORD = "correct horse battery";
@@ -85,7 +85,7 @@ test("wrong password is refused; right one sets a __Host- HttpOnly cookie", asyn
   assert.equal((await req("/login", { method: "POST", form: { password: "nope" } })).status, 401);
   const r = await req("/login", { method: "POST", form: { password: PASSWORD, next: "//evil.example" } });
   assert.equal(r.status, 303);
-  assert.equal(r.location, "/games");
+  assert.equal(r.location, "/log");
   assert.match(r.setCookie, /^__Host-overlearn-session=[\w-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax/);
   // Only the hash of the token is stored.
   const row = db.prepare("SELECT token_hash FROM sessions").get();
@@ -123,77 +123,270 @@ async function makeGoalAndCue(req) {
   return { goalId, cueId: r.location.split("/").pop() };
 }
 
-const gameForm = (goalId, extra = {}) => ({
-  played_at: "2026-12-03T21:15", map_id: mapId("Busan"), mode_id: "", format_id: "", competitive: "1", stack_size: "1", replay_code: "ab12cd",
-  h_hero: heroId("Wuyang"), h_part: "", h_goal: goalId, h_correct: "7", h_total: "9", h_note: "Held the left side.",
-  allies: "Zarya", enemies: "orisa, Kiriko", result: "win", ...extra,
+// The quick log, as the browser sends it with JS off: shorthand names.
+const logForm = (extra = {}) => ({
+  queue: "competitive", format_id: "", map: "bus", hero: "wu", allies: "zar", enemies: "ori, kiri",
+  played_at: "2026-12-03T21:15", result: "win", ...extra,
 });
 
-test("log a game, see it listed without a result, review it", async () => {
+test("shorthand resolves heroes and maps", async () => {
+  const { matchNames } = await import("../src/lib/match.js");
+  const maps = [{ name: "King's Row", tag: "Hybrid", aliases: ["kr", "kings"] }, { name: "Kanezaka", tag: "", aliases: [] }];
+  assert.equal(matchNames("kr", maps)[0].name, "King's Row");
+  assert.equal(matchNames("kan", maps)[0].name, "Kanezaka");
+  assert.deepEqual(matchNames("", maps), []);
+});
+
+test("quick log, review queue, self VOD review with a new cue as the lesson", async () => {
   const { req, db } = await signedIn();
   const { goalId, cueId } = await makeGoalAndCue(req);
 
-  let r = await req("/games/new", { method: "POST", form: gameForm(goalId) });
+  let r = await req("/log");
+  assert.equal(r.status, 200);
+  assert.match(r.text, /Log a match/);
+  assert.match(r.text, /Nothing waiting/);
+
+  r = await req("/log", { method: "POST", form: { ...logForm(), start: "0,1", now: "-2,2", ctrl: "partly" } });
   assert.equal(r.status, 303, r.text);
-  const gameId = r.location.split("/").pop();
+  const gameId = r.location.split("saved=")[1];
   const m = db.prepare("SELECT * FROM matches WHERE id = ?").get(gameId);
   assert.equal(m.played_at, "2026-12-04T02:15:00Z");
+  assert.equal(m.map_id, mapId("Busan"));
+  assert.equal(m.competitive, 1);
   assert.equal(m.result, null, "results are only stored when track_results is on");
-  assert.equal(m.replay_code, "AB12CD");
+  assert.equal(db.prepare("SELECT goal_id FROM match_heroes WHERE match_id = ?").get(gameId).goal_id, goalId, "the hero's current goal is attached");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM match_others WHERE match_id = ?").get(gameId).n, 3);
+  const cks = db.prepare("SELECT phase, valence, arousal, in_control, tilt_flag FROM checkins WHERE match_id = ? ORDER BY phase").all(gameId).map((c) => ({ ...c }));
+  assert.deepEqual(cks, [
+    { phase: "coming_in", valence: 0, arousal: 1, in_control: null, tilt_flag: 0 },
+    { phase: "now", valence: -2, arousal: 2, in_control: "partly", tilt_flag: 1 },
+  ]);
+
+  r = await req(`/log?saved=${gameId}`);
+  assert.match(r.text, /Saved Busan/);
+  assert.match(r.text, /Review →/);
+  assert.match(r.text, /Carried over/, "the after-game check-in carries into the next game");
 
   r = await req("/games");
   assert.match(r.text, /Busan/);
-  assert.match(r.text, /7\/9/);
   assert.match(r.text, /to review/);
   assert.doesNotMatch(r.text, /\b(win|loss)\b/i);
+
+  // Review: the Wuyang-vs-Orisa cue surfaces, the tilt shows, nothing is done yet.
+  r = await req(`/games/${gameId}/review`);
+  assert.match(r.text, /If Orisa has javelin up, then Wait it out\./);
+  assert.match(r.text, /Tilt game/);
+  assert.match(r.text, /Still needed: goal counts for Wuyang, 1 cue ungraded, a lesson\./);
+
+  // Mark reviewed with the cue ungraded: saved, not reviewed.
+  const mh = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(gameId).id;
+  const base = { [`goal_${mh}`]: goalId, [`c_${mh}`]: "7", [`t_${mh}`]: "9", [`note_${mh}`]: "Held the left side.", replay_code: "ab12cd", lesson_mode: "new" };
+  r = await req(`/games/${gameId}/review`, { method: "POST", form: { ...base, action: "finish" } });
+  assert.equal(r.location, `/games/${gameId}/review?saved=1`);
+  assert.equal(db.prepare("SELECT reviewed_at FROM matches WHERE id = ?").get(gameId).reviewed_at, null);
+  assert.equal(db.prepare("SELECT correct FROM goal_results").get().correct, 7);
+
+  // Correct can't exceed total.
+  r = await req(`/games/${gameId}/review`, { method: "POST", form: { ...base, [`c_${mh}`]: "10", action: "save" } });
+  assert.equal(r.status, 400);
+
+  // Grade it and write a new cue from this game's lobby as the lesson.
+  r = await req(`/games/${gameId}/review`, {
+    method: "POST",
+    form: { ...base, [`g_${cueId}`]: "automatic", if_me: heroId("Wuyang"), if_map: "1", if_enemy: heroId("Kiriko"), then: "Hold sleep for her TP.", action: "finish" },
+  });
+  assert.equal(r.location, `/log?reviewed=${gameId}`);
+  const done = db.prepare("SELECT reviewed_at, replay_code FROM matches WHERE id = ?").get(gameId);
+  assert.ok(done.reviewed_at);
+  assert.equal(done.replay_code, "AB12CD");
+  const lesson = db.prepare("SELECT l.kind, c.if_text, c.then_text, c.me_ref, c.map_id, c.enemy_ref, c.state FROM lessons l JOIN cues c ON c.id = l.cue_id").get();
+  assert.deepEqual({ ...lesson }, { kind: "new", if_text: "I'm Wuyang on Busan vs Kiriko", then_text: "hold sleep for her TP", me_ref: heroId("Wuyang"), map_id: mapId("Busan"), enemy_ref: heroId("Kiriko"), state: "learning" });
+  const cue = db.prepare("SELECT * FROM cues WHERE id = ?").get(cueId);
+  assert.equal(cue.automatic_streak, 1);
+
+  // Sharpen the graded cue instead: the old wording stays on the lesson.
+  r = await req(`/games/${gameId}/review`, {
+    method: "POST",
+    form: { ...base, [`g_${cueId}`]: "automatic", lesson_mode: "sharpen", sharpen_cue: cueId, sharpen_then: "wait out javelin behind hard cover", action: "finish" },
+  });
+  assert.equal(r.status, 303);
+  const sharp = db.prepare("SELECT kind, before_then FROM lessons").get();
+  assert.deepEqual({ ...sharp }, { kind: "sharpen", before_then: "Wait it out" });
+  assert.equal(db.prepare("SELECT then_text FROM cues WHERE id = ?").get(cueId).then_text, "wait out javelin behind hard cover");
+
+  // The Kiriko cue from the first lesson now surfaces here too.
+  const kiriCue = db.prepare("SELECT id FROM cues WHERE enemy_ref = ?").get(heroId("Kiriko")).id;
+  // A hero-only lesson has no trigger, so it becomes a goal for that hero,
+  // queued behind the all-heroes goal Wuyang plays under now.
+  r = await req(`/games/${gameId}/review`, {
+    method: "POST",
+    form: { ...base, [`g_${cueId}`]: "automatic", [`g_${kiriCue}`]: "not_seen", if_me: heroId("Wuyang"), then: "roll to cover, never into open ground.", action: "finish" },
+  });
+  assert.equal(r.location, `/log?reviewed=${gameId}`);
+  const asGoal = db.prepare("SELECT l.kind, l.cue_id, g.scope_kind, g.scope_ref, g.title, g.status FROM lessons l JOIN goals g ON g.id = l.goal_id").get();
+  assert.deepEqual({ ...asGoal }, { kind: "goal", cue_id: null, scope_kind: "hero", scope_ref: heroId("Wuyang"), title: "Roll to cover, never into open ground", status: "queued" });
+  r = await req(`/games/${gameId}`);
+  assert.match(r.text, /new goal · queued/);
+  assert.match(r.text, /Add success and failure criteria/);
+
+  // Editing keeps goal counts with their hero.
+  r = await req(`/games/${gameId}/edit`);
+  assert.match(r.text, /Edit game/);
+  r = await req(`/games/${gameId}/edit`, { method: "POST", form: logForm({ hero: "Wuyang", enemies: "Orisa" }) });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(db.prepare("SELECT correct FROM goal_results").get().correct, 7);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM match_others WHERE match_id = ?").get(gameId).n, 2);
 
   r = await req(`/games/${gameId}`);
   assert.match(r.text, /Held the left side\./);
   assert.match(r.text, /valid until the next wiping patch/);
-
-  // The Wuyang-vs-Orisa cue surfaces; marking reviewed without grading it fails.
-  r = await req(`/games/${gameId}/review`);
-  assert.match(r.text, /Orisa has javelin up/);
-  r = await req(`/games/${gameId}/review`, { method: "POST", form: { [`g_${cueId}`]: "", lesson_cue: cueId, lesson_kind: "new", reviewed: "1" } });
-  assert.equal(r.location, `/games/${gameId}/review?incomplete=1`);
-  assert.equal(db.prepare("SELECT reviewed_at FROM matches WHERE id = ?").get(gameId).reviewed_at, null);
-  r = await req(r.location);
-  assert.match(r.text, /1 cue ungraded/);
-
-  r = await req(`/games/${gameId}/review`, { method: "POST", form: { [`g_${cueId}`]: "automatic", lesson_cue: cueId, lesson_kind: "new", reviewed: "1" } });
-  assert.equal(r.location, `/games/${gameId}`);
-  assert.ok(db.prepare("SELECT reviewed_at FROM matches WHERE id = ?").get(gameId).reviewed_at);
-  const cue = db.prepare("SELECT * FROM cues WHERE id = ?").get(cueId);
-  assert.equal(cue.automatic_streak, 1);
-  assert.ok(cue.due_at);
-  assert.equal(db.prepare("SELECT kind FROM lessons WHERE match_id = ?").get(gameId).kind, "new");
-
-  // Editing keeps the review and rewrites heroes.
-  r = await req(`/games/${gameId}/edit`, { method: "POST", form: gameForm(goalId, { h_correct: "8" }) });
-  assert.equal(r.status, 303, r.text);
-  assert.equal(db.prepare("SELECT correct FROM goal_results").get().correct, 8);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cue_grades").get().n, 1);
-
   r = await req("/goals");
-  assert.match(r.text, /8\/9/);
-  r = await req(`/cues/${cueId}`);
-  assert.match(r.text, /Automatic/);
+  assert.match(r.text, /7\/9/);
 
   r = await req(`/games/${gameId}/delete`, { method: "POST" });
   assert.equal(r.status, 303);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cue_grades").get().n, 0);
-  assert.equal(db.prepare("SELECT automatic_streak FROM cues").get().automatic_streak, 0);
 });
 
-test("invalid game forms come back with errors and the typed values", async () => {
+test("unknown names come back with errors and the typed values", async () => {
   const { req } = await signedIn();
-  const { goalId } = await makeGoalAndCue(req);
-  const r = await req("/games/new", { method: "POST", form: gameForm(goalId, { h_correct: "10", enemies: "Nobody, Orisa" }) });
+  const r = await req("/log", { method: "POST", form: logForm({ map: "", enemies: "Qqqqzz, Orisa" }) });
   assert.equal(r.status, 400);
-  assert.match(r.text, /correct can&#39;t be more than total/);
-  assert.match(r.text, /No hero called &quot;Nobody&quot;/);
-  assert.match(r.text, /value="Nobody, Orisa"/);
+  assert.match(r.text, /Add a map\./);
+  assert.match(r.text, /No hero matches &quot;Qqqqzz&quot;/);
+  assert.match(r.text, /value="Qqqqzz, Orisa"/);
+});
+
+test("heroes carry several parts; cues match any part played; Stadium uses rounds", async () => {
+  const { req, db } = await signedIn();
+  const pairs = (o) => Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]]));
+  const base = { ...logForm({ map: "hollywood", allies: "", enemies: "" }) };
+  delete base.hero;
+
+  // The form shows side chips once the map is known (here: after an error).
+  let r = await req("/log", { method: "POST", form: pairs({ ...base, hero_0: "Qqqqzz" }) });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /name="parts_0" value="attack" checked>ATT/);
+  assert.doesNotMatch(r.text, /value="r1"/, "rounds only show in Stadium");
+
+  r = await req("/log", {
+    method: "POST",
+    form: pairs({ ...base, hero_0: "cass", pv_0: "1", parts_0: ["attack"], hero_1: "soj", pv_1: "1", parts_1: ["attack", "defense", "ot", "r3", "nope"], hero_2: "" }),
+  });
+  assert.equal(r.status, 303, r.text);
+  const gameId = r.location.split("saved=")[1];
+  const parts = db
+    .prepare(
+      `SELECT h.name AS hero, (SELECT group_concat(slug, ' ') FROM (SELECT p.slug FROM match_hero_parts hp
+         JOIN map_parts p ON p.id = hp.part_id WHERE hp.match_hero_id = mh.id ORDER BY p.ordinal)) AS parts
+       FROM match_heroes mh JOIN heroes h ON h.id = mh.hero_id WHERE mh.match_id = ? ORDER BY mh.ordinal`,
+    )
+    .all(gameId)
+    .map((x) => ({ ...x }));
+  assert.deepEqual(parts, [{ hero: "Cassidy", parts: "attack" }, { hero: "Sojourn", parts: "attack defense ot" }], "unknown and round slugs are dropped");
+
+  // A cue scoped to Hollywood defense surfaces because Sojourn played it.
+  const defense = db.prepare("SELECT p.id FROM map_parts p WHERE p.map_id = ? AND p.slug = 'defense'").get(mapId("Hollywood")).id;
+  r = await req("/cues/new", {
+    method: "POST",
+    form: { if_text: "Defending Hollywood", then_text: "hold the hotel", me_ref: "", map_id: mapId("Hollywood"), part_id: defense, ally_ref: "", enemy_ref: "", state: "learning" },
+  });
+  assert.equal(r.status, 303, r.text);
+  r = await req(`/games/${gameId}/review`);
+  assert.match(r.text, /hold the hotel/);
+  assert.match(r.text, /Sojourn<\/span> <span class="ptag">ATT<\/span> <span class="ptag">DEF<\/span> <span class="ptag">OT<\/span>/);
+
+  // Editing shows the saved picks and keeps them.
+  r = await req(`/games/${gameId}/edit`);
+  assert.match(r.text, /name="hero_0" value="Cassidy"/);
+  assert.match(r.text, /name="parts_0" value="defense">DEF/);
+  assert.match(r.text, /name="parts_1" value="defense" checked>DEF/);
+
+  // A database trigger refuses a part from another map.
+  const busanPart = db.prepare("SELECT id FROM map_parts WHERE map_id = ? AND slug = 'downtown'").get(mapId("Busan")).id;
+  const mh = db.prepare("SELECT id FROM match_heroes WHERE match_id = ? LIMIT 1").get(gameId).id;
+  assert.throws(() => db.prepare("INSERT INTO match_hero_parts (match_hero_id, part_id) VALUES (?, ?)").run(mh, busanPart), /not on the map/);
+
+  // Stadium offers rounds instead of sides.
+  r = await req("/log", { method: "POST", form: pairs({ ...base, queue: "stadium", hero_0: "Qqqqzz" }) });
+  assert.match(r.text, /name="parts_0" value="r1" checked>R1/);
+  assert.doesNotMatch(r.text, /value="attack"/);
+});
+
+test("review hints: repeated note mentions, narrow cues; widening a cue reopens live-replay games", async () => {
+  const { req, db } = await signedIn();
+  let r = await req("/goals/new", { method: "POST", form: { title: "Track cooldowns", scope: "", target_pct: "80", status: "active" } });
+  const goalId = r.location.split("/").pop();
+  r = await req("/cues/new", {
+    method: "POST",
+    form: { if_text: "Orisa is on the enemy team", then_text: "bait javelin first", me_ref: "", enemy_ref: heroId("Orisa"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
+  });
+  const cueId = r.location.split("/").pop();
+
+  // Five games vs Orisa and Winston. The first four: notes name Winston
+  // twice, and the cue's situation never came up.
+  const games = [];
+  for (let i = 0; i < 5; i++) {
+    r = await req("/log", { method: "POST", form: logForm({ map: "kr", hero: "tracer", allies: "", enemies: "orisa, winston", played_at: `2026-11-2${i + 1}T20:00` }) });
+    assert.equal(r.status, 303, r.text);
+    games.push(r.location.split("saved=")[1]);
+  }
+  const mhOf = (g) => db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(g).id;
+  const notes = ["Winston dove me every fight", "slow rotations", "winnie jumped me on first point", ""];
+  for (let i = 0; i < 4; i++) {
+    const mh = mhOf(games[i]);
+    r = await req(`/games/${games[i]}/review`, {
+      method: "POST",
+      form: { [`goal_${mh}`]: goalId, [`c_${mh}`]: "3", [`t_${mh}`]: "5", [`note_${mh}`]: notes[i], [`g_${cueId}`]: "not_seen", action: "save" },
+    });
+    assert.equal(r.status, 303, r.text);
+  }
+  const mh = mhOf(games[4]);
+  r = await req(`/games/${games[4]}/review`, {
+    method: "POST",
+    form: { [`goal_${mh}`]: goalId, [`c_${mh}`]: "2", [`t_${mh}`]: "5", [`note_${mh}`]: "Winston again on the high ground", [`g_${cueId}`]: "not_seen", action: "save" },
+  });
+  r = await req(`/games/${games[4]}/review`);
+  assert.match(r.text, /<div class="dashed split" data-split data-terms="[^"]*">/, "the strip shows: the note names Winston, as 2 of the last notes did");
+  assert.match(r.text, /Draft a cue: Tracer vs Winston/);
+  assert.doesNotMatch(r.text, /Draft a cue: Tracer vs Orisa/, "Orisa was never in a note");
+  assert.match(r.text, /<div class="dashed" data-narrow>/, "came up in 0 of 5 games: may be too narrow");
+  assert.match(r.text, /data-narrow-text>0 of 5</);
+
+  // Widen a cue from Orisa to every support: games with a live replay that
+  // fit the new scope (and have no grade for it) now owe one.
+  r = await req("/cues/new", {
+    method: "POST",
+    form: { if_text: "Ana is on the enemy team", then_text: "play around sleep", me_ref: "", enemy_ref: heroId("Ana"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
+  });
+  const anaCue = r.location.split("/").pop();
+  r = await req("/log", { method: "POST", form: logForm({ map: "kr", hero: "tracer", allies: "", enemies: "kiriko", played_at: "2026-12-04T22:00" }) });
+  const kiriGame = r.location.split("saved=")[1];
+  r = await req("/log", { method: "POST", form: logForm({ map: "kr", hero: "tracer", allies: "", enemies: "baptiste", played_at: "2026-12-04T23:00" }) });
+  const deadGame = r.location.split("saved=")[1];
+  db.prepare("UPDATE matches SET replay_code = 'LIVE01' WHERE id = ?").run(kiriGame);
+  db.prepare("UPDATE matches SET replay_code = 'DEAD01' WHERE id = ?").run(deadGame);
+  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, wipes_replays) SELECT 'P1', game_id, '2026-12-05T05:00:00Z', 'x', 1 FROM matches WHERE id = ?").run(deadGame);
+  db.prepare("UPDATE matches SET played_at = '2026-12-05T06:00:00Z' WHERE id = ?").run(kiriGame);
+  r = await req(`/cues/${anaCue}/edit`, {
+    method: "POST",
+    form: { if_text: "a support is on the enemy team", then_text: "play around their cooldowns", me_ref: "", enemy_ref: roleGroupId("Support"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
+  });
+  assert.equal(r.location, `/cues/${anaCue}?owed=1`);
+  const gaps = db.prepare("SELECT match_id, reason FROM cue_grade_gaps WHERE cue_id = ?").all(anaCue).map((g) => ({ ...g }));
+  assert.deepEqual(gaps, [{ match_id: kiriGame, reason: "widened" }], "the Baptiste game's replay was wiped by a patch, so it doesn't reopen");
+  r = await req(`/cues/${anaCue}?owed=1`);
+  assert.match(r.text, /fits the widened scope/);
+  r = await req(`/games/${kiriGame}/review`);
+  assert.match(r.text, /owed: scope widened/);
+});
+
+test("the browser script parses and carries the matcher", async () => {
+  const { req } = setup();
+  const r = await req("/app.js");
+  assert.equal(r.status, 200);
+  assert.doesNotThrow(() => new Function(r.text));
+  assert.match(r.text, /const matchNames = function matchNames/);
 });
 
 test("check-ins save and list on their own", async () => {
@@ -203,7 +396,7 @@ test("check-ins save and list on their own", async () => {
   const c = db.prepare("SELECT * FROM checkins").get();
   assert.deepEqual([c.valence, c.arousal, c.in_control, c.tilt_flag], [-1, 2, "partly", 0]);
   r = await req("/checkins");
-  assert.match(r.text, /very wired/);
+  assert.match(r.text, />wired</);
   assert.doesNotMatch(r.text, /tilt/i);
   r = await req("/checkins/new", { method: "POST", form: { created_at: "2026-12-03T20:00", phase: "now", affect: "9,9", in_control: "" } });
   assert.equal(r.status, 400);
