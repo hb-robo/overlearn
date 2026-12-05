@@ -220,14 +220,18 @@ form.stack a.btn:not(.primary) { height: 40px; }
 h1.display { font-size: clamp(40px, 7vw, 68px); line-height: 1; }
 .lede { margin: 0; font-size: 17px; line-height: 1.6; color: var(--muted); max-width: 720px; }
 .stack-lg { display: flex; flex-direction: column; gap: 14px; }
-.loop { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.loop { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.loop > .panel:first-child { border-color: var(--accent); }
+.units { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+.unit .sub { line-height: 1.6; }
+.goal-demo { font-size: 18px; font-weight: 600; }
 .loop .sub { line-height: 1.55; }
 .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
 .why-card { text-decoration: none; color: inherit; gap: 6px; }
 .why-card:hover { border-color: var(--accent); color: inherit; }
 .cue-demo { display: flex; gap: 14px; align-items: baseline; font-size: 16px; }
 .cue-demo .k { flex: 0 0 44px; font: 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
-.grades { gap: 10px; }
+.grades { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
 .grades > div { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .panel.plain { background: transparent; }
 .method { display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start; }

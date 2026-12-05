@@ -107,17 +107,18 @@ const GRADES = [
 // ---------- home ----------
 
 const LOOP = [
-  ["01", "Log the game", "A quick log right after the match: map, heroes or role, who you played with and against, and a two-tap read of how you feel. Nothing to grade yet. Results are optional and off by default."],
-  ["02", "Review it", "Later, from the replay. Count each goal (attempts and successes) and grade every cue whose trigger came up, from Missed to Automatic. Grading is a recall test, not a feeling."],
-  ["03", "Keep one lesson", "Each review ends with exactly one lesson: a new if-then cue, or a sharper version of one you already have. One per game keeps the list short enough to carry into the next match."],
-  ["04", "Repeat past correct", "A cue stays in every game it applies to until you've graded it Automatic on three separate days. Then it spaces out, and comes back sooner if you miss it."],
+  ["01", "Take a goal in", "Before you queue, pick the one thing you're practicing this match: a behavior you can see and count in a replay, like “check the minimap before every engagement.” Not “win”, not “play better”."],
+  ["02", "Log the game", "A quick log right after: map, heroes or role, who you played with and against, and a two-tap read of how you feel. Nothing to grade yet. Results are optional and off by default."],
+  ["03", "Review it", "Later, from the replay. Count the goal first (attempts and successes), then grade every cue whose trigger came up, from Missed to Automatic."],
+  ["04", "Keep one lesson", "Each review ends with exactly one lesson: a new if-then cue, or a sharper version of one you already have. One per game keeps the list short enough to carry into the next match."],
+  ["05", "Repeat", "Goals track a success rate against a target. Cues stay in every game they apply to until graded Automatic on three separate days, then space out."],
 ];
 
 const WHY = [
+  ["process-goals", "Process goals", "Improvement comes from targeted, effortful work on specific parts of performance, measured by what you did rather than whether you won.", [["ericsson1993", "Ericsson et al., 1993"], ["zimmerman1997", "Zimmerman & Kitsantas, 1997"]]],
   ["overlearning", "Overlearning", "Practice that continues after the first correct performance improves retention and makes the skill resistant to interference.", [["driskell1992", "Driskell et al., 1992"], ["shibata2017", "Shibata et al., 2017"]]],
   ["if-then-cues", "If-then cues", "Plans in the form “if situation, then response” add a medium-to-large effect on top of the goal itself, including under competitive pressure.", [["gollwitzer2006", "Gollwitzer & Sheeran, 2006"], ["achtziger2008", "Achtziger et al., 2008"]]],
   ["spacing", "Spaced review", "Reviews spread over time beat the same amount crammed together, and testing yourself beats rereading.", [["cepeda2006", "Cepeda et al., 2006"], ["roediger2006", "Roediger & Karpicke, 2006"]]],
-  ["process-goals", "Process goals", "Improvement comes from targeted, effortful work on specific parts of performance, measured by what you did rather than whether you won.", [["ericsson1993", "Ericsson et al., 1993"], ["zimmerman1997", "Zimmerman & Kitsantas, 1997"]]],
   ["self-review", "Structured review", "Systematic debriefs after performance improve the next one by about a fifth on average.", [["tannenbaum2013", "Tannenbaum & Cerasoli, 2013"]]],
   ["affect", "Affect check-ins", "Two quick ratings, pleasure and activation, capture state well enough to spot tilt, and naming a feeling dampens it.", [["russell1989", "Russell et al., 1989"], ["lieberman2007", "Lieberman et al., 2007"]]],
 ];
@@ -127,7 +128,7 @@ export function home(ctx) {
 <section class="hero">
   <span class="eyebrow">Overlearn</span>
   <h1 class="display">Practice past correct.</h1>
-  <p class="lede">Overlearn is a practice log for competitive players and the coaches who work with them. You choose a few specific things to practice, turn mistakes into if-then cues, and keep grading those cues in review until they happen without thought. Getting it right once is where practice starts, not where it ends.</p>
+  <p class="lede">Overlearn is a practice log for competitive players and the coaches who work with them. You take one process goal into each match, a specific behavior you can count, and measure it in review instead of the scoreboard. Mistakes become if-then cues that you keep grading until they happen without thought. Getting it right once is where practice starts, not where it ends.</p>
   <div class="row">
     ${ctx.signedIn ? html`<a class="btn big" href="/log">Open the log</a>` : html`<a class="btn big" href="/login">Log in</a>`}
     <a class="btn" href="/methods">Read the method</a>
@@ -139,21 +140,28 @@ export function home(ctx) {
   <div class="loop">${LOOP.map(([n, t, d]) => html`<div class="panel"><div class="panel-h"><span class="num-tag">${n}</span><h2>${t}</h2></div><p class="sub">${d}</p></div>`)}</div>
 </section>
 
-<section class="cols">
-  <div class="main">
-    <div class="panel-h"><h2>A cue</h2><span class="aside">The unit of practice.</span></div>
-    <div class="panel">
+<section class="stack-lg">
+  <div class="panel-h"><h2>Two units of practice</h2><span class="aside">A goal is what you bring in. A cue is what the game hands you.</span></div>
+  <div class="units">
+    <div class="panel unit">
+      <div class="panel-h"><span class="num-tag">GOAL</span><h2>Deliberate practice</h2></div>
+      <div class="goal-demo">Check the minimap before every engagement</div>
+      <div class="row small"><span class="num">14/20</span><span class="num ok-t">70%</span><span class="muted">target 80%</span></div>
+      <div class="meter"><i style="width:70%"></i><b style="left:80%"></b></div>
+      <p class="sub">A process goal names something you do, not something that happens to you. You choose it before the match and count it in review, so the measure of a game is how often you did the thing, which you control, rather than the result, which you share with everyone else in it.</p>
+    </div>
+    <div class="panel unit">
+      <div class="panel-h"><span class="num-tag">CUE</span><h2>If-then plan</h2></div>
       <div class="cue-demo"><span class="k">If</span><span>the enemy uses their engage cooldown on a teammate</span></div>
       <div class="cue-demo"><span class="k">Then</span><span>I turn and cover that teammate before I trade damage</span></div>
       <div class="row tiny muted"><span class="tag">scope: enemy</span><span class="tag">learning · every game in scope</span></div>
+      <p class="sub">A cue names a situation the game hands you and the response you want. It's scoped to you, a map, part of a map, an ally or an enemy, so it only comes up where it applies. A lesson with no trigger, something you could do any time, becomes a goal instead.</p>
     </div>
-    <p class="sub">A cue names a situation the game hands you and the response you want. It can be scoped to you, a map, part of a map, an ally or an enemy, so it only comes up where it applies. Something you can do any time, with no trigger, is a goal instead.</p>
   </div>
-  <aside>
-    <div class="panel-h"><h2>Grades</h2></div>
-    <div class="panel grades">${GRADES.map(([g, d, tone]) => html`<div><span class="tag ${tone}">${g}</span><span class="small muted">${d}</span></div>`)}</div>
-    <p class="hint">Applied is correct. Automatic is the target.</p>
-  </aside>
+  <div class="panel grades-row">
+    <div class="panel-h"><h2>Cue grades</h2><span class="aside">Applied is correct. Automatic is the target.</span></div>
+    <div class="grades">${GRADES.map(([g, d, tone]) => html`<div><span class="tag ${tone}">${g}</span><span class="small muted">${d}</span></div>`)}</div>
+  </div>
 </section>
 
 <section class="stack-lg">
