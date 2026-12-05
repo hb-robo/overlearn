@@ -168,14 +168,78 @@ export function client() {
 
   function setupLog(form, ref) {
     const modeLabel = form.querySelector("[data-mode-label]");
+    const mapInput = form.querySelector("input[name=map]");
+    const findMap = (text) => {
+      const best = text ? matchNames(text, ref.maps)[0] : null;
+      return best ? ref.maps.find((m) => m.name === best.name) : null;
+    };
     for (const input of form.querySelectorAll("input[data-combo]")) {
       const list = ref[input.dataset.combo];
       if (input.closest("[data-chips]")) continue;
       combo(input, list, (name, it) => {
         input.value = name;
-        if (input.dataset.combo === "maps" && modeLabel) modeLabel.textContent = it.tag || "—";
+        if (input.dataset.combo === "maps") {
+          if (modeLabel) modeLabel.textContent = it.tag || "—";
+          syncParts();
+        }
       });
     }
+    mapInput && mapInput.addEventListener("change", () => {
+      const m = findMap(mapInput.value.trim());
+      if (modeLabel) modeLabel.textContent = m ? m.tag || "—" : "—";
+      syncParts();
+    });
+
+    // Sides, sub-maps or Stadium rounds per hero, rebuilt when the map or
+    // queue changes. A row keeps its picks while the choices stay the same;
+    // otherwise every chip starts on.
+    let partKey = null;
+    function syncParts() {
+      const stadium = (form.querySelector("input[name=queue]:checked") || {}).value === "stadium";
+      const m = findMap(mapInput ? mapInput.value.trim() : "");
+      const list = stadium ? (m ? ref.rounds : []) : m ? m.parts : [];
+      const key = list.map((p) => p.slug).join(",");
+      if (key === partKey) return;
+      const first = partKey === null;
+      partKey = key;
+      rows().forEach((row, i) => {
+        const slot = row.querySelector("[data-parts-slot]");
+        if (!slot) return;
+        const existing = slot.querySelector("[data-parts]");
+        const shownKey = existing ? [...existing.querySelectorAll("input[type=checkbox]")].map((c) => c.value).join(",") : "";
+        if (first && shownKey === key) return; // server already rendered these
+        slot.textContent = "";
+        if (!list.length) return;
+        const group = document.createElement("div");
+        group.className = "seg sub-seg";
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-label", "Sides or rounds played on this hero");
+        group.dataset.parts = "";
+        const pv = document.createElement("input");
+        pv.type = "hidden";
+        pv.name = `pv_${i}`;
+        pv.value = "1";
+        group.append(pv);
+        for (const p of list) {
+          const label = document.createElement("label");
+          const box = document.createElement("input");
+          box.type = "checkbox";
+          box.name = `parts_${i}`;
+          box.value = p.slug;
+          box.checked = true;
+          label.append(box, p.label);
+          group.append(label);
+        }
+        slot.append(group);
+      });
+    }
+    // Rows can be removed and re-added in any order; number them in the
+    // order they show before sending.
+    form.addEventListener("submit", () => {
+      rows().forEach((row, i) => {
+        for (const el of row.querySelectorAll("input[name]")) el.name = el.name.replace(/^(hero|parts|pv)_\d+$/, `$1_${i}`);
+      });
+    });
     for (const block of form.querySelectorAll("[data-chips]")) chips(block, ref.heroes);
 
     // Swapped heroes: spare rows stay hidden until asked for.
@@ -237,8 +301,13 @@ export function client() {
         if (stadium && ok) r.checked = true;
       }
     };
-    form.addEventListener("change", (e) => e.target.name === "queue" && syncQueue());
+    form.addEventListener("change", (e) => {
+      if (e.target.name !== "queue") return;
+      syncQueue();
+      syncParts();
+    });
     syncQueue();
+    syncParts();
   }
 
   function setupReview(form) {

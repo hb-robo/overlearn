@@ -9,7 +9,7 @@ import { GRADES } from "../data/cues.js";
 import { goalsForPicking } from "../data/goals.js";
 import { getMatch, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
 import { cueScope, cueSentence, cueSource } from "./cue-bits.js";
-import { errorBox, heroName, page } from "./layout.js";
+import { errorBox, heroName, page, partTags } from "./layout.js";
 import { moodText } from "./mood.js";
 
 const GRADE_ORDER = { missed: 0, late: 1, not_seen: 2, applied: 3, automatic: 4 };
@@ -65,7 +65,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
     const note = values?.goals?.[h.id]?.note ?? h.note ?? "";
     return html`<div class="goal-row" data-goal-row>
   <div class="what">
-    <span class="small muted">${heroName(ref, h.hero_id)}${h.part_id ? html` <span class="ptag">${ref.name(h.part_id)}</span>` : ""}</span>
+    <span class="small muted">${heroName(ref, h.hero_id)}${partTags(ref, h.parts)}</span>
     ${g ? html`<span style="font-size:16px;font-weight:600">${g.title}</span>` : html`<span class="faint">No goal for this hero.</span>`}
     ${g?.success_text && html`<span class="small"><span class="ok-t">success</span> ${g.success_text}</span>`}
     ${g?.failure_text && html`<span class="small"><span class="fail-t">failure</span> ${g.failure_text}</span>`}
@@ -95,7 +95,11 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
 
   // C. lesson
   const heroIds = [...new Set(m.heroes.map((h) => h.hero_id))];
-  const parts = ref.parts.filter((p) => p.map_id === m.map_id);
+  // Parts this game was played on; if none were logged, the map's parts
+  // for this kind of game.
+  const played = new Set(m.heroes.flatMap((h) => h.parts));
+  const stadium = ref.byId.get(m.mode_id)?.slug === "stadium";
+  const parts = played.size ? ref.parts.filter((p) => played.has(p.id)) : ref.partsFor(m.map_id, stadium);
   const d = values?.draft ?? { me: heroIds[0], map: "1", part: "", ally: "", enemy: "", then: "" };
   const group = (title, hint, body) => html`<div class="ifgroup"><div class="t"><b>${title}</b><span>${hint}</span></div><div class="chipsel">${body}</div></div>`;
   const gradedHere = cues.filter((c) => current[c.id]).sort((a, b) => GRADE_ORDER[current[a.id]] - GRADE_ORDER[current[b.id]]);

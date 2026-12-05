@@ -68,7 +68,13 @@ ${h.lessons.length ? html`<h2>Lessons</h2><table><tbody>${h.lessons.map((l) => h
 
 function cueForm(ctx, { ref, v, errors, action, title }) {
   const mapOpts = [{ value: "", label: "Any map" }, ...ref.maps.map((m) => ({ value: m.id, label: m.name }))];
-  const partOpts = [{ value: "", label: "Whole map" }, ...ref.parts.map((p) => ({ value: p.id, label: `${ref.name(p.map_id)}: ${p.label}` }))];
+  // Parts grouped by map; Stadium rounds last within each map.
+  const partOpts = html`${options([{ value: "", label: "Whole map" }], v.part_id)}${ref.maps.filter((m) => ref.parts.some((p) => p.map_id === m.id)).map(
+    (m) => html`<optgroup label="${m.name}">${options(
+      [...ref.partsFor(m.id, false), ...ref.partsFor(m.id, true)].map((p) => ({ value: p.id, label: `${m.name}: ${p.label}` })),
+      v.part_id,
+    )}</optgroup>`,
+  )}`;
   const body = html`
 ${errorBox(errors)}
 <form class="stack panel" method="post" action="${action}">
@@ -77,7 +83,7 @@ ${errorBox(errors)}
   <div class="row">
     <label>Playing<select name="me_ref">${options(scopeOptions(ref, "Any hero"), v.me_ref)}</select></label>
     <label>Map<select name="map_id">${options(mapOpts, v.map_id)}</select></label>
-    ${ref.parts.length ? html`<label>Part<select name="part_id">${options(partOpts, v.part_id)}</select></label>` : html`<input type="hidden" name="part_id" value="">`}
+    ${ref.parts.length ? html`<label>Part<select name="part_id">${partOpts}</select></label>` : html`<input type="hidden" name="part_id" value="">`}
   </div>
   <div class="row">
     <label>With<select name="ally_ref">${options(scopeOptions(ref, "Anyone"), v.ally_ref)}</select></label>

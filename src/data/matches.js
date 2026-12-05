@@ -34,12 +34,16 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
     const marks = rows.map(() => "?").join(",");
     const { results: heroes } = await db
       .prepare(
-        `SELECT mh.match_id, mh.hero_id, gr.correct, gr.total FROM match_heroes mh
+        `SELECT mh.match_id, mh.hero_id, gr.correct, gr.total,
+           (SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM match_hero_parts hp JOIN map_parts p ON p.id = hp.part_id
+              WHERE hp.match_hero_id = mh.id ORDER BY p.ordinal)) AS parts
+         FROM match_heroes mh
          LEFT JOIN goal_results gr ON gr.match_hero_id = mh.id
          WHERE mh.match_id IN (${marks}) ORDER BY mh.ordinal`,
       )
       .bind(...rows.map((r) => r.id))
       .all();
+    for (const h of heroes) h.parts = JSON.parse(h.parts ?? "[]");
     for (const r of rows) r.heroes = heroes.filter((h) => h.match_id === r.id);
   }
   return { rows, more: results.length > PAGE ? rows[rows.length - 1].played_at : null };
@@ -48,7 +52,7 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
 export async function getMatch(db, userId, id) {
   const m = await db.prepare("SELECT * FROM matches WHERE id = ? AND user_id = ?").bind(id, userId).first();
   if (!m) return null;
-  const [heroes, others, grades, gaps, lesson] = await db.batch([
+  const [heroes, parts, others, grades, gaps, lesson] = await db.batch([
     db
       .prepare(
         `SELECT mh.*, hz.name AS hero_name, gr.id AS result_id, gr.correct, gr.total, gr.note, g.title AS goal_title
@@ -56,6 +60,13 @@ export async function getMatch(db, userId, id) {
          LEFT JOIN goal_results gr ON gr.match_hero_id = mh.id
          LEFT JOIN goals g ON g.id = mh.goal_id
          WHERE mh.match_id = ? ORDER BY mh.ordinal`,
+      )
+      .bind(id),
+    db
+      .prepare(
+        `SELECT hp.match_hero_id, hp.part_id FROM match_hero_parts hp
+         JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN map_parts p ON p.id = hp.part_id
+         WHERE mh.match_id = ? ORDER BY p.ordinal, p.label`,
       )
       .bind(id),
     db.prepare("SELECT * FROM match_others WHERE match_id = ? ORDER BY side, created_at").bind(id),
@@ -77,6 +88,7 @@ export async function getMatch(db, userId, id) {
       .bind(id),
   ]);
   m.heroes = heroes.results;
+  for (const h of m.heroes) h.parts = parts.results.filter((p) => p.match_hero_id === h.id).map((p) => p.part_id);
   m.others = others.results;
   m.grades = grades.results;
   m.gaps = gaps.results;
@@ -121,9 +133,12 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
     const mhId = ulid();
     stmts.push(
       db
-        .prepare("INSERT INTO match_heroes (id, match_id, hero_id, part_id, goal_id, ordinal) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(mhId, matchId, h.hero_id, h.part_id, h.goal_id, i),
+        .prepare("INSERT INTO match_heroes (id, match_id, hero_id, goal_id, ordinal) VALUES (?, ?, ?, ?, ?)")
+        .bind(mhId, matchId, h.hero_id, h.goal_id, i),
     );
+    for (const partId of new Set(h.parts ?? [])) {
+      stmts.push(db.prepare("INSERT INTO match_hero_parts (match_hero_id, part_id) VALUES (?, ?)").bind(mhId, partId));
+    }
     if (h.goal_id && h.total != null) {
       stmts.push(
         db
@@ -165,8 +180,9 @@ async function gradedCueIds(db, matchId) {
 }
 
 // Cues that apply to a match: scope matches (me = heroes played, ally /
-// enemy = logged others, map, part) and the cue is learning or due by the
-// time the game was played. Suggested and archived cues never surface.
+// enemy = logged others, map, part = any part a logged hero played) and
+// the cue is learning or due by the time the game was played. Suggested
+// and archived cues never surface.
 export async function surfacedCues(db, ref, m) {
   const { results } = await db
     .prepare("SELECT * FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'suggested' ORDER BY created_at")
@@ -175,7 +191,7 @@ export async function surfacedCues(db, ref, m) {
   const mine = m.heroes.map((h) => h.hero_id);
   const allies = m.others.filter((o) => o.side === "ally").map((o) => o.hero_id);
   const enemies = m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id);
-  const parts = [...m.heroes, ...m.others].map((x) => x.part_id).filter(Boolean);
+  const parts = [...m.heroes.flatMap((h) => h.parts ?? []), ...m.others.map((o) => o.part_id).filter(Boolean)];
   return results.filter(
     (c) =>
       (c.state === "learning" || !c.due_at || c.due_at <= m.played_at) &&

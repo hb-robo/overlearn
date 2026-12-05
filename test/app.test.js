@@ -242,6 +242,62 @@ test("unknown names come back with errors and the typed values", async () => {
   assert.match(r.text, /value="Qqqqzz, Orisa"/);
 });
 
+test("heroes carry several parts; cues match any part played; Stadium uses rounds", async () => {
+  const { req, db } = await signedIn();
+  const pairs = (o) => Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]]));
+  const base = { ...logForm({ map: "hollywood", allies: "", enemies: "" }) };
+  delete base.hero;
+
+  // The form shows side chips once the map is known (here: after an error).
+  let r = await req("/log", { method: "POST", form: pairs({ ...base, hero_0: "Qqqqzz" }) });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /name="parts_0" value="attack" checked>ATT/);
+  assert.doesNotMatch(r.text, /value="r1"/, "rounds only show in Stadium");
+
+  r = await req("/log", {
+    method: "POST",
+    form: pairs({ ...base, hero_0: "cass", pv_0: "1", parts_0: ["attack"], hero_1: "soj", pv_1: "1", parts_1: ["attack", "defense", "ot", "r3", "nope"], hero_2: "" }),
+  });
+  assert.equal(r.status, 303, r.text);
+  const gameId = r.location.split("saved=")[1];
+  const parts = db
+    .prepare(
+      `SELECT h.name AS hero, (SELECT group_concat(slug, ' ') FROM (SELECT p.slug FROM match_hero_parts hp
+         JOIN map_parts p ON p.id = hp.part_id WHERE hp.match_hero_id = mh.id ORDER BY p.ordinal)) AS parts
+       FROM match_heroes mh JOIN heroes h ON h.id = mh.hero_id WHERE mh.match_id = ? ORDER BY mh.ordinal`,
+    )
+    .all(gameId)
+    .map((x) => ({ ...x }));
+  assert.deepEqual(parts, [{ hero: "Cassidy", parts: "attack" }, { hero: "Sojourn", parts: "attack defense ot" }], "unknown and round slugs are dropped");
+
+  // A cue scoped to Hollywood defense surfaces because Sojourn played it.
+  const defense = db.prepare("SELECT p.id FROM map_parts p WHERE p.map_id = ? AND p.slug = 'defense'").get(mapId("Hollywood")).id;
+  r = await req("/cues/new", {
+    method: "POST",
+    form: { if_text: "Defending Hollywood", then_text: "hold the hotel", me_ref: "", map_id: mapId("Hollywood"), part_id: defense, ally_ref: "", enemy_ref: "", state: "learning" },
+  });
+  assert.equal(r.status, 303, r.text);
+  r = await req(`/games/${gameId}/review`);
+  assert.match(r.text, /hold the hotel/);
+  assert.match(r.text, /Sojourn<\/span> <span class="ptag">ATT<\/span> <span class="ptag">DEF<\/span> <span class="ptag">OT<\/span>/);
+
+  // Editing shows the saved picks and keeps them.
+  r = await req(`/games/${gameId}/edit`);
+  assert.match(r.text, /name="hero_0" value="Cassidy"/);
+  assert.match(r.text, /name="parts_0" value="defense">DEF/);
+  assert.match(r.text, /name="parts_1" value="defense" checked>DEF/);
+
+  // A database trigger refuses a part from another map.
+  const busanPart = db.prepare("SELECT id FROM map_parts WHERE map_id = ? AND slug = 'downtown'").get(mapId("Busan")).id;
+  const mh = db.prepare("SELECT id FROM match_heroes WHERE match_id = ? LIMIT 1").get(gameId).id;
+  assert.throws(() => db.prepare("INSERT INTO match_hero_parts (match_hero_id, part_id) VALUES (?, ?)").run(mh, busanPart), /not on the map/);
+
+  // Stadium offers rounds instead of sides.
+  r = await req("/log", { method: "POST", form: pairs({ ...base, queue: "stadium", hero_0: "Qqqqzz" }) });
+  assert.match(r.text, /name="parts_0" value="r1" checked>R1/);
+  assert.doesNotMatch(r.text, /value="attack"/);
+});
+
 test("the browser script parses and carries the matcher", async () => {
   const { req } = setup();
   const r = await req("/app.js");

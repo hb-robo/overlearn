@@ -35,6 +35,7 @@ export async function readForm(request) {
     },
     getAll: (k) => fd.getAll(k).map((v) => (typeof v === "string" ? v.trim() : "")),
     has: (k) => fd.has(k),
+    keys: () => [...new Set(fd.keys())],
   };
 }
 

@@ -69,3 +69,9 @@ export const heroName = (ref, id) => {
   const role = (ref.roleOf.get(id) ?? "").toLowerCase();
   return html`<span class="role ${role}">${ref.name(id)}</span>`;
 };
+
+// Small uppercase tags for the parts a hero played: ATT, DEF, OT,
+// DOWNTOWN, R3.
+const PART_ABBR = { Attack: "ATT", Defense: "DEF" };
+export const partTag = (label) => (PART_ABBR[label] ?? label).toUpperCase();
+export const partTags = (ref, parts = []) => parts.map((id) => html` <span class="ptag">${partTag(ref.name(id) ?? "?")}</span>`);

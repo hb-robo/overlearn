@@ -16,7 +16,7 @@ export function slugify(name) {
     .replace(/^-+|-+$/g, "");
 }
 
-// kind: "game" | "mode" | "format" | "position" | "hero" | "map" | "group".
+// kind: "game" | "mode" | "format" | "position" | "hero" | "map" | "part" | "group".
 // game defaults to Overwatch 2, the only game the import knows; OW ids are
 // unchanged from before games were a parameter.
 export const refId = (kind, slug, game = GAME_SLUG) => stableUlid(0, `ref:${game}:${kind}:${slug}`);
@@ -27,4 +27,6 @@ export const formatId = (format, game) => refId("format", String(format), game);
 export const positionId = (position, game) => refId("position", slugify(position), game);
 export const heroId = (name, game) => refId("hero", slugify(name), game);
 export const mapId = (name, game) => refId("map", slugify(name), game);
+// Parts are keyed by map and part: Busan's "Downtown" and Samoa's differ.
+export const partId = (mapName, label, game) => refId("part", `${slugify(mapName)}:${slugify(label)}`, game);
 export const roleGroupId = (role, game) => refId("group", `role-${String(role).toLowerCase()}`, game);

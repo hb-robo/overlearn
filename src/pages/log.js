@@ -7,7 +7,7 @@ import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime, fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
 import { goalsForPicking } from "../data/goals.js";
 import { carriedCheckin, getMatch, lastLogged, pickGoal, reviewQueue, saveMatch } from "../data/matches.js";
-import { errorBox, heroName, page } from "./layout.js";
+import { errorBox, heroName, page, partTag, partTags } from "./layout.js";
 import { CONTROL, isSpike, moodGrid, moodText, parseMood } from "./mood.js";
 
 const QUEUES = [
@@ -36,14 +36,30 @@ function seg(name, items, value, { sub = false, label } = {}) {
 export function refData(ref) {
   const json = JSON.stringify({
     heroes: ref.heroEntries.map(({ name, tag, aliases }) => ({ name, tag, aliases })),
-    maps: ref.mapEntries.map(({ name, tag, aliases }) => ({ name, tag, aliases })),
+    maps: ref.mapEntries.map(({ id, name, tag, aliases }) => ({ name, tag, aliases, parts: ref.partsFor(id, false).map(chipPart) })),
+    rounds: roundsOf(ref).map(chipPart),
   }).replace(/</g, "\\u003c");
   return html`<script type="application/json" id="ref-data">${raw(json)}</script>`;
 }
 
-function heroRow(value, { spare = false, first = false } = {}) {
+const chipPart = (p) => ({ slug: p.slug, label: partTag(p.label) });
+// Stadium rounds are the same on every map; take them from the first map.
+const roundsOf = (ref) => (ref.maps.length ? ref.partsFor(ref.maps[0].id, true) : []);
+
+// Sides, sub-maps or rounds a hero was played on, as toggles. All start on;
+// pv_<i> marks that the toggles were shown, so none ticked means none.
+function partChips(i, available, picked) {
+  if (!available.length) return "";
+  const on = (p) => (picked == null ? true : picked.includes(p.slug));
+  return html`<div class="seg sub-seg" role="group" aria-label="Sides or rounds played on this hero" data-parts><input type="hidden" name="pv_${i}" value="1">${available.map(
+    (p) => html`<label><input type="checkbox" name="parts_${i}" value="${p.slug}"${on(p) ? raw(" checked") : ""}>${partTag(p.label)}</label>`,
+  )}</div>`;
+}
+
+function heroRow(i, row, available, { spare = false, first = false } = {}) {
   return html`<div class="row${spare ? " spare" : ""}" data-hero-row>
-  <div class="grow" style="flex-basis:220px"><input class="field" name="hero" value="${value}" placeholder="${first ? "rein, jpc, cass…" : "swapped to…"}" aria-label="Hero played" autocomplete="off" data-combo="heroes"></div>
+  <div class="grow" style="flex-basis:220px"><input class="field" name="hero_${i}" value="${row.text}" placeholder="${first ? "rein, jpc, cass…" : "swapped to…"}" aria-label="Hero played" autocomplete="off" data-combo="heroes"></div>
+  <div data-parts-slot>${partChips(i, available, row.parts)}</div>
   <button type="button" class="icon-btn jsonly" aria-label="Remove hero" data-remove-row>×</button>
 </div>`;
 }
@@ -63,7 +79,9 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, carried = nu
   const tz = ctx.user.tz;
   const start = v.start ?? (carried ? { valence: carried.valence, arousal: carried.arousal } : null);
   const formats = ref.formats.map((f) => ({ value: f.id, label: shortFormat(f.name), stadiumOk: /5v5/.test(f.name) }));
-  const heroes = v.heroes.length ? v.heroes : [""];
+  const heroes = v.heroes.length ? v.heroes : [{ text: "", parts: null }];
+  const map = v.map ? ref.findMap(v.map) : null;
+  const available = map ? ref.partsFor(map.id, v.queue === "stadium") : [];
   const spares = Math.max(1, 4 - heroes.length);
   const action = editing ? `/games/${editing.id}/edit` : "/log";
   const sections = [];
@@ -89,8 +107,8 @@ ${start && html`<input type="hidden" name="carried" value="${start.valence},${st
   <span class="mode-tag" data-mode-label>${v.map ? ref.findMap(v.map) ? ref.name(ref.findMap(v.map).mode_id) : "—" : "—"}</span>
 </div>`));
   sections.push(panel(editing ? "03" : "04", "Played", null, html`<div style="display:flex;flex-direction:column;gap:10px" data-hero-rows>
-  ${heroes.map((h, i) => heroRow(h, { first: i === 0 }))}
-  ${Array.from({ length: spares }, () => heroRow("", { spare: true }))}
+  ${heroes.map((h, i) => heroRow(i, h, available, { first: i === 0 }))}
+  ${Array.from({ length: spares }, (_, k) => heroRow(heroes.length + k, { text: "", parts: null }, available, { spare: true }))}
   <button type="button" class="btn dashed jsonly" style="align-self:flex-start" data-add-row>+ Swapped hero</button>
 </div>`));
   sections.push(panel(editing ? "04" : "05", "Lobby", null, html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px">
@@ -140,7 +158,7 @@ ${sections}
   <p class="hint">Filled in during self VOD review: goal counts per hero, grades for the cues that came up, and the lesson.</p>
   ${queue.items.length ? queue.items.map(({ m, goalsDone, cuesDone, lessonDone }) => html`<div class="card">
     <div class="card-h"><span class="card-title">${ref.name(m.map_id)}</span><span class="tiny mono muted">${fmtDateTime(m.played_at, tz)}</span></div>
-    <div class="herolist">${m.heroes.map((h, i) => html`<span class="role-line">${i > 0 ? html`<span class="arrow">→</span>` : ""}${heroName(ref, h.hero_id)}${h.part_id ? html` <span class="ptag">${ref.name(h.part_id)}</span>` : ""}</span>`)}</div>
+    <div class="herolist">${m.heroes.map((h, i) => html`<span class="role-line">${i > 0 ? html`<span class="arrow">→</span>` : ""}${heroName(ref, h.hero_id)}${partTags(ref, h.parts)}</span>`)}</div>
     <span class="tiny mono muted">${[m.competitive == null ? null : m.competitive ? "Competitive" : "Quick Play", m.format_id ? shortFormat(ref.name(m.format_id)) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ")}</span>
     <div class="todo"><span class="box${goalsDone ? " done" : ""}">goal counts</span><span class="box${cuesDone ? " done" : ""}">cues</span><span class="box${lessonDone ? " done" : ""}">lesson</span></div>
     <a class="btn sm accent" style="align-self:flex-start" href="/games/${m.id}/review">Review →</a>
@@ -164,10 +182,25 @@ ${sections}
 
 // ---------- parsing ----------
 
+// Hero rows arrive as hero_<i> with their parts_<i>; a plain repeated
+// "hero" field (no parts) is accepted too.
+function readHeroes(f) {
+  const rows = [];
+  for (const k of f.keys()) {
+    const i = /^hero_(\d+)$/.exec(k)?.[1];
+    const text = i == null ? "" : f.get(k);
+    if (!text) continue;
+    rows.push({ i: Number(i), text, parts: f.has(`pv_${i}`) ? f.getAll(`parts_${i}`) : null });
+  }
+  rows.sort((a, b) => a.i - b.i);
+  for (const text of f.getAll("hero")) if (text.trim()) rows.push({ text: text.trim(), parts: null });
+  return rows.map(({ text, parts }) => ({ text, parts }));
+}
+
 function readValues(f, editing) {
   return {
     queue: f.get("queue"), format_id: f.get("format_id"), map: f.get("map"),
-    heroes: f.getAll("hero").filter(Boolean), allies: f.get("allies"), enemies: f.get("enemies"),
+    heroes: readHeroes(f), allies: f.get("allies"), enemies: f.get("enemies"),
     start: editing ? null : parseMood(f.get("start")), carried: parseMood(f.get("carried")),
     now: parseMood(f.get("now")), ctrl: f.get("ctrl"), result: f.get("result"), played_at: f.get("played_at"),
   };
@@ -176,11 +209,12 @@ function readValues(f, editing) {
 function resolveAll(ref, v, errors) {
   const map = v.map ? ref.findMap(v.map) : null;
   if (!map) errors.push(v.map ? `No map matches "${v.map}".` : "Add a map.");
+  const available = map ? ref.partsFor(map.id, v.queue === "stadium") : [];
   const heroes = [];
-  for (const t of v.heroes) {
-    const h = ref.findHero(t);
-    if (h) heroes.push(h);
-    else errors.push(`No hero matches "${t}".`);
+  for (const row of v.heroes) {
+    const h = ref.findHero(row.text);
+    if (!h) errors.push(`No hero matches "${row.text}".`);
+    else heroes.push({ ...h, parts: available.filter((p) => (row.parts ?? []).includes(p.slug)).map((p) => p.id) });
   }
   if (!v.heroes.length) errors.push("Add at least one hero.");
   const others = [];
@@ -254,7 +288,7 @@ export async function save(ctx) {
     return logForm(ctx, { ref, v, errors: [...new Set(errors)], carried, queue: await queueFor(ctx, ref) });
   }
   const goals = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);
-  const rows = heroes.map((h) => ({ hero_id: h.id, part_id: null, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null }));
+  const rows = heroes.map((h) => ({ hero_id: h.id, parts: h.parts, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null }));
   const start = v.start ?? v.carried;
   const checkins = [];
   if (start) checkins.push({ phase: "coming_in", ...start, created_at: match.played_at });
@@ -276,7 +310,7 @@ export async function editForm(ctx) {
   const names = (side) => m.others.filter((o) => o.side === side).map((o) => ref.name(o.hero_id)).join(", ");
   const v = {
     queue: stadium && m.mode_id === stadium.id ? "stadium" : m.competitive === 0 ? "quickplay" : "competitive",
-    format_id: m.format_id ?? "", map: ref.name(m.map_id), heroes: m.heroes.map((h) => h.hero_name),
+    format_id: m.format_id ?? "", map: ref.name(m.map_id), heroes: m.heroes.map((h) => ({ text: h.hero_name, parts: h.parts.map((id) => ref.byId.get(id)?.slug).filter(Boolean) })),
     allies: names("ally"), enemies: names("enemy"), result: m.result ?? "", played_at: toLocalInput(m.played_at, ctx.user.tz),
   };
   return logForm(ctx, { ref, v, editing: m });
@@ -301,8 +335,8 @@ export async function editSave(ctx) {
   const rows = heroes.map((h) => {
     const i = pool.findIndex((x) => x.hero_id === h.id);
     const old = i >= 0 ? pool.splice(i, 1)[0] : null;
-    if (old) return { hero_id: h.id, part_id: old.part_id, goal_id: old.goal_id, correct: old.correct, total: old.total, note: old.note };
-    return { hero_id: h.id, part_id: null, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null };
+    if (old) return { hero_id: h.id, parts: h.parts, goal_id: old.goal_id, correct: old.correct, total: old.total, note: old.note };
+    return { hero_id: h.id, parts: h.parts, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null };
   });
   await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: m.id, match, heroes: rows, others });
   return redirect(`/games/${m.id}`);

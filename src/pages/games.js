@@ -3,7 +3,7 @@ import { HttpError, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime } from "../lib/time.js";
 import { deleteMatch, FILTERS, getMatch, listMatches, replayDeadline } from "../data/matches.js";
 import { cueSentence, gradeTag } from "./cue-bits.js";
-import { heroName, meter, page } from "./layout.js";
+import { heroName, meter, page, partTags } from "./layout.js";
 
 const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes cue grades", reviewed: "Reviewed", imported: "Imported" };
 
@@ -31,7 +31,7 @@ ${rows.length ? html`<table>
 <tbody>${rows.map((m) => html`<tr>
   <td class="num"><a href="/games/${m.id}">${fmtDateTime(m.played_at, tz)}</a></td>
   <td><span style="font:600 15px var(--cond);letter-spacing:.05em;text-transform:uppercase">${ref.name(m.map_id)}</span> <span class="tiny mono faint">${ref.name(m.mode_id)}</span></td>
-  <td><div class="herolist">${m.heroes.map((h, i) => html`<span>${i ? html`<span class="arrow">→</span>` : ""}${heroName(ref, h.hero_id)}${h.total != null ? html` <span class="num muted small">${h.correct}/${h.total}</span>` : ""}</span>`)}</div></td>
+  <td><div class="herolist">${m.heroes.map((h, i) => html`<span>${i ? html`<span class="arrow">→</span>` : ""}${heroName(ref, h.hero_id)}${partTags(ref, h.parts)}${h.total != null ? html` <span class="num muted small">${h.correct}/${h.total}</span>` : ""}</span>`)}</div></td>
   <td>${statusTags(m)}${ctx.signedIn && !m.reviewed_at && m.source === "app" ? html`<a class="small" href="/games/${m.id}/review">Review →</a>` : ""}</td>
 </tr>`)}</tbody></table>` : html`<div class="empty">No games here.</div>`}
 ${more && html`<a class="small" href="/games?f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
@@ -76,7 +76,7 @@ export async function show(ctx) {
 <section class="panel">
   <div class="panel-h"><span class="num-tag">A</span><h2>Goals</h2></div>
   ${m.heroes.map((h) => html`<div class="goal-row">
-    <div class="what"><span class="small muted">${heroName(ref, h.hero_id)}</span>
+    <div class="what"><span class="small muted">${heroName(ref, h.hero_id)}${partTags(ref, h.parts)}</span>
       ${h.goal_id ? html`<a href="/goals/${h.goal_id}" style="font-size:16px;font-weight:600;color:var(--text)">${h.goal_title}</a>` : html`<span class="faint">no goal</span>`}
       ${h.note && html`<span class="note small">${h.note}</span>`}</div>
     <div style="min-width:140px">${h.goal_id ? meter(h.correct ?? 0, h.total ?? 0) : ""}</div>

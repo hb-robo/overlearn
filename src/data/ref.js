@@ -19,7 +19,7 @@ export async function loadRef(db, gameId, mod = {}) {
     q(`SELECT m.group_id, m.hero_id, m.valid_from FROM hero_group_members m
        JOIN hero_groups g ON g.id = m.group_id WHERE g.game_id = ?`),
     q(`SELECT p.id, p.map_id, p.slug, p.label FROM map_parts p JOIN maps m ON m.id = p.map_id
-       WHERE m.game_id = ? ORDER BY m.name, p.label`),
+       WHERE m.game_id = ? ORDER BY m.name, p.ordinal, p.label`),
   ]);
   const ref = {
     heroes: heroes.results,
@@ -46,6 +46,12 @@ export async function loadRef(db, gameId, mod = {}) {
   const aliases = mod.aliases ?? {};
   ref.heroEntries = ref.heroes.map((h) => ({ id: h.id, name: h.name, tag: ref.roleOf.get(h.id) ?? "", aliases: aliases.heroes?.[h.slug] ?? [] }));
   ref.mapEntries = ref.maps.map((m) => ({ id: m.id, name: m.name, tag: ref.name(m.mode_id) ?? "", aliases: aliases.maps?.[m.slug] ?? [] }));
+  // Parts a hero can be logged on for a map: Stadium rounds in Stadium,
+  // the map's sides or sub-maps otherwise (mod.parts.rounds says which
+  // part slugs are rounds).
+  const roundSlugs = new Set((mod.parts?.rounds ?? []).map((l) => l.toLowerCase()));
+  ref.isRound = (p) => roundSlugs.has(p.slug);
+  ref.partsFor = (mapId, stadium = false) => ref.parts.filter((p) => p.map_id === mapId && ref.isRound(p) === !!stadium);
   const byName = (entries) => new Map(entries.map((e) => [e.name, e]));
   const heroByName = byName(ref.heroEntries);
   const mapByName = byName(ref.mapEntries);
