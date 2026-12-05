@@ -7,6 +7,7 @@ const NAV = [
   ["/goals", "Goals"],
   ["/cues", "Cues"],
   ["/checkins", "Check-ins"],
+  ["/methods", "Methods"],
 ];
 
 const FONTS = "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap";
