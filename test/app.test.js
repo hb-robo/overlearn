@@ -683,3 +683,41 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   r = await req("/");
   assert.match(r.text, /<span class="k">If<\/span><span>As Ana, vs\. Winston<\/span>/, "home mock uses a picker-built If");
 });
+
+test("BattleTag Blizzard can't find by number: pick the profile from the name search, then fetch by Blizzard ID", async () => {
+  const calls = [];
+  const BID = "c0718ea5fe23c9f8b1a9%7C62c3242a6f2e388adf6df55a351acd37";
+  const OTHER = "c0718ea5fe20c9fbb9a4%7C3cb8120353f58a848d5d2c452216b01b";
+  const FETCH = async (url) => {
+    url = String(url);
+    calls.push(url);
+    if (url.includes("/players?name=ROBO&")) return Response.json({ total: 2, results: [
+      { player_id: BID, name: "ROBO", blizzard_id: BID, title: "6v6 Emerald", avatar: "https://cdn.example/a.png", last_updated_at: 1796431326, is_public: true },
+      { player_id: OTHER, name: "ROBO", blizzard_id: OTHER, title: null, avatar: null, last_updated_at: 1796431128, is_public: true },
+    ] });
+    if (url.endsWith(`/players/${BID}/summary`)) return Response.json(SUMMARY);
+    if (url === "https://cdn.example/a.png") return new Response("PNG", { headers: { "content-type": "image/png" } });
+    return new Response("{}", { status: 404 });
+  };
+  const { req, db } = await signedIn({ FETCH });
+  await req("/settings/accounts", { method: "POST", form: { handle: "ROBO#11428" } });
+  let a = db.prepare("SELECT * FROM game_accounts").get();
+  assert.equal(a.fetch_status, "pick");
+  assert.equal(JSON.parse(a.candidates_json).length, 2);
+  let r = await req("/settings");
+  assert.match(r.text, /6v6 Emerald/);
+  assert.match(r.text, /This is me/);
+  assert.equal((await req(`/media/accounts/${a.id}/candidate/0`)).status, 200);
+  assert.equal((await req(`/media/accounts/${a.id}/candidate/1`)).status, 404);
+  r = await req("/profile");
+  assert.match(r.text, /Pick your profile/);
+  r = await req(`/settings/accounts/${a.id}/pick`, { method: "POST", form: { blizzard_id: "deadbeefdeadbeef%7Cdeadbeefdeadbeef" } });
+  assert.equal(r.status, 400, "only a listed profile can be picked");
+  r = await req(`/settings/accounts/${a.id}/pick`, { method: "POST", form: { blizzard_id: BID } });
+  assert.equal(r.location, "/settings?saved=picked#accounts");
+  a = db.prepare("SELECT * FROM game_accounts").get();
+  assert.deepEqual([a.blizzard_id, a.fetch_status, a.candidates_json], [BID, "ok", null]);
+  assert.equal(calls.at(-1), `https://overfast-api.tekrop.fr/players/${BID}/summary`, "the ID goes in already encoded");
+  r = await req("/profile");
+  assert.match(r.text, /Diamond 3/);
+});

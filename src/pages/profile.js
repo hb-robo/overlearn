@@ -58,6 +58,7 @@ export function banner(ctx, account, who = ctx.user) {
 ${ctx.signedIn && !account ? html`<p class="small faint">Add your BattleTag in <a href="/settings">settings</a> to show your icon, namecard and ranks here.</p>` : ""}
 ${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "ok" ? html`<p class="small faint">${
     account.fetch_status === "private" ? "Your Overwatch career profile looks private, so there's no icon, namecard or rank to show. Make it public in the game's social settings."
+    : account.fetch_status === "pick" ? html`Overwatch can't look up ${account.handle} by its number. <a href="/settings#accounts">Pick your profile</a> from the public ones named ${account.name}.`
     : account.fetch_status === "not_found" ? html`Overwatch has no public profile for ${account.handle}. Check the BattleTag in <a href="/settings">settings</a>.`
     : `Couldn't reach the profile source${account.fetched_at ? ` (last tried ${fmtDate(account.fetched_at, ctx.user.tz)})` : ""}. It retries on its own.`
   }</p>` : ""}`;

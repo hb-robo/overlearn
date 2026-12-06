@@ -38,6 +38,29 @@ export async function getAccount(db, id) {
   return row ? withProfile(row) : null;
 }
 
+// Public profiles with this exact name, newest first, at most 12.
+async function searchByName(get, name) {
+  try {
+    const res = await get(`/players?name=${encodeURIComponent(name)}&limit=12&order_by=last_updated_at:desc`);
+    if (!res.ok) return [];
+    const body = await res.json();
+    const url = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : null);
+    return (Array.isArray(body?.results) ? body.results : [])
+      .filter((p) => p && p.is_public !== false && isBlizzardId(p.blizzard_id))
+      .slice(0, 12)
+      .map((p) => ({ blizzard_id: p.blizzard_id, title: typeof p.title === "string" ? p.title : p.title?.en_us ?? null, avatar: url(p.avatar), last_updated_at: Number(p.last_updated_at) || null }));
+  } catch {
+    return [];
+  }
+}
+
+// The player says which searched profile is theirs.
+export async function pickProfile(db, account, blizzardId) {
+  if (!account.candidates.some((c) => c.blizzard_id === blizzardId)) return false;
+  await db.prepare("UPDATE game_accounts SET blizzard_id = ?, candidates_json = NULL, updated_at = ? WHERE id = ?").bind(blizzardId, nowIso(), account.id).run();
+  return true;
+}
+
 function withProfile(row) {
   let profile = null;
   try {
@@ -45,8 +68,14 @@ function withProfile(row) {
   } catch {
     profile = null;
   }
+  let candidates = [];
+  try {
+    candidates = row.candidates_json ? JSON.parse(row.candidates_json) : [];
+  } catch {
+    candidates = [];
+  }
   const [name, number] = row.handle.split("#");
-  return { ...row, profile, name, number };
+  return { ...row, profile, candidates, name, number };
 }
 
 // Adds a handle. The first one added is shown on the profile.
@@ -121,16 +150,27 @@ export function summaryToProfile(s) {
 
 // Fetches and stores the profile. Never throws: a failure is kept as
 // fetch_status so the page can say why the banner is plain.
+export const isBlizzardId = (s) => /^[0-9a-f]{8,64}%7C[0-9a-f]{8,64}$/i.test(String(s ?? ""));
+
 export async function refreshAccount(db, account, { fetchImpl = fetch, base = OVERFAST, gameId } = {}) {
   let status = "error";
   let profile = null;
+  let candidates = null;
+  const get = (path) =>
+    fetchImpl(`${base}${path}`, { headers: { accept: "application/json", "user-agent": "Overlearn/1.0" }, signal: AbortSignal.timeout(8000) });
   try {
-    const res = await fetchImpl(`${base}/players/${encodeURIComponent(account.handle.replace("#", "-"))}/summary`, {
-      headers: { accept: "application/json", "user-agent": "Overlearn/1.0" },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (res.status === 404) status = "not_found";
-    else if (res.ok) {
+    // A picked Blizzard ID is already URL-encoded ("%7C"), so it goes in as is.
+    const id = isBlizzardId(account.blizzard_id) ? account.blizzard_id : encodeURIComponent(account.handle.replace("#", "-"));
+    const res = await get(`/players/${id}/summary`);
+    if (res.status === 404) {
+      status = "not_found";
+      // Blizzard 404s some tags whose profile is public. The name search
+      // still lists public profiles by Blizzard ID; offer those to pick.
+      if (!account.blizzard_id) {
+        candidates = await searchByName(get, account.handle.split("#")[0]);
+        if (candidates.length) status = "pick";
+      }
+    } else if (res.ok) {
       const body = await res.json();
       profile = summaryToProfile(body);
       status = body?.privacy === "private" || (!profile.avatar && !Object.keys(profile.ranks).length) ? "private" : "ok";
@@ -142,8 +182,8 @@ export async function refreshAccount(db, account, { fetchImpl = fetch, base = OV
   // Keep the last good profile when a refresh fails.
   const keep = !profile && account.profile_json;
   await db
-    .prepare("UPDATE game_accounts SET profile_json = ?, fetch_status = ?, fetched_at = ?, updated_at = ? WHERE id = ?")
-    .bind(keep ? account.profile_json : profile ? JSON.stringify(profile) : null, status, now, now, account.id)
+    .prepare("UPDATE game_accounts SET profile_json = ?, fetch_status = ?, candidates_json = ?, fetched_at = ?, updated_at = ? WHERE id = ?")
+    .bind(keep ? account.profile_json : profile ? JSON.stringify(profile) : null, status, candidates?.length ? JSON.stringify(candidates) : null, now, now, account.id)
     .run();
   if (profile && gameId) await snapshotRanks(db, account.user_id, gameId, profile.ranks, now);
   return status;
