@@ -70,7 +70,7 @@ export async function show(ctx) {
   const side = (list) => (list.length ? html`<div class="herolist">${list.map((o) => heroName(ref, o.hero_id))}</div>` : html`<span class="faint">not logged</span>`);
   const body = html`
 <div class="narrow">
-<div class="row small muted"><span class="mono">${fmtDateTime(m.played_at, tz)} · ${queueLine(ref, m)}</span> ${statusTags(m)}</div>
+<div class="row small muted"><span><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${queueLine(ref, m)}</span> ${statusTags(m)}</div>
 <div class="grid2">
   <section class="panel"><dl class="kv">
     ${ctx.user.track_results && m.result ? html`<dt>Result</dt><dd>${m.result}</dd>` : ""}

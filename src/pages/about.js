@@ -3,7 +3,8 @@
 // link in SOURCES was checked to resolve to the paper (or its record) when
 // it was added; keep it that way when adding one.
 import { html } from "../lib/html.js";
-import { page } from "./layout.js";
+import { meter, page } from "./layout.js";
+import { gradeTag, streakDots } from "./cue-bits.js";
 
 // key -> citation. url is a DOI or a stable record (PubMed, publisher,
 // university repository). A source without a url is cited, not linked.
@@ -123,26 +124,25 @@ export function home(ctx) {
     <p class="lede">Overlearn helps you get better at a competitive game one habit at a time. Bring one thing to work on into each match, see how it went in the replay, and keep the lessons until they come without thinking. It's for players on their own and for the coaches who work with them.</p>
     <div class="row">
       ${ctx.signedIn ? html`<a class="btn big" href="/log">Open the log</a>` : html`<a class="btn big" href="/login">Log in</a>`}
-      <a class="btn alt2" href="#how">See how it works</a>
+      <a class="btn" href="#how">See how it works</a>
     </div>
   </div>
   <aside class="hero-card" aria-label="Example: what you take into a match">
-    <div class="hc-h"><span class="eyebrow">Next match</span><span class="tiny faint mono">Ana · Support</span></div>
+    <div class="hc-h"><span class="eyebrow">Next match</span><span class="small faint">Ana</span></div>
     <div class="hc-item goal">
       <span class="hc-k">Goal</span>
       <span class="hc-t">Get to cover before every reload</span>
-      <div class="row tiny"><span class="num">14/20</span><span class="num ok-t">70%</span><span class="muted">target 80%</span></div>
-      <div class="meter"><i style="width:70%"></i><b style="left:80%"></b></div>
+      <div class="small">${meter(14, 20, 80)}</div>
     </div>
     <div class="hc-item cue">
       <span class="hc-k">Cue</span>
       <span class="hc-t"><span class="muted">As Ana, with Genji,</span> save Nano for his Dragonblade</span>
-      <div class="row tiny muted"><span class="dots"><i class="on"></i><i class="on"></i><i></i></span>Automatic on 2 of 3 days</div>
+      <div class="small muted">${streakDots(2)}Automatic on 2 of 3 days</div>
     </div>
     <div class="hc-item cue">
       <span class="hc-k">Cue</span>
       <span class="hc-t"><span class="muted">As Ana, vs. Winston,</span> hold sleep until he jumps you</span>
-      <div class="row tiny muted"><span class="tag bad">Missed</span>last game</div>
+      <div class="small muted">${gradeTag("missed")} last game</div>
     </div>
   </aside>
 </section>
@@ -166,8 +166,7 @@ export function home(ctx) {
       <div class="demo">
         <span class="eyebrow">Example</span>
         <div class="goal-demo">Get to cover before every reload</div>
-        <div class="row small"><span class="num">14/20</span><span class="num ok-t">70%</span><span class="muted">target 80%</span></div>
-        <div class="meter"><i style="width:70%"></i><b style="left:80%"></b></div>
+        <div class="small">${meter(14, 20, 80)}</div>
       </div>
     </div>
     <div class="pair-card cue">
@@ -313,7 +312,7 @@ export function methods(ctx) {
       <span class="eyebrow">The loop · ${s.step}</span>
       <div class="panel-h"><span class="num-tag">${String(i + 1).padStart(2, "0")}</span><h2>${s.title}</h2></div>
       ${s.body}
-      <details class="srcs"><summary class="tiny mono">Sources (${s.refs.length})</summary>${refList(s.refs)}</details>
+      <details class="srcs"><summary class="small">Sources (${s.refs.length})</summary>${refList(s.refs)}</details>
     </section>`)}
     <section id="sources" class="msec">
       <div class="panel-h"><h2>All sources</h2></div>
@@ -321,5 +320,5 @@ export function methods(ctx) {
     </section>
   </div>
 </div>`;
-  return page(ctx, { title: "Methods", eyebrow: "Overlearn · method", heading: "Methods", body });
+  return page(ctx, { title: "Methods", heading: "Methods", body });
 }

@@ -8,7 +8,7 @@ import { errorBox, page } from "./layout.js";
 const safeNext = (n) => (n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/log");
 
 function loginPage(ctx, { error, next, status = 200 }) {
-  const body = html`<div class="login panel">
+  const body = html`<div class="login panel box">
 <div style="display:flex;flex-direction:column;gap:2px"><span class="eyebrow">Practice past correct.</span><h1 class="sm">Log in</h1></div>
 ${errorBox(error ? [error] : [])}
 <form class="stack" method="post" action="/login">

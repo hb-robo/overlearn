@@ -78,7 +78,7 @@ ${errorBox(errors)}
   <div><button class="primary">Save tracking</button></div>
 </form>
 </div></div>`;
-  return page(ctx, { title: "Settings", heading: "Settings", eyebrow: "Account", body, status });
+  return page(ctx, { title: "Settings", heading: "Settings", body, status });
 }
 
 export const show = (ctx) => render(ctx);

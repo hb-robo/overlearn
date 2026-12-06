@@ -16,7 +16,7 @@ const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="cu
 
 const under = (path, href) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
 
-const FONTS = "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&family=Barlow+Semi+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap";
+const FONTS = "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=IBM+Plex+Sans:wght@600&family=Barlow+Semi+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap";
 
 // The page shell from the sketch: a slim top bar, then the eyebrow + big
 // uppercase title header, then the body.
@@ -50,8 +50,8 @@ export function page(ctx, { title, eyebrow, crumb, heading, actions, body, statu
 </div>
 ${heading && html`<header class="head">
   <div>${crumb
-    ? html`<nav class="crumb eyebrow" aria-label="Back to">${crumb.map(([href, label], i) => html`${i ? " / " : ""}<a href="${href}">${label}</a>`)}</nav>`
-    : eyebrow !== false && html`<span class="eyebrow">${eyebrow ?? (game ? `${game} · practice log` : "practice log")}</span>`}<h1>${heading}</h1></div>
+    ? html`<nav class="crumb" aria-label="Back to">${crumb.map(([href, label], i) => html`${i ? " / " : ""}<a href="${href}">${label}</a>`)}</nav>`
+    : eyebrow && html`<span class="eyebrow">${eyebrow}</span>`}<h1>${heading}</h1></div>
   ${actions && html`<div class="row">${actions}</div>`}
 </header>`}
 ${body}
