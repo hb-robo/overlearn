@@ -3,16 +3,18 @@
 | When | Workflow | What runs |
 | --- | --- | --- |
 | Any pull request | `ci.yml` | `npm test`, Worker build (`wrangler deploy --dry-run`) for both envs, `terraform fmt`/`validate`, `terraform plan` for staging and prod (read-only token, shown in the run summary) |
-| Push to `main` (merge) | `deploy.yml` | tests, then staging: `terraform apply`, D1 migrations, `wrangler deploy`, `/healthz` check |
-| Push a `v*` tag | `deploy.yml` | tests, then the same for prod. The tag must point at a commit on `main` |
+| Push to `main` (merge) | `deploy.yml` | tests, then staging: `terraform apply`, D1 migrations, `wrangler deploy`, `/healthz` check. If staging succeeds, the same for prod |
+| Push a `v*` tag | `deploy.yml` | tests, then prod alone (no staging). The tag must point at a commit on `main`. Useful to redeploy or mark a release |
 | Actions > Deploy > Run workflow | `deploy.yml` | redeploy staging or prod by hand (prod only from `main`) |
 
-Ship to prod:
+Ship to prod: merge the PR. Prod follows staging in the same run, and is
+skipped if any staging step fails (Terraform, migrations, deploy or
+`/healthz`). The one soft spot: if Cloudflare bot protection challenges the
+`/healthz` curl, staging passes with a warning, so prod still deploys.
 
-```bash
-git checkout main && git pull
-git tag v0.1.0 && git push origin v0.1.0
-```
+Because merging now ships to prod, a migration reaches prod data minutes after
+merge. Staging runs it first on its own data; a migration that fails there
+stops prod.
 
 Safety rails in the deploy job: one deploy per environment at a time (never
 cancelled mid-migration), it refuses any Terraform plan that deletes or
@@ -39,6 +41,6 @@ secrets: set them once per env with `npx wrangler secret put NAME --env staging`
 
 On a free private repo, GitHub doesn't offer environment secrets, required
 reviewers or branch protection, so secrets live at repo level and the
-"approval" for prod is that only you push tags. With GitHub Pro you can move
-the Cloudflare secrets into the `staging`/`production` environments and limit
-`production` to `v*` tags.
+approval for prod is the merge itself. With GitHub Pro you can move the
+Cloudflare secrets into the `staging`/`production` environments and add a
+required reviewer to `production` to get a pause between staging and prod.

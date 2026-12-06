@@ -1,7 +1,7 @@
-# Staging deploys on every push to main. Production deploys only when you push
-# a v* tag (or run this workflow by hand with target=prod), and only for
-# commits already on main. Each deploy: tests, terraform apply, D1 migrations,
-# wrangler deploy, then a /healthz check.
+# Every push to main deploys staging, then prod if the staging deploy
+# (including its /healthz check) succeeded. A v* tag or a manual run with
+# target=prod deploys prod alone, for commits already on main. Each deploy:
+# tests, terraform apply, D1 migrations, wrangler deploy, then a /healthz check.
 name: Deploy
 
 on:
@@ -42,8 +42,16 @@ jobs:
     secrets: inherit
 
   prod:
-    needs: test
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.target == 'prod')
+    needs: [test, staging]
+    # On a push to main, prod waits for staging and runs only if it succeeded.
+    # Tags and manual runs skip staging, so a skipped staging must not block
+    # them; !cancelled() lets this job evaluate its own condition then.
+    if: >-
+      !cancelled() && needs.test.result == 'success' && (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.staging.result == 'success') ||
+        startsWith(github.ref, 'refs/tags/v') ||
+        (github.event_name == 'workflow_dispatch' && inputs.target == 'prod')
+      )
     uses: ./.github/workflows/deploy-env.yml
     with:
       env: prod
