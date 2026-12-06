@@ -6,15 +6,18 @@ import { replaySchedule } from "./schedule.js";
 
 export const PAGE = 50;
 
-// Open gap = an imported game that owes a cue a grade and still has none.
+// Open gap = a game that owes a cue a grade and still has none (imported
+// before the cue was graded there, or reached by a widened cue scope).
 const OPEN_GAPS = `(SELECT COUNT(*) FROM cue_grade_gaps g WHERE g.match_id = m.id
   AND NOT EXISTS (SELECT 1 FROM cue_grades c WHERE c.cue_id = g.cue_id AND c.match_id = g.match_id))`;
 
 export const FILTERS = {
   all: "1 = 1",
-  to_review: "m.source = 'app' AND m.reviewed_at IS NULL",
+  // Imported games follow the same rules: not reviewed, or owing a cue
+  // grade, means still to review.
+  to_review: `(m.reviewed_at IS NULL OR ${OPEN_GAPS} > 0)`,
   owes_grades: `${OPEN_GAPS} > 0`,
-  reviewed: "m.reviewed_at IS NOT NULL",
+  reviewed: `m.reviewed_at IS NOT NULL AND ${OPEN_GAPS} = 0`,
   imported: "m.source = 'owdb'",
 };
 
@@ -478,11 +481,11 @@ export async function lastLogged(db, userId, gameId) {
 // still needs. Imported games stay out (they're reviewed in the games list).
 export async function reviewQueue(db, ref, userId, gameId, limit = 12) {
   const { results } = await db
-    .prepare("SELECT id FROM matches WHERE user_id = ? AND game_id = ? AND source = 'app' AND reviewed_at IS NULL ORDER BY played_at DESC LIMIT ?")
+    .prepare(`SELECT m.id FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review} ORDER BY m.played_at DESC LIMIT ?`)
     .bind(userId, gameId, limit)
     .all();
   const { results: count } = await db
-    .prepare("SELECT COUNT(*) AS n FROM matches WHERE user_id = ? AND game_id = ? AND source = 'app' AND reviewed_at IS NULL")
+    .prepare(`SELECT COUNT(*) AS n FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review}`)
     .bind(userId, gameId)
     .all();
   const items = [];
@@ -493,7 +496,7 @@ export async function reviewQueue(db, ref, userId, gameId, limit = 12) {
     items.push({
       m,
       goalsDone: m.heroes.every((h) => !h.goal_id || h.total > 0),
-      cuesDone: surfaced.every((c) => graded.has(c.id)),
+      cuesDone: surfaced.every((c) => graded.has(c.id)) && m.gaps.every((g) => g.closed),
       lessonDone: !!m.lesson,
     });
   }

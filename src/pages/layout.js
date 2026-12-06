@@ -1,6 +1,8 @@
-import { html } from "../lib/html.js";
+import { html, raw } from "../lib/html.js";
 import { htmlResponse } from "../lib/http.js";
 import { assetUrl } from "../assets.js";
+import { ROLE_ICONS } from "../icons.js";
+import { SITE } from "../site.js";
 
 const NAV = [
   ["/log", "Log"],
@@ -18,7 +20,7 @@ const FONTS = "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&
 export function page(ctx, { title, eyebrow, heading, actions, body, status = 200, headers, bare = false }) {
   const path = ctx.url.pathname;
   const owner = ctx.signedIn;
-  const nav = NAV.filter(([href]) => owner || (href !== "/log" && href !== "/checkins"));
+  const nav = NAV.filter(([href]) => (owner || (href !== "/log" && href !== "/checkins")) && (href !== "/checkins" || ctx.user?.track_checkins !== 0));
   const game = ctx.game?.name ?? "";
   const doc = html`<!doctype html>
 <html lang="en">
@@ -45,10 +47,20 @@ ${heading && html`<header class="head">
   ${actions && html`<div class="row">${actions}</div>`}
 </header>`}
 ${body}
+${footer()}
 </div>
 </body>
 </html>`;
   return htmlResponse(doc, { status, headers });
+}
+
+function footer() {
+  const ext = (href, label) => html`<a href="${href}" rel="noopener">${label}</a>`;
+  return html`<footer class="foot">
+  <span>© ${new Date().getUTCFullYear()} ${SITE.owner}</span>
+  <nav aria-label="Reference data"><span class="faint">Reference</span><a href="/reference/heroes">Heroes</a><a href="/reference/maps">Maps</a><a href="/reference/modes">Modes</a></nav>
+  <nav aria-label="Links">${SITE.kofi ? ext(SITE.kofi, "Ko-fi") : html`<span class="faint" title="Coming soon">Ko-fi</span>`}${ext(SITE.github, "GitHub")}${ext(SITE.personal, "haydenbrown.dev")}</nav>
+</footer>`;
 }
 
 export const errorBox = (errors) =>
@@ -69,7 +81,7 @@ export function meter(correct, total, target) {
 // Role-colored hero name (tank shield / damage ring / support cross).
 export const heroName = (ref, id) => {
   const role = (ref.roleOf.get(id) ?? "").toLowerCase();
-  return html`<span class="role ${role}">${ref.name(id)}</span>`;
+  return html`<span class="role ${role}">${raw(ROLE_ICONS[role] ?? "")}${ref.name(id)}</span>`;
 };
 
 // Small uppercase tags for the parts a hero played: ATT, DEF, OT,

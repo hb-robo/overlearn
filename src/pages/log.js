@@ -85,11 +85,18 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, carried = nu
   const spares = Math.max(1, 4 - heroes.length);
   const action = editing ? `/games/${editing.id}/edit` : "/log";
   const sections = [];
-  if (!editing) {
-    sections.push(panel("01", "Coming in", "your state before this game", html`<div class="row" style="align-items:flex-start;gap:24px">
+  let num = 0;
+  const n = () => String(++num).padStart(2, "0");
+  // Check-ins are skipped when editing (they have their own page) and when
+  // the player has turned them off.
+  const moods = !editing && !!ctx.user.track_checkins;
+  if (moods) {
+    sections.push(panel(n(), "Coming in", "your state before this game", html`<div class="row" style="align-items:flex-start;gap:24px">
   <div style="flex:1 1 300px;display:flex;flex-direction:column;gap:6px">
-    <span class="state-big">${start ? moodText(start.valence, start.arousal) : "Not recorded"}</span>
+    <span class="state-big" data-start-text>${start && !v.startSkip ? moodText(start.valence, start.arousal) : "Not recorded"}</span>
     <span class="small muted">${v.start ? "Set by you for this game." : carried ? `Carried over from your last ${carried.phase === "now" ? "game" : "check-in"} (${ago(carried.created_at)}), within the 30-minute window.` : "First game of the session. Optional: pick how you felt going in."}</span>
+    ${carried && html`<label class="check small"><input type="checkbox" name="start_skip" value="1" data-start-skip${v.startSkip ? raw(" checked") : ""}>Leave blank for this game</label>`}
+    <span class="tiny faint">Tap a selected square again to clear it.</span>
   </div>
   <details${!carried || v.start ? raw(" open") : ""}>
     ${carried ? html`<summary class="btn sm">Not right? Adjust</summary>` : html`<summary hidden></summary>`}
@@ -98,26 +105,26 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, carried = nu
 </div>
 ${start && html`<input type="hidden" name="carried" value="${start.valence},${start.arousal}">`}`));
   }
-  sections.push(panel(editing ? "01" : "02", "Queue", null, html`<div class="row">
+  sections.push(panel(n(), "Queue", null, html`<div class="row">
   ${seg("queue", QUEUES, v.queue, { label: "Queue" })}
   ${seg("format_id", formats, v.format_id, { label: "Format" })}
 </div>`));
-  sections.push(panel(editing ? "02" : "03", html`<label for="map">Map</label>`, null, html`<div class="row">
+  sections.push(panel(n(), html`<label for="map">Map</label>`, null, html`<div class="row">
   <div class="grow"><input class="field" id="map" name="map" value="${v.map}" placeholder="kr, gib, nqs, lij…" autocomplete="off" data-combo="maps" required></div>
   <span class="mode-tag" data-mode-label>${v.map ? ref.findMap(v.map) ? ref.name(ref.findMap(v.map).mode_id) : "—" : "—"}</span>
 </div>`));
-  sections.push(panel(editing ? "03" : "04", "Played", null, html`<div style="display:flex;flex-direction:column;gap:10px" data-hero-rows>
+  sections.push(panel(n(), "Played", null, html`<div style="display:flex;flex-direction:column;gap:10px" data-hero-rows>
   ${heroes.map((h, i) => heroRow(i, h, available, { first: i === 0 }))}
   ${Array.from({ length: spares }, (_, k) => heroRow(heroes.length + k, { text: "", parts: null }, available, { spare: true }))}
   <button type="button" class="btn dashed jsonly" style="align-self:flex-start" data-add-row>+ Swapped hero</button>
 </div>`));
-  sections.push(panel(editing ? "04" : "05", "Lobby", null, html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px">
+  sections.push(panel(n(), "Lobby", null, html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px">
   ${sideBlock("allies", "Played with", v.allies, "allies your cues care about; add their swaps too")}
   ${sideBlock("enemies", "Played against", v.enemies, "every enemy hero seen, swaps included")}
 </div>`));
-  if (!editing) {
+  if (moods) {
     const now = v.now;
-    sections.push(panel("06", "Now", "optional · how you feel after this game", html`<div class="row" style="align-items:flex-start;gap:24px" data-now${start ? raw(` data-start="${start.valence},${start.arousal}"`) : ""}>
+    sections.push(panel(n(), "Now", "optional · how you feel after this game", html`<div class="row" style="align-items:flex-start;gap:24px" data-now${start ? raw(` data-start="${start.valence},${start.arousal}"`) : ""}>
   ${moodGrid({ name: "now", value: now, was: start, large: true, label: "How you feel now" })}
   <div style="flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:14px">
     <div style="display:flex;flex-direction:column;gap:2px"><span class="tiny muted">After this game</span><span style="font-size:16px;font-weight:600" data-now-text>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span></div>
@@ -130,7 +137,7 @@ ${start && html`<input type="hidden" name="carried" value="${start.valence},${st
 </div>`));
   }
   if (ctx.user.track_results) {
-    sections.push(panel(editing ? "05" : "07", "Result", "optional, never shown in lists",
+    sections.push(panel(n(), "Result", "optional, never shown in lists",
       seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })));
   }
 
@@ -157,7 +164,7 @@ ${sections}
   <div class="card-h"><h2>To review</h2><span class="tiny mono muted">${queue.total} match${queue.total === 1 ? "" : "es"}</span></div>
   <p class="hint">Filled in during self VOD review: goal counts per hero, grades for the cues that came up, and the lesson.</p>
   ${queue.items.length ? queue.items.map(({ m, goalsDone, cuesDone, lessonDone }) => html`<div class="card">
-    <div class="card-h"><span class="card-title">${ref.name(m.map_id)}</span><span class="tiny mono muted">${fmtDateTime(m.played_at, tz)}</span></div>
+    <div class="card-h"><span class="card-title">${ref.name(m.map_id)}${m.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</span><span class="tiny mono muted">${fmtDateTime(m.played_at, tz)}</span></div>
     <div class="herolist">${m.heroes.map((h, i) => html`<span class="role-line">${i > 0 ? html`<span class="arrow">→</span>` : ""}${heroName(ref, h.hero_id)}${partTags(ref, h.parts)}</span>`)}</div>
     <span class="tiny mono muted">${[m.competitive == null ? null : m.competitive ? "Competitive" : "Quick Play", m.format_id ? shortFormat(ref.name(m.format_id)) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ")}</span>
     <div class="todo"><span class="box${goalsDone ? " done" : ""}">goal counts</span><span class="box${cuesDone ? " done" : ""}">cues</span><span class="box${lessonDone ? " done" : ""}">lesson</span></div>
@@ -168,6 +175,10 @@ ${sections}
 
   const actions = !editing && html`<form method="post" action="/settings/results" class="row">
   <label class="check"><input type="checkbox" name="track_results" value="1"${ctx.user.track_results ? raw(" checked") : ""} data-autosubmit>Record results</label>
+  <button class="btn sm nojs">Save</button>
+</form>
+<form method="post" action="/settings/checkins" class="row">
+  <label class="check" title="The coming-in and after-game mood grids. Off saves no check-ins."><input type="checkbox" name="track_checkins" value="1"${ctx.user.track_checkins ? raw(" checked") : ""} data-autosubmit>Check-ins</label>
   <button class="btn sm nojs">Save</button>
 </form>`;
 
@@ -201,7 +212,7 @@ function readValues(f, editing) {
   return {
     queue: f.get("queue"), format_id: f.get("format_id"), map: f.get("map"),
     heroes: readHeroes(f), allies: f.get("allies"), enemies: f.get("enemies"),
-    start: editing ? null : parseMood(f.get("start")), carried: parseMood(f.get("carried")),
+    start: editing ? null : parseMood(f.get("start")), carried: parseMood(f.get("carried")), startSkip: f.get("start_skip") === "1",
     now: parseMood(f.get("now")), ctrl: f.get("ctrl"), result: f.get("result"), played_at: f.get("played_at"),
   };
 }
@@ -289,7 +300,9 @@ export async function save(ctx) {
   }
   const goals = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);
   const rows = heroes.map((h) => ({ hero_id: h.id, parts: h.parts, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null }));
-  const start = v.start ?? v.carried;
+  // A grid tap wins over "leave blank"; nothing is saved with check-ins off.
+  const start = ctx.user.track_checkins ? (v.start ?? (v.startSkip ? null : v.carried)) : null;
+  if (!ctx.user.track_checkins) v.now = null;
   const checkins = [];
   if (start) checkins.push({ phase: "coming_in", ...start, created_at: match.played_at });
   if (v.now) {
@@ -340,6 +353,12 @@ export async function editSave(ctx) {
   });
   await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: m.id, match, heroes: rows, others });
   return redirect(`/games/${m.id}`);
+}
+
+export async function setTrackCheckins(ctx) {
+  const f = await readForm(ctx.request);
+  await ctx.db.prepare("UPDATE users SET track_checkins = ?, updated_at = ? WHERE id = ?").bind(f.get("track_checkins") === "1" ? 1 : 0, nowIso(), ctx.user.id).run();
+  return redirect("/log");
 }
 
 export async function setTrackResults(ctx) {

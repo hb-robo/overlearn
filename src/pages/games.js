@@ -10,7 +10,7 @@ const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes c
 function statusTags(m) {
   return [
     m.source === "owdb" && html`<span class="tag">imported</span>`,
-    m.reviewed_at ? html`<span class="tag good">reviewed</span>` : m.source === "app" && html`<span class="tag accent">to review</span>`,
+    m.reviewed_at && !(m.open_gaps > 0) ? html`<span class="tag good">reviewed</span>` : html`<span class="tag accent">to review</span>`,
     m.open_gaps > 0 && html`<span class="tag bad">owes ${m.open_gaps} grade${m.open_gaps > 1 ? "s" : ""}</span>`,
   ].filter(Boolean).map((t) => html`${t} `);
 }
@@ -28,11 +28,11 @@ export async function list(ctx) {
 <div class="tabs">${Object.entries(FILTER_LABELS).map(([k, label]) => html`<a href="/games?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div>
 ${rows.length ? html`<table>
 <thead><tr><th>Played</th><th>Map</th><th>Heroes · goal counts</th><th>Status</th></tr></thead>
-<tbody>${rows.map((m) => html`<tr>
-  <td class="num"><a href="/games/${m.id}">${fmtDateTime(m.played_at, tz)}</a></td>
+<tbody>${rows.map((m) => html`<tr class="rowlink">
+  <td class="num"><a class="stretch" href="/games/${m.id}">${fmtDateTime(m.played_at, tz)}</a></td>
   <td><span style="font:600 15px var(--cond);letter-spacing:.05em;text-transform:uppercase">${ref.name(m.map_id)}</span> <span class="tiny mono faint">${ref.name(m.mode_id)}</span></td>
   <td><div class="herolist">${m.heroes.map((h, i) => html`<span>${i ? html`<span class="arrow">→</span>` : ""}${heroName(ref, h.hero_id)}${partTags(ref, h.parts)}${h.total != null ? html` <span class="num muted small">${h.correct}/${h.total}</span>` : ""}</span>`)}</div></td>
-  <td>${statusTags(m)}${ctx.signedIn && !m.reviewed_at && m.source === "app" ? html`<a class="small" href="/games/${m.id}/review">Review →</a>` : ""}</td>
+  <td>${statusTags(m)}${ctx.signedIn && (!m.reviewed_at || m.open_gaps > 0) ? html`<a class="small" href="/games/${m.id}/review">Review →</a>` : ""}</td>
 </tr>`)}</tbody></table>` : html`<div class="empty">No games here.</div>`}
 ${more && html`<a class="small" href="/games?f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
   return page(ctx, {
