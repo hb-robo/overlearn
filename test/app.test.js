@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import worker from "../src/index.js";
-import { hashPassword } from "../src/lib/password.js";
+import { startSession } from "../src/lib/auth.js";
 import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replaySchedule } from "../src/data/schedule.js";
@@ -20,16 +20,14 @@ function clearPatches(db) {
   db.prepare("UPDATE matches SET patch_id = NULL").run();
   db.prepare("DELETE FROM game_patches").run();
 }
-const PASSWORD = "correct horse battery";
-const HASH = await hashPassword(PASSWORD, 1000);
-
 function setup(extraEnv = {}) {
   const db = migratedDb();
   db.prepare("INSERT INTO users (id, email, display_name, tz, track_results, is_admin, setup_at, start_seen_at, results_asked_at, log_hints_left, first_loop_at) VALUES (?, ?, ?, ?, ?, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, '2026-01-01T00:00:00Z')").run(
     "01JZERO0000000000000000000", "zero@example.com", "Zero", "America/New_York", 0,
   );
-  const env = { DB: d1(db), OWNER_PASSWORD_HASH: HASH, ...extraEnv };
+  const env = { DB: d1(db), ...extraEnv };
   let cookie = "";
+  const signIn = async (id) => (cookie = (await startSession(env, id)).split(";")[0]);
   async function req(path, { method = "GET", form, origin = ORIGIN } = {}) {
     const headers = { cookie };
     let body;
@@ -43,13 +41,12 @@ function setup(extraEnv = {}) {
     if (set) cookie = set.split(";")[0];
     return { status: res.status, location: res.headers.get("location"), text: await res.text(), setCookie: set, headers: res.headers };
   }
-  return { db, env, req };
+  return { db, env, req, signIn };
 }
 
 async function signedIn(extra) {
   const s = setup(extra);
-  const r = await s.req("/login/password", { method: "POST", form: { password: PASSWORD, next: "/games" } });
-  assert.equal(r.status, 303);
+  await s.signIn("01JZERO0000000000000000000");
   return s;
 }
 
@@ -89,12 +86,18 @@ test("signed out: pages redirect to login, posts are refused", async () => {
   assert.equal((await req("/login")).status, 200);
 });
 
-test("wrong password is refused; right one sets a __Host- HttpOnly cookie", async () => {
-  const { req, db } = setup();
-  assert.equal((await req("/login/password", { method: "POST", form: { password: "nope" } })).status, 401);
-  const r = await req("/login/password", { method: "POST", form: { password: PASSWORD, next: "//evil.example" } });
+test("an existing account signs in by email code; the old password page is gone", async () => {
+  const box = mailbox();
+  const { req, db } = setup({ ...box, APP_ORIGIN: ORIGIN });
+  assert.equal((await req("/login/password")).status, 404);
+  assert.equal((await req("/login/password", { method: "POST", form: { password: "x" } })).status, 404);
+  assert.doesNotMatch((await req("/login")).text, /login\/password/);
+  let r = await req("/login", { method: "POST", form: { email: "Zero@Example.com", next: "//evil.example" } });
+  const id = r.location.match(/c=(\w+)/)[1];
+  r = await req("/login/code", { method: "POST", form: { c: id, code: codeIn(box.sent[0]), next: "//evil.example" } });
   assert.equal(r.status, 303);
   assert.equal(r.location, "/");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users").get().n, 1, "no second account");
   assert.match(r.setCookie, /^__Host-overlearn-session=[\w-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax/);
   // Only the hash of the token is stored.
   const row = db.prepare("SELECT token_hash FROM sessions").get();
@@ -1008,8 +1011,7 @@ test("group size: logged, carried to the next log, shown with queue and format",
   assert.equal(db.prepare("SELECT stack_size FROM matches ORDER BY played_at DESC").get().stack_size, null, "out of range is dropped");
 });
 
-// A second account, signed in straight through a session row (password
-// login only knows the owner).
+// A second account, signed in straight through a session row.
 async function asOther(s) {
   const { startSession } = await import("../src/lib/auth.js");
   s.db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at, first_loop_at, results_asked_at, log_hints_left) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0)").run("01JOTHER000000000000000000", "other@example.com", "Other", "UTC");

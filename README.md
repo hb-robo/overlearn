@@ -45,22 +45,10 @@ npm test
 
 ## The app (first slice)
 
-Server-rendered pages for one owner: browse and edit games, goals, cues and
-check-ins, and review a game (grade the cues that came up, pick its lesson,
-mark it reviewed). No registration yet; one password signs in as the owner.
-
-| Setting | Kind | What it does |
-| --- | --- | --- |
-| `OWNER_PASSWORD_HASH` | secret | PBKDF2 hash of the login password, set with `npm run set-password` |
-| `OWNER_EMAIL` | secret, optional | which `users` row is the owner; unset = the only user |
-
-```bash
-# asks for the password twice (typing hidden) and stores only its hash
-npm run set-password -- local     # writes .dev.vars (gitignored) for wrangler dev
-npm run set-password -- staging   # wrangler secret put OWNER_PASSWORD_HASH --env staging
-npm run set-password -- prod
-printf '%s' "you@example.com" | npx wrangler secret put OWNER_EMAIL --env staging
-```
+Server-rendered pages: browse and edit games, goals, cues and check-ins, and
+review a game (grade the cues that came up, pick its lesson, mark it
+reviewed). Everyone signs in with an emailed code; see
+[docs/accounts.md](docs/accounts.md).
 
 Sessions are rows in `sessions` (the cookie holds a random token, the table
 its SHA-256). Logging out deletes the row; `DELETE FROM sessions` signs every
