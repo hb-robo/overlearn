@@ -35,23 +35,25 @@ export function client() {
     return el;
   }
 
-  // The header gear (settings, log out) is a <details>: click or tap opens
+  // The account menu (profile, settings, log out) is a <details>: click or tap opens
   // it without JS; this adds open on mouse hover, and closes it on an
   // outside click or Escape.
   ready(() => {
     const gear = document.querySelector("details.gear");
     if (!gear) return;
+    // The account chip opens on a hover anywhere over icon, name and caret.
+    const zone = gear.closest(".me-chip") ?? gear;
     let hovered = false;
-    gear.addEventListener("pointerenter", (e) => {
+    zone.addEventListener("pointerenter", (e) => {
       if (e.pointerType === "mouse") { hovered = true; gear.open = true; }
     });
-    gear.addEventListener("pointerleave", (e) => {
+    zone.addEventListener("pointerleave", (e) => {
       if (e.pointerType === "mouse" && hovered) { hovered = false; gear.open = false; }
     });
     gear.querySelector("summary").addEventListener("click", (e) => {
       if (hovered) { e.preventDefault(); hovered = false; }
     });
-    document.addEventListener("click", (e) => { if (gear.open && !gear.contains(e.target)) gear.open = false; });
+    document.addEventListener("click", (e) => { if (gear.open && !zone.contains(e.target)) gear.open = false; });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && gear.open) { gear.open = false; gear.querySelector("summary").focus(); } });
   });
 

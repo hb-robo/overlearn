@@ -13,6 +13,7 @@ import { currentUser } from "./lib/auth.js";
 import { html } from "./lib/html.js";
 import { HttpError, redirect, sameOrigin } from "./lib/http.js";
 import { currentGame, loadRef } from "./data/ref.js";
+import { shownAccount } from "./data/accounts.js";
 import { page } from "./pages/layout.js";
 import * as admin from "./pages/admin.js";
 import * as checkins from "./pages/checkins.js";
@@ -176,6 +177,9 @@ export default {
         ctx.gameModule = GAMES[ctx.game.slug];
         let ref;
         ctx.ref = () => (ref ??= loadRef(env.DB, ctx.game.id, ctx.gameModule, signed?.id ?? null));
+        // The header's account chip shows the player's shown BattleTag and
+        // icon; a failed lookup only costs the picture.
+        if (signed && request.method === "GET") ctx.me = await shownAccount(env.DB, signed.id, ctx.game.id).catch(() => null);
       }
       return await route.handler(ctx);
     } catch (e) {
