@@ -721,3 +721,44 @@ test("BattleTag Blizzard can't find by number: pick the profile from the name se
   r = await req("/profile");
   assert.match(r.text, /Diamond 3/);
 });
+
+test("pre-queue panel on /log: goals only; every recent hero in Playing; heroes without a hero or group goal are flagged", async () => {
+  const { req, db } = await signedIn();
+  let r = await req("/log");
+  assert.match(r.text, /Before you queue/);
+  assert.match(r.text, /No active goal/);
+
+  const { goalId } = await makeGoalAndCue(req);
+  r = await req("/goals/new", { method: "POST", form: { title: "Sleep only a dive", scope: heroId("Ana"), target_pct: "70", status: "active" } });
+  assert.equal(r.status, 303, r.text);
+  await req("/goals/new", { method: "POST", form: { title: "Shoot from cover", scope: roleGroupId("Damage"), target_pct: "70", status: "active" } });
+  await req("/goals/new", { method: "POST", form: { title: "Queued for later", scope: "", target_pct: "70", status: "queued" } });
+
+  const recent = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 16);
+  for (const hero of ["wu", "soj", "kiri"]) await req("/log", { method: "POST", form: logForm({ hero, played_at: recent }) });
+  const old = await req("/log", { method: "POST", form: logForm({ hero: "rein", played_at: "2026-01-02T21:15" }) });
+  const gameId = (await req("/log", { method: "POST", form: logForm({ hero: "wu", played_at: recent }) })).location.split("saved=")[1];
+  const mh = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(gameId);
+  db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('r1', ?, ?, 7, 10)").run(mh.id, goalId);
+  assert.ok(old.location);
+
+  r = await req("/log");
+  const panel = r.text.slice(r.text.indexOf("data-pq"), r.text.indexOf('id="ref-data"'));
+  assert.match(panel, /Path to high ground/);
+  assert.doesNotMatch(panel, /Queued for later/, "only active goals");
+  assert.doesNotMatch(panel, /Wait it out/, "cues are never shown before a game");
+  assert.doesNotMatch(panel, /Reinhardt/, "heroes outside the recent window stay out of Playing");
+  assert.match(panel, new RegExp(`data-for="any ${heroId("Sojourn")}"[^]*?Shoot from cover`), "a group goal covers its members");
+  assert.match(panel, /covers Sojourn/);
+  assert.match(panel, new RegExp(`data-gap="${heroId("Kiriko")}"`), "a support with only the Any hero goal is flagged");
+  assert.match(panel, new RegExp(`href="/goals/new\\?scope=${heroId("Kiriko")}"`));
+  assert.match(panel, new RegExp(`href="/goals/new\\?scope=${roleGroupId("Support")}"`));
+  assert.doesNotMatch(panel, new RegExp(`data-gap="${heroId("Sojourn")}"`));
+  assert.match(panel, /7\/10/);
+
+  r = await req(`/goals/new?scope=${heroId("Kiriko")}`);
+  assert.match(r.text, new RegExp(`value="${heroId("Kiriko")}" selected`), "the new-goal form takes the hero from the link");
+
+  r = await req(`/games/${gameId}/edit`);
+  assert.doesNotMatch(r.text, /Before you queue/, "not on the edit form");
+});

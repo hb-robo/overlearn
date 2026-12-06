@@ -4,7 +4,6 @@
 // it was added; keep it that way when adding one.
 import { html } from "../lib/html.js";
 import { meter, page } from "./layout.js";
-import { gradeTag, streakDots } from "./cue-bits.js";
 
 // key -> citation. url is a DOI or a stable record (PubMed, publisher,
 // university repository). A source without a url is cited, not linked.
@@ -127,23 +126,21 @@ export function home(ctx) {
       <a class="btn" href="#how">See how it works</a>
     </div>
   </div>
-  <aside class="hero-card" aria-label="Example: what you take into a match">
-    <div class="hc-h"><span class="eyebrow">Next match</span><span class="small faint">Ana</span></div>
+  <aside class="hero-card" aria-label="Example: the goals you take into a match">
+    <div class="hc-h"><span class="eyebrow">Before you queue</span><span class="small faint">Any hero</span></div>
     <div class="hc-item goal">
-      <span class="hc-k">Goal</span>
+      <span class="hc-k">Goal on Ana</span>
+      <span class="hc-t">Sleep only a dive or an ultimate</span>
+      <div class="small">${meter(9, 15, 70)}</div>
+      <span class="tiny faint">last 3 games · used instead of the other goal when you play Ana</span>
+    </div>
+    <div class="hc-item goal">
+      <span class="hc-k">Goal on any hero</span>
       <span class="hc-t">Get to cover before every reload</span>
       <div class="small">${meter(14, 20, 80)}</div>
+      <span class="tiny faint">last 5 games</span>
     </div>
-    <div class="hc-item cue">
-      <span class="hc-k">Cue</span>
-      <span class="hc-t"><span class="muted">As Ana, with Genji,</span> save Nano for his Dragonblade</span>
-      <div class="small muted">${streakDots(2)}Automatic on 2 of 3 days</div>
-    </div>
-    <div class="hc-item cue">
-      <span class="hc-k">Cue</span>
-      <span class="hc-t"><span class="muted">As Ana, vs. Winston,</span> hold sleep until he jumps you</span>
-      <div class="small muted">${gradeTag("missed")} last game</div>
-    </div>
+    <p class="small muted" style="margin:0;padding-top:12px;border-top:1px solid var(--line)">Your cues stay out of sight here. The game brings them up, and you grade them in the replay.</p>
   </aside>
 </section>
 

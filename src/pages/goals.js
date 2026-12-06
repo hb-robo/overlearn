@@ -83,7 +83,11 @@ export async function form(ctx) {
     const v = { ...g, scope: g.scope_ref ?? "", success_text: g.success_text ?? "", failure_text: g.failure_text ?? "", archived: !!g.archived_at };
     return goalForm(ctx, { ref, v, action: `/goals/${g.id}/edit`, title: "Edit goal" });
   }
-  const v = { title: "", scope: "", target_pct: 80, status: "active", success_text: "", failure_text: "", archived: false };
+  // ?scope= prefills "For" (the pre-queue panel links here for a hero
+  // with no goal of its own); unknown ids are ignored.
+  const want = ctx.url.searchParams.get("scope") ?? "";
+  const scope = ref.heroes.some((h) => h.id === want) || ref.groups.some((g) => g.id === want) ? want : "";
+  const v = { title: "", scope, target_pct: 80, status: "active", success_text: "", failure_text: "", archived: false };
   return goalForm(ctx, { ref, v, action: "/goals/new", title: "New goal" });
 }
 

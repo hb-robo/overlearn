@@ -5,10 +5,11 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime, fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
-import { goalsForPicking } from "../data/goals.js";
+import { goalsForPicking, preQueue } from "../data/goals.js";
 import { carriedCheckin, getMatch, lastLogged, pickGoal, reviewQueue, saveMatch } from "../data/matches.js";
 import { errorBox, heroName, page, partTag, partTags } from "./layout.js";
 import { CONTROL, isSpike, moodGrid, moodText, parseMood } from "./mood.js";
+import { preQueuePanel } from "./prequeue.js";
 
 const QUEUES = [
   { value: "competitive", label: "Competitive" },
@@ -75,7 +76,7 @@ function sideBlock(id, title, value, hint) {
 
 // One form for logging a new game and editing an existing one. Editing
 // leaves out the check-in panels: check-ins are edited on their own page.
-export function logForm(ctx, { ref, v, errors = [], editing = null, carried = null, queue = null, saved = null }) {
+export function logForm(ctx, { ref, v, errors = [], editing = null, carried = null, queue = null, saved = null, prequeue = null }) {
   const tz = ctx.user.tz;
   const start = v.start ?? (carried ? { valence: carried.valence, arousal: carried.arousal } : null);
   const formats = ref.formats.map((f) => ({ value: f.id, label: shortFormat(f.name), stadiumOk: /5v5/.test(f.name) }));
@@ -175,7 +176,7 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
     heading: editing ? "Edit game" : "Log a match",
     actions,
     status: errors.length ? 400 : 200,
-    body: html`${refData(ref)}<div class="cols">${form}${aside}</div>`,
+    body: html`${prequeue && preQueuePanel(ref, prequeue)}${refData(ref)}<div class="cols">${form}${aside}</div>`,
   });
 }
 
@@ -272,7 +273,7 @@ export async function show(ctx) {
     const m = await ctx.db.prepare("SELECT map_id FROM matches WHERE id = ? AND user_id = ?").bind(savedId, ctx.user.id).first();
     if (m) saved = ctx.url.searchParams.has("reviewed") ? `Review saved for ${ref.name(m.map_id)}.` : `Saved ${ref.name(m.map_id)}. Queue and format kept for the next game.`;
   }
-  return logForm(ctx, { ref, v, carried, queue: await queueFor(ctx, ref), saved });
+  return logForm(ctx, { ref, v, carried, queue: await queueFor(ctx, ref), saved, prequeue: await preQueue(ctx.db, ctx.user.id, ctx.game.id) });
 }
 
 export async function save(ctx) {
@@ -284,7 +285,7 @@ export async function save(ctx) {
   const match = matchFields(ctx, ref, v, map, errors);
   if (errors.length) {
     const carried = await carriedCheckin(ctx.db, ctx.user.id, ctx.game.id);
-    return logForm(ctx, { ref, v, errors: [...new Set(errors)], carried, queue: await queueFor(ctx, ref) });
+    return logForm(ctx, { ref, v, errors: [...new Set(errors)], carried, queue: await queueFor(ctx, ref), prequeue: await preQueue(ctx.db, ctx.user.id, ctx.game.id) });
   }
   const goals = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);
   const rows = heroes.map((h) => ({ hero_id: h.id, parts: h.parts, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null }));
