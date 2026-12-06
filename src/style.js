@@ -233,7 +233,22 @@ h1.display { font-size: clamp(40px, 7vw, 68px); line-height: 1; }
 .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
 /* home: lots of air, one idea per section, few boxes. Amber marks goals and
    actions; the secondary blue marks cues, steps and links into the method. */
-.home-hero { padding: 64px 0 24px; gap: 20px; }
+.home-hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 48px; align-items: center; padding: 56px 0 40px; }
+.home-hero .hero { padding: 0; gap: 20px; }
+@media (max-width: 900px) { .home-hero { grid-template-columns: 1fr; gap: 32px; padding-top: 40px; } }
+.hero-card { display: flex; flex-direction: column; gap: 10px; padding: 20px; border-radius: 10px; background: linear-gradient(160deg, var(--accent-2-soft), rgba(242,165,65,.06) 70%), var(--panel); border: 1px solid var(--line-2); box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+.hc-h { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 6px; }
+.hero-card .hc-h .eyebrow { color: var(--accent-2); }
+.hc-item { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 6px; }
+.hc-item.cue { border-left-color: var(--accent-2); }
+.hc-k { font: 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.hc-item.cue .hc-k { color: var(--accent-2); }
+.hc-t { font-size: 15px; font-weight: 600; line-height: 1.4; }
+.hc-t .muted { font-weight: 400; }
+.hero-card .meter { margin-top: 2px; }
+.dots { display: inline-flex; gap: 4px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--accent-2-line); }
+.dots i.on { background: var(--accent-2); border-color: var(--accent-2); }
 .home-hero h1 .alt { color: var(--accent-2); }
 .home-hero .lede { font-size: 19px; line-height: 1.65; color: #C3C9D1; }
 .btn.alt2 { border-color: var(--accent-2-line); color: var(--accent-2); }

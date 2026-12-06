@@ -117,13 +117,34 @@ const TOPICS = [
 
 export function home(ctx) {
   const body = html`
-<section class="hero home-hero">
-  <h1 class="display">Practice past <span class="alt">correct.</span></h1>
-  <p class="lede">Overlearn helps you get better at a competitive game one habit at a time. Bring one thing to work on into each match, see how it went in the replay, and keep the lessons until they come without thinking. It's for players on their own and for the coaches who work with them.</p>
-  <div class="row">
-    ${ctx.signedIn ? html`<a class="btn big" href="/log">Open the log</a>` : html`<a class="btn big" href="/login">Log in</a>`}
-    <a class="btn alt2" href="#how">See how it works</a>
+<section class="home-hero">
+  <div class="hero">
+    <h1 class="display">Practice past <span class="alt">correct.</span></h1>
+    <p class="lede">Overlearn helps you get better at a competitive game one habit at a time. Bring one thing to work on into each match, see how it went in the replay, and keep the lessons until they come without thinking. It's for players on their own and for the coaches who work with them.</p>
+    <div class="row">
+      ${ctx.signedIn ? html`<a class="btn big" href="/log">Open the log</a>` : html`<a class="btn big" href="/login">Log in</a>`}
+      <a class="btn alt2" href="#how">See how it works</a>
+    </div>
   </div>
+  <aside class="hero-card" aria-label="Example: what you take into a match">
+    <div class="hc-h"><span class="eyebrow">Next match</span><span class="tiny faint mono">Ana · Support</span></div>
+    <div class="hc-item goal">
+      <span class="hc-k">Goal</span>
+      <span class="hc-t">Get to cover before every reload</span>
+      <div class="row tiny"><span class="num">14/20</span><span class="num ok-t">70%</span><span class="muted">target 80%</span></div>
+      <div class="meter"><i style="width:70%"></i><b style="left:80%"></b></div>
+    </div>
+    <div class="hc-item cue">
+      <span class="hc-k">Cue</span>
+      <span class="hc-t"><span class="muted">As Ana, with Genji,</span> save Nano for his Dragonblade</span>
+      <div class="row tiny muted"><span class="dots"><i class="on"></i><i class="on"></i><i></i></span>Automatic on 2 of 3 days</div>
+    </div>
+    <div class="hc-item cue">
+      <span class="hc-k">Cue</span>
+      <span class="hc-t"><span class="muted">As Ana, vs. Winston,</span> hold sleep until he jumps you</span>
+      <div class="row tiny muted"><span class="tag bad">Missed</span>last game</div>
+    </div>
+  </aside>
 </section>
 
 <section class="home-sec" id="how">
