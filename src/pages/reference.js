@@ -67,7 +67,7 @@ export async function modes(ctx) {
   return shell(ctx, "Modes and formats", body);
 }
 
-// /media/heroes/<slug>, /media/maps/<slug>: see src/data/ref-media.js.
+// /media/heroes/<slug>, /media/maps/<slug>, /media/roles/<role>: see src/data/ref-media.js.
 export async function image(ctx) {
   const [, , kind, slug] = ctx.url.pathname.split("/");
   const res = await refImage(ctx.env, ctx.gameModule, await ctx.ref(), kind, slug);

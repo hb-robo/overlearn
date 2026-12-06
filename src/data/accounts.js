@@ -130,14 +130,16 @@ export function summaryToProfile(s) {
   const title = typeof s?.title === "string" ? s.title : s?.title?.en_us ?? null;
   const pick = (p) => (p && ["tank", "damage", "support", "open"].some((q) => p[q]) ? p : null);
   const plat = pick(s?.competitive?.pc) ?? pick(s?.competitive?.console);
+  const url = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : null);
+  // icon: the division emblem (Blizzard's URL has a content hash per
+  // division, so it can't be built from the name).
   const rank = (r) =>
     r && typeof r.division === "string"
-      ? { division: r.division.toLowerCase(), tier: Number.isInteger(r.tier) ? r.tier : null }
+      ? { division: r.division.toLowerCase(), tier: Number.isInteger(r.tier) ? r.tier : null, ...(url(r.rank_icon) ? { icon: url(r.rank_icon) } : {}) }
       : null;
   const ranks = plat
     ? Object.fromEntries(["tank", "damage", "support", "open"].map((q) => [q, rank(plat[q])]).filter(([, r]) => r))
     : {};
-  const url = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : null);
   return {
     avatar: url(s?.avatar),
     namecard: url(s?.namecard),

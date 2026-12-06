@@ -14,6 +14,7 @@ export default {
   // OverFast keys match our slugs except where listed in keyFix.
   media: {
     heroIndex: "https://overfast-api.tekrop.fr/heroes",
+    roleIndex: "https://overfast-api.tekrop.fr/roles",
     map: (key) => `https://overfast-api.tekrop.fr/static/maps/${key}.jpg`,
     key: (slug) => ({ "d-mon": "dmon" })[slug] ?? slug,
   },
