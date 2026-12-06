@@ -2,6 +2,7 @@
 // review it, check-ins, and the access rules.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import worker from "../src/index.js";
 import { hashPassword } from "../src/lib/password.js";
 import { esc, html } from "../src/lib/html.js";
@@ -457,6 +458,19 @@ test("imported games follow the same review rules", async () => {
   assert.match(r.text, /<span class="tag">imported<\/span> <span class="tag accent">to review<\/span>/);
   r = await req("/log");
   assert.match(r.text, /Busan <span class="tag">imported<\/span>/, "incomplete imported games sit in the review queue too");
+});
+
+test("D.Va is spelled right, dva still resolves, and old wording is migrated", async () => {
+  const { req, db } = await signedIn();
+  assert.equal(db.prepare("SELECT name FROM heroes WHERE id = ?").get(heroId("Dva")).name, "D.Va", "same id as before the rename");
+  let r = await req("/log", { method: "POST", form: logForm({ hero: "dva", played_at: "" }) });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(db.prepare("SELECT hero_id FROM match_heroes").get().hero_id, heroId("Dva"));
+  // Re-running the rename migration on old wording fixes the text.
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('C1', '01JZERO0000000000000000000', ?, 'I''m Dva on Busan', 'boost to high ground')").run(game);
+  db.exec(readFileSync(new URL("../migrations/0014_dva_name.sql", import.meta.url), "utf8"));
+  assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = 'C1'").get().if_text, "I'm D.Va on Busan");
 });
 
 test("check-ins save and list on their own", async () => {

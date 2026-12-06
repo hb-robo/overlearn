@@ -45,7 +45,7 @@ export default {
   // loose spelling (src/lib/match.js). Display-only, so no seed needed.
   aliases: {
     heroes: {
-      dva: ["diva", "hana"], domina: ["dom"], doomfist: ["doom"], hazard: ["haz"], "junker-queen": ["jq", "queen"],
+      dva: ["dva", "diva", "hana"], domina: ["dom"], doomfist: ["doom"], hazard: ["haz"], "junker-queen": ["jq", "queen"],
       orisa: ["ori"], ramattra: ["ram", "rama"], reinhardt: ["rein"], roadhog: ["hog"], sigma: ["sig"],
       winston: ["monkey", "winnie"], "wrecking-ball": ["ball", "hammond", "hamster", "wb"], zarya: ["zar"],
       bastion: ["bast"], cassidy: ["cass", "mccree", "cowboy"], junkrat: ["junk", "rat"], pharah: ["phara", "rocket"],
