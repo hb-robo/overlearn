@@ -16,7 +16,7 @@ const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="cu
 
 const under = (path, href) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
 
-const FONTS = "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&family=Barlow+Semi+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap";
+const FONTS = "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=IBM+Plex+Sans:wght@600&family=Barlow+Semi+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap";
 
 // The page shell from the sketch: a slim top bar, then the eyebrow + big
 // uppercase title header, then the body.

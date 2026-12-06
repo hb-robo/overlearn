@@ -3,7 +3,7 @@
 // - Amber = the primary action and goals. Blue (--accent-2) = cues and links
 //   into the method. Grades use their own scale (--bad, --late, --text,
 //   --good), the same on every page.
-// - Page titles are Fraunces, sentence case. Section headings are Barlow,
+// - Page titles are IBM Plex Sans, sentence case. Section headings are Barlow,
 //   sentence case. Uppercase is only for table headers and tiny labels.
 // - Mono is for numbers, dates and codes, nothing else.
 // - Sections are separated by space and a hairline, not boxed. Boxes are for
@@ -17,7 +17,7 @@ export const CSS = `
   --accent: #F2A541; --accent-soft: rgba(242,165,65,.12); --accent-2: #7FB8E6; --accent-2-soft: rgba(127,184,230,.12); --accent-2-line: #3E5A75; --good: #7CC4A0; --bad: #E58A7B; --late: #C9A58A; --err: #F08A7A; --tank: #7FA7D9;
   --sans: "Barlow", system-ui, sans-serif;
   --cond: "Barlow Semi Condensed", "Barlow", sans-serif;
-  --display: "Fraunces", Georgia, serif;
+  --display: "IBM Plex Sans", "Barlow", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; }
