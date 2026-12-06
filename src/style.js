@@ -437,18 +437,13 @@ table.cues td a.stretch { color: var(--text); }
 /* pre-queue panel on /log: goals only, never cues (see pages/prequeue.js) */
 .pq { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 18px; background: var(--panel); border-radius: 8px; }
 .pq-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; }
-.pq-heroes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.pq-heroes > .small { margin-right: 6px; }
-.pq-heroes label { padding: 3px 10px; border-radius: 4px; font-size: 14px; color: var(--muted); cursor: pointer; }
-.pq-heroes label:hover { color: var(--text); }
-.pq-heroes label { display: inline-flex; align-items: center; gap: 6px; }
-.pq-heroes label.on { background: var(--raise); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.pq-playrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.pq-lbl { font: 600 13px var(--sans); color: var(--muted); }
+.pq-heroes label { gap: 6px; height: 34px; padding: 0 12px; }
 .pq-play { display: flex; flex-direction: column; gap: 6px; }
 .pq-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
 .pq-gapline { display: inline-flex; align-items: center; gap: 8px; }
 .pq-gap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 12px 14px; border-radius: 6px; background: var(--accent-soft); }
-.pq-heroes label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.pq-heroes input { position: absolute; opacity: 0; pointer-events: none; }
 .pq-hide { margin-left: auto; background: none; border: 0; padding: 0; cursor: pointer; color: var(--faint); font-size: 13px; text-decoration: underline; }
 .pq-hide:hover { color: var(--text); }
 .pq.closed { gap: 0; padding-bottom: 16px; }

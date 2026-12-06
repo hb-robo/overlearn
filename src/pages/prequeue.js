@@ -46,11 +46,10 @@ export function preQueuePanel(ref, { goals, recentHeroes }) {
     <button type="button" class="pq-hide jsonly" data-pq-hide aria-expanded="true" aria-controls="pq-body">Hide for this session</button>
   </div>
   ${heroes.length ? html`<div class="pq-play jsonly">
-    <div class="pq-heroes" role="radiogroup" aria-label="Hero you plan to play">
-      <span class="small muted">Playing</span>
+    <div class="pq-playrow"><span class="pq-lbl" id="pq-playing">Playing</span><div class="seg pq-heroes" role="radiogroup" aria-labelledby="pq-playing">
       <label class="on"><input type="radio" name="pq_hero" value="any" checked>Any hero</label>
       ${heroes.map((h) => html`<label${gaps.includes(h) ? raw(' class="gap"') : ""}><input type="radio" name="pq_hero" value="${h}">${heroName(ref, h)}${gaps.includes(h) ? html`<i class="pq-dot" title="No goal of its own"></i><span class="vh">, no goal of its own</span>` : ""}</label>`)}
-    </div>
+    </div></div>
     ${gaps.length ? html`<span class="small muted pq-gapline"><i class="pq-dot"></i>${list(gaps.map((h) => ref.name(h)))} ${gaps.length === 1 ? "has" : "have"} no goal of ${gaps.length === 1 ? "its" : "their"} own${general ? ", so only your Any hero goal applies" : ""}.</span>` : ""}
   </div>` : ""}
   <div class="pq-body" id="pq-body">
