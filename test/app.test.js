@@ -620,7 +620,7 @@ test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots,
   r = await req("/profile");
   assert.match(r.text, /<h1>ROBO<span class="tagno">#11428<\/span><\/h1>/);
   assert.match(r.text, /Overwatch 2 · Night Owl/);
-  assert.match(r.text, /<span class="rkfmt">Role queue<\/span><span class="rk role tank">.*?Diamond <\/span>3<\/span><span class="rk role support">.*?Master 4<\/span><\/div><div class="rkrow"><span class="rkfmt">Open queue<\/span><span class="rk role open">Diamond 1/s);
+  assert.match(r.text, /<span class="rkfmt">Role queue<\/span><span class="rk role tank">.*?Diamond <\/span>3<\/span><\/span><span class="rk role support">.*?Master 4<\/span><\/div><div class="rkrow"><span class="rkfmt">Open queue<\/span><span class="rk role open">Diamond 1/s);
   assert.doesNotMatch(r.text, /Damage \d|Stadium/);
   assert.match(r.text, new RegExp(`<img src="/media/accounts/${a.id}/avatar\\?v=`));
   assert.match(r.text, new RegExp(`<span class="rk role tank"><span class="ri ri-tank" aria-hidden="true"></span><img class="rk-emblem" src="/media/accounts/${a.id}/rank/tank\\?v=[^"]*" alt=""><span><span class="rk-div">Diamond </span>3`), "the division emblem when OverFast gave one");
