@@ -85,6 +85,8 @@ export async function useToken(db, token, now = Date.now()) {
   return spend(db, row, now);
 }
 
+export const PILOT_NOTE = "Signed up during the pilot";
+
 async function spend(db, row, now) {
   // The WHERE makes a double submit lose the race instead of signing in twice.
   const r = await db.prepare("UPDATE login_codes SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(nowIso(now), row.id).run();
@@ -94,11 +96,14 @@ async function spend(db, row, now) {
 
 // The account for a verified email, created on first sign-in. New
 // accounts have no setup_at until they pick a handle on /welcome.
-export async function userForEmail(db, email) {
+// pilot: also give the new account the Pilot badge (env PILOT_SIGNUPS).
+export async function userForEmail(db, email, { pilot = false } = {}) {
   const found = await db.prepare("SELECT * FROM users WHERE email = ? COLLATE NOCASE").bind(email).first();
   if (found) return found;
   const id = ulid();
   const name = email.split("@")[0].slice(0, 40) || "player";
-  await db.prepare("INSERT INTO users (id, email, display_name) VALUES (?, ?, ?)").bind(id, email, name).run();
+  const insert = db.prepare("INSERT INTO users (id, email, display_name) VALUES (?, ?, ?)").bind(id, email, name);
+  if (pilot) await db.batch([insert, db.prepare(`INSERT INTO user_badges (user_id, badge, note) VALUES (?, 'pilot', '${PILOT_NOTE}')`).bind(id)]);
+  else await insert.run();
   return db.prepare("SELECT * FROM users WHERE id = ?").bind(id).first();
 }

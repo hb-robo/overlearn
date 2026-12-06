@@ -1298,3 +1298,62 @@ test("link previews: absolute OG tags per section, private links say so, staging
   assert.equal((await staging.req("/robots.txt")).text, "User-agent: *\nDisallow: /\n");
   assert.equal(meta((await staging.req("/")).text, "robots"), "noindex");
 });
+
+test("profile badges: admin and coach follow the account; pilot and supporter are granted by an admin", async () => {
+  const { req, db, signIn } = await signedIn();
+  db.prepare("UPDATE users SET username = 'zero'").run();
+  let r = await req("/profile");
+  assert.match(r.text, /<ul class="badges" aria-label="Badges"><li class="bdg bdg-admin" title="Runs Overlearn/);
+  assert.match(r.text, /href="\/admin\/badges">Badges</, "admins get the gear link");
+
+  db.prepare("INSERT INTO users (id, email, display_name, username, setup_at) VALUES ('01JPLAYER00000000000000000', 'p@example.com', 'Pat', 'pat', '2026-01-01T00:00:00Z')").run();
+  r = await req("/admin/badges", { method: "POST", form: { username: "@nobody", badge: "pilot", note: "" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /No player has the username @nobody/);
+  r = await req("/admin/badges", { method: "POST", form: { username: "pat", badge: "admin", note: "" } });
+  assert.equal(r.status, 400, "derived badges can't be granted");
+  r = await req("/admin/badges", { method: "POST", form: { username: "@Pat", badge: "pilot", note: "first week" } });
+  assert.equal(r.location, "/admin/badges?saved=granted");
+  await req("/admin/badges", { method: "POST", form: { username: "pat", badge: "supporter", note: "" } });
+  r = await req("/admin/badges");
+  assert.match(r.text, /@pat <span class="faint">Pat<\/span>/);
+  assert.match(r.text, /first week <span class="faint">\(by @zero\)/);
+  assert.match(r.text, /From the admin flag/);
+
+  await signIn("01JPLAYER00000000000000000");
+  db.prepare("INSERT INTO coach_profiles (id, user_id) VALUES ('c1', '01JPLAYER00000000000000000')").run();
+  r = await req("/profile");
+  const shown = [...r.text.matchAll(/class="bdg bdg-(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(shown, ["coach", "pilot", "supporter"], "catalog order, no admin");
+  assert.doesNotMatch(r.text, /href="\/admin\/badges"/);
+  assert.equal((await req("/admin/badges")).status, 404, "non-admins can't see the page");
+  assert.equal((await req("/admin/badges", { method: "POST", form: { username: "pat", badge: "pilot" } })).status, 404);
+  assert.deepEqual(JSON.parse((await req("/settings/export")).text).tables.user_badges.map((b) => b.badge).sort(), ["pilot", "supporter"]);
+
+  await signIn("01JZERO0000000000000000000");
+  r = await req("/admin/badges/revoke", { method: "POST", form: { user_id: "01JPLAYER00000000000000000", badge: "pilot" } });
+  assert.equal(r.location, "/admin/badges?saved=revoked");
+  assert.deepEqual(db.prepare("SELECT badge FROM user_badges").all().map((b) => b.badge), ["supporter"]);
+});
+
+test("pilot sign-ups: PILOT_SIGNUPS=1 gives new accounts the Pilot badge; off, nothing", async () => {
+  for (const on of [true, false]) {
+    const box = mailbox();
+    const { req, db } = setup({ ...box, APP_ORIGIN: ORIGIN, ...(on ? { PILOT_SIGNUPS: "1" } : {}) });
+    let r = await req("/login", { method: "POST", form: { email: "new@example.com", next: "/" } });
+    const id = r.location.match(/c=(\w+)/)[1];
+    r = await req("/login/code", { method: "POST", form: { c: id, code: codeIn(box.sent[0]), next: "/" } });
+    assert.equal(r.status, 303);
+    const rows = db.prepare("SELECT b.badge, b.note FROM user_badges b JOIN users u ON u.id = b.user_id WHERE u.email = 'new@example.com'").all();
+    assert.deepEqual(rows.map((b) => ({ ...b })), on ? [{ badge: "pilot", note: "Signed up during the pilot" }] : []);
+  }
+});
+
+// The reminder Hayden asked for: Pilot-for-everyone ends at the formal
+// launch on overlearn.gg. Moving an env there with it still on fails CI.
+test("PILOT_SIGNUPS is off in any env served from overlearn.gg", () => {
+  const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  for (const line of toml.split("\n").filter((l) => /APP_ORIGIN\s*=\s*"https:\/\/([\w-]+\.)*overlearn\.gg"/.test(l))) {
+    assert.doesNotMatch(line, /PILOT_SIGNUPS\s*=\s*"1"/, "Launching on overlearn.gg: set PILOT_SIGNUPS = \"0\" (new accounts stop getting the Pilot badge)");
+  }
+});

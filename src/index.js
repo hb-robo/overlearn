@@ -14,6 +14,7 @@ import { html } from "./lib/html.js";
 import { HttpError, redirect, sameOrigin } from "./lib/http.js";
 import { currentGame, loadRef } from "./data/ref.js";
 import { page } from "./pages/layout.js";
+import * as admin from "./pages/admin.js";
 import * as checkins from "./pages/checkins.js";
 import * as cues from "./pages/cues.js";
 import * as games from "./pages/games.js";
@@ -46,6 +47,9 @@ const ROUTES = [
   ["POST", `/reference/patches/${ID}/edit`, patches.save, "admin"],
   ["POST", `/reference/patches/${ID}/confirm`, patches.confirm, "admin"],
   ["POST", `/reference/patches/${ID}/delete`, patches.remove, "admin"],
+  ["GET", "/admin/badges", admin.badges, "admin"],
+  ["POST", "/admin/badges", admin.grant, "admin"],
+  ["POST", "/admin/badges/revoke", admin.revoke, "admin"],
   ["GET", "/login", login.form, "public"],
   ["POST", "/login", login.submit, "public"],
   ["GET", "/login/code", login.codeForm, "public"],

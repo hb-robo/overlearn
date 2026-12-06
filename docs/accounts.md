@@ -47,3 +47,15 @@ account's own rows; session, upload-token and sign-in-code hashes are left
 out) and **Delete account** (type the handle or email to confirm). Delete is
 immediate: every row hangs off `users` with `ON DELETE CASCADE`, and sign-in
 codes for the email go too. The only admin can't delete their account.
+
+## Badges and the pilot
+
+Profile badges are listed in `src/data/badges.js`. Admin and Coach follow
+from the account; Pilot and Supporter are given out at `/admin/badges`.
+
+While `PILOT_SIGNUPS = "1"` (wrangler.toml, every env), each new account
+gets the Pilot badge, and migration 0021 gave it to every account that
+existed before. **When Overlearn formally launches on overlearn.gg, set
+`PILOT_SIGNUPS = "0"` in every env.** A test fails if an env's
+`APP_ORIGIN` is on overlearn.gg while it is still `"1"`. Badges already
+given stay.

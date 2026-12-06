@@ -19,6 +19,10 @@ directory = "./public"
 [vars]
 # The domain lives in one value so the move to overlearn.gg is a config change.
 APP_ORIGIN = "http://localhost:8787"
+# PILOT_SIGNUPS = "1": every new account gets the Pilot profile badge.
+# TURN OFF ("0") in every env when Overlearn formally launches on
+# overlearn.gg. test/app.test.js fails if an overlearn.gg APP_ORIGIN still has it on.
+PILOT_SIGNUPS = "1"
 # Local dev has no email binding: sign-in codes print to the Worker log.
 DEV_EMAIL_LOG = "1"
 
@@ -36,7 +40,7 @@ migrations_dir = "migrations"
 
 [env.staging]
 name = "overlearn-staging"
-vars = { APP_ORIGIN = "https://staging.overlearn.hayden.cool", EMAIL_FROM = "Overlearn <login@overlearn.hayden.cool>", TURNSTILE_SITE_KEY = "" }
+vars = { APP_ORIGIN = "https://staging.overlearn.hayden.cool", EMAIL_FROM = "Overlearn <login@overlearn.hayden.cool>", TURNSTILE_SITE_KEY = "", PILOT_SIGNUPS = "1" }
 send_email = [{ name = "EMAIL" }]
 routes = [{ pattern = "staging.overlearn.hayden.cool", custom_domain = true }]
 d1_databases = [
@@ -45,7 +49,7 @@ d1_databases = [
 
 [env.prod]
 name = "overlearn-prod"
-vars = { APP_ORIGIN = "https://overlearn.hayden.cool", EMAIL_FROM = "Overlearn <login@overlearn.hayden.cool>", TURNSTILE_SITE_KEY = "" }
+vars = { APP_ORIGIN = "https://overlearn.hayden.cool", EMAIL_FROM = "Overlearn <login@overlearn.hayden.cool>", TURNSTILE_SITE_KEY = "", PILOT_SIGNUPS = "1" }
 send_email = [{ name = "EMAIL" }]
 routes = [{ pattern = "overlearn.hayden.cool", custom_domain = true }]
 d1_databases = [

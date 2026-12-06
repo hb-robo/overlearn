@@ -443,6 +443,10 @@ html:not(.js) .jsonly { display: none !important; }
 .tagno { font: 500 16px var(--mono); color: var(--faint); letter-spacing: 0; margin-left: 4px; text-transform: none; }
 .handle { font: 13px var(--mono); color: var(--muted); }
 .handle .tw { color: var(--muted); text-decoration: none; border-bottom: 1px dotted var(--line-2); } .handle .tw:hover { color: var(--accent); }
+.badges { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.bdg { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 6px; border-radius: 4px; background: var(--raise); font: 600 12px var(--sans); color: var(--text); cursor: default; }
+.bdg .bi { width: 14px; height: 14px; flex: none; }
+.bdg-admin .bi { color: var(--accent); } .bdg-coach .bi { color: var(--accent-2); } .bdg-pilot .bi { color: var(--good); } .bdg-supporter .bi { color: var(--bad); }
 .aimcol { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
 .ranks { display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
 .rkrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }

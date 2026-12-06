@@ -154,7 +154,8 @@ export async function linkSubmit(ctx) {
 }
 
 async function signIn(ctx, email, next) {
-  const user = await userForEmail(ctx.db, email);
+  // Pilot badge for every sign-up until the overlearn.gg launch turns PILOT_SIGNUPS off.
+  const user = await userForEmail(ctx.db, email, { pilot: ctx.env.PILOT_SIGNUPS === "1" });
   const cookie = await startSession(ctx.env, user.id);
   return redirect(user.setup_at ? next : withNext("/welcome", next), { "set-cookie": cookie });
 }

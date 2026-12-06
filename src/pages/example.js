@@ -79,7 +79,7 @@ export async function example(ctx, tab) {
   ];
   const body = html`<div class="notice" role="note"><b>Example profile.</b> A made-up player, to show what Overlearn keeps.
   <a href="/login?next=${encodeURIComponent(ctx.url.pathname)}">Log in</a> to see yours, or read <a href="/methods">the method</a>.</div>
-${banner(ctx, ACCOUNT, WHO)}
+${banner(ctx, ACCOUNT, WHO, ["pilot"])}
 ${tabNav(tabs, tab)}
 <section class="psec"><span class="statline">${tabs.find((t) => t[0] === tab)[4]}</span>${{ games, goals, cues }[tab](ref)}</section>`;
   return page(ctx, { title: "Example profile", body, share: { description: "What an Overlearn profile keeps, shown with a made-up player: logged games, the goals they practice, and the if-then cues saved from reviews." } });
