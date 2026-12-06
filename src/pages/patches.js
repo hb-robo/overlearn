@@ -91,7 +91,7 @@ ${patches.length ? html`<section class="panel"><table class="patches">
 </tr>`)}</tbody></table></section>` : html`<div class="empty">No patches recorded yet.</div>`}
 ${owner ? patchForm(ctx, draft ?? editing, errors) : ""}
 <p class="sub">Checked every 3 hours against ${html`<a href="https://overwatch.blizzard.com/en-us/news/patch-notes/" rel="noopener">Blizzard's patch notes</a>`}. A patch whose notes don't mention replays is recorded as a wipe and marked unconfirmed until checked.</p>`;
-  return page(ctx, { title: "Patches · Reference", heading: "Patches", eyebrow: `${ctx.game.name} · reference`, body, status });
+  return page(ctx, { title: "Patches · Reference", heading: "Patches", eyebrow: `${ctx.game.name} · reference`, body, status, share: { image: "reference", description: `${ctx.game.name} patches, and which ones wiped replay codes. Overlearn uses this list to show review deadlines.` } });
 }
 
 export async function save(ctx) {

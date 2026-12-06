@@ -1270,3 +1270,30 @@ test("account: download everything as JSON; delete removes it all, and the only 
   }
   assert.match((await s.req("/?deleted=1")).text, /were deleted/);
 });
+
+test("link previews: absolute OG tags per section, private links say so, staging stays out of search", async () => {
+  const { req } = setup();
+  const meta = (text, prop) => text.match(new RegExp(`<meta (?:property|name)="${prop}" content="([^"]*)"`))?.[1];
+  const home = (await req("/")).text;
+  assert.equal(meta(home, "og:title"), "Overlearn: Practice past correct.");
+  assert.match(meta(home, "og:image"), /^https:\/\/overlearn\.test\/og\/home\.png\?v=\w+$/);
+  assert.equal(meta(home, "twitter:card"), "summary_large_image");
+  assert.ok(!home.includes('name="robots"'));
+  assert.match(home, /<link rel="icon" href="\/favicon\.svg\?v=\w+" type="image\/svg\+xml">/);
+
+  const methods = (await req("/methods")).text;
+  assert.equal(meta(methods, "og:title"), "Methods · Overlearn");
+  assert.match(meta(methods, "og:image"), /\/og\/methods\.png/);
+  assert.match(meta((await req("/reference/heroes")).text, "og:image"), /\/og\/reference\.png/);
+
+  // A shared link to someone's page redirects a signed-out crawler to login.
+  const login = (await req("/login?next=%2Fgames%2F01JZERO0000000000000000000")).text;
+  assert.equal(meta(login, "og:title"), "A private page on Overlearn");
+  assert.equal(meta(login, "robots"), "noindex");
+  assert.equal(meta((await req("/login")).text, "og:title"), "Overlearn: Practice past correct.");
+
+  assert.equal((await req("/robots.txt")).text, "User-agent: *\nAllow: /\n");
+  const staging = setup({ APP_ORIGIN: "https://staging.overlearn.hayden.cool" });
+  assert.equal((await staging.req("/robots.txt")).text, "User-agent: *\nDisallow: /\n");
+  assert.equal(meta((await staging.req("/")).text, "robots"), "noindex");
+});

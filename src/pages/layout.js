@@ -3,6 +3,8 @@ import { htmlResponse } from "../lib/http.js";
 import { assetUrl } from "../assets.js";
 import { ROLE_ICONS } from "../icons.js";
 import { SITE } from "../site.js";
+import { MARK_SVG, OG_IMAGES, SITE_DESCRIPTION } from "../brand.js";
+import { BRAND_V } from "../brand-version.js";
 
 // Games, goals, cues and check-ins live on the profile as tabs; the log
 // opens from the Quick log button; settings and log out sit behind the gear.
@@ -20,7 +22,10 @@ const FONTS = "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&
 
 // The page shell from the sketch: a slim top bar, then the eyebrow + big
 // uppercase title header, then the body.
-export function page(ctx, { title, eyebrow, crumb, heading, actions, body, status = 200, headers, bare = false }) {
+// `share` sets the link preview: { title, description, image } where image
+// is a key of OG_IMAGES. Anything left out falls back to the page title,
+// the site description and the home image.
+export function page(ctx, { title, eyebrow, crumb, heading, actions, body, status = 200, headers, bare = false, share = {} }) {
   const path = ctx.url.pathname;
   const owner = ctx.signedIn;
   const nav = NAV;
@@ -31,6 +36,7 @@ export function page(ctx, { title, eyebrow, crumb, heading, actions, body, statu
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title ? `${title} · Overlearn` : "Overlearn"}</title>
+${headTags(ctx, title, share, status)}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="${FONTS}">
 <link rel="stylesheet" href="${assetUrl("/app.css")}">
@@ -39,7 +45,7 @@ export function page(ctx, { title, eyebrow, crumb, heading, actions, body, statu
 <body>
 <div class="wrap">
 <div class="topbar">
-  <a class="brand" href="/">Over<b>learn</b></a>
+  <a class="brand" href="/">${raw(MARK_SVG)}<span>Over<b>learn</b></span></a>
   ${!bare && html`<nav class="topnav">${nav.map(([href, label, also = []]) => html`<a href="${href}"${[href, ...also].some((h) => under(path, h)) ? html` class="on" aria-current="page"` : ""}>${label}</a>`)}
   ${owner
     ? html`<a class="btn solid qlog" href="/log">+ Quick log</a>
@@ -60,6 +66,43 @@ ${footer()}
 </body>
 </html>`;
   return htmlResponse(doc, { status, headers });
+}
+
+const brandUrl = (path) => `${path}?v=${BRAND_V[path.slice(1)]}`;
+
+// Pages search engines may list. Everything else is signed-in only, a form,
+// or the made-up example profile.
+const INDEXED = /^\/(?:methods|reference(?:\/[a-z]+)?)?$/;
+
+// Favicons, then the link preview (Open Graph, read by Discord, Slack,
+// iMessage, Facebook and LinkedIn; X reads the twitter: tags and falls back
+// to og: for the rest). Image and page URLs must be absolute.
+function headTags(ctx, title, share, status) {
+  const origin = ctx.url.origin;
+  const img = OG_IMAGES[share.image ?? "home"];
+  const ogTitle = share.title ?? (title ? `${title} · Overlearn` : "Overlearn: Practice past correct.");
+  const description = share.description ?? SITE_DESCRIPTION;
+  const index = status === 200 && INDEXED.test(ctx.url.pathname) && !ctx.env?.APP_ORIGIN?.includes("staging");
+  return html`<meta name="description" content="${description}">
+${!index && html`<meta name="robots" content="noindex">
+`}<link rel="canonical" href="${origin}${ctx.url.pathname}">
+<link rel="icon" href="${brandUrl("/favicon.ico")}" sizes="32x32">
+<link rel="icon" href="${brandUrl("/favicon.svg")}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="${brandUrl("/apple-touch-icon.png")}">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="theme-color" content="#12161C">
+<meta property="og:site_name" content="Overlearn">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="${origin}${ctx.url.pathname}">
+<meta property="og:title" content="${ogTitle}">
+<meta property="og:description" content="${description}">
+<meta property="og:image" content="${origin}${brandUrl(img.path)}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${img.alt}">
+<meta name="twitter:card" content="summary_large_image">`;
 }
 
 function footer() {

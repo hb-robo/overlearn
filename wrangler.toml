@@ -10,6 +10,12 @@ compatibility_date = "2026-11-01"
 [triggers]
 crons = ["17 */3 * * *"]
 
+# Favicon, app icons, manifest and link-preview images, rendered by
+# `npm run brand` (scripts/build-brand.mjs). A request that matches a file
+# here never reaches the Worker. Inherited by every env.
+[assets]
+directory = "./public"
+
 [vars]
 # The domain lives in one value so the move to overlearn.gg is a config change.
 APP_ORIGIN = "http://localhost:8787"

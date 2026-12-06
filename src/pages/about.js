@@ -239,7 +239,7 @@ export async function home(ctx) {
   <h2 class="home-h">What you won't find here</h2>
   <p class="home-note">No streaks, badges or rank predictions. Wins and losses stay optional and out of your game lists, and you'll never see a stat right before you rate how a game felt. The point is the part of your play you control.</p>
 </section>`;
-  return page(ctx, { title: "", body });
+  return page(ctx, { title: "", body, share: { image: "home" } });
 }
 
 // ---------- methods ----------
@@ -368,5 +368,5 @@ export function methods(ctx) {
     </section>
   </div>
 </div>`;
-  return page(ctx, { title: "Methods", heading: "Methods", body });
+  return page(ctx, { title: "Methods", heading: "Methods", body, share: { image: "methods", description: "The research behind Overlearn: process goals, if-then plans, overlearning, spaced review, structured self-review and mood check-ins, with what each study does and doesn't show." } });
 }

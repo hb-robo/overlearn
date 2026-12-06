@@ -9,7 +9,8 @@
     "db:migrate:local": "wrangler d1 migrations apply overlearn-db --local",
     "db:migrate:staging": "wrangler d1 migrations apply overlearn-staging --env staging --remote",
     "db:migrate:prod": "wrangler d1 migrations apply overlearn-prod --env prod --remote",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "brand": "node scripts/build-brand.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.131.1"

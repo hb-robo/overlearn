@@ -21,6 +21,7 @@ function shell(ctx, title, body) {
     heading: title,
     eyebrow: `${ctx.game?.name ?? ""} · reference`,
     body: html`${tabs(ctx.url.pathname)}${body}`,
+    share: { image: "reference", description: `${ctx.game?.name ?? "Game"} ${title.toLowerCase()} as Overlearn knows them: the names and shorthand the quick log and cues accept.` },
   });
 }
 
