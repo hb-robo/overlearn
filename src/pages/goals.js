@@ -5,9 +5,7 @@ import { getGoal, goalResults, listGoals, saveGoal } from "../data/goals.js";
 import { scopeOptions } from "../data/ref.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok } from "./layout.js";
 
-const scopeLabel = (ref, g) => (g.scope_kind === "all" ? "Every hero" : ref.name(g.scope_ref) ?? "?");
-// The scope with its picture: a hero's portrait or a role's icon.
-const scopeCell = (ref, g) => (g.scope_kind === "all" ? scopeLabel(ref, g) : tok(slotFace(ref, g.scope_ref, "sm"), scopeLabel(ref, g)));
+import { goalScopeCell, goalsTable } from "./goal-bits.js";
 const STATUS = [{ value: "active", label: "Active" }, { value: "queued", label: "Queued" }, { value: "done", label: "Done" }];
 
 // The Goals tab of the profile.
@@ -18,15 +16,7 @@ export async function section(ctx) {
   const body = html`
 <div class="bar"><div class="tabs"><a href="/profile/goals"${archived ? "" : raw(' class="on"')}>Current</a><a href="/profile/goals?archived=1"${archived ? raw(' class="on"') : ""}>Archived</a></div>${ctx.signedIn && html`<a class="btn" href="/goals/new">New goal</a>`}</div>
 <p class="sub">Process goals, counted correct out of total each game.</p>
-${goals.length ? html`<table>
-<thead><tr><th>Goal</th><th>Scope</th><th>Status</th><th class="r">Games</th><th style="width:180px">All-time vs target</th></tr></thead>
-<tbody>${goals.map((g) => html`<tr>
-  <td><a href="/goals/${g.id}">${g.title}</a>${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</td>
-  <td>${scopeCell(ref, g)}</td>
-  <td><span class="tag ${g.status === "active" ? "accent" : ""}">${g.status}</span></td>
-  <td class="r num">${g.games}</td>
-  <td>${meter(g.correct, g.total, g.target_pct)}</td>
-</tr>`)}</tbody></table>` : html`<div class="empty">No goals here.</div>`}`;
+${goals.length ? goalsTable(ref, goals) : html`<div class="empty">No goals here.</div>`}`;
   return { body };
 }
 
@@ -42,7 +32,7 @@ export async function show(ctx) {
   const rows = await goalResults(ctx.db, g.id);
   const sum = rows.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
   const body = html`
-<p class="sub">${scopeLabel(ref, g)} · target ${g.target_pct}% · <span class="tag">${g.status}</span>${g.archived_at ? html` <span class="tag">archived</span>` : ""}</p>
+<p class="sub">${goalScopeCell(ref, g)} · target ${g.target_pct}% · <span class="tag">${g.status}</span>${g.archived_at ? html` <span class="tag">archived</span>` : ""}</p>
 <div class="grid2">
   <section class="panel"><dl class="kv">
     ${g.success_text && html`<dt>Success</dt><dd>${g.success_text}</dd>`}
@@ -66,7 +56,7 @@ ${errorBox(errors)}
 <form class="stack panel" method="post" action="${action}">
   <label>Goal<input name="title" value="${v.title}" required maxlength="200" placeholder="Path to high ground before each fight"></label>
   <div class="row">
-    <label>For<select name="scope">${options(scopeOptions(ref, "Every hero"), v.scope)}</select></label>
+    <label>For<select name="scope">${options(scopeOptions(ref, "Any hero"), v.scope)}</select></label>
     <label>Target %<input type="number" name="target_pct" min="1" max="100" value="${v.target_pct}" required></label>
     <label>Status<select name="status">${options(STATUS, v.status)}</select></label>
   </div>

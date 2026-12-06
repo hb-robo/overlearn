@@ -3,7 +3,8 @@
 // link in SOURCES was checked to resolve to the paper (or its record) when
 // it was added; keep it that way when adding one.
 import { html, raw } from "../lib/html.js";
-import { GRADE_ICONS, ROLE_ICONS } from "../icons.js";
+import { GRADE_ICONS } from "../icons.js";
+import { goalItem, goalKey, goalPanel } from "./goal-bits.js";
 import { mapThumb, meter, modeIcon, page, portrait, tok } from "./layout.js";
 
 // key -> citation. url is a DOI or a stable record (PubMed, publisher,
@@ -123,14 +124,13 @@ async function firstRun(ctx) {
   const db = ctx.db;
   const ids = [ctx.user.id, ctx.game.id];
   const [goal, counts, toReview] = await Promise.all([
-    db.prepare("SELECT title, scope_ref FROM goals WHERE user_id = ? AND game_id = ? AND status = 'active' AND archived_at IS NULL ORDER BY created_at LIMIT 1").bind(...ids).first(),
+    db.prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND status = 'active' AND archived_at IS NULL ORDER BY created_at LIMIT 1").bind(...ids).first(),
     db.prepare(`SELECT (SELECT COUNT(*) FROM matches WHERE user_id = ?1 AND game_id = ?2) AS games,
       (SELECT COUNT(*) FROM goals WHERE user_id = ?1 AND game_id = ?2 AND archived_at IS NULL) AS goals,
       (SELECT COUNT(*) FROM cues WHERE user_id = ?1 AND game_id = ?2 AND archived_at IS NULL) AS cues`).bind(...ids).first(),
     db.prepare("SELECT id FROM matches WHERE user_id = ? AND game_id = ? AND reviewed_at IS NULL ORDER BY played_at DESC LIMIT 1").bind(...ids).first(),
   ]);
   const ref = await ctx.ref();
-  const scope = goal ? (goal.scope_ref ? `on ${ref.name(goal.scope_ref)}` : "on every hero") : "";
   const step = (done, current, title, detail, action) => html`<li class="fr-step${done ? " done" : current ? " now" : ""}">
     <span class="fr-mark" aria-hidden="true">${done ? raw(GRADE_ICONS.applied) : ""}</span>
     <span class="fr-body"><b>${title}</b><span class="small">${detail}</span>${current && action}</span>
@@ -141,7 +141,7 @@ async function firstRun(ctx) {
     <h1>Your first game</h1>
     <p class="sub lg">Three steps to the first full loop. This list goes away after your first review; Home then shows the goal and what's waiting.</p>
     <ol class="fr-steps">
-      ${step(!!goal, !goal, "Pick one goal", goal ? `${goal.title} · ${scope}` : "Something you do every game and can count in the replay.", html`<a class="btn" href="/start">Pick a goal</a>`)}
+      ${step(!!goal, !goal, "Pick one goal", goal ? `${goal.title} · ${goalKey(ref, goal).replace(/^Goal /, "")}` : "Something you do every game and can count in the replay.", html`<a class="btn" href="/start">Pick a goal</a>`)}
       ${step(logged, !!goal && !logged, "Play a game, then quick log it", "Map, the heroes you played, and the replay code if you have it. In Overwatch the code is under Career Profile, History, Replays.", html`<a class="btn" href="/log">Log a game</a>`)}
       ${step(false, logged, "Review it in the replay", "Count your goal and write one lesson. About 10 minutes the first time.", toReview && html`<a class="btn" href="/games/${toReview.id}/review">Review it</a>`)}
     </ol>
@@ -152,15 +152,7 @@ async function firstRun(ctx) {
       <a href="/profile/cues"><span class="num cue">${counts.cues}</span><b>Cues</b><span class="small muted">Cues come out of reviews. Your first review writes the first one.</span></a>
     </div>
   </div>
-  <aside class="hero-card">
-    <div class="hc-h"><span class="eyebrow">Before you queue</span></div>
-    ${goal ? html`<div class="hc-item goal">
-      <span class="hc-k">Goal ${scope}</span>
-      <span class="hc-t">${goal.title}</span>
-      <span class="tiny faint">not counted yet · the bar fills as you review games</span>
-    </div>` : html`<p class="small muted" style="margin:0">No goal yet. <a href="/start">Pick one thing to practice.</a></p>`}
-    <p class="small muted" style="margin:0;padding-top:12px;border-top:1px solid var(--line)">Your cues will stay out of sight here. The game brings them up, and you grade them in the replay.</p>
-  </aside>
+  <aside class="hero-card">${goalPanel(ref, { goals: goal ? [{ ...goal, games: 0, correct: 0, total: 0 }] : [] }, { demo: true, emptyHref: "/start" })}</aside>
 </section>`;
 }
 
@@ -172,19 +164,21 @@ function homeArt(ref) {
   const face = (slug, cls = "") => (ref ? portrait(ref, id(ref.heroes, slug), cls) : "");
   const map = (slug, cls = "") => (ref ? mapThumb(ref, id(ref.maps, slug), cls) : "");
   const mode = (slug) => (ref ? modeIcon(ref, id(ref.modes, slug)) : "");
-  return { face, map, mode };
+  return { ref, id, face, map, mode };
 }
 
-// "Any hero": the three role icons in a portrait-sized square.
-const anyHero = html`<span class="portrait any-sq" aria-hidden="true">${raw(ROLE_ICONS.tank + ROLE_ICONS.damage + ROLE_ICONS.support)}</span>`;
+// The goals in the home page's "Before you queue" example. Rendered by the
+// same goalPanel as /log, so the example can't drift from the real panel.
+const demoGoals = (art) => [
+  { title: "Get to cover before every reload", scope_kind: "all", scope_ref: null, games: 5, correct: 14, total: 20, target_pct: 80 },
+  { title: "Sleep only a dive or an ultimate", scope_kind: "hero", scope_ref: art.id(art.ref.heroes, "ana"), games: 3, correct: 9, total: 15, target_pct: 70 },
+];
 
 // A small example under each step, built from the app's own pieces.
 function stepDemos(art) {
   const grade = (g, label, on) => html`<span class="hd-grade gr-${g}${on ? " on" : ""}" title="${label}">${raw(GRADE_ICONS[g])}</span>`;
   return [
-    html`<div class="hd">
-  <span class="hd-goal">${anyHero}<span><span class="hd-k goal">Goal on any hero</span><span class="hd-t">Get to cover before every reload</span></span></span>
-</div>`,
+    html`<div class="hd">${art.ref && goalItem(art.ref, { title: "Get to cover before every reload", scope_kind: "all", scope_ref: null }, { note: "not counted yet" })}</div>`,
     html`<div class="hd hd-game">
   <span class="hd-map">${art.map("circuit-royal", "lg")}<span><b>Circuit Royal</b><span class="tiny muted">${art.mode("escort")}Escort · Competitive</span></span></span>
   <span class="hd-heroes"><span class="hd-hero">${art.face("ana", "sm")}Ana <span class="ptag">ATT</span></span><span class="hd-hero">${art.face("kiriko", "sm")}Kiriko <span class="ptag">DEF</span></span></span>
@@ -212,28 +206,7 @@ export async function home(ctx) {
       <a class="btn" href="#how">See how it works</a>
     </div>
   </div>
-  <aside class="hero-card" aria-label="Example: the goals you take into a match">
-    <div class="hc-h"><span class="eyebrow">Before you queue</span><span class="small faint">Any hero</span></div>
-    <div class="hc-item goal hc-face">
-      ${art.face("ana") || html`<span class="portrait empty" aria-hidden="true"></span>`}
-      <div>
-        <span class="hc-k">Goal on Ana</span>
-        <span class="hc-t">Sleep only a dive or an ultimate</span>
-        <div class="small">${meter(9, 15, 70)}</div>
-        <span class="tiny faint">last 3 games · used instead of the other goal when you play Ana</span>
-      </div>
-    </div>
-    <div class="hc-item goal hc-face">
-      ${anyHero}
-      <div>
-        <span class="hc-k">Goal on any hero</span>
-        <span class="hc-t">Get to cover before every reload</span>
-        <div class="small">${meter(14, 20, 80)}</div>
-        <span class="tiny faint">last 5 games</span>
-      </div>
-    </div>
-    <p class="small muted" style="margin:0;padding-top:12px;border-top:1px solid var(--line)">Your cues stay out of sight here. The game brings them up, and you grade them in the replay.</p>
-  </aside>
+  <aside class="hero-card" aria-label="Example: the goals you take into a match">${art.ref && goalPanel(art.ref, { goals: demoGoals(art) }, { demo: true })}</aside>
 </section>`}
 
 <section class="home-sec" id="how">

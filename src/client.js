@@ -556,9 +556,7 @@ export function client() {
       const has = form.querySelector("[data-sharpen-has]");
       const none = form.querySelector("[data-sharpen-none]");
       if (has) has.hidden = !any;
-      for (const g of gaps) g.hidden = g.dataset.gap !== value;
-      const k0 = panel.querySelector(".pq-k");
-      if (k0) k0.hidden = !any;
+      if (none) none.hidden = any;
     }
     form.addEventListener("change", (e) => {
       const row = e.target.closest("[data-cue-row]");
@@ -613,22 +611,16 @@ export function client() {
       get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
       set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} },
     };
-    const goals = [...panel.querySelectorAll(".pq-goal")];
+    const goals = [...panel.querySelectorAll(".goal-item")];
+    const who = panel.querySelector("[data-pq-who]");
     const gaps = [...panel.querySelectorAll("[data-gap]")];
     const radios = [...panel.querySelectorAll("input[name=pq_hero]")];
     function show(value) {
       for (const r of radios) r.closest("label").classList.toggle("on", r.value === value);
-      let any = false;
-      for (const g of goals) {
-        const on = g.dataset.for.split(" ").includes(value);
-        g.hidden = !on;
-        any = any || on;
-      }
+      for (const g of goals) g.hidden = !g.dataset.for.split(" ").includes(value);
       for (const g of gaps) g.hidden = g.dataset.gap !== value;
-      const k0 = panel.querySelector(".pq-k");
-      if (k0) k0.hidden = !any;
-      const k = panel.querySelector(".pq-k");
-      if (k) k.textContent = goals.filter((g) => !g.hidden).length > 1 ? "Goals" : "Goal";
+      const r = radios.find((x) => x.value === value);
+      if (who && r) who.textContent = r.closest("label").dataset.name;
     }
     const saved = store.get("pq-hero");
     const start = radios.find((r) => r.value === saved);

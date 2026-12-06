@@ -4,9 +4,10 @@
 import { html } from "../lib/html.js";
 import { cuesTable } from "./cues.js";
 import { gamesTable } from "./games.js";
-import { heroFace, heroName, mapImage, meter, modeIcon, page } from "./layout.js";
+import { heroFace, mapImage, modeIcon, page } from "./layout.js";
 import { stackName } from "./log.js";
 import { banner, tabNav } from "./profile.js";
+import { goalsTable } from "./goal-bits.js";
 
 const WHO = { display_name: "Kestrel", username: "kestrel", twitch: null, banner_goal: "Reach Master on support" };
 const ACCOUNT = {
@@ -35,11 +36,6 @@ const CUES = [
   { if: { scope: "As Ana, vs. Sojourn" }, then_text: "break line of sight before peeking while her rail is charged", missed: 2, late: 1, applied: 5, automatic: 6, next: "8 Dec" },
 ];
 
-const hero = (ref, name) => {
-  const h = ref.heroes.find((x) => x.name === name);
-  return h ? heroName(ref, h.id) : name;
-};
-
 const face = (ref, name) => {
   const h = ref.heroes.find((x) => x.name === name);
   return h ? heroFace(ref, h.id) : name;
@@ -59,11 +55,14 @@ function games(ref) {
 }
 
 function goals(ref) {
-  return html`<p class="sub">Process goals, counted correct out of total each game.</p>
-<table><thead><tr><th>Goal</th><th>Scope</th><th>Status</th><th class="r">Games</th><th style="width:180px">All-time vs target</th></tr></thead><tbody>
-${GOALS.map(([t, scope, status, n, c, tot, target]) => html`<tr><td>${t}</td><td>${ref.heroes.some((h) => h.name === scope) ? hero(ref, scope) : scope}</td>
-<td><span class="tag ${status === "active" ? "accent" : ""}">${status}</span></td><td class="r num">${n}</td><td>${meter(c, tot, target)}</td></tr>`)}
-</tbody></table>`;
+  const scope = (name) => {
+    const h = ref.heroes.find((x) => x.name === name);
+    if (h) return { scope_kind: "hero", scope_ref: h.id };
+    const g = ref.groups.find((x) => x.name === name);
+    return g ? { scope_kind: "group", scope_ref: g.id } : { scope_kind: "all", scope_ref: null };
+  };
+  const rows = GOALS.map(([title, name, status, games, correct, total, target_pct]) => ({ title, status, games, correct, total, target_pct, ...scope(name) }));
+  return html`<p class="sub">Process goals, counted correct out of total each game.</p>${goalsTable(ref, rows, { link: false })}`;
 }
 
 function cues() {
