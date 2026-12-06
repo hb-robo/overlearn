@@ -25,7 +25,7 @@ const HASH = await hashPassword(PASSWORD, 1000);
 
 function setup(extraEnv = {}) {
   const db = migratedDb();
-  db.prepare("INSERT INTO users (id, email, display_name, tz, track_results) VALUES (?, ?, ?, ?, ?)").run(
+  db.prepare("INSERT INTO users (id, email, display_name, tz, track_results, is_admin) VALUES (?, ?, ?, ?, ?, 1)").run(
     "01JZERO0000000000000000000", "zero@example.com", "Zero", "America/New_York", 0,
   );
   const env = { DB: d1(db), OWNER_PASSWORD_HASH: HASH, ...extraEnv };
@@ -1006,4 +1006,62 @@ test("group size: logged, carried to the next log, shown with queue and format",
   assert.match(r.text, /<td class="queue"><b class="q-competitive">Competitive<\/b><span>5v5 role queue<span class="stack"><svg class="si"[\s\S]*?<\/svg>Trio<\/span><\/span><\/td>/);
   r = await req("/log", { method: "POST", form: logForm({ stack_size: "9", played_at: "2026-12-03T22:15" }) });
   assert.equal(db.prepare("SELECT stack_size FROM matches ORDER BY played_at DESC").get().stack_size, null, "out of range is dropped");
+});
+
+// A second account, signed in straight through a session row (password
+// login only knows the owner).
+async function asOther(s) {
+  const { startSession } = await import("../src/lib/auth.js");
+  s.db.prepare("INSERT INTO users (id, email, display_name, tz) VALUES (?, ?, ?, ?)").run("01JOTHER000000000000000000", "other@example.com", "Other", "UTC");
+  const cookie = (await startSession(s.env, "01JOTHER000000000000000000")).split(";")[0];
+  return async (path, { method = "GET", form } = {}) => {
+    const headers = { cookie };
+    let body;
+    if (form) {
+      body = new URLSearchParams(form);
+      headers["content-type"] = "application/x-www-form-urlencoded";
+      headers.origin = ORIGIN;
+    }
+    const res = await worker.fetch(new Request(ORIGIN + path, { method, headers, body, redirect: "manual" }), s.env);
+    return { status: res.status, location: res.headers.get("location"), text: await res.text() };
+  };
+}
+
+test("accounts only see their own games, goals, cues and check-ins", async () => {
+  const s = await signedIn();
+  let r = await s.req("/goals/new", { method: "POST", form: { title: "Team check before every engagement", scope: "", target_pct: "80", status: "active" } });
+  const goalId = r.location.split("/goals/")[1];
+  r = await s.req("/log", { method: "POST", form: logForm() });
+  const gameId = r.location.split("saved=")[1];
+  r = await s.req("/cues/new", { method: "POST", form: { me_ref: heroId("Wuyang"), enemy_ref: heroId("Orisa"), then_text: "stay behind cover", state: "learning" } });
+  const cueId = (s.db.prepare("SELECT id FROM cues LIMIT 1").get() ?? {}).id;
+  assert.match((await s.req(`/games/${gameId}/review`)).text, /data-tally="hit"[^>]*hidden>/, "tally buttons wait for /app.js");
+  const other = await asOther(s);
+  for (const path of [`/games/${gameId}`, `/games/${gameId}/edit`, `/games/${gameId}/review`, `/goals/${goalId}`, `/goals/${goalId}/edit`]) {
+    assert.equal((await other(path)).status, 404, path);
+  }
+  assert.ok(cueId, "cue saved");
+  assert.equal((await other(`/cues/${cueId}`)).status, 404);
+  assert.equal((await other(`/cues/${cueId}/edit`)).status, 404);
+  assert.equal((await other(`/games/${gameId}/delete`, { method: "POST", form: {} })).status, 404);
+  assert.equal((await other(`/goals/${goalId}/edit`, { method: "POST", form: { title: "mine now", scope: "", target_pct: "80", status: "active" } })).status, 404);
+  assert.ok(s.db.prepare("SELECT 1 FROM matches WHERE id = ?").get(gameId), "the other account can't delete it");
+  assert.equal(s.db.prepare("SELECT title FROM goals WHERE id = ?").get(goalId).title, "Team check before every engagement");
+  // Their own lists are empty, not the owner's.
+  r = await other("/profile");
+  assert.equal(r.status, 200);
+  assert.doesNotMatch(r.text, /Busan/);
+  r = await other("/profile/goals");
+  assert.doesNotMatch(r.text, /Team check before every engagement/);
+});
+
+test("only admins edit the patch list; custom hero groups stay with their owner", async () => {
+  const s = await signedIn();
+  const other = await asOther(s);
+  assert.equal((await other("/reference/patches", { method: "POST", form: { version: "2030-01-01", title: "x" } })).status, 404);
+  assert.doesNotMatch((await other("/reference/patches")).text, /action="\/reference\/patches"/);
+  const gameId = s.db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  s.db.prepare("INSERT INTO hero_groups (id, owner_id, game_id, kind, name) VALUES (?, ?, ?, 'custom', ?)").run("01JGROUP000000000000000000", "01JZERO0000000000000000000", gameId, "Zero's dive picks");
+  assert.match((await s.req("/goals/new")).text, /Zero&#39;s dive picks/);
+  assert.doesNotMatch((await other("/goals/new")).text, /Zero&#39;s dive picks/);
 });

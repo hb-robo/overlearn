@@ -1,11 +1,13 @@
 // Overlearn Worker entry: a small router over server-rendered pages. SQL
 // lives in src/data/, pages in src/pages/.
 //
-// Access (single owner, no user system yet):
-// - Signed in (OWNER_PASSWORD_HASH login): everything.
-// - Signed out: home, methods, reference pages, and /profile, which then
-//   shows a made-up example player (src/pages/example.js). The owner's own
-//   games, goals, cues and check-ins are never shown signed out.
+// Access:
+// - "user": any signed-in account, and only ever its own rows (every load
+//   by id filters on user_id; someone else's id is a 404).
+// - "admin": users.is_admin, for game-wide data such as the patch list.
+// - "public": home, methods, reference pages, and /profile, which signed
+//   out shows a made-up example player (src/pages/example.js). Nobody's
+//   games, goals, cues or check-ins are shown signed out.
 import { GAMES } from "./games/index.js";
 import { currentUser } from "./lib/auth.js";
 import { html } from "./lib/html.js";
@@ -28,8 +30,7 @@ import { serveAsset } from "./assets.js";
 import { watchPatches } from "./data/patch-watch.js";
 
 const ID = "([0-9A-Z]{26})";
-// [method, path pattern, handler, access]: "public" = no login needed,
-// "owner" = login.
+// [method, path pattern, handler, access]: "public", "user" or "admin".
 const ROUTES = [
   ["GET", "/", about.home, "public"],
   ["GET", "/methods", about.methods, "public"],
@@ -38,55 +39,55 @@ const ROUTES = [
   ["GET", "/reference/maps", reference.maps, "public"],
   ["GET", "/reference/modes", reference.modes, "public"],
   ["GET", "/reference/patches", patches.list, "public"],
-  ["POST", "/reference/patches", patches.save, "owner"],
-  ["GET", `/reference/patches/${ID}/edit`, patches.list, "owner"],
-  ["POST", `/reference/patches/${ID}/edit`, patches.save, "owner"],
-  ["POST", `/reference/patches/${ID}/confirm`, patches.confirm, "owner"],
-  ["POST", `/reference/patches/${ID}/delete`, patches.remove, "owner"],
+  ["POST", "/reference/patches", patches.save, "admin"],
+  ["GET", `/reference/patches/${ID}/edit`, patches.list, "admin"],
+  ["POST", `/reference/patches/${ID}/edit`, patches.save, "admin"],
+  ["POST", `/reference/patches/${ID}/confirm`, patches.confirm, "admin"],
+  ["POST", `/reference/patches/${ID}/delete`, patches.remove, "admin"],
   ["GET", "/login", login.form, "public"],
   ["POST", "/login", login.submit, "public"],
   ["POST", "/logout", login.logout, "public"],
-  ["GET", "/log", log.show, "owner"],
-  ["POST", "/log", log.save, "owner"],
+  ["GET", "/log", log.show, "user"],
+  ["POST", "/log", log.save, "user"],
   ["GET", "/profile", profile.gamesTab, "public"],
   ["GET", "/profile/goals", profile.goalsTab, "public"],
   ["GET", "/profile/cues", profile.cuesTab, "public"],
-  ["GET", "/profile/checkins", profile.checkinsTab, "owner"],
-  ["GET", "/settings", settings.show, "owner"],
-  ["POST", "/settings/profile", settings.saveProfile, "owner"],
-  ["POST", "/settings/tracking", settings.saveTracking, "owner"],
-  ["POST", "/settings/accounts", settings.addHandle, "owner"],
-  ["POST", `/settings/accounts/${ID}/show`, settings.showHandle, "owner"],
-  ["POST", `/settings/accounts/${ID}/remove`, settings.removeHandle, "owner"],
-  ["POST", `/settings/accounts/${ID}/refresh`, settings.refreshHandle, "owner"],
-  ["POST", `/settings/accounts/${ID}/pick`, settings.pickHandle, "owner"],
-  ["GET", `/media/accounts/${ID}/(?:avatar|namecard|candidate/\\d{1,2}|rank/(?:tank|damage|support|open)|role/open)`, settings.media, "owner"],
+  ["GET", "/profile/checkins", profile.checkinsTab, "user"],
+  ["GET", "/settings", settings.show, "user"],
+  ["POST", "/settings/profile", settings.saveProfile, "user"],
+  ["POST", "/settings/tracking", settings.saveTracking, "user"],
+  ["POST", "/settings/accounts", settings.addHandle, "user"],
+  ["POST", `/settings/accounts/${ID}/show`, settings.showHandle, "user"],
+  ["POST", `/settings/accounts/${ID}/remove`, settings.removeHandle, "user"],
+  ["POST", `/settings/accounts/${ID}/refresh`, settings.refreshHandle, "user"],
+  ["POST", `/settings/accounts/${ID}/pick`, settings.pickHandle, "user"],
+  ["GET", `/media/accounts/${ID}/(?:avatar|namecard|candidate/\\d{1,2}|rank/(?:tank|damage|support|open)|role/open)`, settings.media, "user"],
   ["GET", "/media/(heroes|maps|modes|roles)/[a-z0-9-]{1,40}", reference.image, "public"],
   ["GET", "/games", profile.legacy("games"), "public"],
-  ["GET", `/games/${ID}`, games.show, "owner"],
-  ["GET", `/games/${ID}/edit`, log.editForm, "owner"],
-  ["POST", `/games/${ID}/edit`, log.editSave, "owner"],
-  ["GET", `/games/${ID}/review`, review.form, "owner"],
-  ["POST", `/games/${ID}/review`, review.save, "owner"],
-  ["POST", `/games/${ID}/delete`, games.remove, "owner"],
+  ["GET", `/games/${ID}`, games.show, "user"],
+  ["GET", `/games/${ID}/edit`, log.editForm, "user"],
+  ["POST", `/games/${ID}/edit`, log.editSave, "user"],
+  ["GET", `/games/${ID}/review`, review.form, "user"],
+  ["POST", `/games/${ID}/review`, review.save, "user"],
+  ["POST", `/games/${ID}/delete`, games.remove, "user"],
   ["GET", "/goals", profile.legacy("goals"), "public"],
-  ["GET", "/goals/new", goals.form, "owner"],
-  ["POST", "/goals/new", goals.save, "owner"],
-  ["GET", `/goals/${ID}`, goals.show, "owner"],
-  ["GET", `/goals/${ID}/edit`, goals.form, "owner"],
-  ["POST", `/goals/${ID}/edit`, goals.save, "owner"],
+  ["GET", "/goals/new", goals.form, "user"],
+  ["POST", "/goals/new", goals.save, "user"],
+  ["GET", `/goals/${ID}`, goals.show, "user"],
+  ["GET", `/goals/${ID}/edit`, goals.form, "user"],
+  ["POST", `/goals/${ID}/edit`, goals.save, "user"],
   ["GET", "/cues", profile.legacy("cues"), "public"],
-  ["GET", "/cues/new", cues.form, "owner"],
-  ["POST", "/cues/new", cues.save, "owner"],
-  ["GET", `/cues/${ID}`, cues.show, "owner"],
-  ["GET", `/cues/${ID}/edit`, cues.form, "owner"],
-  ["POST", `/cues/${ID}/edit`, cues.save, "owner"],
-  ["GET", "/checkins", profile.legacy("checkins"), "owner"],
-  ["GET", "/checkins/new", checkins.form, "owner"],
-  ["POST", "/checkins/new", checkins.save, "owner"],
-  ["GET", `/checkins/${ID}/edit`, checkins.form, "owner"],
-  ["POST", `/checkins/${ID}/edit`, checkins.save, "owner"],
-  ["POST", `/checkins/${ID}/delete`, checkins.remove, "owner"],
+  ["GET", "/cues/new", cues.form, "user"],
+  ["POST", "/cues/new", cues.save, "user"],
+  ["GET", `/cues/${ID}`, cues.show, "user"],
+  ["GET", `/cues/${ID}/edit`, cues.form, "user"],
+  ["POST", `/cues/${ID}/edit`, cues.save, "user"],
+  ["GET", "/checkins", profile.legacy("checkins"), "user"],
+  ["GET", "/checkins/new", checkins.form, "user"],
+  ["POST", "/checkins/new", checkins.save, "user"],
+  ["GET", `/checkins/${ID}/edit`, checkins.form, "user"],
+  ["POST", `/checkins/${ID}/edit`, checkins.save, "user"],
+  ["POST", `/checkins/${ID}/delete`, checkins.remove, "user"],
 ].map(([method, path, handler, access]) => ({ method, re: new RegExp(`^${path}$`), handler, access }));
 
 function match(method, pathname) {
@@ -135,6 +136,7 @@ export default {
         if (request.method !== "GET") return new Response("Log in first.", { status: 401 });
         return redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
       }
+      if (route.access === "admin" && !signed.is_admin) return new Response("Not found", { status: 404 });
       // Public pages (home, methods, reference) get the game too when one is
       // seeded; everything else requires it.
       ctx.game = await currentGame(env.DB, env.GAME_SLUG);
@@ -144,7 +146,7 @@ export default {
       if (ctx.game) {
         ctx.gameModule = GAMES[ctx.game.slug];
         let ref;
-        ctx.ref = () => (ref ??= loadRef(env.DB, ctx.game.id, ctx.gameModule));
+        ctx.ref = () => (ref ??= loadRef(env.DB, ctx.game.id, ctx.gameModule, signed?.id ?? null));
       }
       return await route.handler(ctx);
     } catch (e) {
