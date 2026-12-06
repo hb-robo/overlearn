@@ -433,6 +433,56 @@ table.cues td a.stretch { color: var(--text); }
   table.cues td:nth-child(3) { margin-top: 6px; }
   table.cues td:nth-child(4) { margin-top: 6px; text-align: right; }
 }
+/* review as rows (mockup C) */
+form.review { display: flex; flex-direction: column; gap: 18px; }
+.rv-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
+.rv-code { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+.rv-code input { width: 130px; height: 38px; }
+.rv-cols { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+.rv-main { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.rv-side { flex: 1 1 240px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 16px; }
+.rv-side .marks { flex-direction: column; gap: 4px; }
+.rv-sec { display: flex; flex-direction: column; gap: 8px; }
+.rv-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.rv-rows { background: var(--panel); border-radius: 8px; }
+.rv-rows > * + * { border-top: 1px solid var(--line); }
+.rv-rows .goal-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto 56px; gap: 6px 14px; align-items: center; padding: 10px 14px; border-top: 0; }
+.rv-rows > .goal-row + .goal-row { border-top: 1px solid var(--line); }
+.goal-row .gr-hero { font-size: 14px; }
+.goal-row .gr-title { font-weight: 600; }
+.goal-row .gr-note, .goal-row .split { grid-column: 1 / -1; }
+.goal-row .gr-note[open] summary { margin-bottom: 6px; }
+.counts { display: flex; align-items: center; gap: 6px; }
+.counts input { width: 48px; height: 34px; text-align: center; font: 15px var(--mono); background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; color: var(--text); -moz-appearance: textfield; }
+.counts input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.rv-rows .ratio { font-size: 15px; min-width: 0; }
+.rv-rows .cue-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; padding: 10px 14px; border-top: 0; }
+.rv-rows > .cue-row + .cue-row { border-top: 1px solid var(--line); }
+.cue-row .cr-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cue-row [data-narrow] { grid-column: 1 / -1; }
+.grades-seg label { width: 40px; height: 34px; padding: 0; justify-content: center; }
+.gi { width: 16px; height: 16px; flex: none; }
+.glegend-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--muted); }
+.glegend-list li { display: flex; gap: 8px; align-items: flex-start; }
+.glegend-list li .gi { margin-top: 2px; }
+.glegend-list b { color: var(--text); font-weight: 600; }
+.gr-missed .gi { color: var(--bad); } .gr-late .gi { color: var(--late); } .gr-applied .gi { color: var(--text); } .gr-automatic .gi { color: var(--good); } .gr-not_seen .gi { color: var(--faint); }
+.grades-seg label .gi { color: var(--muted); }
+.grades-seg label:hover .gi { color: var(--text); }
+.grades-seg label.gr-missed:has(input:checked) .gi { color: var(--bad); }
+.grades-seg label.gr-late:has(input:checked) .gi { color: var(--late); }
+.grades-seg label.gr-applied:has(input:checked) .gi { color: var(--text); }
+.grades-seg label.gr-automatic:has(input:checked) .gi { color: var(--good); }
+.grades-seg label.gr-not_seen:has(input:checked) .gi { color: var(--muted); }
+.if-row { display: flex; gap: 10px; align-items: flex-start; }
+.if-row > .cue-k, .if-row > label.cue-k { flex: 0 0 40px; font-weight: 600; font-size: 14px; padding-top: 8px; }
+.if-row .field { flex: 1; }
+.ifgroups.chipsel { flex: 1; display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ifgroups .ifgroup { display: contents; }
+.ifgroups .ifgroup + .ifgroup::before { content: ""; width: 1px; height: 22px; background: var(--line-2); margin: 0 4px; }
+.ifgroups label { height: 34px; padding: 0 12px; }
+@media (max-width: 640px) { .rv-rows .goal-row { grid-template-columns: minmax(0, 1fr) auto; } .rv-rows .goal-row .what { grid-column: 1 / -1; } }
+.lesson > details > summary.btn { align-self: flex-start; }
 /* The first row under a section heading doesn't need its own rule. */
 .panel-h + .goal-row, .panel-h + .cue-row, .panel-h + .opt, .panel-h + .card { border-top: 0; }
 /* Color roles shared by the app and the home previews: the If/Then keys

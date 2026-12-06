@@ -1,7 +1,7 @@
-// Self VOD review, laid out as in the game log sketch: A goals (counts with
-// - / + steppers and a note), B cues that came up (one grade each), C the
-// lesson (write a new cue from this game's heroes, map and lobby, or sharpen
-// one you graded), then Mark reviewed.
+// Self VOD review, as rows: goals (one row per hero: correct / total and a
+// note behind a toggle), cues that came up (one row each, graded with an
+// icon strip), the lesson (If chips in one wrapping row plus a Then, or
+// sharpen a cue you graded), then Mark reviewed. Progress sits beside it.
 import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime } from "../lib/time.js";
@@ -12,15 +12,29 @@ import { mentions } from "../lib/match.js";
 import { cueScope, cueSentence, cueSource, lessonSummary, scopePhrase } from "./cue-bits.js";
 import { errorBox, heroName, page, partTags } from "./layout.js";
 import { moodText } from "./mood.js";
+import { GRADE_ICONS } from "../icons.js";
+
+const GRADE_HINT = {
+  missed: "only saw it in the VOD",
+  late: "remembered too late or half did it",
+  applied: "did it, had to think",
+  automatic: "did it without thinking",
+  not_seen: "never happened; the schedule doesn't move",
+};
 
 const GRADE_ORDER = { missed: 0, late: 1, not_seen: 2, applied: 3, automatic: 4 };
 
-function panel(letter, title, aside, body) {
-  return html`<section class="panel">
-  <div class="panel-h"><span class="num-tag">${letter}</span><h2>${title}</h2>${aside ? html`<span class="aside">${aside}</span>` : ""}</div>
+function panel(title, aside, body) {
+  return html`<section class="rv-sec">
+  <div class="rv-h"><h2>${title}</h2>${aside ? html`<span class="aside">${aside}</span>` : ""}</div>
   ${body}
 </section>`;
 }
+
+// One grade button: the icon, with the name for screen readers and as a
+// tooltip.
+const gradeChip = (name, g, on) =>
+  html`<label class="gr-${g.value}" title="${g.label}"><input type="radio" name="${name}" value="${g.value}"${on ? raw(" checked") : ""} data-toggleable>${raw(GRADE_ICONS[g.value])}<span class="vh">${g.label}</span></label>`;
 
 const chip = (name, value, label, on, { type = "radio", toggle = true } = {}) =>
   html`<label><input type="${type}" name="${name}" value="${value}"${on ? raw(" checked") : ""}${toggle && type === "radio" ? raw(" data-toggleable") : ""}>${label}</label>`;
@@ -120,21 +134,20 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
     const t = values?.goals?.[h.id]?.total ?? h.total ?? 0;
     const note = values?.goals?.[h.id]?.note ?? h.note ?? "";
     return html`<div class="goal-row" data-goal-row>
+  <span class="gr-hero">${heroName(ref, h.hero_id)}${partTags(ref, h.parts)}</span>
   <div class="what">
-    <span class="small muted">${heroName(ref, h.hero_id)}${partTags(ref, h.parts)}</span>
-    ${g ? html`<span style="font-size:16px;font-weight:600">${g.title}</span>` : html`<span class="faint">No goal for this hero.</span>`}
+    ${g ? html`<span class="gr-title">${g.title}</span>` : html`<span class="faint">No goal for this hero.</span>`}
     ${g?.success_text && html`<span class="small"><span class="ok-t">success</span> ${g.success_text}</span>`}
     ${g?.failure_text && html`<span class="small"><span class="fail-t">failure</span> ${g.failure_text}</span>`}
     <details class="small"${g ? "" : raw(" open")}><summary class="linkish">${g ? "Change goal" : "Pick a goal"}</summary>
       <select class="field sm" name="goal_${h.id}" style="margin-top:6px;max-width:100%">${options(goalOpts, h.goal_id ?? "")}</select>
     </details>
   </div>
-  <div class="steppers">
-    <div class="stepper">correct<div><button type="button" class="jsonly" data-step="-1" aria-label="One fewer correct">−</button><input type="number" min="0" name="c_${h.id}" value="${c}" inputmode="numeric" aria-label="Correct" data-c><button type="button" class="jsonly" data-step="1" aria-label="One more correct">+</button></div></div>
-    <div class="stepper">total<div><button type="button" class="jsonly" data-step="-1" aria-label="One fewer attempt">−</button><input type="number" min="0" name="t_${h.id}" value="${t}" inputmode="numeric" aria-label="Total" data-t><button type="button" class="jsonly" data-step="1" aria-label="One more attempt">+</button></div></div>
-    <span class="ratio" data-ratio>${t ? `${Math.round((100 * c) / t)}%` : "—"}</span>
-  </div>
-  <input class="field" name="note_${h.id}" value="${note}" placeholder="Note on this goal (optional): what made the misses misses?" aria-label="Note on this goal" data-note>
+  <div class="counts"><input type="number" min="0" name="c_${h.id}" value="${c}" inputmode="numeric" aria-label="Correct" data-c><span class="faint">/</span><input type="number" min="0" name="t_${h.id}" value="${t}" inputmode="numeric" aria-label="Total" data-t></div>
+  <span class="ratio" data-ratio>${t ? `${Math.round((100 * c) / t)}%` : "—"}</span>
+  <details class="gr-note"${note ? raw(" open") : ""}><summary class="linkish">Note</summary>
+    <input class="field" name="note_${h.id}" value="${note}" placeholder="What made the misses misses?" aria-label="Note on this goal" data-note>
+  </details>
   ${g && splitHints(ref, m, h, note, hints.notes[g.id], tz)}
 </div>`;
   });
@@ -146,9 +159,11 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
     const owed = !!gap;
     const r = hints.rates[c.id];
     return html`<div class="cue-row" data-cue-row data-cue="${c.id}" data-shown="${r?.shown ?? 0}" data-came-up="${r?.cameUp ?? 0}">
-  <span class="cue-text">${cueSentence(c)}</span>
-  <div class="row" style="gap:6px">${why.map((w) => html`<span class="why">${w}</span>`)}<span class="tiny muted">${cueSource(c)}</span>${owed ? html`<span class="tag bad">${gap.reason === "widened" ? "owed: scope widened" : "owed from the old tracker"}</span>` : ""}${surfaced.some((s) => s.id === c.id) ? "" : html`<span class="tag">out of scope now</span>`}</div>
-  <div class="seg" role="radiogroup" aria-label="Grade this cue">${GRADES.map((g) => chip(`g_${c.id}`, g.value, g.label, current[c.id] === g.value))}</div>
+  <div class="cr-main">
+    <span class="cue-text">${cueSentence(c)}</span>
+    <div class="row" style="gap:6px">${why.map((w) => html`<span class="why">${w}</span>`)}<span class="tiny muted">${cueSource(c)}</span>${owed ? html`<span class="tag bad">${gap.reason === "widened" ? "owed: scope widened" : "owed from the old tracker"}</span>` : ""}${surfaced.some((s) => s.id === c.id) ? "" : html`<span class="tag">out of scope now</span>`}</div>
+  </div>
+  <div class="seg grades-seg" role="radiogroup" aria-label="Grade this cue">${GRADES.map((g) => gradeChip(`g_${c.id}`, g, current[c.id] === g.value))}</div>
   <div class="dashed" data-narrow${isNarrow(r, current[c.id]) ? "" : raw(" hidden")}>
     <span class="small"><b>May be too narrow.</b> Counting this game, its situation came up in <span data-narrow-text>${r?.cameUp ?? 0} of ${(r?.shown ?? 0) + 1}</span> games where the cue was in play. If the moment happens but looks different from how the cue describes it, rewrite the then so you'd recognize it.</span>
     <button type="button" class="btn sm jsonly" style="align-self:flex-start" data-sharpen="${c.id}">Sharpen it</button>
@@ -164,20 +179,21 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   const stadium = ref.byId.get(m.mode_id)?.slug === "stadium";
   const parts = played.size ? ref.parts.filter((p) => played.has(p.id)) : ref.partsFor(m.map_id, stadium);
   const d = values?.draft ?? { me: heroIds[0], map: "1", part: "", ally: "", enemy: "", then: "" };
-  const group = (title, hint, body) => html`<div class="ifgroup"><div class="t"><b>${title}</b><span>${hint}</span></div><div class="chipsel">${body}</div></div>`;
+  const group = (title, hint, body) => html`<div class="ifgroup" role="group" aria-label="${title} (${hint})">${body}</div>`;
   const gradedHere = cues.filter((c) => current[c.id]).sort((a, b) => GRADE_ORDER[current[a.id]] - GRADE_ORDER[current[b.id]]);
   const lessonMode = values?.lessonMode ?? "new";
   const builder = html`<div class="builder when-new">
-  <span class="small muted"><b class="cue-k">If</b> Pick what the lesson depends on. Leave a row empty to cover any.</span>
-  <div class="ifgroups" data-if>
+  <div class="if-row"><b class="cue-k">If</b>
+  <div class="ifgroups chipsel" data-if>
     ${group("I'm playing", "pick one", heroIds.map((id) => chip("if_me", id, ref.name(id), d.me === id)))}
     ${group("On map", "optional", chip("if_map", "1", `on ${ref.name(m.map_id)}`, d.map === "1", { type: "checkbox" }))}
     ${parts.length ? group("Part", "optional", parts.map((p) => chip("if_part", p.id, p.label, d.part === p.id))) : ""}
     ${allies.length ? group("With", "optional", allies.map((id) => chip("if_ally", id, `with ${ref.name(id)}`, d.ally === id))) : ""}
     ${enemies.length ? group("Against", "optional", enemies.map((id) => chip("if_enemy", id, `vs ${ref.name(id)}`, d.enemy === id))) : ""}
-  </div>
-  <label class="lbl cue-k" for="rv-then">Then</label>
-  <input class="field" id="rv-then" name="then" value="${d.then}" placeholder="clear the high ground on 1st attack" autocomplete="off">
+  </div></div>
+  <span class="tiny muted">Pick your hero, then anything else the lesson depends on.</span>
+  <div class="if-row"><label class="cue-k" for="rv-then">Then</label>
+  <input class="field" id="rv-then" name="then" value="${d.then}" placeholder="clear the high ground on 1st attack" autocomplete="off"></div>
   <span class="small muted jsonly" data-preview></span>
   <div class="dashed" data-goal-nudge${d.me && d.map !== "1" && !d.part && !d.ally && !d.enemy ? "" : raw(" hidden")}><span class="small"><b>This saves as a goal.</b> With only your hero set, nothing in the game triggers it: it applies every game, so you count it correct/total instead of waiting for it to come up. If a goal already covers this hero, the new one queues behind it. Add a map, part, ally or enemy to make it a cue.</span></div>
 </div>`;
@@ -198,26 +214,36 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
 </div>`;
 
   const mark = (ok, label) => html`<span class="${ok ? "ok" : ""}">${ok ? "✓" : "○"} ${label}</span>`;
-  const body = html`<form class="narrow" method="post" action="/games/${m.id}/review" data-review>
-  <div style="display:flex;flex-direction:column;gap:6px">
-    <nav class="crumb" aria-label="Back to"><a href="/log">Log</a> / Self VOD review</nav>
-    <h1 class="sm">${ref.name(m.map_id)}</h1>
-    <span class="small muted"><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${mode}</span>
-    <span class="small muted">${lobby}</span>
+  const legend = html`<ul class="glegend-list">${GRADES.map((g) => html`<li class="gr-${g.value}">${raw(GRADE_ICONS[g.value])}<span><b>${g.label}</b> ${GRADE_HINT[g.value]}</span></li>`)}</ul>`;
+  const body = html`<form class="review" method="post" action="/games/${m.id}/review" data-review>
+  <div class="rv-head">
+    <div style="display:flex;flex-direction:column;gap:4px">
+      <nav class="crumb" aria-label="Back to"><a href="/log">Log</a> / Self VOD review</nav>
+      <h1 class="sm">${ref.name(m.map_id)}</h1>
+      <span class="small muted"><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${mode} · ${lobby}</span>
+    </div>
+    <label class="rv-code">Replay code<input class="field mono" name="replay_code" value="${values?.replay ?? m.replay_code ?? ""}" placeholder="ABC123" autocomplete="off" style="text-transform:uppercase"></label>
   </div>
-  <div class="marks">${mark(done.goals, "goal counts")}${mark(done.cues, "cues graded")}${mark(done.lesson, "lesson")}${m.reviewed_at ? html`<span class="ok">reviewed ${fmtDateTime(m.reviewed_at, tz)}</span>` : ""}</div>
+  <div class="rv-cols">
+  <div class="rv-main">
   ${errorBox(errors)}
   ${notice && html`<div class="notice">${notice}</div>`}
   ${m.tilt && html`<div class="dashed"><span style="font-weight:600;color:var(--accent)">Tilt game</span><span class="small">${m.tilt}</span><span class="tiny muted">Flagged automatically from your check-ins. Only shown here.</span></div>`}
-  <div class="row"><label class="lbl" style="flex:0 1 260px">Replay code<input class="field mono" name="replay_code" value="${values?.replay ?? m.replay_code ?? ""}" placeholder="from the replays tab" autocomplete="off" style="text-transform:uppercase"></label></div>
-  ${panel("A", "Goals", null, goalRows)}
-  ${panel("B", "Cues that came up", null, html`<span class="legend"><b>Missed</b> only saw it in the VOD · <b>Late</b> remembered too late or half did it · <b>Applied</b> did it, had to think · <b>Automatic</b> did it without thinking · <b>Didn't come up</b> the situation never happened, so the schedule doesn't move</span>
-  ${cueRows.length ? cueRows : html`<span class="small muted">No cues match this game's heroes, map, allies or enemies yet.</span>`}`)}
-  ${panel("C", "Lesson", "required · one cue from this map or matchup, or a goal", lessonBody)}
+  ${panel("Goals", null, html`<div class="rv-rows">${goalRows}</div>`)}
+  ${panel("Cues that came up", null, cueRows.length ? html`<div class="rv-rows">${cueRows}</div>` : html`<span class="small muted">No cues match this game's heroes, map, allies or enemies yet.</span>`)}
+  ${panel("Lesson", "required: one new or sharpened cue, or a goal", lessonBody)}
   <div class="finish">
     <button class="btn big" name="action" value="finish" data-finish>Mark reviewed</button>
     <button class="btn" name="action" value="save">Save for later</button>
     <span class="small muted" data-finish-hint>${missing.length ? `Still needed: ${missing.join(", ")}.` : "Ready to save."}</span>
+  </div>
+  </div>
+  <aside class="rv-side">
+    <span class="eyebrow">Progress</span>
+    <div class="marks">${mark(done.goals, "goal counts")}${mark(done.cues, "cues graded")}${mark(done.lesson, "lesson")}${m.reviewed_at ? html`<span class="ok">reviewed ${fmtDateTime(m.reviewed_at, tz)}</span>` : ""}</div>
+    <span class="eyebrow">Grades</span>
+    ${legend}
+  </aside>
   </div>
 </form>`;
   return page(ctx, { title: `Review ${ref.name(m.map_id)}`, body, status: errors.length ? 400 : 200 });
