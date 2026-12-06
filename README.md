@@ -67,7 +67,7 @@ Sessions are rows in `sessions` (the cookie holds a random token, the table
 its SHA-256). Logging out deletes the row; `DELETE FROM sessions` signs every
 browser out.
 
-Deploys run in GitHub Actions: merge to `main` deploys staging, a `v*` tag
-deploys prod. See [docs/ci.md](docs/ci.md) for the flow and the secrets to set.
+Deploys run in GitHub Actions: merge to `main` deploys staging, then prod if
+staging succeeded. See [docs/ci.md](docs/ci.md) for the flow and the secrets to set.
 Pilot domain is `overlearn.hayden.cool`, kept in `APP_ORIGIN` so a later move
 to `overlearn.gg` is one config change.
