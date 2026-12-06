@@ -25,7 +25,7 @@ const HASH = await hashPassword(PASSWORD, 1000);
 
 function setup(extraEnv = {}) {
   const db = migratedDb();
-  db.prepare("INSERT INTO users (id, email, display_name, tz, track_results, is_admin) VALUES (?, ?, ?, ?, ?, 1)").run(
+  db.prepare("INSERT INTO users (id, email, display_name, tz, track_results, is_admin, setup_at) VALUES (?, ?, ?, ?, ?, 1, '2026-01-01T00:00:00Z')").run(
     "01JZERO0000000000000000000", "zero@example.com", "Zero", "America/New_York", 0,
   );
   const env = { DB: d1(db), OWNER_PASSWORD_HASH: HASH, ...extraEnv };
@@ -48,7 +48,7 @@ function setup(extraEnv = {}) {
 
 async function signedIn(extra) {
   const s = setup(extra);
-  const r = await s.req("/login", { method: "POST", form: { password: PASSWORD, next: "/games" } });
+  const r = await s.req("/login/password", { method: "POST", form: { password: PASSWORD, next: "/games" } });
   assert.equal(r.status, 303);
   return s;
 }
@@ -91,10 +91,10 @@ test("signed out: pages redirect to login, posts are refused", async () => {
 
 test("wrong password is refused; right one sets a __Host- HttpOnly cookie", async () => {
   const { req, db } = setup();
-  assert.equal((await req("/login", { method: "POST", form: { password: "nope" } })).status, 401);
-  const r = await req("/login", { method: "POST", form: { password: PASSWORD, next: "//evil.example" } });
+  assert.equal((await req("/login/password", { method: "POST", form: { password: "nope" } })).status, 401);
+  const r = await req("/login/password", { method: "POST", form: { password: PASSWORD, next: "//evil.example" } });
   assert.equal(r.status, 303);
-  assert.equal(r.location, "/log");
+  assert.equal(r.location, "/");
   assert.match(r.setCookie, /^__Host-overlearn-session=[\w-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax/);
   // Only the hash of the token is stored.
   const row = db.prepare("SELECT token_hash FROM sessions").get();
@@ -1012,7 +1012,7 @@ test("group size: logged, carried to the next log, shown with queue and format",
 // login only knows the owner).
 async function asOther(s) {
   const { startSession } = await import("../src/lib/auth.js");
-  s.db.prepare("INSERT INTO users (id, email, display_name, tz) VALUES (?, ?, ?, ?)").run("01JOTHER000000000000000000", "other@example.com", "Other", "UTC");
+  s.db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z')").run("01JOTHER000000000000000000", "other@example.com", "Other", "UTC");
   const cookie = (await startSession(s.env, "01JOTHER000000000000000000")).split(";")[0];
   return async (path, { method = "GET", form } = {}) => {
     const headers = { cookie };
@@ -1064,4 +1064,105 @@ test("only admins edit the patch list; custom hero groups stay with their owner"
   s.db.prepare("INSERT INTO hero_groups (id, owner_id, game_id, kind, name) VALUES (?, ?, ?, 'custom', ?)").run("01JGROUP000000000000000000", "01JZERO0000000000000000000", gameId, "Zero's dive picks");
   assert.match((await s.req("/goals/new")).text, /Zero&#39;s dive picks/);
   assert.doesNotMatch((await other("/goals/new")).text, /Zero&#39;s dive picks/);
+});
+
+// A stand-in for the Email Service binding that keeps what was sent.
+function mailbox() {
+  const sent = [];
+  return { sent, EMAIL: { send: async (m) => (sent.push(m), { messageId: String(sent.length) }) }, EMAIL_FROM: "Overlearn <login@overlearn.test>" };
+}
+const codeIn = (m) => m.text.match(/code is (\d{3}) (\d{3})/).slice(1).join("");
+const linkIn = (m) => m.text.match(/(https:\S+\/login\/verify\?\S+)/)[1];
+
+test("email code: a new email signs up, picks a handle, then lands where it was going", async () => {
+  const box = mailbox();
+  const { req, db } = setup({ ...box, APP_ORIGIN: ORIGIN });
+  assert.match((await req("/login")).text, /Email me a code/);
+  assert.equal((await req("/login", { method: "POST", form: { email: "nope" } })).status, 400);
+  let r = await req("/login", { method: "POST", form: { email: " New.Player@Example.com ", next: "/profile/goals" } });
+  assert.equal(r.status, 303);
+  assert.match(r.location, /^\/login\/code\?c=[0-9A-Z]{26}&next=%2Fprofile%2Fgoals$/);
+  assert.equal(box.sent.length, 1);
+  assert.equal(box.sent[0].to, "new.player@example.com");
+  assert.deepEqual(box.sent[0].from, { name: "Overlearn", email: "login@overlearn.test" });
+  const row = db.prepare("SELECT * FROM login_codes").get();
+  assert.doesNotMatch(row.code_hash, new RegExp(codeIn(box.sent[0])), "only the hash is stored");
+  const id = r.location.match(/c=(\w+)/)[1];
+  assert.match((await req(r.location)).text, /new\.player@example\.com/);
+
+  // Wrong code: counted, explained.
+  r = await req("/login/code", { method: "POST", form: { c: id, code: codeIn(box.sent[0]) === "000000" ? "111111" : "000000" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /4 tries left/);
+  // Another code within a minute is refused without sending.
+  r = await req("/login", { method: "POST", form: { email: "new.player@example.com" } });
+  assert.equal(r.status, 429);
+  assert.equal(box.sent.length, 1);
+
+  r = await req("/login/code", { method: "POST", form: { c: id, code: codeIn(box.sent[0]).replace(/(\d{3})/, "$1 "), next: "/profile/goals" } });
+  assert.equal(r.status, 303);
+  assert.equal(r.location, "/welcome?next=%2Fprofile%2Fgoals");
+  const user = db.prepare("SELECT * FROM users WHERE email = ?").get("new.player@example.com");
+  assert.ok(user && !user.setup_at && !user.is_admin);
+  // Used codes don't work twice.
+  assert.equal((await req("/login/code", { method: "POST", form: { c: id, code: codeIn(box.sent[0]) } })).status, 400);
+
+  // Until the handle is picked, signed-in pages wait.
+  assert.match((await req("/log")).location, /^\/welcome\?next=%2Flog$/);
+  assert.equal((await req("/goals/new", { method: "POST", form: { title: "x" } })).status, 403);
+  r = await req("/welcome");
+  assert.match(r.text, /data-tz/);
+  r = await req("/welcome", { method: "POST", form: { username: "admin", tz: "America/Chicago", next: "/profile/goals" } });
+  assert.match(r.text, /reserved/);
+  r = await req("/welcome", { method: "POST", form: { username: "Kestrel_2", tz: "Not/AZone", handle: "", next: "/profile/goals" } });
+  assert.equal(r.status, 303);
+  assert.equal(r.location, "/profile/goals");
+  const done = db.prepare("SELECT * FROM users WHERE id = ?").get(user.id);
+  assert.equal(done.username, "kestrel_2");
+  assert.equal(done.tz, "UTC", "an unknown zone falls back");
+  assert.ok(done.setup_at);
+  assert.equal((await req("/log")).status, 200);
+});
+
+test("email link: shows a button, signs in on POST, and the owner keeps their account", async () => {
+  const box = mailbox();
+  const { req, db } = setup({ ...box, APP_ORIGIN: ORIGIN });
+  await req("/login", { method: "POST", form: { email: "ZERO@example.com" } });
+  const link = new URL(linkIn(box.sent[0]));
+  let r = await req(link.pathname + link.search);
+  assert.equal(r.status, 200);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sessions").get().n, 0, "GET alone signs nobody in");
+  r = await req("/login/verify", { method: "POST", form: { t: link.searchParams.get("t") } });
+  assert.equal(r.status, 303);
+  assert.equal(r.location, "/", "existing accounts skip the handle step");
+  assert.equal(db.prepare("SELECT user_id FROM sessions").get().user_id, "01JZERO0000000000000000000");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users").get().n, 1);
+  r = await req("/login/verify", { method: "POST", form: { t: link.searchParams.get("t") } });
+  assert.equal(r.status, 400, "single use");
+});
+
+test("email: no binding is a clear error and doesn't count against limits", async () => {
+  const { req, db } = setup();
+  const r = await req("/login", { method: "POST", form: { email: "a@example.com" } });
+  assert.equal(r.status, 503);
+  assert.match(r.text, /isn&#39;t set up/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM login_codes").get().n, 0);
+});
+
+test("email: five wrong codes use it up; Turnstile is checked when configured", async () => {
+  const box = mailbox();
+  const calls = [];
+  const FETCH = async (url, init) => (calls.push(String(init.body)), new Response(JSON.stringify({ success: init.body.get("response") === "ok" })));
+  const { req } = setup({ ...box, TURNSTILE_SECRET: "s", TURNSTILE_SITE_KEY: "k", FETCH });
+  assert.match((await req("/login")).text, /data-sitekey="k"/);
+  assert.equal((await req("/login", { method: "POST", form: { email: "b@example.com", "cf-turnstile-response": "bad" } })).status, 400);
+  const r = await req("/login", { method: "POST", form: { email: "b@example.com", "cf-turnstile-response": "ok" } });
+  assert.equal(r.status, 303);
+  const id = r.location.match(/c=(\w+)/)[1];
+  const right = codeIn(box.sent[0]);
+  const wrong = right === "000000" ? "111111" : "000000";
+  for (let i = 0; i < 5; i++) await req("/login/code", { method: "POST", form: { c: id, code: wrong } });
+  const last = await req("/login/code", { method: "POST", form: { c: id, code: right } });
+  assert.equal(last.status, 400);
+  assert.match(last.text, /expired/);
 });

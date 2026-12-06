@@ -20,6 +20,7 @@ import * as games from "./pages/games.js";
 import * as goals from "./pages/goals.js";
 import * as log from "./pages/log.js";
 import * as login from "./pages/login.js";
+import * as welcome from "./pages/welcome.js";
 import * as about from "./pages/about.js";
 import * as reference from "./pages/reference.js";
 import * as review from "./pages/review.js";
@@ -46,6 +47,14 @@ const ROUTES = [
   ["POST", `/reference/patches/${ID}/delete`, patches.remove, "admin"],
   ["GET", "/login", login.form, "public"],
   ["POST", "/login", login.submit, "public"],
+  ["GET", "/login/code", login.codeForm, "public"],
+  ["POST", "/login/code", login.codeSubmit, "public"],
+  ["GET", "/login/verify", login.linkForm, "public"],
+  ["POST", "/login/verify", login.linkSubmit, "public"],
+  ["GET", "/login/password", login.passwordForm, "public"],
+  ["POST", "/login/password", login.passwordSubmit, "public"],
+  ["GET", "/welcome", welcome.form, "user"],
+  ["POST", "/welcome", welcome.save, "user"],
   ["POST", "/logout", login.logout, "public"],
   ["GET", "/log", log.show, "user"],
   ["POST", "/log", log.save, "user"],
@@ -137,6 +146,11 @@ export default {
         return redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
       }
       if (route.access === "admin" && !signed.is_admin) return new Response("Not found", { status: 404 });
+      // A new account finishes sign-up (picks a handle) before anything else.
+      if (signed && !signed.setup_at && route.access !== "public" && !url.pathname.startsWith("/welcome")) {
+        if (request.method !== "GET") return new Response("Finish signing up first.", { status: 403 });
+        return redirect(`/welcome?next=${encodeURIComponent(url.pathname + url.search)}`);
+      }
       // Public pages (home, methods, reference) get the game too when one is
       // seeded; everything else requires it.
       ctx.game = await currentGame(env.DB, env.GAME_SLUG);

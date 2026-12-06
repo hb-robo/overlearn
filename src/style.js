@@ -238,6 +238,17 @@ dl.kv dd { margin: 0; }
 .note { white-space: pre-wrap; color: var(--muted); }
 form.stack { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
 .login { max-width: 380px; margin: 12vh auto 0; }
+.signin { display: flex; flex-wrap: wrap; gap: 32px 72px; align-items: flex-start; padding-top: 32px; }
+.signin-text { flex: 1 1 360px; display: flex; flex-direction: column; gap: 16px; }
+.signin-text h1 { font-size: 44px; }
+.sub.lg { font-size: 17px; max-width: 520px; }
+.signin-aside { font-size: 14px; color: var(--muted); }
+.signin-aside p { margin: 0; }
+.signin-form { flex: 0 1 420px; }
+.signin-fields { display: flex; flex-direction: column; gap: 16px; }
+.signin-fields .row { flex-wrap: nowrap; gap: 6px; }
+.signin-fields .small { margin: 0; font-weight: 400; }
+.code-input { font: 500 26px var(--mono); letter-spacing: .3em; height: 56px; }
 .hint { margin: 0; color: var(--muted); font-size: 13px; }
 /* plain forms (goals, cues, check-ins) */
 form.stack label:not(.check):not(.lbl) { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }

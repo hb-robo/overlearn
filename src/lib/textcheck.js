@@ -34,12 +34,16 @@ export function checkTwitch(raw) {
   return { value };
 }
 
+// Names that would read as the site speaking.
+const RESERVED = new Set(["admin", "administrator", "support", "help", "overlearn", "staff", "mod", "moderator", "coach", "system", "root", "official", "team", "settings", "login", "welcome", "profile", "null", "undefined"]);
+
 // The site username shown as @name under the BattleTag.
 export function checkUsername(raw) {
   const value = String(raw ?? "").trim().replace(/^@/, "").toLowerCase();
   if (!value) return { value: null };
   if (!/^[a-z0-9_]{3,20}$/.test(value)) return { error: "A username is 3 to 20 lowercase letters, numbers or underscores." };
   if (isProfane(value)) return { error: "That username has a word we don't allow." };
+  if (RESERVED.has(value)) return { error: "That username is reserved." };
   return { value };
 }
 

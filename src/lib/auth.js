@@ -1,6 +1,7 @@
-// Single-owner login. One password (OWNER_PASSWORD_HASH) signs in as the
-// owner user: the users row whose email is OWNER_EMAIL, or the only user if
-// that is unset. Sessions are rows in the `sessions` table from the data
+// Sessions, and the old single-owner password (OWNER_PASSWORD_HASH), which
+// signs in as the users row whose email is OWNER_EMAIL, or else the only
+// admin. Everyone else signs in with an emailed code (src/pages/login.js).
+// Sessions are rows in the `sessions` table from the data
 // plan: the cookie holds a random token and the table holds only its SHA-256,
 // so a database leak doesn't leak live sessions, and logout really ends one.
 import { nowIso } from "./time.js";
@@ -28,7 +29,7 @@ export async function ownerUser(env) {
   if (env.OWNER_EMAIL?.trim()) {
     return env.DB.prepare("SELECT * FROM users WHERE email = ? COLLATE NOCASE").bind(env.OWNER_EMAIL.trim()).first();
   }
-  const { results } = await env.DB.prepare("SELECT * FROM users LIMIT 2").all();
+  const { results } = await env.DB.prepare("SELECT * FROM users WHERE is_admin = 1 LIMIT 2").all();
   return results.length === 1 ? results[0] : null;
 }
 

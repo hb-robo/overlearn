@@ -647,6 +647,10 @@ export function client() {
   }
 
   ready(() => {
+    // Sign-up: the browser's time zone.
+    for (const tz of document.querySelectorAll("input[data-tz]")) {
+      if (!tz.value) tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    }
     const pq = document.querySelector("[data-pq]");
     if (pq) setupPreQueue(pq);
     const data = document.getElementById("ref-data");
