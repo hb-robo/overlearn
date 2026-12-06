@@ -504,7 +504,7 @@ test("home and methods pages are public and cite their sources", async () => {
   const { req } = setup();
   const home = await req("/");
   assert.equal(home.status, 200);
-  assert.match(home.text, /Practice past correct\./);
+  assert.match(home.text, /Practice past <span class="alt">correct\.<\/span>/);
   assert.match(home.text, /href="\/methods#if-then-cues"/);
   const m = await req("/methods");
   assert.equal(m.status, 200);

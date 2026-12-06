@@ -6,7 +6,7 @@ export const CSS = `
 :root {
   --bg: #12161C; --panel: #1A2029; --raise: #232B36; --hover: #2E3847; --mid: #1F2732;
   --line: #252E3A; --line-2: #334052; --text: #E8E6E1; --muted: #9AA3AF; --faint: #6B7685; --off: #4A5361;
-  --accent: #F2A541; --good: #7CC4A0; --bad: #E58A7B; --err: #F08A7A; --tank: #7FA7D9;
+  --accent: #F2A541; --accent-2: #7FB8E6; --accent-2-soft: rgba(127,184,230,.12); --accent-2-line: #3E5A75; --good: #7CC4A0; --bad: #E58A7B; --err: #F08A7A; --tank: #7FA7D9;
   --sans: "Barlow", system-ui, sans-serif;
   --cond: "Barlow Semi Condensed", "Barlow", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
@@ -231,23 +231,33 @@ h1.display { font-size: clamp(40px, 7vw, 68px); line-height: 1; }
 .cue-demo { display: flex; gap: 14px; align-items: baseline; font-size: 16px; }
 .cue-demo .k { flex: 0 0 44px; font: 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
 .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
-/* home: lots of air, one idea per section, few boxes */
+/* home: lots of air, one idea per section, few boxes. Amber marks goals and
+   actions; the secondary blue marks cues, steps and links into the method. */
 .home-hero { padding: 64px 0 24px; gap: 20px; }
+.home-hero h1 .alt { color: var(--accent-2); }
 .home-hero .lede { font-size: 19px; line-height: 1.65; color: #C3C9D1; }
+.btn.alt2 { border-color: var(--accent-2-line); color: var(--accent-2); }
+.btn.alt2:hover { border-color: var(--accent-2); background: var(--accent-2-soft); color: var(--accent-2); }
 .home-sec { display: flex; flex-direction: column; gap: 20px; padding: 48px 0 8px; border-top: 1px solid var(--line); scroll-margin-top: 16px; }
-h2.home-h { font-size: 24px; }
+h2.home-h { font-size: 24px; display: flex; align-items: center; gap: 12px; }
+h2.home-h::before { content: ""; width: 4px; height: 20px; border-radius: 2px; background: var(--accent-2); }
 .home-note { margin: 0; max-width: 680px; font-size: 16px; line-height: 1.7; color: var(--muted); }
+.home-note b { color: var(--accent-2); font-weight: 600; }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 36px; }
 .step { display: flex; flex-direction: column; gap: 8px; }
+.step-k { display: flex; align-items: center; gap: 10px; font: 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent-2); }
+.step-k i { font-style: normal; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-2-soft); border: 1px solid var(--accent-2-line); color: var(--accent-2); }
 .step h3 { margin: 0; font: 600 20px var(--sans); color: var(--text); }
 .step p { margin: 0; font-size: 15px; line-height: 1.65; color: var(--muted); }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
-.pair-card { display: flex; flex-direction: column; gap: 12px; padding: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-.pair-card:first-child { border-color: var(--accent); }
+.pair-card { display: flex; flex-direction: column; gap: 12px; padding: 24px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 8px; }
+.pair-card.cue { border-top-color: var(--accent-2); background: linear-gradient(180deg, var(--accent-2-soft), var(--panel) 120px); }
+.pair-card.cue .eyebrow, .pair-card.cue .cue-demo .k { color: var(--accent-2); }
+.pair-card.goal { background: linear-gradient(180deg, rgba(242,165,65,.08), var(--panel) 120px); }
 .pair-card p { margin: 6px 0 0; font-size: 15px; line-height: 1.65; color: var(--muted); }
 .topics { display: flex; flex-wrap: wrap; gap: 10px; }
-.topics a { padding: 6px 14px; border: 1px solid var(--line-2); border-radius: 999px; color: var(--text); text-decoration: none; font-size: 14px; }
-.topics a:hover { border-color: var(--accent); color: var(--accent); }
+.topics a { padding: 6px 14px; border: 1px solid var(--accent-2-line); background: var(--accent-2-soft); border-radius: 999px; color: var(--accent-2); text-decoration: none; font-size: 14px; }
+.topics a:hover { border-color: var(--accent-2); color: var(--text); }
 .method { display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start; }
 .toc { flex: 0 1 240px; position: sticky; top: 20px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .toc .eyebrow { margin-bottom: 8px; }

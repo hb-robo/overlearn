@@ -118,35 +118,35 @@ const TOPICS = [
 export function home(ctx) {
   const body = html`
 <section class="hero home-hero">
-  <h1 class="display">Practice past correct.</h1>
+  <h1 class="display">Practice past <span class="alt">correct.</span></h1>
   <p class="lede">Overlearn helps you get better at a competitive game one habit at a time. Bring one thing to work on into each match, see how it went in the replay, and keep the lessons until they come without thinking. It's for players on their own and for the coaches who work with them.</p>
   <div class="row">
     ${ctx.signedIn ? html`<a class="btn big" href="/log">Open the log</a>` : html`<a class="btn big" href="/login">Log in</a>`}
-    <a class="btn" href="#how">See how it works</a>
+    <a class="btn alt2" href="#how">See how it works</a>
   </div>
 </section>
 
 <section class="home-sec" id="how">
   <h2 class="home-h">How it works</h2>
   <ol class="steps">${STEPS.map(([when, t, d], i) => html`<li class="step">
-    <span class="num-tag">0${i + 1} · ${when}</span>
+    <span class="step-k"><i>${i + 1}</i>${when}</span>
     <h3>${t}</h3>
     <p>${d}</p>
   </li>`)}</ol>
-  <p class="home-note">Then do it again. Getting something right once is where practice starts. Overlearn keeps a lesson in front of you until you've done it without thinking on three different days, then brings it back less and less often.</p>
+  <p class="home-note">Then do it again. Getting something right once is where practice starts. Overlearn keeps a lesson in front of you until you've done it without thinking on <b>three different days</b>, then brings it back less and less often.</p>
 </section>
 
 <section class="home-sec">
   <h2 class="home-h">Two things you carry into a match</h2>
   <div class="pair">
-    <div class="pair-card">
+    <div class="pair-card goal">
       <span class="eyebrow">A goal</span>
       <div class="goal-demo">Check the minimap before every engagement</div>
       <div class="row small"><span class="num">14/20</span><span class="num ok-t">70%</span><span class="muted">target 80%</span></div>
       <div class="meter"><i style="width:70%"></i><b style="left:80%"></b></div>
       <p>What you choose to work on before the match. You're measured on how often you did it, which is up to you, not on the result, which you share with everyone else in the game.</p>
     </div>
-    <div class="pair-card">
+    <div class="pair-card cue">
       <span class="eyebrow">A cue</span>
       <div class="cue-demo"><span class="k">If</span><span>As Ana, vs. Winston</span></div>
       <div class="cue-demo"><span class="k">Then</span><span>hold sleep until he commits bubble when he jumps the backline</span></div>
