@@ -13,6 +13,13 @@ crons = ["17 */3 * * *"]
 [vars]
 # The domain lives in one value so the move to overlearn.gg is a config change.
 APP_ORIGIN = "http://localhost:8787"
+# Local dev has no email binding: sign-in codes print to the Worker log.
+DEV_EMAIL_LOG = "1"
+
+# Sign-in email (Cloudflare Email Service). Each env sets its own binding
+# and EMAIL_FROM, whose domain must be onboarded under Email Service.
+# TURNSTILE_SITE_KEY (var) + TURNSTILE_SECRET (secret) turn on the bot check
+# on /login; empty = off. See docs/accounts.md.
 
 # Local dev uses Miniflare's local D1; the id here is only a placeholder.
 [[d1_databases]]
@@ -23,7 +30,8 @@ migrations_dir = "migrations"
 
 [env.staging]
 name = "overlearn-staging"
-vars = { APP_ORIGIN = "https://staging.overlearn.hayden.cool" }
+vars = { APP_ORIGIN = "https://staging.overlearn.hayden.cool", EMAIL_FROM = "Overlearn <login@overlearn.hayden.cool>", TURNSTILE_SITE_KEY = "" }
+send_email = [{ name = "EMAIL" }]
 routes = [{ pattern = "staging.overlearn.hayden.cool", custom_domain = true }]
 d1_databases = [
   { binding = "DB", database_name = "overlearn-staging", database_id = "f2a11f8e-8560-43e6-87fb-949131400fac", migrations_dir = "migrations" },
@@ -31,7 +39,8 @@ d1_databases = [
 
 [env.prod]
 name = "overlearn-prod"
-vars = { APP_ORIGIN = "https://overlearn.hayden.cool" }
+vars = { APP_ORIGIN = "https://overlearn.hayden.cool", EMAIL_FROM = "Overlearn <login@overlearn.hayden.cool>", TURNSTILE_SITE_KEY = "" }
+send_email = [{ name = "EMAIL" }]
 routes = [{ pattern = "overlearn.hayden.cool", custom_domain = true }]
 d1_databases = [
   { binding = "DB", database_name = "overlearn-prod", database_id = "b7adca46-5ac8-4bcf-82fc-ce229218136e", migrations_dir = "migrations" },

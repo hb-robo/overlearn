@@ -134,6 +134,10 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   const goalOpts = [{ value: "", label: "No goal" }, ...goals.filter((g) => !g.archived_at).map((g) => ({ value: g.id, label: g.status === "active" ? g.title : `${g.title} (${g.status})` }))];
 
   // A. goals
+  // Tally buttons for counting while the replay plays: correct adds to
+  // both numbers, a miss to the total only. /app.js shows them; without
+  // JavaScript the two boxes are typed in as before.
+  const tally = html`<button type="button" class="tally hit" data-tally="hit" aria-label="Correct: add one to both" hidden>${raw(GRADE_ICONS.applied)}+1</button><button type="button" class="tally miss" data-tally="miss" aria-label="Miss: add one to the total" hidden>${raw(GRADE_ICONS.missed)}+1</button>`;
   const goalRows = m.heroes.map((h) => {
     const g = goals.find((x) => x.id === h.goal_id);
     const c = values?.goals?.[h.id]?.correct ?? h.correct ?? 0;
@@ -149,7 +153,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
       <select class="field sm" name="goal_${h.id}" style="margin-top:6px;max-width:100%">${options(goalOpts, h.goal_id ?? "")}</select>
     </details>
   </div>
-  <div class="counts"><input type="number" min="0" name="c_${h.id}" value="${c}" inputmode="numeric" aria-label="Correct" data-c><span class="faint">/</span><input type="number" min="0" name="t_${h.id}" value="${t}" inputmode="numeric" aria-label="Total" data-t></div>
+  <div class="counts">${tally}<input type="number" min="0" name="c_${h.id}" value="${c}" inputmode="numeric" aria-label="Correct" data-c><span class="faint">/</span><input type="number" min="0" name="t_${h.id}" value="${t}" inputmode="numeric" aria-label="Total" data-t><button type="button" class="linkish tally-undo" data-tally="undo" hidden>undo</button></div>
   <span class="ratio" data-ratio>${t ? `${Math.round((100 * c) / t)}%` : "—"}</span>
   <details class="gr-note"${note ? raw(" open") : ""}><summary class="linkish">Note</summary>
     <input class="field" name="note_${h.id}" value="${note}" placeholder="What made the misses misses?" aria-label="Note on this goal" data-note>

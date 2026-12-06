@@ -238,6 +238,17 @@ dl.kv dd { margin: 0; }
 .note { white-space: pre-wrap; color: var(--muted); }
 form.stack { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
 .login { max-width: 380px; margin: 12vh auto 0; }
+.signin { display: flex; flex-wrap: wrap; gap: 32px 72px; align-items: flex-start; padding-top: 32px; }
+.signin-text { flex: 1 1 360px; display: flex; flex-direction: column; gap: 16px; }
+.signin-text h1 { font-size: 44px; }
+.sub.lg { font-size: 17px; max-width: 520px; }
+.signin-aside { font-size: 14px; color: var(--muted); }
+.signin-aside p { margin: 0; }
+.signin-form { flex: 0 1 420px; }
+.signin-fields { display: flex; flex-direction: column; gap: 16px; }
+.signin-fields .row { flex-wrap: nowrap; gap: 6px; }
+.signin-fields .small { margin: 0; font-weight: 400; }
+.code-input { font: 500 26px var(--mono); letter-spacing: .3em; height: 56px; }
 .hint { margin: 0; color: var(--muted); font-size: 13px; }
 /* plain forms (goals, cues, check-ins) */
 form.stack label:not(.check):not(.lbl) { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
@@ -570,6 +581,12 @@ form.review { display: flex; flex-direction: column; gap: 18px; }
 .goal-row .gr-note, .goal-row .split { grid-column: 1 / -1; }
 .goal-row .gr-note[open] summary { margin-bottom: 6px; }
 .counts { display: flex; align-items: center; gap: 6px; }
+.tally { display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 10px; background: var(--raise); border: 1px solid var(--line-2); border-radius: 4px; font: 600 14px var(--sans); cursor: pointer; }
+.tally:hover { background: var(--hover); }
+.tally .gi { width: 14px; height: 14px; }
+.tally.hit { color: var(--good); } .tally.miss { color: var(--bad); }
+.counts .tally + .tally { margin-right: 6px; }
+.tally-undo { font-size: 13px; margin-left: 4px; color: var(--muted); }
 .counts input { width: 48px; height: 34px; text-align: center; font: 15px var(--mono); background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; color: var(--text); -moz-appearance: textfield; }
 .counts input::-webkit-inner-spin-button { -webkit-appearance: none; }
 .rv-rows .ratio { font-size: 15px; min-width: 0; }

@@ -8,7 +8,10 @@ export async function currentGame(db, slug) {
 
 import { resolveName } from "../lib/match.js";
 
-export async function loadRef(db, gameId, mod = {}) {
+// Custom hero groups belong to one user: only that user's (and the system
+// and curated ones) are loaded. Signed out (userId null) sees no custom
+// groups.
+export async function loadRef(db, gameId, mod = {}, userId = null) {
   const q = (sql) => db.prepare(sql).bind(gameId);
   const [heroes, maps, modes, formats, groups, members, parts] = await db.batch([
     q("SELECT id, slug, name FROM heroes WHERE game_id = ? ORDER BY name"),
@@ -26,10 +29,12 @@ export async function loadRef(db, gameId, mod = {}) {
     maps: maps.results,
     modes: modes.results,
     formats: formats.results,
-    groups: groups.results,
-    members: members.results,
+    groups: groups.results.filter((g) => !g.owner_id || g.owner_id === userId),
+    members: [],
     parts: parts.results,
   };
+  const seen = new Set(ref.groups.map((g) => g.id));
+  ref.members = members.results.filter((m) => seen.has(m.group_id));
   ref.byId = new Map();
   for (const k of ["heroes", "maps", "modes", "formats", "groups", "parts"]) {
     for (const r of ref[k]) ref.byId.set(r.id, r);

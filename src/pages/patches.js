@@ -72,7 +72,7 @@ export async function list(ctx, { errors = [], draft = null, status = 200 } = {}
   const editing = ctx.params.id ? patches.find((p) => p.id === ctx.params.id) : null;
   if (ctx.params.id && !editing) throw new HttpError(404, "No such patch.");
   const next = nextWipe(patches);
-  const owner = ctx.signedIn;
+  const owner = !!ctx.user?.is_admin;
   const post = (path, label) => html`<form method="post" action="${path}"><button class="btn sm">${label}</button></form>`;
   const policy = ctx.game.replay_policy;
   const body = html`${refTabs(ctx.url.pathname)}
