@@ -161,6 +161,7 @@ export async function media(ctx) {
   const src = !mine ? null
     : kind === "candidate" ? a.candidates[Number(n)]?.avatar
     : kind === "rank" ? a.profile?.ranks?.[n]?.icon
+    : kind === "role" ? a.profile?.ranks?.[n]?.roleIcon?.split("#")[0]
     : kind === "avatar" || kind === "namecard" ? a.profile?.[kind] : null;
   if (!src) return new Response("Not found", { status: 404 });
   let res;

@@ -588,7 +588,7 @@ const SUMMARY = {
   namecard: "https://cdn.example/namecard.png",
   title: "Night Owl",
   competitive: {
-    pc: { season: 20, tank: { division: "diamond", tier: 3, rank_icon: "https://cdn.example/Rank_DiamondTier.png" }, damage: null, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1 } },
+    pc: { season: 20, tank: { division: "diamond", tier: 3, rank_icon: "https://cdn.example/Rank_DiamondTier.png" }, damage: null, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1, role_icon: "https://cdn.example/role/open.abc.svg#icon" } },
     console: null,
   },
 };
@@ -598,7 +598,7 @@ function fakeFetch(calls) {
     calls.push(String(url));
     if (String(url).endsWith("/players/ROBO-11428/summary")) return Response.json(SUMMARY);
     if (String(url).includes("/players/")) return new Response("{}", { status: 404 });
-    if (String(url) === SUMMARY.avatar || String(url).endsWith("Rank_DiamondTier.png")) return new Response("PNG", { headers: { "content-type": "image/png" } });
+    if (String(url) === SUMMARY.avatar || String(url).endsWith("Rank_DiamondTier.png") || String(url) === "https://cdn.example/role/open.abc.svg") return new Response("PNG", { headers: { "content-type": "image/png" } });
     return new Response("nope", { status: 404 });
   };
 }
@@ -614,19 +614,21 @@ test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots,
   assert.equal(calls[0], "https://overfast-api.tekrop.fr/players/ROBO-11428/summary");
   const a = db.prepare("SELECT * FROM game_accounts").get();
   assert.deepEqual([a.handle, a.shown, a.verified, a.fetch_status], ["ROBO#11428", 1, 0, "ok"]);
-  assert.deepEqual(JSON.parse(a.profile_json).ranks, { tank: { division: "diamond", tier: 3, icon: "https://cdn.example/Rank_DiamondTier.png" }, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1 } });
+  assert.deepEqual(JSON.parse(a.profile_json).ranks, { tank: { division: "diamond", tier: 3, icon: "https://cdn.example/Rank_DiamondTier.png" }, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1, roleIcon: "https://cdn.example/role/open.abc.svg#icon" } });
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_snapshots WHERE source = 'overfast'").get().n, 3);
 
   r = await req("/profile");
   assert.match(r.text, /<h1>ROBO<span class="tagno">#11428<\/span><\/h1>/);
   assert.match(r.text, /Overwatch 2 · Night Owl/);
-  assert.match(r.text, /<span class="rkfmt">Role queue<\/span><span class="rk role tank">.*?Diamond 3<\/span><span class="rk role support">.*?Master 4<\/span><\/div><div class="rkrow"><span class="rkfmt">Open queue<\/span><span class="rk role open">Diamond 1/s);
+  assert.match(r.text, /<span class="rkfmt">Role queue<\/span><span class="rk role tank">.*?Diamond <\/span>3<\/span><\/span><span class="rk role support">.*?Master 4<\/span><\/div><div class="rkrow"><span class="rkfmt">Open queue<\/span><span class="rk role open">.*?Diamond 1/s);
   assert.doesNotMatch(r.text, /Damage \d|Stadium/);
   assert.match(r.text, new RegExp(`<img src="/media/accounts/${a.id}/avatar\\?v=`));
-  assert.match(r.text, new RegExp(`<span class="rk role tank"><span class="ri ri-tank" aria-hidden="true"></span><img class="rk-emblem" src="/media/accounts/${a.id}/rank/tank\\?v=[^"]*" alt="">Diamond 3`), "the division emblem when OverFast gave one");
+  assert.match(r.text, new RegExp(`<span class="rk role tank"><span class="ri ri-tank" aria-hidden="true"></span><img class="rk-emblem" src="/media/accounts/${a.id}/rank/tank\\?v=[^"]*" alt=""><span><span class="rk-div">Diamond </span>3`), "the division emblem when OverFast gave one");
   assert.match(r.text, /<span class="rk role support"><span class="ri ri-support" aria-hidden="true"><\/span>Master 4/, "text only without one");
   assert.equal((await req(`/media/accounts/${a.id}/rank/tank`)).status, 200);
   assert.equal((await req(`/media/accounts/${a.id}/rank/support`)).status, 404);
+  assert.match(r.text, new RegExp(`<span class="rk role open"><svg class="ri ri-open" aria-hidden="true"><use href="/media/accounts/${a.id}/role/open\\?v=[^"#]*#icon"></use></svg>Diamond 1`), "open queue's flex icon");
+  assert.equal((await req(`/media/accounts/${a.id}/role/open`)).status, 200, "fetched without the #icon fragment");
 
   r = await req(`/media/accounts/${a.id}/avatar`);
   assert.equal(r.status, 200);
@@ -740,7 +742,7 @@ test("BattleTag Blizzard can't find by number: pick the profile from the name se
   assert.deepEqual([a.blizzard_id, a.fetch_status, a.candidates_json], [BID, "ok", null]);
   assert.equal(calls.at(-1), `https://overfast-api.tekrop.fr/players/${BID}/summary`, "the ID goes in already encoded");
   r = await req("/profile");
-  assert.match(r.text, /Diamond 3/);
+  assert.match(r.text, /Diamond (<\/span>)?3/);
 });
 
 test("pre-queue panel on /log: goals only; every recent hero in Playing; heroes without a hero or group goal are flagged", async () => {

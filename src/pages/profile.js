@@ -29,7 +29,18 @@ const RANK_QUEUES = [
   ["Open queue", ["open"]],
 ];
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
-const rankText = (r) => `${cap(r.division)}${r.tier ? ` ${r.tier}` : ""}`;
+// With an emblem and a tier, the division name can hide on phones (CSS
+// .rk-div): the emblem already says it.
+const rankText = (r) =>
+  r.icon && r.tier ? html`<span><span class="rk-div">${cap(r.division)} </span>${r.tier}</span>` : `${cap(r.division)}${r.tier ? ` ${r.tier}` : ""}`;
+
+// Open queue's "flex" icon. Blizzard's career-page role icons are SVG
+// sprites: <use> draws the #icon symbol, same-origin through /media, so it
+// can take currentColor like the other role icons.
+const flexIcon = (src, orig) => {
+  const frag = orig.includes("#") ? orig.slice(orig.indexOf("#")) : "#icon";
+  return html`<svg class="ri ri-open" aria-hidden="true"><use href="${src}${frag}"></use></svg>`;
+};
 
 // who: the user row (or the example's stand-in) whose @username, Twitch
 // and banner goal show.
@@ -50,7 +61,7 @@ export function banner(ctx, account, who = ctx.user) {
       </div>
     </div>
     <div class="aimcol">
-      ${rows.length ? html`<div class="ranks" title="${p.season ? `Season ${p.season}, ` : ""}from the public career profile">${rows.map(([label, qs]) => html`<div class="rkrow"><span class="rkfmt">${label}</span>${qs.map((q) => html`<span class="rk role ${q}">${raw(ROLE_ICONS[q] ?? "")}${ranks[q].icon && account.id ? html`<img class="rk-emblem" src="${media(`rank/${q}`)}" alt="">` : ""}${rankText(ranks[q])}</span>`)}</div>`)}</div>` : ""}
+      ${rows.length ? html`<div class="ranks" title="${p.season ? `Season ${p.season}, ` : ""}from the public career profile">${rows.map(([label, qs]) => html`<div class="rkrow"><span class="rkfmt">${label}</span>${qs.map((q) => html`<span class="rk role ${q}">${raw(ROLE_ICONS[q] ?? "")}${q === "open" && ranks[q].roleIcon && account.id ? flexIcon(media("role/open"), ranks[q].roleIcon) : ""}${ranks[q].icon && account.id ? html`<img class="rk-emblem" src="${media(`rank/${q}`)}" alt="">` : ""}${rankText(ranks[q])}</span>`)}</div>`)}</div>` : ""}
       ${who.banner_goal && html`<div class="aim"><span class="eyebrow">Goal</span><span class="aim-t">${who.banner_goal}</span></div>`}
     </div>
   </div>

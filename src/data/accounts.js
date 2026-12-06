@@ -131,11 +131,14 @@ export function summaryToProfile(s) {
   const pick = (p) => (p && ["tank", "damage", "support", "open"].some((q) => p[q]) ? p : null);
   const plat = pick(s?.competitive?.pc) ?? pick(s?.competitive?.console);
   const url = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : null);
+  // roleIcon: the queue's role art from the career page, an SVG sprite
+  // (URL ends #icon); only open queue's "flex" icon is used, since
+  // tank/damage/support come from /media/roles.
   // icon: the division emblem (Blizzard's URL has a content hash per
   // division, so it can't be built from the name).
   const rank = (r) =>
     r && typeof r.division === "string"
-      ? { division: r.division.toLowerCase(), tier: Number.isInteger(r.tier) ? r.tier : null, ...(url(r.rank_icon) ? { icon: url(r.rank_icon) } : {}) }
+      ? { division: r.division.toLowerCase(), tier: Number.isInteger(r.tier) ? r.tier : null, ...(url(r.rank_icon) ? { icon: url(r.rank_icon) } : {}), ...(url(r.role_icon) ? { roleIcon: url(r.role_icon) } : {}) }
       : null;
   const ranks = plat
     ? Object.fromEntries(["tank", "damage", "support", "open"].map((q) => [q, rank(plat[q])]).filter(([, r]) => r))
