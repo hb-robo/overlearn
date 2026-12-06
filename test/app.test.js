@@ -469,7 +469,7 @@ test("imported games follow the same review rules", async () => {
   const map = db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
   db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
   let r = await req("/profile?f=to_review");
-  assert.match(r.text, /<span class="tag">imported<\/span> <span class="tag accent">to review<\/span>/);
+  assert.match(r.text, /<div class="tag-stack"><span class="tag">imported<\/span><span class="tag accent">to review<\/span><\/div>/);
   r = await req("/log");
   assert.match(r.text, /Busan <span class="tag">imported<\/span>/, "incomplete imported games sit in the review queue too");
 });
@@ -625,4 +625,29 @@ test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots,
   assert.match(r.text, /no public profile for Alt#2291/);
   await req(`/settings/accounts/${alt.id}/remove`, { method: "POST" });
   assert.equal(db.prepare("SELECT handle FROM game_accounts WHERE shown = 1").get().handle, "ROBO#11428", "removing the shown one shows the next");
+});
+
+test("games and cues tables: heroes one per line, no Review link; If and Then columns with a grade bar", async () => {
+  const { req, db } = await signedIn();
+  const { cueId } = await makeGoalAndCue(req);
+  const body = new URLSearchParams(logForm({ played_at: "2026-12-03T21:15" }));
+  body.delete("hero");
+  body.append("hero", "wu");
+  body.append("hero", "kiri");
+  let r = await req("/log", { method: "POST", form: body });
+  const gameId = r.location.split("saved=")[1];
+  r = await req("/profile");
+  assert.match(r.text, /<td class="when"><a class="stretch" href="\/games\/[0-9A-Z]{26}">3 Dec<\/a><span>Thu 21:15<\/span><\/td>/);
+  assert.match(r.text, /<div class="hero-lines"><div>.*?Wuyang.*?<\/div><div>.*?Kiriko/s);
+  assert.doesNotMatch(r.text, /Review →|class="arrow"/);
+  const grade = (id, g) => db.prepare("INSERT INTO cue_grades (id, cue_id, match_id, grade, graded_at) VALUES (?, ?, ?, ?, '2026-12-04T00:00:00Z')").run(id, cueId, gameId, g);
+  grade("G1", "late");
+  r = await req("/profile/cues");
+  assert.match(r.text, /<th>If<\/th><th>Then<\/th><th[^>]*>Grades<\/th><th>Next<\/th>/);
+  assert.match(r.text, /<a class="stretch" href="\/cues\/[0-9A-Z]{26}">Orisa has javelin up<\/a><\/td>\s*<td class="then">Wait it out<\/td>/);
+  assert.match(r.text, /<div class="gbar" role="img" aria-label="Late 1"/);
+  assert.match(r.text, /1 seen/);
+  r = await req(`/cues/${cueId}`);
+  assert.match(r.text, /<h2>When it came up<\/h2>/);
+  assert.match(r.text, /Late <b class="num">1<\/b>/);
 });

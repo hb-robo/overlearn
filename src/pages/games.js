@@ -1,18 +1,31 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, redirect } from "../lib/http.js";
-import { fmtDate, fmtDateTime } from "../lib/time.js";
+import { fmtDate, fmtDateTime, fmtPlayed } from "../lib/time.js";
 import { deleteMatch, FILTERS, getMatch, listMatches, replayDeadline } from "../data/matches.js";
 import { cueSentence, gradeTag, lessonSummary } from "./cue-bits.js";
 import { heroName, meter, page, partTags } from "./layout.js";
 
 const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes cue grades", reviewed: "Reviewed", imported: "Imported" };
 
+// One game per row: day over time, map over mode, one hero per line with
+// its parts and goal counts, status tags stacked. The whole row opens the
+// game (/app.js); the date is the real link. Also used by the example
+// profile, whose rows have no href.
+export const gamesTable = (rows) => html`<table class="games">
+<thead><tr><th>Played</th><th>Map</th><th>Heroes · goal counts</th><th>Status</th></tr></thead>
+<tbody>${rows.map((g) => html`<tr${g.href ? raw(' class="rowlink"') : ""}>
+  <td class="when">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span></td>
+  <td class="map"><b>${g.map}</b><span>${g.mode}</span></td>
+  <td><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.name}${h.parts}${h.counts ? html`<span class="num muted small">${h.counts}</span>` : ""}</div>`)}</div></td>
+  <td><div class="tag-stack">${g.tags}</div></td>
+</tr>`)}</tbody></table>`;
+
 function statusTags(m) {
   return [
     m.source === "owdb" && html`<span class="tag">imported</span>`,
     m.reviewed_at && !(m.open_gaps > 0) ? html`<span class="tag good">reviewed</span>` : html`<span class="tag accent">to review</span>`,
     m.open_gaps > 0 && html`<span class="tag bad">owes ${m.open_gaps} grade${m.open_gaps > 1 ? "s" : ""}</span>`,
-  ].filter(Boolean).map((t) => html`${t} `);
+  ].filter(Boolean);
 }
 
 const queueLine = (ref, m) =>
@@ -28,13 +41,14 @@ export async function section(ctx) {
   const body = html`
 <div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "owes_grades")).map(([k, label]) => html`<a href="/profile?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>
 ${rows.length ? html`<table>
-<thead><tr><th>Played</th><th>Map</th><th>Heroes · goal counts</th><th>Status</th></tr></thead>
-<tbody>${rows.map((m) => html`<tr class="rowlink">
-  <td class="num"><a class="stretch" href="/games/${m.id}">${fmtDateTime(m.played_at, tz)}</a></td>
-  <td><span style="font:600 15px var(--cond);letter-spacing:.05em;text-transform:uppercase">${ref.name(m.map_id)}</span> <span class="tiny mono faint">${ref.name(m.mode_id)}</span></td>
-  <td><div class="herolist">${m.heroes.map((h, i) => html`<span>${i ? html`<span class="arrow">→</span>` : ""}${heroName(ref, h.hero_id)}${partTags(ref, h.parts)}${h.total != null ? html` <span class="num muted small">${h.correct}/${h.total}</span>` : ""}</span>`)}</div></td>
-  <td>${statusTags(m)}${ctx.signedIn && (!m.reviewed_at || m.open_gaps > 0) ? html`<a class="small" href="/games/${m.id}/review">Review →</a>` : ""}</td>
-</tr>`)}</tbody></table>` : html`<div class="empty">No games here.</div>`}
+${gamesTable(rows.map((m) => ({
+    href: `/games/${m.id}`,
+    played: fmtPlayed(m.played_at, tz),
+    map: ref.name(m.map_id),
+    mode: ref.name(m.mode_id),
+    heroes: m.heroes.map((h) => ({ name: heroName(ref, h.hero_id), parts: partTags(ref, h.parts), counts: h.total != null ? `${h.correct}/${h.total}` : null })),
+    tags: statusTags(m),
+  })))}` : html`<div class="empty">No games here.</div>`}
 ${more && html`<a class="small" href="/profile?f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
   return { body, stat: "newest first" };
 }

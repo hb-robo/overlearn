@@ -2,7 +2,8 @@
 // page shows what Overlearn keeps without exposing anyone's real data.
 // Rows aren't links: there's nothing behind them.
 import { html } from "../lib/html.js";
-import { cueSentence, stateTag } from "./cue-bits.js";
+import { cuesTable } from "./cues.js";
+import { gamesTable } from "./games.js";
 import { heroName, meter, page } from "./layout.js";
 import { banner, tabNav } from "./profile.js";
 
@@ -13,13 +14,13 @@ const ACCOUNT = {
   profile: { title: null, ranks: { tank: { division: "platinum", tier: 2 }, support: { division: "diamond", tier: 3 }, open: { division: "diamond", tier: 5 } } },
 };
 
-// [played, map, [[hero, parts, counts]], status]
+// [day, time, map, mode, [[hero, parts, counts]], status]
 const GAMES = [
-  ["Dec 5, 9:42 PM", "Circuit Royal", [["Ana", ["ATT"], "7/9"], ["Kiriko", ["DEF"], "5/8"]], "review"],
-  ["Dec 5, 9:10 PM", "Lijiang Tower", [["Ana", ["NIGHT MARKET", "GARDEN"], "8/10"]], "reviewed"],
-  ["Dec 5, 8:31 PM", "Midtown", [["Lucio", ["ATT", "DEF"], "6/6"]], "reviewed"],
-  ["Dec 4, 10:05 PM", "Suravasa", [["Ana", [], "9/12"]], "reviewed"],
-  ["Dec 3, 11:48 PM", "Ilios", [["Kiriko", ["RUINS", "WELL"], "4/7"]], "reviewed"],
+  ["5 Dec", "Fri 21:42", "Circuit Royal", "Escort", [["Ana", ["ATT"], "7/9"], ["Kiriko", ["DEF"], "5/8"]], "review"],
+  ["5 Dec", "Fri 21:10", "Lijiang Tower", "Control", [["Ana", ["NIGHT MARKET", "GARDEN"], "8/10"]], "reviewed"],
+  ["5 Dec", "Fri 20:31", "Midtown", "Hybrid", [["Lucio", ["ATT", "DEF"], "6/6"]], "reviewed"],
+  ["4 Dec", "Thu 22:05", "Suravasa", "Flashpoint", [["Ana", [], "9/12"]], "reviewed"],
+  ["3 Dec", "Wed 23:48", "Ilios", "Control", [["Kiriko", ["RUINS", "WELL"], "4/7"]], "reviewed"],
 ];
 // [title, scope, status, games, correct, total, target]
 const GOALS = [
@@ -27,25 +28,25 @@ const GOALS = [
   ["Path to high ground before each fight", "Support", "active", 18, 61, 94, 75],
   ["Swap song before the engage, not during", "Lucio", "queued", 4, 9, 14, 80],
 ];
-// [if, then, scope, state, seen, auto, missed, due]
 const CUES = [
-  ["the enemy Winston jumps the backline", "hold sleep until he commits bubble", "as Ana · vs Winston", "learning", 9, 2, 3, "every game"],
-  ["we take first pick on Night Market", "push past the stall to the left high ground", "on Lijiang Tower (Night Market)", "learning", 4, 0, 1, "every game"],
-  ["Sojourn has rail charged", "break line of sight before peeking", "vs Sojourn", "learned", 14, 6, 2, "Dec 8"],
+  { if_text: "The enemy Winston jumps the backline", then_text: "Hold sleep until he commits bubble", missed: 3, late: 2, applied: 2, automatic: 2, next: "every game" },
+  { if_text: "We take first pick on Night Market", then_text: "Push past the stall to the left high ground", missed: 1, late: 1, applied: 2, automatic: 0, next: "every game" },
+  { if_text: "Sojourn has rail charged", then_text: "Break line of sight before peeking", missed: 2, late: 1, applied: 5, automatic: 6, next: "8 Dec" },
 ];
 
 const hero = (ref, name) => {
   const h = ref.heroes.find((x) => x.name === name);
   return h ? heroName(ref, h.id) : name;
 };
-const map = (name) => html`<span style="font:600 15px var(--cond);letter-spacing:.05em;text-transform:uppercase">${name}</span>`;
 
 function games(ref) {
-  return html`<table><thead><tr><th>Played</th><th>Map</th><th>Heroes · goal counts</th><th>Status</th></tr></thead><tbody>
-${GAMES.map(([at, m, heroes, status]) => html`<tr><td class="num">${at}</td><td>${map(m)}</td>
-<td><div class="herolist">${heroes.map(([h, parts, counts], i) => html`<span>${i ? html`<span class="arrow">→</span>` : ""}${hero(ref, h)}${parts.map((p) => html` <span class="ptag">${p}</span>`)} <span class="num muted small">${counts}</span></span>`)}</div></td>
-<td>${status === "review" ? html`<span class="tag accent">to review</span>` : html`<span class="tag good">reviewed</span>`}</td></tr>`)}
-</tbody></table>`;
+  return gamesTable(GAMES.map(([day, time, map, mode, heroes, status]) => ({
+    played: { day, time },
+    map,
+    mode,
+    heroes: heroes.map(([h, parts, counts]) => ({ name: hero(ref, h), parts: parts.map((p) => html` <span class="ptag">${p}</span>`), counts })),
+    tags: [status === "review" ? html`<span class="tag accent">to review</span>` : html`<span class="tag good">reviewed</span>`],
+  })));
 }
 
 function goals(ref) {
@@ -57,11 +58,7 @@ ${GOALS.map(([t, scope, status, n, c, tot, target]) => html`<tr><td>${t}</td><td
 }
 
 function cues() {
-  return html`<p class="sub">If-then checks that come up by hero, map and matchup.</p>
-<table><thead><tr><th>Cue</th><th>When</th><th>State</th><th class="r">Seen</th><th class="r">Auto</th><th class="r">Missed</th><th>Due</th></tr></thead><tbody>
-${CUES.map(([i, t, scope, state, seen, auto, missed, due]) => html`<tr><td><span class="cue-text">${cueSentence({ if_text: i, then_text: t })}</span></td><td class="muted">${scope}</td>
-<td>${stateTag(state)}</td><td class="r num">${seen}</td><td class="r num">${auto}</td><td class="r num">${missed}</td><td class="num muted">${due}</td></tr>`)}
-</tbody></table>`;
+  return html`<p class="sub">If-then checks that come up by hero, map and matchup.</p>${cuesTable(CUES)}`;
 }
 
 export async function example(ctx, tab) {

@@ -4,8 +4,24 @@ import { fmtDate, fmtDateTime } from "../lib/time.js";
 import { cueHistory, getCue, listCues, saveCue, STATES } from "../data/cues.js";
 import { owedAfterWidening } from "../data/matches.js";
 import { scopeOptions } from "../data/ref.js";
-import { cueScope, cueText, gradeTag, stateTag } from "./cue-bits.js";
+import { cueScope, cueText, gradeBar, gradeTag, stateTag } from "./cue-bits.js";
 import { errorBox, page } from "./layout.js";
+
+// When a cue comes up next: learning cues come up every game in scope.
+export const nextLabel = (c, tz) =>
+  c.state === "suggested" ? html`<span class="tag info">suggested</span>` : c.state === "learning" ? "every game" : c.due_at ? fmtDate(c.due_at, tz) : "—";
+
+// If and Then as their own columns, the grade split as one bar, and when
+// it comes up next. Scope, state and full history are on the cue's page.
+// Also used by the example profile, whose rows have no href.
+export const cuesTable = (cues) => html`<table class="cues">
+<thead><tr><th>If</th><th>Then</th><th style="width:150px">Grades</th><th>Next</th></tr></thead>
+<tbody>${cues.map((c) => html`<tr${c.href ? raw(' class="rowlink"') : ""}>
+  <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if_text}</a>` : c.if_text}</td>
+  <td class="then">${c.then_text}</td>
+  <td>${gradeBar(c)}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
+  <td class="num muted nowrap">${c.next}</td>
+</tr>`)}</tbody></table>`;
 
 // The Cues tab of the profile.
 export async function section(ctx) {
@@ -22,15 +38,7 @@ export async function section(ctx) {
   ${tab("/profile/cues?archived=1", "Archived", archived)}
 </div>${ctx.signedIn && html`<a class="btn" href="/cues/new">New cue</a>`}</div>
 <p class="sub">If-then checks that come up by hero, map and matchup.</p>
-${cues.length ? html`<table>
-<thead><tr><th>Cue</th><th>When</th><th>State</th><th class="r">Seen</th><th class="r">Auto</th><th class="r">Missed</th><th>Due</th></tr></thead>
-<tbody>${cues.map((c) => html`<tr>
-  <td><a href="/cues/${c.id}" style="text-decoration:none">${cueText(c)}</a></td>
-  <td class="muted">${cueScope(ref, c)}</td>
-  <td>${stateTag(c.state)}${c.open_gaps > 0 ? html` <span class="tag bad">owes ${c.open_gaps}</span>` : ""}</td>
-  <td class="r num">${c.seen}</td><td class="r num">${c.automatic}</td><td class="r num">${c.missed}</td>
-  <td class="num muted">${c.state === "learning" ? "every game" : fmtDate(c.due_at, ctx.user.tz)}</td>
-</tr>`)}</tbody></table>` : html`<div class="empty">No cues here.</div>`}`;
+${cues.length ? cuesTable(cues.map((c) => ({ ...c, href: `/cues/${c.id}`, next: nextLabel(c, ctx.user.tz) }))) : html`<div class="empty">No cues here.</div>`}`;
   return { body };
 }
 
@@ -46,17 +54,24 @@ export async function show(ctx) {
   const h = await cueHistory(ctx.db, c.id);
   const tz = ctx.user.tz;
   const owed = Number(ctx.url.searchParams.get("owed")) || 0;
+  const counts = {};
+  for (const g of h.grades) counts[g.grade] = (counts[g.grade] ?? 0) + 1;
+  const recent = h.grades.filter((g) => g.grade !== "not_seen").slice(0, 12).reverse();
   const body = html`
 ${owed > 0 && html`<div class="notice" role="status">The wider scope fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} this cue a grade, listed below.</div>`}
 <p class="sub">${cueScope(ref, c)} · ${stateTag(c.state)}${c.archived_at ? html` <span class="tag">archived</span>` : ""}${c.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</p>
 <div class="grid2">
-  <section class="panel">${cueText(c)}</section>
+  <section class="panel"><dl class="kv"><dt>If</dt><dd>${c.if_text}</dd><dt>Then</dt><dd>${c.then_text}</dd></dl></section>
   <section class="panel"><dl class="kv">
     <dt>Due</dt><dd class="num">${c.state === "learning" ? "every game in scope" : c.due_at ? fmtDate(c.due_at, tz) : "—"}</dd>
     <dt>Interval</dt><dd class="num">${c.interval_days} days</dd>
     <dt>Automatic streak</dt><dd class="num">${c.automatic_streak} of 3</dd>
   </dl></section>
 </div>
+<section class="panel"><div class="panel-h"><h2>When it came up</h2><span class="aside">${counts.not_seen ? `${counts.not_seen} more game${counts.not_seen === 1 ? "" : "s"} in scope where it didn't come up.` : ""}</span></div>
+  ${gradeBar(counts, { legend: true })}
+  ${recent.length ? html`<div class="row small muted" style="gap:8px">Last ${recent.length}, oldest first <span class="gstrip">${recent.map((g) => html`<i class="g-${g.grade}" title="${fmtDateTime(g.played_at, tz)} · ${ref.name(g.map_id)} · ${g.grade}"></i>`)}</span></div>` : ""}
+</section>
 ${h.gaps.length ? html`<h2>Owed grades</h2><table><tbody>${h.gaps.map((g) => html`<tr>
   <td class="num"><a href="/games/${g.match_id}/review">${fmtDateTime(g.played_at, tz)}</a></td><td>${ref.name(g.map_id)}</td>
   <td class="faint">${g.reason === "widened" ? "fits the widened scope; replay still live" : g.old_status === "scheduled" ? "old tracker had graduated it" : "left blank in the old tracker"}</td></tr>`)}</tbody></table>` : ""}

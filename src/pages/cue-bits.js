@@ -24,6 +24,20 @@ export const cueSource = (c) => (c.author_id && c.author_id !== c.user_id ? "coa
 
 const GRADE_TAG = { missed: "bad", late: "info", applied: "", automatic: "good", not_seen: "" };
 const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic", not_seen: "Didn't come up" };
+// How a cue has gone when it came up: one bar split Missed, Late, Applied,
+// Automatic (left to right, worst to best). Didn't come up is left out.
+const BAR = [["missed", "Missed"], ["late", "Late"], ["applied", "Applied"], ["automatic", "Automatic"]];
+export function gradeBar(c, { legend = false } = {}) {
+  const seen = BAR.reduce((n, [k]) => n + (c[k] ?? 0), 0);
+  if (!seen) return html`<span class="faint small">not seen yet</span>`;
+  const title = BAR.filter(([k]) => c[k]).map(([k, l]) => `${l} ${c[k]}`).join(" · ");
+  return html`<div class="gbar-wrap"><div class="gbar" role="img" aria-label="${title}" title="${title}">${BAR.filter(([k]) => c[k]).map(([k]) => html`<i class="g-${k}" style="flex-grow:${c[k]}"></i>`)}</div>${
+    legend
+      ? html`<div class="glegend">${BAR.map(([k, l]) => html`<span><i class="g-${k}"></i>${l} <b class="num">${c[k] ?? 0}</b></span>`)}</div>`
+      : html`<span class="num faint small">${seen} seen</span>`
+  }</div>`;
+}
+
 export const gradeTag = (g) => html`<span class="tag ${GRADE_TAG[g] ?? ""}">${GRADE_LABEL[g] ?? g}</span>`;
 export const stateTag = (s) => html`<span class="tag ${s === "learned" ? "good" : s === "suggested" ? "info" : ""}">${s}</span>`;
 
