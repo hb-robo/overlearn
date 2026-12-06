@@ -570,6 +570,12 @@ form.review { display: flex; flex-direction: column; gap: 18px; }
 .goal-row .gr-note, .goal-row .split { grid-column: 1 / -1; }
 .goal-row .gr-note[open] summary { margin-bottom: 6px; }
 .counts { display: flex; align-items: center; gap: 6px; }
+.tally { display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 10px; background: var(--raise); border: 1px solid var(--line-2); border-radius: 4px; font: 600 14px var(--sans); cursor: pointer; }
+.tally:hover { background: var(--hover); }
+.tally .gi { width: 14px; height: 14px; }
+.tally.hit { color: var(--good); } .tally.miss { color: var(--bad); }
+.counts .tally + .tally { margin-right: 6px; }
+.tally-undo { font-size: 13px; margin-left: 4px; color: var(--muted); }
 .counts input { width: 48px; height: 34px; text-align: center; font: 15px var(--mono); background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; color: var(--text); -moz-appearance: textfield; }
 .counts input::-webkit-inner-spin-button { -webkit-appearance: none; }
 .rv-rows .ratio { font-size: 15px; min-width: 0; }

@@ -1,6 +1,6 @@
 // Browser behavior for the log and review pages, served as /app.js. Every
 // page works without it; this adds the sketch's interactions on top:
-// shorthand suggestions, hero chips, swapped-hero rows, - / + steppers, the
+// shorthand suggestions, hero chips, swapped-hero rows, goal tally buttons, the
 // tilt prompt, the lesson preview and the Mark reviewed gate.
 //
 // client() is shipped via toString, so it must stay self-contained (it may
@@ -438,25 +438,35 @@ export function client() {
     const hint = form.querySelector("[data-finish-hint]");
     const hasLesson = !!form.querySelector(".lesson-now");
 
+    // Goal tallies: correct = +1 to both, miss = +1 to the total; undo
+    // walks back this page's taps. Typed numbers stay as they are.
+    const taps = new WeakMap();
+    for (const b of form.querySelectorAll("[data-tally=hit], [data-tally=miss]")) b.hidden = false;
     form.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-step]");
+      const b = e.target.closest("[data-tally]");
       if (!b) return;
       const row = b.closest("[data-goal-row]");
       const c = row.querySelector("[data-c]");
       const t = row.querySelector("[data-t]");
-      const isC = b.closest(".stepper").contains(c);
-      const step = Number(b.dataset.step);
+      const undo = row.querySelector("[data-tally=undo]");
+      const log = taps.get(row) ?? [];
+      taps.set(row, log);
       let cv = Number(c.value) || 0;
       let tv = Number(t.value) || 0;
-      if (isC) {
-        cv = Math.max(0, cv + step);
-        if (cv > tv) tv = cv;
+      const kind = b.dataset.tally;
+      if (kind === "undo") {
+        const last = log.pop();
+        if (!last) return;
+        if (last === "hit") cv = Math.max(0, cv - 1);
+        tv = Math.max(cv, tv - 1);
       } else {
-        tv = Math.max(0, tv + step);
-        if (cv > tv) cv = tv;
+        log.push(kind);
+        if (kind === "hit") cv += 1;
+        tv += 1;
       }
       c.value = cv;
       t.value = tv;
+      undo.hidden = !log.length;
       update();
     });
 
