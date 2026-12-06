@@ -124,10 +124,14 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .combo-list button[aria-selected=true] { background: var(--hover); box-shadow: inset 2px 0 0 var(--accent); }
 .combo-list .tag { font: 12px var(--mono); color: var(--muted); }
 .role { display: inline-flex; align-items: center; gap: 6px; }
+.ri { display: inline-block; width: 14px; height: 14px; flex: none; background-color: currentColor; -webkit-mask: var(--ri) center / contain no-repeat; mask: var(--ri) center / contain no-repeat; }
+.ri-tank { --ri: url(/media/roles/tank); }
+.ri-damage { --ri: url(/media/roles/damage); }
+.ri-support { --ri: url(/media/roles/support); }
 .role .ri { width: 14px; height: 14px; flex: none; }
-.role.tank .ri { color: var(--tank); }
-.role.damage .ri { color: var(--bad); }
-.role.support .ri { color: var(--good); }
+.role.tank .ri, .ri-tank { color: var(--tank); }
+.role.damage .ri, .ri-damage { color: var(--bad); }
+.role.support .ri, .ri-support { color: var(--good); }
 
 /* chips */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 32px; }
@@ -357,6 +361,7 @@ html:not(.js) .jsonly { display: none !important; }
 .ranks { display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
 .rkrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
 .rkfmt { font: 600 12px var(--sans); color: var(--faint); min-width: 90px; text-align: right; }
+.rk-emblem { width: 22px; height: 22px; object-fit: contain; margin: -4px 0; }
 .rk { font: 600 13px var(--sans); color: var(--text); padding: 2px 8px; border-radius: 3px; background: rgba(18,22,28,.7); }
 .aim { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; text-align: right; max-width: 340px; }
 .aim-t { font: 600 20px/1.2 var(--display); color: var(--text); overflow-wrap: anywhere; }

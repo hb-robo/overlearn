@@ -438,7 +438,7 @@ test("public reference pages, footer, and Methods in loop order", async () => {
   let r = await req("/reference/heroes");
   assert.equal(r.status, 200, "reference data is public");
   assert.match(r.text, /Widowmaker/);
-  assert.match(r.text, /<h2 class="role damage"><svg class="ri"/);
+  assert.match(r.text, /<h2 class="role damage"><span class="ri ri-damage" aria-hidden="true"><\/span>Damage/);
   r = await req("/reference/maps");
   assert.match(r.text, /<img src="\/media\/maps\/busan" alt="" loading="lazy" decoding="async"><\/span>Busan<\/span><\/td><td><span class="ptag">DOWNTOWN<\/span>/);
   assert.match(r.text, new RegExp(`© ${new Date().getUTCFullYear()} Hayden Brown`));
@@ -588,7 +588,7 @@ const SUMMARY = {
   namecard: "https://cdn.example/namecard.png",
   title: "Night Owl",
   competitive: {
-    pc: { season: 20, tank: { division: "diamond", tier: 3 }, damage: null, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1 } },
+    pc: { season: 20, tank: { division: "diamond", tier: 3, rank_icon: "https://cdn.example/Rank_DiamondTier.png" }, damage: null, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1 } },
     console: null,
   },
 };
@@ -598,7 +598,7 @@ function fakeFetch(calls) {
     calls.push(String(url));
     if (String(url).endsWith("/players/ROBO-11428/summary")) return Response.json(SUMMARY);
     if (String(url).includes("/players/")) return new Response("{}", { status: 404 });
-    if (String(url) === SUMMARY.avatar) return new Response("PNG", { headers: { "content-type": "image/png" } });
+    if (String(url) === SUMMARY.avatar || String(url).endsWith("Rank_DiamondTier.png")) return new Response("PNG", { headers: { "content-type": "image/png" } });
     return new Response("nope", { status: 404 });
   };
 }
@@ -614,7 +614,7 @@ test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots,
   assert.equal(calls[0], "https://overfast-api.tekrop.fr/players/ROBO-11428/summary");
   const a = db.prepare("SELECT * FROM game_accounts").get();
   assert.deepEqual([a.handle, a.shown, a.verified, a.fetch_status], ["ROBO#11428", 1, 0, "ok"]);
-  assert.deepEqual(JSON.parse(a.profile_json).ranks, { tank: { division: "diamond", tier: 3 }, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1 } });
+  assert.deepEqual(JSON.parse(a.profile_json).ranks, { tank: { division: "diamond", tier: 3, icon: "https://cdn.example/Rank_DiamondTier.png" }, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1 } });
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_snapshots WHERE source = 'overfast'").get().n, 3);
 
   r = await req("/profile");
@@ -623,6 +623,10 @@ test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots,
   assert.match(r.text, /<span class="rkfmt">Role queue<\/span><span class="rk role tank">.*?Diamond 3<\/span><span class="rk role support">.*?Master 4<\/span><\/div><div class="rkrow"><span class="rkfmt">Open queue<\/span><span class="rk role open">Diamond 1/s);
   assert.doesNotMatch(r.text, /Damage \d|Stadium/);
   assert.match(r.text, new RegExp(`<img src="/media/accounts/${a.id}/avatar\\?v=`));
+  assert.match(r.text, new RegExp(`<span class="rk role tank"><span class="ri ri-tank" aria-hidden="true"></span><img class="rk-emblem" src="/media/accounts/${a.id}/rank/tank\\?v=[^"]*" alt="">Diamond 3`), "the division emblem when OverFast gave one");
+  assert.match(r.text, /<span class="rk role support"><span class="ri ri-support" aria-hidden="true"><\/span>Master 4/, "text only without one");
+  assert.equal((await req(`/media/accounts/${a.id}/rank/tank`)).status, 200);
+  assert.equal((await req(`/media/accounts/${a.id}/rank/support`)).status, 404);
 
   r = await req(`/media/accounts/${a.id}/avatar`);
   assert.equal(r.status, 200);
@@ -918,8 +922,9 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   const calls = [];
   const FETCH = async (url) => {
     calls.push(url);
+    if (url.endsWith("/roles")) return Response.json([{ key: "tank", icon: "https://cdn.test/Tank.svg" }]);
     if (url.endsWith("/heroes")) return Response.json([{ key: "ana", portrait: "https://cdn.test/ana.png" }, { key: "dmon", portrait: "https://cdn.test/dmon.png" }]);
-    if (url.startsWith("https://cdn.test/") || url.includes("/static/maps/busan.jpg")) return new Response("img", { headers: { "content-type": url.endsWith(".png") ? "image/png" : "image/jpeg" } });
+    if (url.startsWith("https://cdn.test/") || url.includes("/static/maps/busan.jpg")) return new Response("img", { headers: { "content-type": url.endsWith(".png") ? "image/png" : url.endsWith(".svg") ? "image/svg+xml" : "image/jpeg" } });
     return new Response("nope", { status: 404 });
   };
   const { req } = setup({ FETCH });
@@ -933,9 +938,12 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   assert.equal((await req("/media/heroes/d-mon")).status, 200, "our slug d-mon is OverFast's dmon");
   assert.equal(calls.filter((u) => u.endsWith("/heroes")).length, 1, "the hero list is fetched once");
   assert.equal((await req("/media/heroes/mercy")).status, 404, "seeded but the source has no portrait");
+  r = await req("/media/roles/tank");
+  assert.deepEqual([r.status, r.headers.get("content-type")], [200, "image/svg+xml"]);
   const before = calls.length;
   assert.equal((await req("/media/heroes/not-a-hero")).status, 404);
   assert.equal((await req("/media/maps/evil")).status, 404);
+  assert.equal((await req("/media/roles/healer")).status, 404, "only the game's roles");
   assert.equal(calls.length, before, "unknown slugs never reach the source");
 
   // The games table shows the banner and portraits.

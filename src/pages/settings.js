@@ -152,13 +152,16 @@ export async function refreshHandle(ctx) {
   return redirect("/settings?saved=refreshed#accounts");
 }
 
-// Icon and namecard images, passed through from the source's CDN so the
+// Icon, namecard and rank emblem images, passed through from the source's CDN so the
 // page's CSP stays 'self' and only URLs we stored can be fetched.
 export async function media(ctx) {
   const [, , , id, kind, n] = ctx.url.pathname.split("/");
   const a = await getAccount(ctx.db, id);
   const mine = a && a.user_id === ctx.user.id;
-  const src = !mine ? null : kind === "candidate" ? a.candidates[Number(n)]?.avatar : kind === "avatar" || kind === "namecard" ? a.profile?.[kind] : null;
+  const src = !mine ? null
+    : kind === "candidate" ? a.candidates[Number(n)]?.avatar
+    : kind === "rank" ? a.profile?.ranks?.[n]?.icon
+    : kind === "avatar" || kind === "namecard" ? a.profile?.[kind] : null;
   if (!src) return new Response("Not found", { status: 404 });
   let res;
   try {
