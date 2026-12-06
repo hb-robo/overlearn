@@ -356,6 +356,7 @@ table.games td.map b { font: 600 15px var(--cond); letter-spacing: .05em; text-t
 .tag-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 /* Cues table and grade bars: Missed, Late, Applied, Automatic. */
 table.cues td.then { color: var(--muted); }
+.if-extra { display: block; font-size: 13px; color: var(--faint); margin-top: 2px; }
 table.cues td a.stretch { color: var(--text); }
 .nowrap { white-space: nowrap; }
 .gbar-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 110px; }

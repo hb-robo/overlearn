@@ -499,8 +499,9 @@ export function client() {
       const enemy = val("if_enemy");
       const thenEl = form.querySelector("input[name=then]");
       const then = thenEl ? thenEl.value.trim() : "";
-      const bits = [me && `I'm ${me}`, map && `${map}${part ? " " + part : ""}`, ally, enemy].filter(Boolean);
-      if (preview) preview.textContent = `If ${bits.join(" ") || "…"}, then ${then || "…"}.`;
+      // Matches scopePhrase on the server: "As Ana, on Busan (Attack), vs. Winston".
+      const bits = [me && `as ${me}`, map && `${map}${part ? ` (${part})` : ""}`, ally, enemy && enemy.replace(/^vs /, "vs. ")].filter(Boolean).join(", ");
+      if (preview) preview.textContent = `${bits ? bits[0].toUpperCase() + bits.slice(1) : "…"}, ${then || "…"}.`;
       // Only the hero set: no trigger the game hands you, so it saves as a goal.
       const asGoal = !!(me && !map && !part && !ally && !enemy);
       if (nudge) nudge.hidden = !asGoal;

@@ -10,12 +10,46 @@ export function cueScope(ref, c) {
   return bits.length ? bits.join(" · ") : "any game";
 }
 
+// A cue's "if" is its scope, built the way the review's cue builder
+// writes it: "As Ana, vs. Winston", "On Lijiang Tower (Night Market)".
+// The situation itself ("when he jumps the backline") lives in the then.
+// null when the cue covers any game.
+export function scopePhrase(ref, c) {
+  const bits = [
+    c.me_ref && `as ${ref.name(c.me_ref) ?? "?"}`,
+    c.map_id && `on ${ref.name(c.map_id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`,
+    c.ally_ref && `with ${ref.name(c.ally_ref) ?? "?"}`,
+    c.enemy_ref && `vs. ${ref.name(c.enemy_ref) ?? "?"}`,
+  ].filter(Boolean);
+  if (!bits.length) return null;
+  const s = bits.join(", ");
+  return s[0].toUpperCase() + s.slice(1);
+}
+
+// The builder's older wording ("I'm Ana on Busan vs Winston"), so cues it
+// wrote aren't shown as having extra if text.
+const oldPhrase = (ref, c) =>
+  [c.me_ref && `I'm ${ref.name(c.me_ref)}`, c.map_id && `on ${ref.name(c.map_id)}${c.part_id ? ` ${ref.name(c.part_id)}` : ""}`, c.ally_ref && `with ${ref.name(c.ally_ref)}`, c.enemy_ref && `vs ${ref.name(c.enemy_ref)}`]
+    .filter(Boolean).join(" ").replace(/^./, (x) => x.toUpperCase());
+
+// What the If column shows: the scope, plus any if text typed by hand (or
+// imported) that says more than the scope does.
+export function ifParts(ref, c) {
+  const scope = scopePhrase(ref, c);
+  const typed = String(c.if_text ?? "").trim();
+  const extra = typed && typed !== scope && typed !== oldPhrase(ref, c) ? typed : null;
+  return { scope: scope ?? extra ?? "Any game", extra: scope ? extra : null };
+}
+
 // One sentence, as the sketch writes cues: "If I'm Cassidy vs Tracer, then
 // hold flashbang until she blinks in."
 const lead = (s) => String(s).trim().replace(/^(On|Vs|Playing|With|When|Against)\b/, (w) => w.toLowerCase());
+// Builder-made cues read "As Ana, vs. Winston, hold sleep until…".
 export function cueSentence(c) {
   const then = String(c.then_text).trim().replace(/[.\s]+$/, "");
-  return `If ${lead(c.if_text)}, then ${then}.`;
+  const ifText = String(c.if_text).trim();
+  if (/^(As|On|With|Vs\.?)\s/.test(ifText)) return `${ifText}, ${then}.`;
+  return `If ${lead(ifText)}, then ${then}.`;
 }
 export const cueText = (c) => html`<span class="cue-text">${cueSentence(c)}</span>`;
 

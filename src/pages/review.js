@@ -9,7 +9,7 @@ import { GRADES } from "../data/cues.js";
 import { goalsForPicking } from "../data/goals.js";
 import { cueRates, getMatch, pickGoal, recentGoalNotes, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
 import { mentions } from "../lib/match.js";
-import { cueScope, cueSentence, cueSource, lessonSummary } from "./cue-bits.js";
+import { cueScope, cueSentence, cueSource, lessonSummary, scopePhrase } from "./cue-bits.js";
 import { errorBox, heroName, page, partTags } from "./layout.js";
 import { moodText } from "./mood.js";
 
@@ -311,13 +311,8 @@ export async function save(ctx) {
       const title = d.then.replace(/[.\s]+$/, "");
       lesson = { kind: "goal", goal: { scope_ref: me, title: title.charAt(0).toUpperCase() + title.slice(1), status: current ? "queued" : "active" } };
     } else {
-      const ifText = [
-        me && `I'm ${ref.name(me)}`,
-        onMap && `on ${ref.name(m.map_id)}${part ? ` ${ref.name(part)}` : ""}`,
-        ally && `with ${ref.name(ally)}`,
-        enemy && `vs ${ref.name(enemy)}`,
-      ].filter(Boolean).join(" ");
-      lesson = { kind: "new", cue: { if_text: ifText.charAt(0).toUpperCase() + ifText.slice(1), then_text: lc(d.then.replace(/[.\s]+$/, "")), me_ref: me, map_id: onMap ? m.map_id : null, part_id: part, ally_ref: ally, enemy_ref: enemy } };
+      const ifText = scopePhrase(ref, { me_ref: me, map_id: onMap ? m.map_id : null, part_id: part, ally_ref: ally, enemy_ref: enemy });
+      lesson = { kind: "new", cue: { if_text: ifText, then_text: lc(d.then.replace(/[.\s]+$/, "")), me_ref: me, map_id: onMap ? m.map_id : null, part_id: part, ally_ref: ally, enemy_ref: enemy } };
     }
   } else if (mode === "sharpen" && values.sharpenCue) {
     if (!rows.some((c) => c.id === values.sharpenCue)) errors.push("Pick a cue from this game to sharpen.");

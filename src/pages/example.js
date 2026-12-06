@@ -29,9 +29,9 @@ const GOALS = [
   ["Swap song before the engage, not during", "Lucio", "queued", 4, 9, 14, 80],
 ];
 const CUES = [
-  { if_text: "The enemy Winston jumps the backline", then_text: "Hold sleep until he commits bubble", missed: 3, late: 2, applied: 2, automatic: 2, next: "every game" },
-  { if_text: "We take first pick on Night Market", then_text: "Push past the stall to the left high ground", missed: 1, late: 1, applied: 2, automatic: 0, next: "every game" },
-  { if_text: "Sojourn has rail charged", then_text: "Break line of sight before peeking", missed: 2, late: 1, applied: 5, automatic: 6, next: "8 Dec" },
+  { if: { scope: "As Ana, vs. Winston" }, then_text: "hold sleep until he commits bubble when he jumps the backline", missed: 3, late: 2, applied: 2, automatic: 2, next: "every game" },
+  { if: { scope: "On Lijiang Tower (Night Market)" }, then_text: "push past the stall to the left high ground after first pick", missed: 1, late: 1, applied: 2, automatic: 0, next: "every game" },
+  { if: { scope: "As Ana, vs. Sojourn" }, then_text: "break line of sight before peeking while her rail is charged", missed: 2, late: 1, applied: 5, automatic: 6, next: "8 Dec" },
 ];
 
 const hero = (ref, name) => {

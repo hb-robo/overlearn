@@ -213,7 +213,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.ok(done.reviewed_at);
   assert.equal(done.replay_code, "AB12CD");
   const lesson = db.prepare("SELECT l.kind, c.if_text, c.then_text, c.me_ref, c.map_id, c.enemy_ref, c.state FROM lessons l JOIN cues c ON c.id = l.cue_id").get();
-  assert.deepEqual({ ...lesson }, { kind: "new", if_text: "I'm Wuyang on Busan vs Kiriko", then_text: "hold sleep for her TP", me_ref: heroId("Wuyang"), map_id: mapId("Busan"), enemy_ref: heroId("Kiriko"), state: "learning" });
+  assert.deepEqual({ ...lesson }, { kind: "new", if_text: "As Wuyang, on Busan, vs. Kiriko", then_text: "hold sleep for her TP", me_ref: heroId("Wuyang"), map_id: mapId("Busan"), enemy_ref: heroId("Kiriko"), state: "learning" });
   const cue = db.prepare("SELECT * FROM cues WHERE id = ?").get(cueId);
   assert.equal(cue.automatic_streak, 1);
 
@@ -644,10 +644,16 @@ test("games and cues tables: heroes one per line, no Review link; If and Then co
   grade("G1", "late");
   r = await req("/profile/cues");
   assert.match(r.text, /<th>If<\/th><th>Then<\/th><th[^>]*>Grades<\/th><th>Next<\/th>/);
-  assert.match(r.text, /<a class="stretch" href="\/cues\/[0-9A-Z]{26}">Orisa has javelin up<\/a><\/td>\s*<td class="then">Wait it out<\/td>/);
+  assert.match(r.text, /<a class="stretch" href="\/cues\/[0-9A-Z]{26}">As Wuyang, vs. Orisa<\/a><span class="if-extra">Orisa has javelin up<\/span><\/td>\s*<td class="then">Wait it out<\/td>/, "scope is the If; hand-typed if text shows under it");
   assert.match(r.text, /<div class="gbar" role="img" aria-label="Late 1"/);
   assert.match(r.text, /1 seen/);
   r = await req(`/cues/${cueId}`);
   assert.match(r.text, /<h2>When it came up<\/h2>/);
   assert.match(r.text, /Late <b class="num">1<\/b>/);
+});
+
+test("cue sentences read from the builder's If", async () => {
+  const { cueSentence } = await import("../src/pages/cue-bits.js");
+  assert.equal(cueSentence({ if_text: "As Ana, vs. Winston", then_text: "hold sleep until he commits bubble." }), "As Ana, vs. Winston, hold sleep until he commits bubble.");
+  assert.equal(cueSentence({ if_text: "Orisa has javelin up", then_text: "Wait it out" }), "If Orisa has javelin up, then Wait it out.");
 });
