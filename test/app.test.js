@@ -130,7 +130,7 @@ async function makeGoalAndCue(req) {
   const goalId = r.location.split("/").pop();
   r = await req("/cues/new", {
     method: "POST",
-    form: { if_text: "Orisa has javelin up", then_text: "Wait it out", me_ref: heroId("Wuyang"), enemy_ref: heroId("Orisa"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
+    form: { then_text: "Wait it out", me_ref: heroId("Wuyang"), enemy_ref: heroId("Orisa"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
   });
   assert.equal(r.status, 303, r.text);
   return { goalId, cueId: r.location.split("/").pop() };
@@ -187,7 +187,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
 
   // Review: the Wuyang-vs-Orisa cue surfaces, the tilt shows, nothing is done yet.
   r = await req(`/games/${gameId}/review`);
-  assert.match(r.text, /If Orisa has javelin up, then Wait it out\./);
+  assert.match(r.text, /As Wuyang, vs\. Orisa, Wait it out\./);
   assert.match(r.text, /Tilt game/);
   assert.match(r.text, /Still needed: goal counts for Wuyang, 1 cue ungraded, a lesson\./);
 
@@ -302,7 +302,7 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   const defense = db.prepare("SELECT p.id FROM map_parts p WHERE p.map_id = ? AND p.slug = 'defense'").get(mapId("Hollywood")).id;
   r = await req("/cues/new", {
     method: "POST",
-    form: { if_text: "Defending Hollywood", then_text: "hold the hotel", me_ref: "", map_id: mapId("Hollywood"), part_id: defense, ally_ref: "", enemy_ref: "", state: "learning" },
+    form: { then_text: "hold the hotel", me_ref: "", map_id: mapId("Hollywood"), part_id: defense, ally_ref: "", enemy_ref: "", state: "learning" },
   });
   assert.equal(r.status, 303, r.text);
   r = await req(`/games/${gameId}/review`);
@@ -332,7 +332,7 @@ test("review hints: repeated note mentions, narrow cues; widening a cue reopens 
   const goalId = r.location.split("/").pop();
   r = await req("/cues/new", {
     method: "POST",
-    form: { if_text: "Orisa is on the enemy team", then_text: "bait javelin first", me_ref: "", enemy_ref: heroId("Orisa"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
+    form: { then_text: "bait javelin first", me_ref: "", enemy_ref: heroId("Orisa"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
   });
   const cueId = r.location.split("/").pop();
 
@@ -370,7 +370,7 @@ test("review hints: repeated note mentions, narrow cues; widening a cue reopens 
   // fit the new scope (and have no grade for it) now owe one.
   r = await req("/cues/new", {
     method: "POST",
-    form: { if_text: "Ana is on the enemy team", then_text: "play around sleep", me_ref: "", enemy_ref: heroId("Ana"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
+    form: { then_text: "play around sleep", me_ref: "", enemy_ref: heroId("Ana"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
   });
   const anaCue = r.location.split("/").pop();
   r = await req("/log", { method: "POST", form: logForm({ map: "kr", hero: "tracer", allies: "", enemies: "kiriko", played_at: "2026-12-04T22:00" }) });
@@ -383,7 +383,7 @@ test("review hints: repeated note mentions, narrow cues; widening a cue reopens 
   db.prepare("UPDATE matches SET played_at = '2026-12-05T06:00:00Z' WHERE id = ?").run(kiriGame);
   r = await req(`/cues/${anaCue}/edit`, {
     method: "POST",
-    form: { if_text: "a support is on the enemy team", then_text: "play around their cooldowns", me_ref: "", enemy_ref: roleGroupId("Support"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
+    form: { then_text: "play around their cooldowns", me_ref: "", enemy_ref: roleGroupId("Support"), map_id: "", ally_ref: "", part_id: "", state: "learning" },
   });
   assert.equal(r.location, `/cues/${anaCue}?owed=1`);
   const gaps = db.prepare("SELECT match_id, reason FROM cue_grade_gaps WHERE cue_id = ?").all(anaCue).map((g) => ({ ...g }));
@@ -642,6 +642,7 @@ test("games and cues tables: heroes one per line, no Review link; If and Then co
   assert.doesNotMatch(r.text, /Review →|class="arrow"/);
   const grade = (id, g) => db.prepare("INSERT INTO cue_grades (id, cue_id, match_id, grade, graded_at) VALUES (?, ?, ?, ?, '2026-12-04T00:00:00Z')").run(id, cueId, gameId, g);
   grade("G1", "late");
+  db.prepare("UPDATE cues SET if_text = 'Orisa has javelin up' WHERE id = ?").run(cueId);
   r = await req("/profile/cues");
   assert.match(r.text, /<th>If<\/th><th>Then<\/th><th[^>]*>Grades<\/th><th>Next<\/th>/);
   assert.match(r.text, /<a class="stretch" href="\/cues\/[0-9A-Z]{26}">As Wuyang, vs. Orisa<\/a><span class="if-extra">Orisa has javelin up<\/span><\/td>\s*<td class="then">Wait it out<\/td>/, "scope is the If; hand-typed if text shows under it");
@@ -656,4 +657,29 @@ test("cue sentences read from the builder's If", async () => {
   const { cueSentence } = await import("../src/pages/cue-bits.js");
   assert.equal(cueSentence({ if_text: "As Ana, vs. Winston", then_text: "hold sleep until he commits bubble." }), "As Ana, vs. Winston, hold sleep until he commits bubble.");
   assert.equal(cueSentence({ if_text: "Orisa has javelin up", then_text: "Wait it out" }), "If Orisa has javelin up, then Wait it out.");
+});
+
+test("new cue: the If comes from the pickers; a hero alone is a goal; older if text is kept until cleared", async () => {
+  const { req, db } = await signedIn();
+  let r = await req("/cues/new");
+  assert.doesNotMatch(r.text, /name="if_text"/);
+  assert.match(r.text, /<fieldset class="if-pick"><legend>If<\/legend>/);
+  const base = { then_text: "hold sleep", me_ref: "", map_id: "", part_id: "", ally_ref: "", enemy_ref: "", state: "learning" };
+  r = await req("/cues/new", { method: "POST", form: { ...base, me_ref: heroId("Ana") } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /make it a goal instead/);
+  r = await req("/cues/new", { method: "POST", form: base });
+  assert.equal(r.status, 400);
+  r = await req("/cues/new", { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: heroId("Winston") } });
+  const id = r.location.split("/").pop();
+  assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id).if_text, "As Ana, vs. Winston");
+  db.prepare("UPDATE cues SET if_text = 'Winston jumps the backline' WHERE id = ?").run(id);
+  r = await req(`/cues/${id}/edit`);
+  assert.match(r.text, /<textarea name="legacy_if">Winston jumps the backline<\/textarea>/);
+  await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), legacy_if: "Winston jumps the backline" } });
+  assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id).if_text, "Winston jumps the backline");
+  await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), legacy_if: "" } });
+  assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id).if_text, "As Ana, vs. Winston");
+  r = await req("/");
+  assert.match(r.text, /<span class="k">If<\/span><span>As Ana, vs\. Winston<\/span>/, "home mock uses a picker-built If");
 });

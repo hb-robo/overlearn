@@ -357,6 +357,10 @@ table.games td.map b { font: 600 15px var(--cond); letter-spacing: .05em; text-t
 /* Cues table and grade bars: Missed, Late, Applied, Automatic. */
 table.cues td.then { color: var(--muted); }
 .if-extra { display: block; font-size: 13px; color: var(--faint); margin-top: 2px; }
+.if-pick { border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px 14px; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.if-pick legend { font: 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); padding: 0 6px; }
+.cue-preview { margin: 0; font-size: 15px; }
+.cue-preview .eyebrow { margin-right: 8px; }
 table.cues td a.stretch { color: var(--text); }
 .nowrap { white-space: nowrap; }
 .gbar-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 110px; }

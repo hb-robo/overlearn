@@ -4,7 +4,7 @@ import { fmtDate, fmtDateTime } from "../lib/time.js";
 import { cueHistory, getCue, listCues, saveCue, STATES } from "../data/cues.js";
 import { owedAfterWidening } from "../data/matches.js";
 import { scopeOptions } from "../data/ref.js";
-import { cueScope, gradeBar, gradeTag, ifParts, stateTag } from "./cue-bits.js";
+import { cueScope, cueSentence, gradeBar, gradeTag, ifParts, scopePhrase, stateTag } from "./cue-bits.js";
 import { errorBox, page } from "./layout.js";
 
 // When a cue comes up next: learning cues come up every game in scope.
@@ -96,9 +96,8 @@ function cueForm(ctx, { ref, v, errors, action, title }) {
   )}`;
   const body = html`
 ${errorBox(errors)}
-<form class="stack panel" method="post" action="${action}">
-  <label>If<textarea name="if_text" required placeholder="Orisa has javelin up">${v.if_text}</textarea></label>
-  <label>Then<textarea name="then_text" required placeholder="Wait it out behind cover before diving">${v.then_text}</textarea></label>
+<form class="stack panel" method="post" action="${action}" data-cue-form>
+  <fieldset class="if-pick"><legend>If</legend>
   <div class="row">
     <label>Playing<select name="me_ref">${options(scopeOptions(ref, "Any hero"), v.me_ref)}</select></label>
     <label>Map<select name="map_id">${options(mapOpts, v.map_id)}</select></label>
@@ -107,8 +106,12 @@ ${errorBox(errors)}
   <div class="row">
     <label>With<select name="ally_ref">${options(scopeOptions(ref, "Anyone"), v.ally_ref)}</select></label>
     <label>Against<select name="enemy_ref">${options(scopeOptions(ref, "Anyone"), v.enemy_ref)}</select></label>
-    <label>State<select name="state">${options(STATES.map((s) => ({ value: s, label: s })), v.state)}</select></label>
   </div>
+  ${v.legacy_if ? html`<label>Older if text<textarea name="legacy_if">${v.legacy_if}</textarea><span class="faint">Written before the pickers. Clear it to use the picked scope only.</span></label>` : ""}
+  </fieldset>
+  <label>Then<textarea name="then_text" required placeholder="hold sleep until he commits bubble when he jumps the backline">${v.then_text}</textarea></label>
+  <p class="cue-preview"><span class="eyebrow">Reads</span> <span data-cue-preview>${v.if_preview ?? "…"}</span></p>
+  <label>State<select name="state">${options(STATES.map((s) => ({ value: s, label: s })), v.state)}</select></label>
   <label class="check"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}> Archived</label>
   <p class="faint">State changes from grades on the next review; set it here only to correct it.</p>
   <div><button class="primary">Save</button> <a class="btn" href="${ctx.params.id ? `/cues/${ctx.params.id}` : "/profile/cues"}">Cancel</a></div>
@@ -124,6 +127,8 @@ export async function form(ctx) {
     const c = await load(ctx);
     const v = Object.fromEntries(FIELDS.map((k) => [k, c[k] ?? ""]));
     v.archived = !!c.archived_at;
+    v.legacy_if = ifParts(ref, c).extra ?? (scopePhrase(ref, c) ? "" : c.if_text ?? "");
+    v.if_preview = cueSentence(c);
     return cueForm(ctx, { ref, v, action: `/cues/${c.id}/edit`, title: "Edit cue" });
   }
   const v = Object.fromEntries(FIELDS.map((k) => [k, ""]));
@@ -137,8 +142,16 @@ export async function save(ctx) {
   const f = await readForm(ctx.request);
   const v = Object.fromEntries(FIELDS.map((k) => [k, f.get(k)]));
   v.archived = f.get("archived") === "1";
+  v.legacy_if = String(f.get("legacy_if") ?? "").trim();
+  // The If is built from the pickers, like the review builder writes it.
+  // Text typed before the pickers existed is kept until it's cleared.
+  v.if_text = v.legacy_if || scopePhrase(ref, v) || "";
   const errors = [];
-  if (!v.if_text || !v.then_text) errors.push("A cue needs both an if and a then.");
+  const context = v.map_id || v.ally_ref || v.enemy_ref;
+  if (!scopePhrase(ref, v) && !v.legacy_if) errors.push("Pick the context for this cue: a map, who you're with or who you're against.");
+  // Hero-only lessons are goals: nothing in the game triggers them.
+  else if (!ctx.params.id && !context) errors.push("A hero alone isn't a trigger the game hands you. Add a map, ally or enemy, or make it a goal instead.");
+  if (!v.then_text) errors.push("A cue needs a then.");
   const isSlot = (id) => !id || ref.heroes.some((h) => h.id === id) || ref.groups.some((g) => g.id === id);
   if (![v.me_ref, v.ally_ref, v.enemy_ref].every(isSlot)) errors.push("Unknown hero or group.");
   if (v.map_id && !ref.maps.some((m) => m.id === v.map_id)) errors.push("Unknown map.");

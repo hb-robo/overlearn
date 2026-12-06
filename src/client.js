@@ -368,6 +368,31 @@ export function client() {
     syncParts();
   }
 
+  // New/edit cue: the If is the picked scope, read back as one sentence the
+  // way scopePhrase writes it ("As Ana, vs. Winston, hold sleep until…").
+  function setupCueForm(form) {
+    const out = form.querySelector("[data-cue-preview]");
+    if (!out) return;
+    const pick = (n) => {
+      const el = form.querySelector(`select[name=${n}]`);
+      if (!el || !el.value) return "";
+      return el.selectedOptions[0].textContent.replace(/ \((role|group)\)$/, "").replace(/^[^:]+: /, "");
+    };
+    const sync = () => {
+      const legacy = form.querySelector("textarea[name=legacy_if]");
+      const then = form.querySelector("textarea[name=then_text]").value.trim().replace(/[.\s]+$/, "");
+      const map = pick("map_id");
+      const part = map && pick("part_id");
+      const bits = [pick("me_ref") && `as ${pick("me_ref")}`, map && `on ${map}${part ? ` (${part})` : ""}`, pick("ally_ref") && `with ${pick("ally_ref")}`, pick("enemy_ref") && `vs. ${pick("enemy_ref")}`].filter(Boolean).join(", ");
+      const old = legacy && legacy.value.trim();
+      const ifText = old ? `If ${old}, then` : bits ? bits[0].toUpperCase() + bits.slice(1) + "," : "…,";
+      out.textContent = `${ifText} ${then || "…"}.`;
+    };
+    form.addEventListener("input", sync);
+    form.addEventListener("change", sync);
+    sync();
+  }
+
   function setupReview(form) {
     const finish = form.querySelector("[data-finish]");
     const hint = form.querySelector("[data-finish-hint]");
@@ -529,6 +554,8 @@ export function client() {
   ready(() => {
     const data = document.getElementById("ref-data");
     const ref = data ? JSON.parse(data.textContent) : { heroes: [], maps: [] };
+    const cueForm = document.querySelector("form[data-cue-form]");
+    if (cueForm) setupCueForm(cueForm);
     const log = document.querySelector("form[data-log]");
     if (log) setupLog(log, ref);
     const review = document.querySelector("form[data-review]");
