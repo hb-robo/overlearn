@@ -1,0 +1,37 @@
+# Renders the favicon, app icons and link-preview images (npm run brand) on
+# GitHub, which can reach the live site's /media art that the cloud sandbox
+# and some networks can't. Runs when the brand source or the render script
+# changes on a pull request, or by hand. Read-only: it uploads the result as
+# the "brand" artifact; commit its public/ and src/brand-version.js.
+name: Brand images
+
+on:
+  pull_request:
+    paths: [src/brand.js, scripts/build-brand.mjs]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - run: npm run brand
+      - name: Changed files
+        run: git status --short public src/brand-version.js >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brand
+          path: |
+            public/
+            src/brand-version.js
+          include-hidden-files: true

@@ -7,6 +7,14 @@
 // Needs Playwright with Chromium (npx playwright install chromium). Fonts
 // come from Google Fonts through curl, which also works behind proxies
 // that block the browser.
+//
+// Game art (portraits, map tiles, role icons) comes from the live site's
+// /media routes, the same pass-through the app uses: MEDIA_ORIGIN, default
+// https://overlearn.hayden.cool. If it can't be reached the script stops,
+// so images never ship with art missing. STANDIN=1 draws grey placeholders
+// instead, for previews only: don't commit what it renders. The Brand
+// images workflow (.github/workflows/brand.yml) runs this on GitHub, which
+// can reach the site, and uploads the result.
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,12 +22,39 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { MARK_PATHS, OG_IMAGES, tileSvg } from "../src/brand.js";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
-const out = new URL("../public/", import.meta.url);
+// BRAND_OUT (a directory) renders somewhere else and leaves src/ alone.
+const PREVIEW = process.env.BRAND_OUT;
+const out = PREVIEW ? new URL(`file://${PREVIEW.replace(/\/?$/, "/")}`) : new URL("../public/", import.meta.url);
 const file = (p) => new URL(p, out);
 mkdirSync(file("og/"), { recursive: true });
 
 const FONTS = "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=IBM+Plex+Sans:wght@600&family=IBM+Plex+Mono:wght@500&family=Barlow+Semi+Condensed:wght@600&display=block";
 const curl = (url) => execFileSync("curl", ["-sfL", "-A", "Mozilla/5.0 (X11; Linux x86_64) Chrome/124", url], { maxBuffer: 1 << 26 });
+
+const MEDIA = process.env.MEDIA_ORIGIN ?? "https://overlearn.hayden.cool";
+const STANDIN = process.env.STANDIN === "1";
+if (STANDIN && !PREVIEW) throw new Error("STANDIN=1 needs BRAND_OUT=<dir>, so placeholders never land in public/.");
+const standin = (kind, slug) => Buffer.from(kind === "roles"
+  ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 1 15 8 8 15 1 8Z"/></svg>`
+  : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#566173"/><circle cx="32" cy="26" r="12" fill="#0003"/><path d="M8 64c2-16 12-22 24-22s22 6 24 22Z" fill="#0003"/><text x="58" y="12" font-size="9" text-anchor="end" fill="#fff8">${slug}</text></svg>`);
+// /media/<kind>/<slug> as a data: URL.
+function art(kind, slug) {
+  if (STANDIN) return `data:image/svg+xml;base64,${standin(kind, slug).toString("base64")}`;
+  const url = `${MEDIA}/media/${kind}/${slug}`;
+  let out;
+  try {
+    out = execFileSync("curl", ["-sfL", "-A", "overlearn-brand-build", "-w", "\n%{content_type}", url], { maxBuffer: 1 << 26 });
+  } catch {
+    throw new Error(`Couldn't fetch ${url}. Set MEDIA_ORIGIN, or STANDIN=1 for a preview.`);
+  }
+  const cut = out.lastIndexOf(10);
+  const type = out.subarray(cut + 1).toString().split(";")[0].trim();
+  if (!type.startsWith("image/")) throw new Error(`${url} is ${type}, not an image`);
+  return `data:${type};base64,${out.subarray(0, cut).toString("base64")}`;
+}
+const face = (slug, size) => `<img class="face" src="${art("heroes", slug)}" width="${size}" height="${size}" alt="">`;
+const roleIcon = (role) => `<i class="ri ${role}" style="--ri:url('${art("roles", role)}')"></i>`;
+const anyHero = `<span class="any">${roleIcon("tank")}${roleIcon("damage")}${roleIcon("support")}</span>`;
 
 const C = { bg: "#12161C", panel: "#1A2029", line: "#252E3A", text: "#E8E6E1", soft: "#C3C9D1", muted: "#9AA3AF", faint: "#6B7685", amber: "#F2A541", blue: "#7FB8E6" };
 
@@ -50,6 +85,14 @@ h1 .alt { color: ${C.blue}; }
 .lede { margin-top: 22px; color: ${C.soft}; font-size: 28px; max-width: 980px; }
 .foot { margin-top: auto; display: flex; gap: 56px; padding-top: 28px; border-top: 2px solid ${C.line}; }
 .foot > div { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.face { border-radius: 6px; object-fit: cover; background: ${C.panel}; vertical-align: middle; }
+.foot > .goalrow { flex-direction: row; gap: 18px; align-items: center; }
+.goalrow > div { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.any { flex: none; width: 56px; height: 56px; border-radius: 8px; background: ${C.panel}; display: grid; grid-template-columns: 1fr 1fr; place-items: center; padding: 9px; }
+.any .ri:last-child { grid-column: 1 / -1; }
+.ri { display: block; width: 17px; height: 17px; background: currentColor; -webkit-mask: var(--ri) center / contain no-repeat; }
+.ri.tank { color: #7FA7D9; } .ri.damage { color: #E58A7B; } .ri.support { color: #7CC4A0; }
+.ifthen .face { margin-right: 10px; position: relative; top: -2px; }
 .k { font: 600 20px Barlow; color: ${C.amber}; }
 .cue .k { color: ${C.blue}; }
 .t { font: 600 30px/1.25 Barlow; }
@@ -59,9 +102,11 @@ h1 .alt { color: ${C.blue}; }
 .ifthen { display: grid; grid-template-columns: 60px 1fr; gap: 4px 12px; font: 500 28px/1.3 Barlow; }
 .ifthen span:nth-child(odd) { color: ${C.blue}; font: 600 22px/1.6 Barlow; }
 .topics { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px 40px; padding-top: 28px; border-top: 2px solid ${C.line}; font: 600 28px Barlow; color: ${C.blue}; }
-.alias { margin-top: auto; display: flex; gap: 48px; padding-top: 28px; border-top: 2px solid ${C.line}; font: 500 28px Barlow; }
-.alias span { color: ${C.faint}; }
-.alias code { font: 500 26px "IBM Plex Mono", monospace; color: ${C.amber}; margin-right: 12px; }
+.alias { margin-top: auto; display: flex; gap: 40px; padding-top: 28px; border-top: 2px solid ${C.line}; font: 500 28px Barlow; }
+.alias > div { display: flex; gap: 14px; align-items: center; }
+.alias .al { display: flex; flex-direction: column; line-height: 1.2; }
+.alias .al > span { color: ${C.muted}; font-size: 22px; }
+.alias code { font: 500 26px "IBM Plex Mono", monospace; color: ${C.amber}; }
 `;
 const top = (where = "") => `<div class="top"><svg viewBox="0 0 64 64">${MARK_PATHS}</svg><span class="word">Over<b>learn</b></span>${where && `<span class="where">${where}</span>`}</div>`;
 
@@ -70,8 +115,8 @@ const OG = {
 <h1>Practice past <span class="alt">correct.</span></h1>
 <p class="lede">One habit at a time: a goal for every match, checked in the replay, and lessons kept until they come without thinking.</p>
 <div class="foot">
-  <div><span class="k">Goal on any hero</span><span class="t">Get to cover before every reload</span><div class="meter"><i></i><b></b></div></div>
-  <div class="cue"><span class="k">Cue</span><div class="ifthen"><span>If</span><span>As Ana, with Genji</span><span>Then</span><span>save Nano for his Dragonblade</span></div></div>
+  <div class="goalrow">${anyHero}<div><span class="k">Goal on any hero</span><span class="t">Get to cover before every reload</span><div class="meter"><i></i><b></b></div></div></div>
+  <div class="cue"><span class="k">Cue</span><div class="ifthen"><span>If</span><span>${face("ana", 32)}As Ana, with ${face("genji", 32)}Genji</span><span>Then</span><span>save Nano for his Dragonblade</span></div></div>
 </div>`,
   methods: `${top("Methods")}
 <h1 class="sm">The research behind each part</h1>
@@ -80,7 +125,7 @@ const OG = {
   reference: `${top("Reference")}
 <h1 class="sm">Heroes, maps, modes and patches</h1>
 <p class="lede">The names the quick log and cues match against, with the shorthand each one accepts and the patches that wiped replay codes.</p>
-<div class="alias"><div><code>rein</code><span>Reinhardt</span></div><div><code>hog</code><span>Roadhog</span></div><div><code>sig</code><span>Sigma</span></div><div><code>ram</code><span>Ramattra</span></div></div>`,
+<div class="alias">${[["rein", "reinhardt", "Reinhardt"], ["hog", "roadhog", "Roadhog"], ["sig", "sigma", "Sigma"], ["ram", "ramattra", "Ramattra"]].map(([a, slug, name]) => `<div>${face(slug, 52)}<span class="al"><code>${a}</code><span>${name}</span></span></div>`).join("")}</div>`,
 };
 
 const browser = await chromium.launch();
@@ -115,6 +160,6 @@ pngs.forEach(([s, png], i) => {
 save("favicon.ico", Buffer.concat([head, ...pngs.map(([, p]) => p)]));
 save("favicon.svg", Buffer.from(tileSvg() + "\n"));
 
-writeFileSync(new URL("../src/brand-version.js", import.meta.url),
+if (!PREVIEW) writeFileSync(new URL("../src/brand-version.js", import.meta.url),
   `// Written by scripts/build-brand.mjs: a short content hash per file in public/.\nexport const BRAND_V = ${JSON.stringify(hashes, null, 2)};\n`);
 console.log(Object.keys(hashes).join("\n"));
