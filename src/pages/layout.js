@@ -98,9 +98,29 @@ export const heroName = (ref, id) => {
 export const mediaUrl = (kind, slug) => `/media/${kind}/${slug}`;
 export function portrait(ref, id, cls = "") {
   const h = id && ref.byId.get(id);
-  if (!h) return "";
-  return html`<span class="${cls ? `portrait ${cls}` : "portrait"}" aria-hidden="true">${h.name.slice(0, 1)}<img src="${mediaUrl("heroes", h.slug)}" alt="" loading="lazy" decoding="async"></span>`;
+  if (!h || !isHero(ref, id)) return "";
+  // The initial comes from CSS (data-i), so it never leaks into text a
+  // script reads off the element (chip labels, previews).
+  return html`<span class="${cls ? `portrait ${cls}` : "portrait"}" data-i="${h.name.slice(0, 1)}" aria-hidden="true"><img src="${mediaUrl("heroes", h.slug)}" alt="" loading="lazy" decoding="async"></span>`;
 }
+const isHero = (ref, id) => (ref.heroIds ??= new Set(ref.heroes.map((h) => h.id))).has(id);
+// The picture for a goal or cue slot: a hero's portrait, or a role group's
+// icon in the same square. Custom groups and "any" get nothing.
+export function slotFace(ref, id, cls = "") {
+  if (!id) return "";
+  if (isHero(ref, id)) return portrait(ref, id, cls);
+  const g = ref.byId.get(id);
+  const role = g?.kind === "role" ? g.name.toLowerCase() : null;
+  return role && ROLE_ICONS[role] ? html`<span class="portrait role-sq ${cls}" aria-hidden="true">${raw(ROLE_ICONS[role])}</span>` : "";
+}
+// A small map tile: the map's art cropped to a strip. Sizes: default 40x22,
+// lg 64x36 (next to the map field), xs 30x18 (inline and in chips).
+export function mapThumb(ref, id, cls = "") {
+  const m = id && ref.byId.get(id);
+  return m?.mode_id ? html`<span class="${cls ? `mapthumb ${cls}` : "mapthumb"}" aria-hidden="true"><img src="${mediaUrl("maps", m.slug)}" alt="" loading="lazy" decoding="async"></span>` : "";
+}
+// Picture then name, kept on one line: used inside sentences and tables.
+export const tok = (pic, label) => html`<span class="tok">${pic}${label}</span>`;
 // Portrait, then the role-colored name.
 export const heroFace = (ref, id, cls = "") => html`<span class="hero-face">${portrait(ref, id, cls)}${heroName(ref, id)}</span>`;
 // Game mode icon (Escort, Control...), drawn as a mask like role icons.

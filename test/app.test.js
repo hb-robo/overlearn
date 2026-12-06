@@ -672,7 +672,7 @@ test("games and cues tables: heroes one per line, no Review link; If and Then co
   db.prepare("UPDATE cues SET if_text = 'Orisa has javelin up' WHERE id = ?").run(cueId);
   r = await req("/profile/cues");
   assert.match(r.text, /<th>If<\/th><th>Then<\/th><th[^>]*>Grades<\/th><th>Next<\/th>/);
-  assert.match(r.text, /<a class="stretch" href="\/cues\/[0-9A-Z]{26}">As Wuyang, vs. Orisa<\/a><span class="if-extra">Orisa has javelin up<\/span><\/td>\s*<td class="then">Wait it out<\/td>/, "scope is the If; hand-typed if text shows under it");
+  assert.match(r.text, /<a class="stretch" href="\/cues\/[0-9A-Z]{26}">As <span class="tok"><span class="portrait xxs" data-i="W" aria-hidden="true"><img src="\/media\/heroes\/wuyang"[^>]*><\/span>Wuyang<\/span>, vs\. <span class="tok"><span class="portrait xxs" data-i="O"[^>]*>.*?<\/span>Orisa<\/span><\/a><span class="if-extra">Orisa has javelin up<\/span><\/td>\s*<td class="then">Wait it out<\/td>/, "scope is the If; hand-typed if text shows under it");
   assert.match(r.text, /<div class="gbar" role="img" aria-label="Late 1"/);
   assert.match(r.text, /1 seen/);
   r = await req(`/cues/${cueId}`);
@@ -963,9 +963,22 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   s.db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('MH1', '01JIMPORTED000000000000000', (SELECT id FROM heroes WHERE slug = 'ana'))").run();
   r = await s.req("/profile");
   assert.match(r.text, /<div class="banner"><img src="\/media\/maps\/busan"[^>]*><div><b>Busan<\/b><span><span class="mi" style="--mi: url\('\/media\/modes\/control'\)" aria-hidden="true"><\/span>Control<\/span>/);
-  assert.match(r.text, /<span class="portrait" aria-hidden="true">A<img src="\/media\/heroes\/ana"/);
+  assert.match(r.text, /<span class="portrait" data-i="A" aria-hidden="true"><img src="\/media\/heroes\/ana"/);
   r = await s.req("/games/01JIMPORTED000000000000000");
   assert.match(r.text, /<div class="map-banner"><img src="\/media\/maps\/busan"/);
+
+  // Small art: the review's map tile, your hero by name, others as faces
+  // named on hover; the log form's map tile and hero row portrait.
+  s.db.prepare("INSERT INTO match_others (id, match_id, side, hero_id) VALUES ('MO1', '01JIMPORTED000000000000000', 'enemy', (SELECT id FROM heroes WHERE slug = 'winston'))").run();
+  r = await s.req("/games/01JIMPORTED000000000000000/review");
+  assert.match(r.text, /<h1 class="sm rv-map"><span class="mapthumb lg" aria-hidden="true"><img src="\/media\/maps\/busan"/);
+  assert.match(r.text, /<span class="tok"><span class="portrait sm" data-i="A"[^>]*><img src="\/media\/heroes\/ana"[^>]*><\/span>Ana<\/span>/);
+  assert.match(r.text, /Against <span class="faces"><span title="Winston" role="img" aria-label="Winston"><span class="portrait sm" data-i="W"/);
+  assert.match(r.text, /<input type="radio" name="if_enemy" value="[^"]+"[^>]*><span class="portrait xs" data-i="W"/);
+  r = await s.req("/games/01JIMPORTED000000000000000/edit");
+  assert.match(r.text, /<span class="pic-slot" data-map-thumb><span class="mapthumb lg" aria-hidden="true"><img src="\/media\/maps\/busan"/);
+  assert.match(r.text, /<span class="pic-slot" data-face><span class="portrait" data-i="A"/);
+  assert.match(r.text, /<span class="pic-slot" data-face><span class="portrait empty"/, "spare rows start empty");
 });
 
 test("career-page sprite icons are cut out to scale", async () => {

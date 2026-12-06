@@ -3,9 +3,11 @@ import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime } from "../lib/time.js";
 import { getGoal, goalResults, listGoals, saveGoal } from "../data/goals.js";
 import { scopeOptions } from "../data/ref.js";
-import { errorBox, meter, page } from "./layout.js";
+import { errorBox, mapThumb, meter, page, slotFace, tok } from "./layout.js";
 
 const scopeLabel = (ref, g) => (g.scope_kind === "all" ? "Every hero" : ref.name(g.scope_ref) ?? "?");
+// The scope with its picture: a hero's portrait or a role's icon.
+const scopeCell = (ref, g) => (g.scope_kind === "all" ? scopeLabel(ref, g) : tok(slotFace(ref, g.scope_ref, "sm"), scopeLabel(ref, g)));
 const STATUS = [{ value: "active", label: "Active" }, { value: "queued", label: "Queued" }, { value: "done", label: "Done" }];
 
 // The Goals tab of the profile.
@@ -20,7 +22,7 @@ ${goals.length ? html`<table>
 <thead><tr><th>Goal</th><th>Scope</th><th>Status</th><th class="r">Games</th><th style="width:180px">All-time vs target</th></tr></thead>
 <tbody>${goals.map((g) => html`<tr>
   <td><a href="/goals/${g.id}">${g.title}</a>${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</td>
-  <td>${scopeLabel(ref, g)}</td>
+  <td>${scopeCell(ref, g)}</td>
   <td><span class="tag ${g.status === "active" ? "accent" : ""}">${g.status}</span></td>
   <td class="r num">${g.games}</td>
   <td>${meter(g.correct, g.total, g.target_pct)}</td>
@@ -52,7 +54,7 @@ export async function show(ctx) {
 ${rows.length ? html`<table><thead><tr><th>Played</th><th>Hero</th><th>Map</th><th>Counts</th><th>Note</th></tr></thead><tbody>
 ${rows.map((r) => html`<tr>
   <td class="num"><a href="/games/${r.match_id}">${fmtDateTime(r.played_at, ctx.user.tz)}</a></td>
-  <td>${ref.name(r.hero_id)}</td><td>${ref.name(r.map_id)}</td>
+  <td>${tok(slotFace(ref, r.hero_id, "sm"), ref.name(r.hero_id))}</td><td>${tok(mapThumb(ref, r.map_id), ref.name(r.map_id))}</td>
   <td>${meter(r.correct, r.total, g.target_pct)}</td><td class="note">${r.note}</td>
 </tr>`)}</tbody></table>` : html`<p class="faint">Not counted in any game yet.</p>`}`;
   return page(ctx, { title: g.title, heading: g.title, crumb: [["/profile", "Profile"], ["/profile/goals", "Goals"]], actions: ctx.signedIn && html`<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
