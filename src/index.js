@@ -52,8 +52,6 @@ const ROUTES = [
   ["POST", "/login/code", login.codeSubmit, "public"],
   ["GET", "/login/verify", login.linkForm, "public"],
   ["POST", "/login/verify", login.linkSubmit, "public"],
-  ["GET", "/login/password", login.passwordForm, "public"],
-  ["POST", "/login/password", login.passwordSubmit, "public"],
   ["GET", "/welcome", welcome.form, "user"],
   ["POST", "/welcome", welcome.save, "user"],
   ["GET", "/start", start.form, "user"],

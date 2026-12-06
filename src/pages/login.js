@@ -3,14 +3,9 @@
 // handle on /welcome. The email also carries a link; opening it shows a
 // button rather than signing in on GET, so mail scanners that prefetch
 // links can't use it up.
-//
-// /login/password keeps the old single-owner password (OWNER_PASSWORD_HASH)
-// while email sending is being set up; it disappears when that secret is
-// removed.
 import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
-import { endSession, ownerUser, startSession } from "../lib/auth.js";
-import { verifyPassword } from "../lib/password.js";
+import { endSession, startSession } from "../lib/auth.js";
 import { EmailError, sendEmail, turnstileOk } from "../lib/email.js";
 import { CODE_TTL_MS, createCode, looksLikeEmail, normalEmail, useCode, userForEmail, useToken, waitFor } from "../data/login-codes.js";
 import { errorBox, page } from "./layout.js";
@@ -46,7 +41,6 @@ function emailPage(ctx, { error, next, email = "", status = 200 }) {
   ${site && html`<div class="cf-turnstile" data-sitekey="${site}" data-theme="dark" data-size="flexible"></div><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>`}
   <button class="btn big">Email me a code</button>
   <p class="small faint">We only email you sign-in codes and things you turn on.</p>
-  ${ctx.env.OWNER_PASSWORD_HASH && html`<p class="small faint"><a class="faint" href="${withNext("/login/password", next)}">Owner password</a></p>`}
 </form>`,
   });
 }
@@ -155,40 +149,6 @@ async function signIn(ctx, email, next) {
   const user = await userForEmail(ctx.db, email);
   const cookie = await startSession(ctx.env, user.id);
   return redirect(user.setup_at ? next : withNext("/welcome", next), { "set-cookie": cookie });
-}
-
-// The single-owner password, kept until email sending works everywhere.
-function passwordPage(ctx, { error, next, status = 200 }) {
-  return shell(ctx, {
-    title: "Owner password",
-    status,
-    lead: html`<p class="sub lg">The old single-owner login. It goes away once email codes work on this server.</p>`,
-    form: html`${errorBox(error ? [error] : [])}
-<form class="signin-fields" method="post" action="/login/password">
-  <input type="hidden" name="next" value="${next}">
-  <label class="lbl">Password<input class="field" type="password" name="password" autocomplete="current-password" required autofocus></label>
-  <button class="btn big">Log in</button>
-</form>`,
-  });
-}
-
-export async function passwordForm(ctx) {
-  const next = safeNext(ctx.url.searchParams.get("next"));
-  if (!ctx.env.OWNER_PASSWORD_HASH) return redirect(withNext("/login", next));
-  if (ctx.signedIn) return redirect(next);
-  return passwordPage(ctx, { next });
-}
-
-export async function passwordSubmit(ctx) {
-  const f = await readForm(ctx.request);
-  const next = safeNext(f.get("next"));
-  if (!ctx.env.OWNER_PASSWORD_HASH) return redirect(withNext("/login", next));
-  const owner = await ownerUser(ctx.env);
-  if (!owner) return passwordPage(ctx, { error: "No owner account found. Set OWNER_EMAIL.", next, status: 503 });
-  if (!(await verifyPassword(f.get("password"), ctx.env.OWNER_PASSWORD_HASH.trim()))) {
-    return passwordPage(ctx, { error: "Wrong password.", next, status: 401 });
-  }
-  return redirect(next, { "set-cookie": await startSession(ctx.env, owner.id) });
 }
 
 export async function logout(ctx) {

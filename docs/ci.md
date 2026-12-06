@@ -36,7 +36,7 @@ GitHub: repo **Settings > Secrets and variables > Actions**.
 If the first deploy fails on the custom domain with an auth error, add
 Zone > DNS > Edit (hayden.cool) to `CF_DEPLOY_TOKEN`.
 
-Runtime secrets the Worker reads (session secret, login password) are not CI
+Runtime secrets the Worker reads (such as `TURNSTILE_SECRET`) are not CI
 secrets: set them once per env with `npx wrangler secret put NAME --env staging`.
 
 On a free private repo, GitHub doesn't offer environment secrets, required

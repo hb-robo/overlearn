@@ -15,7 +15,6 @@ an account when its code is used, then picks a handle on `/welcome`.
 | Sessions | `sessions` table, 30 days, `src/lib/auth.js` |
 | Handle step | `src/pages/welcome.js`; accounts without `users.setup_at` are sent there |
 | Admin (patch list) | `users.is_admin` (migration 0018) |
-| Old owner password | `/login/password`, only while `OWNER_PASSWORD_HASH` is set |
 
 ## Turning it on (once per Cloudflare account)
 
@@ -31,10 +30,10 @@ an account when its code is used, then picks a handle on `/welcome`.
    `staging.overlearn.hayden.cool`. Put the site key in `TURNSTILE_SITE_KEY`
    (wrangler.toml, per env) and the secret with
    `npx wrangler secret put TURNSTILE_SECRET --env prod` (and `--env staging`).
-4. **Retire the password.** Once an email code works on prod for your
-   address, `npx wrangler secret delete OWNER_PASSWORD_HASH --env prod`.
-   Your account is the `users` row with your email; signing in with a code
-   reaches it.
+4. **Remove the old password secret.** The owner password login is gone
+   from the code; delete its leftover secret with
+   `npx wrangler secret delete OWNER_PASSWORD_HASH --env prod` (and
+   `--env staging`, and `OWNER_EMAIL` if set).
 
 ## Local dev
 
