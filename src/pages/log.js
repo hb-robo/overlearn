@@ -1,5 +1,5 @@
-// The quick log, laid out as in the game log sketch: numbered panels on the
-// left (01 coming in ... 07 result), the review queue on the right. Works
+// The quick log as one panel (mockup A): a row per field, label on the
+// left, the review queue on the right as one line per game. Works
 // without JavaScript; /app.js adds shorthand suggestions, hero chips, the
 // swapped-hero rows and the tilt prompt.
 import { html, raw } from "../lib/html.js";
@@ -21,9 +21,9 @@ const ago = (iso) => {
   return mins < 1 ? "just now" : `${mins} min ago`;
 };
 
-const panel = (n, title, aside, body) => html`<section class="panel">
-  <div class="panel-h"><span class="num-tag">${n}</span><h2>${title}${aside ? html` <span class="aside">${aside}</span>` : ""}</h2></div>
-  ${body}
+const panel = (title, aside, body) => html`<section class="lp-row">
+  <div class="lp-k"><h2>${title}</h2>${aside ? html`<span class="aside">${aside}</span>` : ""}</div>
+  <div class="lp-v">${body}</div>
 </section>`;
 
 function seg(name, items, value, { sub = false, label } = {}) {
@@ -85,18 +85,15 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, carried = nu
   const spares = Math.max(1, 4 - heroes.length);
   const action = editing ? `/games/${editing.id}/edit` : "/log";
   const sections = [];
-  let num = 0;
-  const n = () => String(++num).padStart(2, "0");
   // Check-ins are skipped when editing (they have their own page) and when
   // the player has turned them off.
   const moods = !editing && !!ctx.user.track_checkins;
   if (moods) {
-    sections.push(panel(n(), "Coming in", "your state before this game", html`<div class="row" style="align-items:flex-start;gap:24px">
-  <div style="flex:1 1 300px;display:flex;flex-direction:column;gap:6px">
-    <span class="state-big" data-start-text>${start && !v.startSkip ? moodText(start.valence, start.arousal) : "Not recorded"}</span>
+    sections.push(panel("Coming in", null, html`<div class="row" style="align-items:flex-start;gap:24px">
+  <div style="flex:1 1 300px;display:flex;flex-direction:column;gap:4px">
+    <span style="font-weight:600" data-start-text>${start && !v.startSkip ? moodText(start.valence, start.arousal) : "Not recorded"}</span>
     <span class="small muted">${v.start ? "Set by you for this game." : carried ? `Carried over from your last ${carried.phase === "now" ? "game" : "check-in"} (${ago(carried.created_at)}), within the 30-minute window.` : "First game of the session. Optional: pick how you felt going in."}</span>
     ${carried && html`<label class="check small"><input type="checkbox" name="start_skip" value="1" data-start-skip${v.startSkip ? raw(" checked") : ""}>Leave blank for this game</label>`}
-    <span class="tiny faint">Tap a selected square again to clear it.</span>
   </div>
   <details${!carried || v.start ? raw(" open") : ""}>
     ${carried ? html`<summary class="btn sm">Not right? Adjust</summary>` : html`<summary hidden></summary>`}
@@ -105,27 +102,27 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, carried = nu
 </div>
 ${start && html`<input type="hidden" name="carried" value="${start.valence},${start.arousal}">`}`));
   }
-  sections.push(panel(n(), "Queue", null, html`<div class="row">
+  sections.push(panel("Queue", null, html`<div class="row">
   ${seg("queue", QUEUES, v.queue, { label: "Queue" })}
   ${seg("format_id", formats, v.format_id, { label: "Format" })}
 </div>`));
-  sections.push(panel(n(), html`<label for="map">Map</label>`, null, html`<div class="row">
+  sections.push(panel(html`<label for="map">Map</label>`, null, html`<div class="row">
   <div class="grow"><input class="field" id="map" name="map" value="${v.map}" placeholder="kr, gib, nqs, lij…" autocomplete="off" data-combo="maps" required></div>
   <span class="mode-tag" data-mode-label>${v.map ? ref.findMap(v.map) ? ref.name(ref.findMap(v.map).mode_id) : "—" : "—"}</span>
 </div>`));
-  sections.push(panel(n(), "Played", null, html`<div style="display:flex;flex-direction:column;gap:10px" data-hero-rows>
+  sections.push(panel("Played", null, html`<div style="display:flex;flex-direction:column;gap:10px" data-hero-rows>
   ${heroes.map((h, i) => heroRow(i, h, available, { first: i === 0 }))}
   ${Array.from({ length: spares }, (_, k) => heroRow(heroes.length + k, { text: "", parts: null }, available, { spare: true }))}
   <button type="button" class="btn dashed jsonly" style="align-self:flex-start" data-add-row>+ Swapped hero</button>
 </div>`));
-  sections.push(panel(n(), "Lobby", null, html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px">
+  sections.push(panel("Lobby", null, html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px">
   ${sideBlock("allies", "Played with", v.allies, "allies your cues care about; add their swaps too")}
   ${sideBlock("enemies", "Played against", v.enemies, "every enemy hero seen, swaps included")}
 </div>`));
   if (moods) {
     const now = v.now;
-    sections.push(panel(n(), "Now", "optional · how you feel after this game", html`<div class="row" style="align-items:flex-start;gap:24px" data-now${start ? raw(` data-start="${start.valence},${start.arousal}"`) : ""}>
-  ${moodGrid({ name: "now", value: now, was: start, large: true, label: "How you feel now" })}
+    sections.push(panel("Now", "optional", html`<details class="now-d"${now ? raw(" open") : ""}><summary class="linkish">How do you feel after this game?</summary><div class="row" style="align-items:flex-start;gap:24px;margin-top:10px" data-now${start ? raw(` data-start="${start.valence},${start.arousal}"`) : ""}>
+  ${moodGrid({ name: "now", value: now, was: start, label: "How you feel now" })}
   <div style="flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:14px">
     <div style="display:flex;flex-direction:column;gap:2px"><span class="tiny muted">After this game</span><span style="font-size:16px;font-weight:600" data-now-text>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span></div>
     ${start && html`<div class="row tiny muted" style="gap:8px"><span style="width:14px;height:14px;border:2px solid var(--accent);border-radius:3px"></span>your state coming in</div>`}
@@ -133,18 +130,19 @@ ${start && html`<input type="hidden" name="carried" value="${start.valence},${st
       <span class="small" id="ctrl-l">That's a big drop from how you came in. What pushed it?</span>
       ${seg("ctrl", CONTROL.map((c) => ({ ...c, toggle: true })), v.ctrl, { label: "Was the cause in your control" })}
     </div>
+    <span class="tiny faint">Tap a selected square again to clear it.</span>
   </div>
-</div>`));
+</div></details>`));
   }
   if (ctx.user.track_results) {
-    sections.push(panel(n(), "Result", "optional, never shown in lists",
+    sections.push(panel("Result", "optional, never shown in lists",
       seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })));
   }
 
   const form = html`<form class="main" method="post" action="${action}" data-log>
 ${errorBox(errors)}
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
-${sections}
+<div class="lp">${sections}</div>
 <div class="row small" style="gap:10px;padding-top:6px">
   <span class="muted">Played</span>
   <details${v.played_at ? raw(" open") : ""} class="row" style="gap:10px">
@@ -162,14 +160,11 @@ ${sections}
 
   const aside = queue && html`<aside>
   <div class="card-h"><h2>To review</h2><span class="small muted">${queue.total} match${queue.total === 1 ? "" : "es"}</span></div>
-  <p class="hint">Filled in during self VOD review: goal counts per hero, grades for the cues that came up, and the lesson.</p>
-  ${queue.items.length ? queue.items.map(({ m, goalsDone, cuesDone, lessonDone }) => html`<div class="card">
-    <div class="card-h"><span class="card-title">${ref.name(m.map_id)}${m.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</span><span class="tiny mono muted">${fmtDateTime(m.played_at, tz)}</span></div>
-    <div class="herolist">${m.heroes.map((h, i) => html`<span class="role-line">${i > 0 ? html`<span class="arrow">→</span>` : ""}${heroName(ref, h.hero_id)}${partTags(ref, h.parts)}</span>`)}</div>
-    <span class="small muted">${[m.competitive == null ? null : m.competitive ? "Competitive" : "Quick Play", m.format_id ? shortFormat(ref.name(m.format_id)) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ")}</span>
-    <div class="todo"><span class="box${goalsDone ? " done" : ""}">goal counts</span><span class="box${cuesDone ? " done" : ""}">cues</span><span class="box${lessonDone ? " done" : ""}">lesson</span></div>
-    <a class="btn sm accent" style="align-self:flex-start" href="/games/${m.id}/review">Review →</a>
-  </div>`) : html`<div class="empty">Nothing waiting. Log a game and it shows up here.</div>`}
+  ${queue.items.length ? html`<div class="q-list">${queue.items.map(({ m, goalsDone, cuesDone, lessonDone }) => html`<a class="q-row" href="/games/${m.id}/review">
+    <span class="q-top"><b>${ref.name(m.map_id)}</b><span class="num faint tiny">${fmtDateTime(m.played_at, tz)}</span></span>
+    <span class="q-sub"><span class="muted">${m.heroes.map((h, i) => `${i ? " → " : ""}${ref.name(h.hero_id)}`).join("")}${m.source === "owdb" ? " · imported" : ""}</span><span class="todo"><span class="box${goalsDone ? " done" : ""}">counts</span><span class="box${cuesDone ? " done" : ""}">cues</span><span class="box${lessonDone ? " done" : ""}">lesson</span></span></span>
+    <span class="q-go">Review →</span>
+  </a>`)}</div>` : html`<div class="empty">Nothing waiting. Log a game and it shows up here.</div>`}
   ${queue.total > queue.items.length && html`<a class="small" href="/profile?f=to_review">All ${queue.total} →</a>`}
 </aside>`;
 

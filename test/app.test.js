@@ -455,7 +455,7 @@ test("check-ins can be left blank, cleared when carried, or turned off", async (
   assert.doesNotMatch(r.text, /href="\/profile\/checkins"/);
   assert.doesNotMatch((await req("/profile")).text, /Check-ins/, "no Check-ins tab");
   assert.equal((await req("/profile/checkins")).location, "/profile");
-  assert.match(r.text, /<span class="num-tag">01<\/span><h2>Queue/, "panels renumber");
+  assert.match(r.text, /<div class="lp"><section class="lp-row">\s*<div class="lp-k"><h2>Queue/, "Queue is the first row");
   r = await req("/log", { method: "POST", form: logForm({ carried: "1,0", now: "-2,2", played_at: "" }) });
   const third = r.location.split("saved=")[1];
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM checkins WHERE match_id = ?").get(third).n, 0);
@@ -471,7 +471,7 @@ test("imported games follow the same review rules", async () => {
   let r = await req("/profile?f=to_review");
   assert.match(r.text, /<div class="tag-stack"><span class="tag">imported<\/span><span class="tag accent">to review<\/span><\/div>/);
   r = await req("/log");
-  assert.match(r.text, /Busan <span class="tag">imported<\/span>/, "incomplete imported games sit in the review queue too");
+  assert.match(r.text, /<b>Busan<\/b>[\s\S]*?· imported/, "incomplete imported games sit in the review queue too");
 });
 
 test("D.Va is spelled right, dva still resolves, and old wording is migrated", async () => {
