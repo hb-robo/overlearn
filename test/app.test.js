@@ -990,7 +990,7 @@ test("group size: logged, carried to the next log, shown with queue and format",
   assert.equal(db.prepare("SELECT stack_size FROM matches").get().stack_size, 3);
   assert.match((await req("/log")).text, /name="stack_size" value="3" checked>Trio/, "the last game's group carries over");
   r = await req("/profile");
-  assert.match(r.text, /<td class="queue"><b>Competitive<\/b><span>5v5 role queue<span class="stack"><svg class="si"[\s\S]*?<\/svg>Trio<\/span><\/span><\/td>/);
+  assert.match(r.text, /<td class="queue"><b class="q-competitive">Competitive<\/b><span>5v5 role queue<span class="stack"><svg class="si"[\s\S]*?<\/svg>Trio<\/span><\/span><\/td>/);
   r = await req("/log", { method: "POST", form: logForm({ stack_size: "9", played_at: "2026-12-03T22:15" }) });
   assert.equal(db.prepare("SELECT stack_size FROM matches ORDER BY played_at DESC").get().stack_size, null, "out of range is dropped");
 });

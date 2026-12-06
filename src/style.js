@@ -421,6 +421,10 @@ table.games td.map { white-space: nowrap; width: 1%; padding-top: 8px; padding-b
 table.games td.queue { white-space: nowrap; width: 1%; }
 table.games td.queue b { display: block; font-weight: 600; font-size: 14px; }
 table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 10px; font-size: 13px; color: var(--faint); margin-top: 2px; }
+/* Queue colors, after the in-game match history labels. */
+.q-competitive { color: #F0883E; }
+.q-quickplay { color: #5FB4F0; }
+.q-stadium { color: #B48CF0; }
 .stack { display: inline-flex; align-items: center; gap: 4px; }
 .si { width: 14px; height: 14px; flex: none; color: var(--muted); }
 /* Hero portrait: the image sits over the hero's initial. */

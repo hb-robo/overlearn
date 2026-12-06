@@ -21,7 +21,7 @@ export const gamesTable = (rows) => html`<table class="games">
 <tbody>${rows.map((g) => html`<tr${g.href ? raw(' class="rowlink"') : ""}>
   <td class="when">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span></td>
   <td class="map"><div class="banner">${g.mapImg}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
-  <td class="queue">${g.queue ? html`<b>${g.queue}</b>` : ""}<span>${g.format ?? ""}${g.stack ? html`<span class="stack">${raw(STACK_ICONS[g.stack.n > 1 ? "group" : "solo"])}${g.stack.label}</span>` : ""}</span></td>
+  <td class="queue">${g.queue ? html`<b class="q-${g.queue.toLowerCase().replace(/\s+/g, "")}">${g.queue}</b>` : ""}<span>${g.format ?? ""}${g.stack ? html`<span class="stack">${raw(STACK_ICONS[g.stack.n > 1 ? "group" : "solo"])}${g.stack.label}</span>` : ""}</span></td>
   <td><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${h.counts ? html`<span class="num muted small">${h.counts}</span>` : ""}</div>`)}</div></td>
   <td><div class="tag-stack">${g.tags}</div></td>
 </tr>`)}</tbody></table>`;
@@ -46,8 +46,11 @@ export const queueCell = (ref, m) => ({
   stack: m.stack_size ? { n: m.stack_size, label: stackName(m.stack_size) } : null,
 });
 
-const queueLine = (ref, m) =>
-  [m.competitive == null ? null : m.competitive ? "Competitive" : "Quick Play", m.format_id ? ref.name(m.format_id) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ");
+const queueLine = (ref, m) => {
+  const q = queueCell(ref, m).queue;
+  const rest = [m.format_id ? ref.name(m.format_id) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ");
+  return q ? html`<b class="q-${q.toLowerCase().replace(/\s+/g, "")}">${q}</b>${rest ? ` · ${rest}` : ""}` : rest;
+};
 
 // The Games tab of the profile.
 export async function section(ctx) {
