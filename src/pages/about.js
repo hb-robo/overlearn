@@ -140,17 +140,23 @@ export function home(ctx) {
   <h2 class="home-h">Two things you carry into a match</h2>
   <div class="pair">
     <div class="pair-card goal">
-      <span class="eyebrow">A goal</span>
-      <div class="goal-demo">Check the minimap before every engagement</div>
-      <div class="row small"><span class="num">14/20</span><span class="num ok-t">70%</span><span class="muted">target 80%</span></div>
-      <div class="meter"><i style="width:70%"></i><b style="left:80%"></b></div>
-      <p>What you choose to work on before the match. You're measured on how often you did it, which is up to you, not on the result, which you share with everyone else in the game.</p>
+      <h3>Goal</h3>
+      <p>One thing you choose to practice before a match, written so you can count it in the replay. You're measured on how often you did it, which is up to you, not on the result, which you share with everyone else in the game.</p>
+      <div class="demo">
+        <span class="eyebrow">Example</span>
+        <div class="goal-demo">Check the minimap before every engagement</div>
+        <div class="row small"><span class="num">14/20</span><span class="num ok-t">70%</span><span class="muted">target 80%</span></div>
+        <div class="meter"><i style="width:70%"></i><b style="left:80%"></b></div>
+      </div>
     </div>
     <div class="pair-card cue">
-      <span class="eyebrow">A cue</span>
-      <div class="cue-demo"><span class="k">If</span><span>As Ana, vs. Winston</span></div>
-      <div class="cue-demo"><span class="k">Then</span><span>hold sleep until he commits bubble when he jumps the backline</span></div>
-      <p>A lesson from a past game, saved for the moment it applies. It only comes up in matches where that hero, map or matchup is there, and you note each time whether it happened.</p>
+      <h3>Cue</h3>
+      <p>An if-then reminder saved from a past game. The if is where it applies: your hero, a map, an ally or an enemy. The then is what to watch for and what to do. It only comes up in matches where that context is there, and you note each time whether it happened.</p>
+      <div class="demo">
+        <span class="eyebrow">Example</span>
+        <div class="cue-demo"><span class="k">If</span><span>As Ana, vs. Winston</span></div>
+        <div class="cue-demo"><span class="k">Then</span><span>hold sleep until he commits bubble when he jumps the backline</span></div>
+      </div>
     </div>
   </div>
 </section>

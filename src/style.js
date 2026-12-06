@@ -252,9 +252,12 @@ h2.home-h::before { content: ""; width: 4px; height: 20px; border-radius: 2px; b
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
 .pair-card { display: flex; flex-direction: column; gap: 12px; padding: 24px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 8px; }
 .pair-card.cue { border-top-color: var(--accent-2); background: linear-gradient(180deg, var(--accent-2-soft), var(--panel) 120px); }
-.pair-card.cue .eyebrow, .pair-card.cue .cue-demo .k { color: var(--accent-2); }
+.pair-card h3 { margin: 0; font: 600 22px var(--cond); letter-spacing: .05em; text-transform: uppercase; color: var(--accent); }
+.pair-card.cue h3, .pair-card.cue .eyebrow, .pair-card.cue .cue-demo .k { color: var(--accent-2); }
+.pair-card .demo { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.pair-card .demo .eyebrow { color: var(--faint); }
 .pair-card.goal { background: linear-gradient(180deg, rgba(242,165,65,.08), var(--panel) 120px); }
-.pair-card p { margin: 6px 0 0; font-size: 15px; line-height: 1.65; color: var(--muted); }
+.pair-card p { margin: 0 0 6px; font-size: 15px; line-height: 1.65; color: var(--muted); }
 .topics { display: flex; flex-wrap: wrap; gap: 10px; }
 .topics a { padding: 6px 14px; border: 1px solid var(--accent-2-line); background: var(--accent-2-soft); border-radius: 999px; color: var(--accent-2); text-decoration: none; font-size: 14px; }
 .topics a:hover { border-color: var(--accent-2); color: var(--text); }
