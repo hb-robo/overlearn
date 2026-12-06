@@ -361,11 +361,13 @@ html:not(.js) .jsonly { display: none !important; }
 .ranks { display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
 .rkrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
 .rkfmt { font: 600 12px var(--sans); color: var(--faint); min-width: 90px; text-align: right; }
-.rk-emblem { width: 22px; height: 22px; object-fit: contain; margin: -4px 0; }
-.rk { font: 600 13px var(--sans); color: var(--text); padding: 2px 8px; border-radius: 3px; background: rgba(18,22,28,.7); }
+/* Rank chip: role icon, emblem and text share one 16px line box. */
+.rk { font: 600 13px/1 var(--sans); color: var(--text); height: 26px; padding: 0 9px; gap: 6px; border-radius: 3px; background: rgba(18,22,28,.7); white-space: nowrap; }
+.rk .ri { width: 14px; height: 14px; }
+.rk-emblem { width: 18px; height: 18px; object-fit: contain; flex: none; }
 .aim { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; text-align: right; max-width: 340px; }
 .aim-t { font: 600 20px/1.2 var(--display); color: var(--text); overflow-wrap: anywhere; }
-@media (max-width: 600px) { .aimcol, .ranks, .aim { align-items: flex-start; text-align: left; } .rkrow { justify-content: flex-start; } .rkfmt { text-align: left; } }
+@media (max-width: 600px) { .aimcol, .ranks, .aim { align-items: flex-start; text-align: left; } .rkrow { justify-content: flex-start; flex-wrap: nowrap; } .rkfmt { text-align: left; min-width: 0; } .rk-div { display: none; } }
 
 /* Profile tabs. A badge only when the tab needs the player. */
 .ptabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line-2); overflow-x: auto; margin-bottom: -10px; }

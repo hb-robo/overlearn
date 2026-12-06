@@ -29,7 +29,10 @@ const RANK_QUEUES = [
   ["Open queue", ["open"]],
 ];
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
-const rankText = (r) => `${cap(r.division)}${r.tier ? ` ${r.tier}` : ""}`;
+// With an emblem and a tier, the division name can hide on phones (CSS
+// .rk-div): the emblem already says it.
+const rankText = (r) =>
+  r.icon && r.tier ? html`<span><span class="rk-div">${cap(r.division)} </span>${r.tier}</span>` : `${cap(r.division)}${r.tier ? ` ${r.tier}` : ""}`;
 
 // who: the user row (or the example's stand-in) whose @username, Twitch
 // and banner goal show.

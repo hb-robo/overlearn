@@ -620,10 +620,10 @@ test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots,
   r = await req("/profile");
   assert.match(r.text, /<h1>ROBO<span class="tagno">#11428<\/span><\/h1>/);
   assert.match(r.text, /Overwatch 2 · Night Owl/);
-  assert.match(r.text, /<span class="rkfmt">Role queue<\/span><span class="rk role tank">.*?Diamond 3<\/span><span class="rk role support">.*?Master 4<\/span><\/div><div class="rkrow"><span class="rkfmt">Open queue<\/span><span class="rk role open">Diamond 1/s);
+  assert.match(r.text, /<span class="rkfmt">Role queue<\/span><span class="rk role tank">.*?Diamond <\/span>3<\/span><span class="rk role support">.*?Master 4<\/span><\/div><div class="rkrow"><span class="rkfmt">Open queue<\/span><span class="rk role open">Diamond 1/s);
   assert.doesNotMatch(r.text, /Damage \d|Stadium/);
   assert.match(r.text, new RegExp(`<img src="/media/accounts/${a.id}/avatar\\?v=`));
-  assert.match(r.text, new RegExp(`<span class="rk role tank"><span class="ri ri-tank" aria-hidden="true"></span><img class="rk-emblem" src="/media/accounts/${a.id}/rank/tank\\?v=[^"]*" alt="">Diamond 3`), "the division emblem when OverFast gave one");
+  assert.match(r.text, new RegExp(`<span class="rk role tank"><span class="ri ri-tank" aria-hidden="true"></span><img class="rk-emblem" src="/media/accounts/${a.id}/rank/tank\\?v=[^"]*" alt=""><span><span class="rk-div">Diamond </span>3`), "the division emblem when OverFast gave one");
   assert.match(r.text, /<span class="rk role support"><span class="ri ri-support" aria-hidden="true"><\/span>Master 4/, "text only without one");
   assert.equal((await req(`/media/accounts/${a.id}/rank/tank`)).status, 200);
   assert.equal((await req(`/media/accounts/${a.id}/rank/support`)).status, 404);
@@ -740,7 +740,7 @@ test("BattleTag Blizzard can't find by number: pick the profile from the name se
   assert.deepEqual([a.blizzard_id, a.fetch_status, a.candidates_json], [BID, "ok", null]);
   assert.equal(calls.at(-1), `https://overfast-api.tekrop.fr/players/${BID}/summary`, "the ID goes in already encoded");
   r = await req("/profile");
-  assert.match(r.text, /Diamond 3/);
+  assert.match(r.text, /Diamond (<\/span>)?3/);
 });
 
 test("pre-queue panel on /log: goals only; every recent hero in Playing; heroes without a hero or group goal are flagged", async () => {
