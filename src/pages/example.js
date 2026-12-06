@@ -82,5 +82,5 @@ export async function example(ctx, tab) {
 ${banner(ctx, ACCOUNT, WHO)}
 ${tabNav(tabs, tab)}
 <section class="psec"><span class="statline">${tabs.find((t) => t[0] === tab)[4]}</span>${{ games, goals, cues }[tab](ref)}</section>`;
-  return page(ctx, { title: "Example profile", body });
+  return page(ctx, { title: "Example profile", body, share: { description: "What an Overlearn profile keeps, shown with a made-up player: logged games, the goals they practice, and the if-then cues saved from reviews." } });
 }

@@ -1,0 +1,7 @@
+# Workers Static Assets headers (/*.png covers og/ too). Pages link these with ?v=<hash>, but the
+# asset server ignores the query, so a day of caching keeps a stale icon
+# from lingering long after a re-render.
+/*.png
+  Cache-Control: public, max-age=86400
+/favicon.*
+  Cache-Control: public, max-age=86400

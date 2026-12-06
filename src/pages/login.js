@@ -15,7 +15,7 @@ export const safeNext = (n) => (n && n.startsWith("/") && !n.startsWith("//") &&
 const ipOf = (ctx) => ctx.request.headers.get("cf-connecting-ip") || null;
 const withNext = (path, next) => (next && next !== "/" ? `${path}${path.includes("?") ? "&" : "?"}next=${encodeURIComponent(next)}` : path);
 
-function shell(ctx, { title, lead, aside, form, status = 200 }) {
+function shell(ctx, { title, lead, aside, form, status = 200, share }) {
   const body = html`<div class="signin">
   <div class="signin-text">
     <h1>${title}</h1>
@@ -24,14 +24,22 @@ function shell(ctx, { title, lead, aside, form, status = 200 }) {
   </div>
   <div class="signin-form panel box">${form}</div>
 </div>`;
-  return page(ctx, { title, body, status });
+  return page(ctx, { title, body, status, share });
 }
+
+// A link to someone's game, goal or cue lands here when a chat app fetches
+// it signed out. Say what the link is instead of showing a login prompt.
+const privateShare = (next) =>
+  next && next !== "/"
+    ? { title: "A private page on Overlearn", description: "Games, goals and cues on Overlearn are only visible to the player who logged them. Overlearn: practice past correct." }
+    : { title: "Overlearn: Practice past correct." };
 
 function emailPage(ctx, { error, next, email = "", status = 200 }) {
   const site = ctx.env.TURNSTILE_SITE_KEY;
   return shell(ctx, {
     title: "Log in or start practicing",
     status,
+    share: privateShare(next),
     lead: html`<p class="sub lg">One form for both. Type your email and we send a 6-digit code. If the email is new, the code creates your account. There is no password to forget or leak.</p>`,
     aside: html`<p>Free for players. <a href="/methods">Methods</a> shows how the loop works first.</p>`,
     form: html`${errorBox(error ? [error] : [])}

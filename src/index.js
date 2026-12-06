@@ -134,6 +134,12 @@ export default {
       const row = await env.DB.prepare("SELECT 1 AS ok").first();
       return Response.json({ ok: row?.ok === 1 });
     }
+    // Previews need crawlers to reach every page (a noindex tag only works
+    // if the page can be fetched), so prod allows all. Staging is closed.
+    if (url.pathname === "/robots.txt") {
+      const closed = env.APP_ORIGIN?.includes("staging");
+      return new Response(`User-agent: *\n${closed ? "Disallow: /" : "Allow: /"}\n`, { headers: { "content-type": "text/plain; charset=utf-8" } });
+    }
     const asset = serveAsset(url.pathname, url);
     if (asset) return asset;
     if (url.pathname === "/games/new") return redirect("/log");
