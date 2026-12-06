@@ -54,6 +54,13 @@ export default {
   },
   // Largest party the game allows; the quick log caps stack_size with it.
   maxStack: 6,
+  // Examples on the first-goal page (/start), one per scope: every hero,
+  // a role (hero group name) and one hero (slug).
+  starterGoals: [
+    { scope: null, title: "Team check before every engagement", success: "you looked at where your team was before you took the fight", failure: "you started or joined a fight without checking" },
+    { scope: { group: "Support" }, title: "Healbot during first peeks and power spikes", success: "you were healing when the first peek or an enemy power spike hit", failure: "you were shooting, moving or out of sight when it hit" },
+    { scope: { hero: "cassidy" }, title: "Dodge roll towards cover, not to advance", success: "the roll ended in or towards cover", failure: "the roll took you forward into the open" },
+  ],
   // Shorthand the quick log accepts, by slug, on top of names, initials and
   // loose spelling (src/lib/match.js). Display-only, so no seed needed.
   aliases: {

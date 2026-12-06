@@ -242,7 +242,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   ${notice && html`<div class="notice">${notice}</div>`}
   ${m.tilt && html`<div class="dashed"><span style="font-weight:600;color:var(--accent)">Tilt game</span><span class="small">${m.tilt}</span><span class="tiny muted">Flagged automatically from your check-ins. Only shown here.</span></div>`}
   ${panel("Goals", null, html`<div class="rv-rows">${goalRows}</div>`)}
-  ${panel("Cues that came up", null, cueRows.length ? html`<div class="rv-rows">${cueRows}</div>` : html`<span class="small muted">No cues match this game's heroes, map, allies or enemies yet.</span>`)}
+  ${panel("Cues that came up", null, cueRows.length ? html`<div class="rv-rows">${cueRows}</div>` : ctx.user.first_loop_at ? html`<span class="small muted">No cues match this game's heroes, map, allies or enemies yet.</span>` : html`<span class="small muted">None yet, which is expected. The lesson below becomes your first cue, and later reviews ask you to grade it whenever its situation shows up.</span>`)}
   ${panel("Lesson", "required: one new or sharpened cue, or a goal", lessonBody)}
   <div class="finish">
     <button class="btn big" name="action" value="finish" data-finish>Mark reviewed</button>
@@ -251,6 +251,13 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   </div>
   </div>
   <aside class="rv-side">
+    ${!ctx.user.first_loop_at && html`<div class="first-notes">
+      <h2>Your first review</h2>
+      <p><b>1.</b> Open the replay code in game. Free camera beats your own view: you see what you missed.</p>
+      <p><b>2.</b> Watch once for the goal only. Tap ✓ +1 or ✕ +1 each time it comes up.</p>
+      <p><b>3.</b> Pick the one moment you'd most like back. Write what to do next time that situation comes up. That's the lesson.</p>
+      <p class="tiny faint">No replay? Review from memory; counts are rougher but the lesson still works.</p>
+    </div>`}
     <span class="eyebrow">Progress</span>
     <div class="marks">${mark(done.goals, "goal counts")}${mark(done.cues, "cues graded")}${mark(done.lesson, "lesson")}${m.reviewed_at ? html`<span class="ok">reviewed ${fmtDateTime(m.reviewed_at, tz)}</span>` : ""}</div>
     <span class="eyebrow">Grades</span>
@@ -363,6 +370,6 @@ export async function save(ctx) {
   const missing = reviewGaps(m, surfaced, grades, hasLesson);
   const finish = f.get("action") === "finish";
   await saveReview(ctx.db, { m, replay_code: values.replay || null, goals, grades, lesson, reviewed: finish && !missing.length ? true : finish ? false : !!m.reviewed_at && !missing.length });
-  if (finish && !missing.length) return redirect(`/log?reviewed=${m.id}`);
+  if (finish && !missing.length) return redirect(ctx.user.first_loop_at ? `/log?reviewed=${m.id}` : "/start/done");
   return redirect(`/games/${m.id}/review?saved=1`);
 }

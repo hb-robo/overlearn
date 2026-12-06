@@ -71,5 +71,6 @@ export async function save(ctx) {
       ctx.waitUntil ? ctx.waitUntil(refresh) : await refresh;
     }
   }
-  return redirect(v.next);
+  // Straight to the first goal unless sign-up interrupted something else.
+  return redirect(v.next === "/" ? "/start" : v.next);
 }
