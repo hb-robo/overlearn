@@ -1,4 +1,4 @@
-import { html } from "../lib/html.js";
+import { html, raw } from "../lib/html.js";
 
 // "as Ana · on Busan (ATT) · with Zarya · vs Orisa"; "any" slots are left out.
 export function cueScope(ref, c) {
@@ -56,7 +56,7 @@ export const cueText = (c) => html`<span class="cue-text">${cueSentence(c)}</spa
 const SOURCE = { owdb: "imported", app: "self" };
 export const cueSource = (c) => (c.author_id && c.author_id !== c.user_id ? "coach" : SOURCE[c.source] ?? "self");
 
-const GRADE_TAG = { missed: "bad", late: "info", applied: "", automatic: "good", not_seen: "" };
+const GRADE_TAG = { missed: "bad", late: "late", applied: "", automatic: "good", not_seen: "" };
 const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic", not_seen: "Didn't come up" };
 // How a cue has gone when it came up: one bar split Missed, Late, Applied,
 // Automatic (left to right, worst to best). Didn't come up is left out.
@@ -72,13 +72,16 @@ export function gradeBar(c, { legend = false } = {}) {
   }</div>`;
 }
 
+// Automatic on n of the 3 separate days a cue needs to count as learned.
+export const streakDots = (n) => html`<span class="streak" aria-hidden="true">${[0, 1, 2].map((i) => html`<i${i < n ? raw(' class="on"') : ""}></i>`)}</span>`;
+
 export const gradeTag = (g) => html`<span class="tag ${GRADE_TAG[g] ?? ""}">${GRADE_LABEL[g] ?? g}</span>`;
 export const stateTag = (s) => html`<span class="tag ${s === "learned" ? "good" : s === "suggested" ? "info" : ""}">${s}</span>`;
 
 // The lesson a review left: a new cue, a sharpened cue (with its old
 // wording), or a hero-only lesson saved as a goal.
 export function lessonSummary(ref, l) {
-  const tag = (t) => html`<span class="tiny mono" style="color:var(--accent)">${t}</span>`;
+  const tag = (t) => html`<span class="small" style="color:var(--accent-2);font-weight:600">${t}</span>`;
   if (l.kind === "goal") {
     return html`<div class="lesson-now"><div style="display:flex;flex-direction:column;gap:2px;min-width:0">
   ${tag(`new goal · ${l.goal_status === "queued" ? "queued" : l.goal_status}`)}

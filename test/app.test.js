@@ -538,7 +538,7 @@ test("header: Home, Methods, Profile, Quick log and the gear menu; tabs badge on
   assert.match(r.text, /Games<span class="badge"[^>]*>1<\/span><span class="vh"> \(1 game to review or owing cue grades\)/);
   assert.match(r.text, /<a href="\/profile\/goals" class="on"/);
   r = await req(`/games/${(await req("/profile")).text.match(/href="\/games\/([0-9A-Z]{26})"/)[1]}`);
-  assert.match(r.text, /<nav class="crumb eyebrow" aria-label="Back to"><a href="\/profile">Profile<\/a> \/ <a href="\/profile">Games<\/a><\/nav>/);
+  assert.match(r.text, /<nav class="crumb" aria-label="Back to"><a href="\/profile">Profile<\/a> \/ <a href="\/profile">Games<\/a><\/nav>/);
 });
 
 test("settings: username, banner goal and Twitch are checked; tracking saves both toggles", async () => {

@@ -153,7 +153,7 @@ ${sections}
   </details>
 </div>
 <div class="row" style="gap:14px">
-  <button class="btn big">${editing ? "Save changes" : html`Save · review later <span class="k">↵</span>`}</button>
+  <button class="btn big">${editing ? "Save changes" : "Save, review later"}</button>
   ${editing && html`<a class="btn" href="/games/${editing.id}">Cancel</a>`}
 </div>
 <p class="hint jsonly">↑ ↓ move · Enter or Tab picks · Esc closes. Shorthand, initials and loose spelling all match.</p>
@@ -161,12 +161,12 @@ ${sections}
 </form>`;
 
   const aside = queue && html`<aside>
-  <div class="card-h"><h2>To review</h2><span class="tiny mono muted">${queue.total} match${queue.total === 1 ? "" : "es"}</span></div>
+  <div class="card-h"><h2>To review</h2><span class="small muted">${queue.total} match${queue.total === 1 ? "" : "es"}</span></div>
   <p class="hint">Filled in during self VOD review: goal counts per hero, grades for the cues that came up, and the lesson.</p>
   ${queue.items.length ? queue.items.map(({ m, goalsDone, cuesDone, lessonDone }) => html`<div class="card">
     <div class="card-h"><span class="card-title">${ref.name(m.map_id)}${m.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</span><span class="tiny mono muted">${fmtDateTime(m.played_at, tz)}</span></div>
     <div class="herolist">${m.heroes.map((h, i) => html`<span class="role-line">${i > 0 ? html`<span class="arrow">→</span>` : ""}${heroName(ref, h.hero_id)}${partTags(ref, h.parts)}</span>`)}</div>
-    <span class="tiny mono muted">${[m.competitive == null ? null : m.competitive ? "Competitive" : "Quick Play", m.format_id ? shortFormat(ref.name(m.format_id)) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ")}</span>
+    <span class="small muted">${[m.competitive == null ? null : m.competitive ? "Competitive" : "Quick Play", m.format_id ? shortFormat(ref.name(m.format_id)) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ")}</span>
     <div class="todo"><span class="box${goalsDone ? " done" : ""}">goal counts</span><span class="box${cuesDone ? " done" : ""}">cues</span><span class="box${lessonDone ? " done" : ""}">lesson</span></div>
     <a class="btn sm accent" style="align-self:flex-start" href="/games/${m.id}/review">Review →</a>
   </div>`) : html`<div class="empty">Nothing waiting. Log a game and it shows up here.</div>`}

@@ -147,7 +147,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
     const r = hints.rates[c.id];
     return html`<div class="cue-row" data-cue-row data-cue="${c.id}" data-shown="${r?.shown ?? 0}" data-came-up="${r?.cameUp ?? 0}">
   <span class="cue-text">${cueSentence(c)}</span>
-  <div class="row" style="gap:6px">${why.map((w) => html`<span class="why">${w}</span>`)}<span class="tiny mono muted">${cueSource(c)}</span>${owed ? html`<span class="tag bad">${gap.reason === "widened" ? "owed: scope widened" : "owed from the old tracker"}</span>` : ""}${surfaced.some((s) => s.id === c.id) ? "" : html`<span class="tag">out of scope now</span>`}</div>
+  <div class="row" style="gap:6px">${why.map((w) => html`<span class="why">${w}</span>`)}<span class="tiny muted">${cueSource(c)}</span>${owed ? html`<span class="tag bad">${gap.reason === "widened" ? "owed: scope widened" : "owed from the old tracker"}</span>` : ""}${surfaced.some((s) => s.id === c.id) ? "" : html`<span class="tag">out of scope now</span>`}</div>
   <div class="seg" role="radiogroup" aria-label="Grade this cue">${GRADES.map((g) => chip(`g_${c.id}`, g.value, g.label, current[c.id] === g.value))}</div>
   <div class="dashed" data-narrow${isNarrow(r, current[c.id]) ? "" : raw(" hidden")}>
     <span class="small"><b>May be too narrow.</b> Counting this game, its situation came up in <span data-narrow-text>${r?.cameUp ?? 0} of ${(r?.shown ?? 0) + 1}</span> games where the cue was in play. If the moment happens but looks different from how the cue describes it, rewrite the then so you'd recognize it.</span>
@@ -168,7 +168,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   const gradedHere = cues.filter((c) => current[c.id]).sort((a, b) => GRADE_ORDER[current[a.id]] - GRADE_ORDER[current[b.id]]);
   const lessonMode = values?.lessonMode ?? "new";
   const builder = html`<div class="builder when-new">
-  <span class="tiny mono muted">If… pick what the lesson depends on. Leave a row empty to cover any.</span>
+  <span class="small muted"><b class="cue-k">If</b> Pick what the lesson depends on. Leave a row empty to cover any.</span>
   <div class="ifgroups" data-if>
     ${group("I'm playing", "pick one", heroIds.map((id) => chip("if_me", id, ref.name(id), d.me === id)))}
     ${group("On map", "optional", chip("if_map", "1", `on ${ref.name(m.map_id)}`, d.map === "1", { type: "checkbox" }))}
@@ -176,7 +176,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
     ${allies.length ? group("With", "optional", allies.map((id) => chip("if_ally", id, `with ${ref.name(id)}`, d.ally === id))) : ""}
     ${enemies.length ? group("Against", "optional", enemies.map((id) => chip("if_enemy", id, `vs ${ref.name(id)}`, d.enemy === id))) : ""}
   </div>
-  <label class="lbl" for="rv-then">…then</label>
+  <label class="lbl cue-k" for="rv-then">Then</label>
   <input class="field" id="rv-then" name="then" value="${d.then}" placeholder="clear the high ground on 1st attack" autocomplete="off">
   <span class="small muted jsonly" data-preview></span>
   <div class="dashed" data-goal-nudge${d.me && d.map !== "1" && !d.part && !d.ally && !d.enemy ? "" : raw(" hidden")}><span class="small"><b>This saves as a goal.</b> With only your hero set, nothing in the game triggers it: it applies every game, so you count it correct/total instead of waiting for it to come up. If a goal already covers this hero, the new one queues behind it. Add a map, part, ally or enemy to make it a cue.</span></div>
@@ -184,8 +184,8 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   const sharpen = html`<div class="builder when-sharpen" style="flex-direction:column">
   <span class="small muted" data-sharpen-has${gradedHere.length ? "" : raw(" hidden")}>Pick a cue you graded above and rewrite its then.</span>
   <span class="small muted" data-sharpen-none${gradedHere.length ? raw(" hidden") : ""}>Grade a cue in section B first, then pick it here.</span>
-  <div class="pick">${[...gradedHere, ...cues.filter((c) => !current[c.id])].map((c) => html`<label${current[c.id] ? "" : raw(" hidden")} data-sharpen-pick="${c.id}"><input type="radio" name="sharpen_cue" value="${c.id}" data-then="${c.then_text}"${values?.sharpenCue === c.id ? raw(" checked") : ""}><span class="tiny mono" data-grade-label style="color:${gradeColor(current[c.id])}">${current[c.id] ? GRADES.find((g) => g.value === current[c.id]).label.toLowerCase() : ""}</span><span>${cueSentence(c)}</span></label>`)}</div>
-  <label class="lbl" for="rv-sharpen">…then, sharpened</label>
+  <div class="pick">${[...gradedHere, ...cues.filter((c) => !current[c.id])].map((c) => html`<label${current[c.id] ? "" : raw(" hidden")} data-sharpen-pick="${c.id}"><input type="radio" name="sharpen_cue" value="${c.id}" data-then="${c.then_text}"${values?.sharpenCue === c.id ? raw(" checked") : ""}><span class="tiny" data-grade-label style="color:${gradeColor(current[c.id])}">${current[c.id] ? GRADES.find((g) => g.value === current[c.id]).label.toLowerCase() : ""}</span><span>${cueSentence(c)}</span></label>`)}</div>
+  <label class="lbl cue-k" for="rv-sharpen">Then, sharpened</label>
   <input class="field" id="rv-sharpen" name="sharpen_then" value="${values?.sharpenThen ?? ""}" placeholder="the sharper version" autocomplete="off">
 </div>`;
   const lessonBody = html`<div class="lesson" style="display:flex;flex-direction:column;gap:12px">
@@ -199,13 +199,10 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
 
   const mark = (ok, label) => html`<span class="${ok ? "ok" : ""}">${ok ? "✓" : "○"} ${label}</span>`;
   const body = html`<form class="narrow" method="post" action="/games/${m.id}/review" data-review>
-  <div class="row" style="justify-content:space-between">
-    <a class="btn" href="/log">← Back to log</a>
-    <span class="small muted mono">${fmtDateTime(m.played_at, tz)} · ${mode}</span>
-  </div>
-  <div style="display:flex;flex-direction:column;gap:4px">
-    <span class="eyebrow">Self VOD review</span>
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <nav class="crumb" aria-label="Back to"><a href="/log">Log</a> / Self VOD review</nav>
     <h1 class="sm">${ref.name(m.map_id)}</h1>
+    <span class="small muted"><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${mode}</span>
     <span class="small muted">${lobby}</span>
   </div>
   <div class="marks">${mark(done.goals, "goal counts")}${mark(done.cues, "cues graded")}${mark(done.lesson, "lesson")}${m.reviewed_at ? html`<span class="ok">reviewed ${fmtDateTime(m.reviewed_at, tz)}</span>` : ""}</div>

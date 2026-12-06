@@ -50,8 +50,8 @@ export function page(ctx, { title, eyebrow, crumb, heading, actions, body, statu
 </div>
 ${heading && html`<header class="head">
   <div>${crumb
-    ? html`<nav class="crumb eyebrow" aria-label="Back to">${crumb.map(([href, label], i) => html`${i ? " / " : ""}<a href="${href}">${label}</a>`)}</nav>`
-    : eyebrow !== false && html`<span class="eyebrow">${eyebrow ?? (game ? `${game} · practice log` : "practice log")}</span>`}<h1>${heading}</h1></div>
+    ? html`<nav class="crumb" aria-label="Back to">${crumb.map(([href, label], i) => html`${i ? " / " : ""}<a href="${href}">${label}</a>`)}</nav>`
+    : eyebrow && html`<span class="eyebrow">${eyebrow}</span>`}<h1>${heading}</h1></div>
   ${actions && html`<div class="row">${actions}</div>`}
 </header>`}
 ${body}

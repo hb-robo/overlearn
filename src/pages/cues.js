@@ -4,7 +4,7 @@ import { fmtDate, fmtDateTime } from "../lib/time.js";
 import { cueHistory, getCue, listCues, saveCue, STATES } from "../data/cues.js";
 import { owedAfterWidening } from "../data/matches.js";
 import { scopeOptions } from "../data/ref.js";
-import { cueScope, cueSentence, gradeBar, gradeTag, ifParts, scopePhrase, stateTag } from "./cue-bits.js";
+import { cueScope, cueSentence, gradeBar, gradeTag, ifParts, scopePhrase, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page } from "./layout.js";
 
 // When a cue comes up next: learning cues come up every game in scope.
@@ -61,11 +61,11 @@ export async function show(ctx) {
 ${owed > 0 && html`<div class="notice" role="status">The wider scope fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} this cue a grade, listed below.</div>`}
 <p class="sub">${cueScope(ref, c)} · ${stateTag(c.state)}${c.archived_at ? html` <span class="tag">archived</span>` : ""}${c.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</p>
 <div class="grid2">
-  <section class="panel"><dl class="kv"><dt>If</dt><dd>${ifParts(ref, c).scope}${ifParts(ref, c).extra ? html`<span class="if-extra">${ifParts(ref, c).extra}</span>` : ""}</dd><dt>Then</dt><dd>${c.then_text}</dd></dl></section>
-  <section class="panel"><dl class="kv">
-    <dt>Due</dt><dd class="num">${c.state === "learning" ? "every game in scope" : c.due_at ? fmtDate(c.due_at, tz) : "—"}</dd>
+  <section class="panel box"><dl class="kv cue"><dt>If</dt><dd>${ifParts(ref, c).scope}${ifParts(ref, c).extra ? html`<span class="if-extra">${ifParts(ref, c).extra}</span>` : ""}</dd><dt>Then</dt><dd>${c.then_text}</dd></dl></section>
+  <section class="panel box"><dl class="kv">
+    <dt>Due</dt><dd>${c.state === "learning" ? "every game in scope" : c.due_at ? fmtDate(c.due_at, tz) : "—"}</dd>
     <dt>Interval</dt><dd class="num">${c.interval_days} days</dd>
-    <dt>Automatic streak</dt><dd class="num">${c.automatic_streak} of 3</dd>
+    <dt>Automatic streak</dt><dd>${streakDots(Math.min(3, c.automatic_streak))}<span class="num">${c.automatic_streak} of 3</span></dd>
   </dl></section>
 </div>
 <section class="panel"><div class="panel-h"><h2>When it came up</h2><span class="aside">${counts.not_seen ? `${counts.not_seen} more game${counts.not_seen === 1 ? "" : "s"} in scope where it didn't come up.` : ""}</span></div>
