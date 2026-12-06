@@ -26,17 +26,19 @@ async function indexUrl(url, field, key, doFetch) {
 // Test hook: forget the cached lists.
 export const resetMediaCache = () => { for (const k of Object.keys(lists)) delete lists[k]; };
 
-// kind is "heroes", "maps" or "roles"; slug is ours (heroes.slug /
+// kind is "heroes", "maps", "modes" or "roles"; slug is ours (heroes.slug /
 // maps.slug / the module's role name, lowercased).
 export async function refImage(env, mod, ref, kind, slug) {
   const media = mod?.media;
-  const known = kind === "roles" ? (mod?.roles ?? []).some((r) => r.toLowerCase() === slug) : (kind === "heroes" ? ref.heroes : ref.maps).some((r) => r.slug === slug);
+  const known = kind === "roles" ? (mod?.roles ?? []).some((r) => r.toLowerCase() === slug)
+    : ({ heroes: ref.heroes, maps: ref.maps, modes: ref.modes }[kind] ?? []).some((r) => r.slug === slug);
   if (!media || !known) return null;
   const doFetch = env.FETCH ?? fetch;
   let src;
   try {
     src = kind === "heroes" ? await indexUrl(media.heroIndex, "portrait", media.key(slug), doFetch)
       : kind === "roles" ? await indexUrl(media.roleIndex, "icon", slug, doFetch)
+      : kind === "modes" ? media.mode?.(slug)
       : media.map(media.key(slug));
     if (!src) return null;
     const res = await doFetch(src, { cf: { cacheEverything: true, cacheTtl: 7 * 86400 }, signal: AbortSignal.timeout(8000) });

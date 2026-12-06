@@ -5,7 +5,9 @@ import { deleteMatch, FILTERS, getMatch, listMatches } from "../data/matches.js"
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replayState } from "../data/patches.js";
 import { replayLine, replayTag, wipeNotice } from "./patches.js";
 import { cueSentence, gradeTag, lessonSummary } from "./cue-bits.js";
-import { heroFace, mapImage, meter, page, partTags } from "./layout.js";
+import { heroFace, mapImage, meter, modeIcon, page, partTags } from "./layout.js";
+import { STACK_ICONS } from "../icons.js";
+import { stackName } from "./log.js";
 
 const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes cue grades", reviewed: "Reviewed", imported: "Imported" };
 
@@ -15,10 +17,11 @@ const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes c
 // game (/app.js); the date is the real link. Also used by the example
 // profile, whose rows have no href.
 export const gamesTable = (rows) => html`<table class="games">
-<thead><tr><th>Played</th><th>Map</th><th>Heroes · goal counts</th><th>Status</th></tr></thead>
+<thead><tr><th>Played</th><th>Map</th><th>Queue</th><th>Heroes · goal counts</th><th>Status</th></tr></thead>
 <tbody>${rows.map((g) => html`<tr${g.href ? raw(' class="rowlink"') : ""}>
   <td class="when">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span></td>
-  <td class="map"><div class="banner">${g.mapImg}<div><b>${g.map}</b><span>${g.mode}</span></div></div></td>
+  <td class="map"><div class="banner">${g.mapImg}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
+  <td class="queue">${g.queue ? html`<b class="q-${g.queue.toLowerCase().replace(/\s+/g, "")}">${g.queue}</b>` : ""}<span>${g.format ?? ""}${g.stack ? html`<span class="stack">${raw(STACK_ICONS[g.stack.n > 1 ? "group" : "solo"])}${g.stack.label}</span>` : ""}</span></td>
   <td><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${h.counts ? html`<span class="num muted small">${h.counts}</span>` : ""}</div>`)}</div></td>
   <td><div class="tag-stack">${g.tags}</div></td>
 </tr>`)}</tbody></table>`;
@@ -35,8 +38,19 @@ function statusTags(m, st = null, tz = "UTC") {
   ].filter(Boolean);
 }
 
-const queueLine = (ref, m) =>
-  [m.competitive == null ? null : m.competitive ? "Competitive" : "Quick Play", m.format_id ? ref.name(m.format_id) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ");
+// The Queue column: Competitive / Quick Play / Stadium over the format and
+// group size, as the in-game history labels them.
+export const queueCell = (ref, m) => ({
+  queue: ref.byId.get(m.mode_id)?.slug === "stadium" ? "Stadium" : m.competitive == null ? null : m.competitive ? "Competitive" : "Quick Play",
+  format: m.format_id ? ref.name(m.format_id) : null,
+  stack: m.stack_size ? { n: m.stack_size, label: stackName(m.stack_size) } : null,
+});
+
+const queueLine = (ref, m) => {
+  const q = queueCell(ref, m).queue;
+  const rest = [m.format_id ? ref.name(m.format_id) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ");
+  return q ? html`<b class="q-${q.toLowerCase().replace(/\s+/g, "")}">${q}</b>${rest ? ` · ${rest}` : ""}` : rest;
+};
 
 // The Games tab of the profile.
 export async function section(ctx) {
@@ -58,6 +72,8 @@ ${rows.length ? html`${gamesTable(rows.map((m) => ({
     map: ref.name(m.map_id),
     mapImg: mapImage(ref, m.map_id),
     mode: ref.name(m.mode_id),
+    modeIcon: modeIcon(ref, m.mode_id),
+    ...queueCell(ref, m),
     heroes: m.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts), counts: h.total != null ? `${h.correct}/${h.total}` : null })),
     tags: statusTags(m, replayState(ctx.game, patches, m), tz),
   })))}` : html`<div class="empty">No games here.</div>`}
@@ -88,7 +104,7 @@ export async function show(ctx) {
 <div class="grid2">
   <section class="panel"><dl class="kv">
     ${ctx.user.track_results && m.result ? html`<dt>Result</dt><dd>${m.result}</dd>` : ""}
-    ${m.stack_size && html`<dt>Stack</dt><dd>${m.stack_size === 1 ? "solo" : m.stack_size}</dd>`}
+    ${m.stack_size && html`<dt>Group</dt><dd><span class="stack">${raw(STACK_ICONS[m.stack_size > 1 ? "group" : "solo"])}${stackName(m.stack_size)}</span></dd>`}
     <dt>Replay</dt><dd>${m.replay_code ? html`<span class="mono">${m.replay_code}</span> <br>` : html`<span class="faint">no code saved</span><br>`}<span class="faint small">${line}</span></dd>
     ${m.reviewed_at && html`<dt>Reviewed</dt><dd>${fmtDateTime(m.reviewed_at, tz)}</dd>`}
   </dl></section>
