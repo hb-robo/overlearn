@@ -19,8 +19,8 @@ an account when its code is used, then picks a handle on `/welcome`.
 
 ## Turning it on (once per Cloudflare account)
 
-1. **Onboard the sending domain.** Cloudflare dashboard → Compute & AI → Email
-   Service → Email Sending → onboard `overlearn.hayden.cool` (it adds the
+1. **Onboard the sending domain.** In the Cloudflare dashboard, open Email
+   Service and onboard `overlearn.hayden.cool` for sending (it adds the
    SPF/DKIM records to the hayden.cool zone). Until it's active, sends fail
    with `E_SENDER_DOMAIN_NOT_AVAILABLE` and `/login` says email isn't set up.
    The sender is `EMAIL_FROM` in `wrangler.toml` (`login@overlearn.hayden.cool`).
