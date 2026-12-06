@@ -434,6 +434,28 @@ table.cues td a.stretch { color: var(--text); }
   table.cues td:nth-child(4) { margin-top: 6px; text-align: right; }
 }
 /* quick log as one panel (mockup A) */
+/* pre-queue panel on /log: goals only, never cues (see pages/prequeue.js) */
+.pq { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 18px; background: var(--panel); border-radius: 8px; }
+.pq-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; }
+.pq-heroes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pq-heroes > .small { margin-right: 6px; }
+.pq-heroes label { padding: 3px 10px; border-radius: 4px; font-size: 14px; color: var(--muted); cursor: pointer; }
+.pq-heroes label:hover { color: var(--text); }
+.pq-heroes label.on { background: var(--raise); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.pq-heroes label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pq-heroes input { position: absolute; opacity: 0; pointer-events: none; }
+.pq-hide { margin-left: auto; background: none; border: 0; padding: 0; cursor: pointer; color: var(--faint); font-size: 13px; text-decoration: underline; }
+.pq-hide:hover { color: var(--text); }
+.pq.closed { gap: 0; padding-bottom: 16px; }
+.pq.closed .pq-heroes, .pq.closed .pq-body { display: none; }
+.pq-body { display: flex; flex-direction: column; gap: 10px; }
+.pq-k { font: 600 13px var(--sans); color: var(--accent); }
+.pq-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px 40px; }
+.pq-goal { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); min-width: 0; }
+.pq-gt { font-size: 16px; font-weight: 600; line-height: 1.35; color: var(--text); text-decoration: none; }
+.pq-gt:hover { color: var(--accent); }
+.pq-goal .meter { max-width: 220px; }
+@media (max-width: 720px) { .pq { padding: 14px 14px 16px; } .pq-hide { margin-left: 0; } }
 .lp { background: var(--panel); border-radius: 8px; }
 .lp-row { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 4px 16px; padding: 12px 16px; align-items: start; }
 .lp-row + .lp-row { border-top: 1px solid var(--line); }

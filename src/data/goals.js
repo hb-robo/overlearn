@@ -73,3 +73,34 @@ export async function goalsForPicking(db, userId, gameId) {
     .all();
   return results;
 }
+
+// What the pre-queue panel on /log needs: active goals with their counts
+// over the last few counted games, and the heroes played most recently
+// (plus any hero an active goal names) for the "Playing" picker.
+export const PREQUEUE_GAMES = 5;
+export async function preQueue(db, userId, gameId) {
+  const [goals, heroes] = await db.batch([
+    db
+      .prepare(
+        `SELECT g.*, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
+         FROM goals g LEFT JOIN (
+           SELECT r.id, r.goal_id, r.correct, r.total,
+             ROW_NUMBER() OVER (PARTITION BY r.goal_id ORDER BY m.played_at DESC) AS n
+           FROM goal_results r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
+         ) r ON r.goal_id = g.id AND r.n <= ?3
+         WHERE g.user_id = ?1 AND g.game_id = ?2 AND g.status = 'active' AND g.archived_at IS NULL
+         GROUP BY g.id
+         ORDER BY CASE g.scope_kind WHEN 'all' THEN 0 WHEN 'group' THEN 1 ELSE 2 END, g.queue_pos, g.created_at`,
+      )
+      .bind(userId, gameId, PREQUEUE_GAMES),
+    db
+      .prepare(
+        `SELECT mh.hero_id, MAX(m.played_at) AS last
+         FROM match_heroes mh JOIN matches m ON m.id = mh.match_id
+         WHERE m.user_id = ? AND m.game_id = ?
+         GROUP BY mh.hero_id ORDER BY last DESC LIMIT 4`,
+      )
+      .bind(userId, gameId),
+  ]);
+  return { goals: goals.results, recentHeroes: heroes.results.map((h) => h.hero_id) };
+}

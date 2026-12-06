@@ -551,7 +551,50 @@ export function client() {
     update();
   }
 
+  // Pre-queue panel on /log: the Playing picker narrows the goals to the
+  // one the log would attach for that hero; Hide folds the panel until the
+  // browser session ends. Both are remembered in sessionStorage.
+  function setupPreQueue(panel) {
+    const store = {
+      get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
+      set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} },
+    };
+    const goals = [...panel.querySelectorAll(".pq-goal")];
+    const none = panel.querySelector("[data-pq-none]");
+    const radios = [...panel.querySelectorAll("input[name=pq_hero]")];
+    function show(value) {
+      for (const r of radios) r.closest("label").classList.toggle("on", r.value === value);
+      let any = false;
+      for (const g of goals) {
+        const on = g.dataset.for.split(" ").includes(value);
+        g.hidden = !on;
+        any = any || on;
+      }
+      if (none) none.hidden = any;
+      const k = panel.querySelector(".pq-k");
+      if (k) k.textContent = goals.filter((g) => !g.hidden).length > 1 ? "Goals" : "Goal";
+    }
+    const saved = store.get("pq-hero");
+    const start = radios.find((r) => r.value === saved);
+    if (start) { start.checked = true; show(start.value); }
+    for (const r of radios) r.addEventListener("change", () => { store.set("pq-hero", r.value); show(r.value); });
+    const hide = panel.querySelector("[data-pq-hide]");
+    function fold(closed) {
+      panel.classList.toggle("closed", closed);
+      hide.textContent = closed ? "Show" : "Hide for this session";
+      hide.setAttribute("aria-expanded", String(!closed));
+    }
+    if (store.get("pq-closed") === "1") fold(true);
+    hide.addEventListener("click", () => {
+      const closed = !panel.classList.contains("closed");
+      store.set("pq-closed", closed ? "1" : "0");
+      fold(closed);
+    });
+  }
+
   ready(() => {
+    const pq = document.querySelector("[data-pq]");
+    if (pq) setupPreQueue(pq);
     const data = document.getElementById("ref-data");
     const ref = data ? JSON.parse(data.textContent) : { heroes: [], maps: [] };
     const cueForm = document.querySelector("form[data-cue-form]");

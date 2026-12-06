@@ -721,3 +721,38 @@ test("BattleTag Blizzard can't find by number: pick the profile from the name se
   r = await req("/profile");
   assert.match(r.text, /Diamond 3/);
 });
+
+test("pre-queue panel on /log: goals only, picker maps heroes to the goal the log would attach, counts from recent games", async () => {
+  const { req, db } = await signedIn();
+  let r = await req("/log");
+  assert.match(r.text, /Before you queue/);
+  assert.match(r.text, /No active goal/);
+
+  const { goalId, cueId } = await makeGoalAndCue(req);
+  r = await req("/goals/new", { method: "POST", form: { title: "Sleep only a dive", scope: heroId("Ana"), target_pct: "70", status: "active" } });
+  assert.equal(r.status, 303, r.text);
+  const anaGoal = r.location.split("/").pop();
+  await req("/goals/new", { method: "POST", form: { title: "Queued for later", scope: "", target_pct: "70", status: "queued" } });
+
+  r = await req("/log", { method: "POST", form: logForm() });
+  const gameId = r.location.split("saved=")[1];
+  const mh = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(gameId);
+  db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('r1', ?, ?, 7, 10)").run(mh.id, goalId);
+
+  r = await req("/log");
+  const panel = r.text.slice(r.text.indexOf("data-pq"), r.text.indexOf('id="ref-data"'));
+  assert.match(panel, /Path to high ground/);
+  assert.match(panel, /Sleep only a dive/);
+  assert.doesNotMatch(panel, /Queued for later/, "only active goals");
+  assert.doesNotMatch(panel, /Wait it out/, "cues are never shown before a game");
+  assert.match(panel, new RegExp(`data-for="any ${heroId("Wuyang")}"[^]*?Path to high ground`), "the recently played hero falls back to the general goal");
+  assert.match(panel, new RegExp(`data-for="any ${heroId("Ana")}"[^]*?Sleep only a dive`), "a hero goal wins for its hero");
+  assert.match(panel, /value="[^"]+">Wuyang</);
+  assert.match(panel, /7\/10/);
+  assert.match(panel, /last 1 game\b/);
+  assert.match(panel, /used instead of your Any hero goal/);
+  assert.ok(cueId);
+
+  r = await req(`/games/${gameId}/edit`);
+  assert.doesNotMatch(r.text, /Before you queue/, "not on the edit form");
+});
