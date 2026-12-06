@@ -250,11 +250,11 @@ h2.home-h::before { content: ""; width: 4px; height: 20px; border-radius: 2px; b
 .step h3 { margin: 0; font: 600 20px var(--sans); color: var(--text); }
 .step p { margin: 0; font-size: 15px; line-height: 1.65; color: var(--muted); }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
-.pair-card { display: flex; flex-direction: column; gap: 12px; padding: 24px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 8px; }
+.pair-card { display: grid; grid-template-rows: subgrid; grid-row: span 3; gap: 12px; align-content: start; padding: 24px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 8px; }
 .pair-card.cue { border-top-color: var(--accent-2); background: linear-gradient(180deg, var(--accent-2-soft), var(--panel) 120px); }
 .pair-card h3 { margin: 0; font: 600 22px var(--cond); letter-spacing: .05em; text-transform: uppercase; color: var(--accent); }
 .pair-card.cue h3, .pair-card.cue .eyebrow, .pair-card.cue .cue-demo .k { color: var(--accent-2); }
-.pair-card .demo { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.pair-card .demo { display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
 .pair-card .demo .eyebrow { color: var(--faint); }
 .pair-card.goal { background: linear-gradient(180deg, rgba(242,165,65,.08), var(--panel) 120px); }
 .pair-card p { margin: 0 0 6px; font-size: 15px; line-height: 1.65; color: var(--muted); }

@@ -101,7 +101,7 @@ const refList = (keys) => html`<ol class="refs">${keys.map((k) => {
 // person, and the details (grades, schedules, citations) left to /methods.
 
 const STEPS = [
-  ["Before you queue", "Pick one thing to practice", "Something you'd be able to spot in a replay, like checking the minimap before a fight. Not “win” or “play better”, just one thing you can count."],
+  ["Before you queue", "Pick one thing to practice", "Something you'd be able to spot in a replay, like getting to cover before you reload. Not “win” or “play better”, just one thing you can count."],
   ["After the game", "Jot it down", "Map, heroes, who you played with and against, and how you're feeling if you want to note it. Results stay optional and off unless you turn them on."],
   ["Watching the replay", "Count it, keep one lesson", "See how often you did the thing. Then save one lesson as a small if-then reminder for the next time that moment comes up."],
 ];
@@ -144,7 +144,7 @@ export function home(ctx) {
       <p>One thing you choose to practice before a match, written so you can count it in the replay. You're measured on how often you did it, which is up to you, not on the result, which you share with everyone else in the game.</p>
       <div class="demo">
         <span class="eyebrow">Example</span>
-        <div class="goal-demo">Check the minimap before every engagement</div>
+        <div class="goal-demo">Get to cover before every reload</div>
         <div class="row small"><span class="num">14/20</span><span class="num ok-t">70%</span><span class="muted">target 80%</span></div>
         <div class="meter"><i style="width:70%"></i><b style="left:80%"></b></div>
       </div>
@@ -154,8 +154,8 @@ export function home(ctx) {
       <p>An if-then reminder saved from a past game. The if is where it applies: your hero, a map, an ally or an enemy. The then is what to watch for and what to do. It only comes up in matches where that context is there, and you note each time whether it happened.</p>
       <div class="demo">
         <span class="eyebrow">Example</span>
-        <div class="cue-demo"><span class="k">If</span><span>As Ana, vs. Winston</span></div>
-        <div class="cue-demo"><span class="k">Then</span><span>hold sleep until he commits bubble when he jumps the backline</span></div>
+        <div class="cue-demo"><span class="k">If</span><span>As Ana, vs. Genji</span></div>
+        <div class="cue-demo"><span class="k">Then</span><span>save sleep for his blade and sleep him as he pops it</span></div>
       </div>
     </div>
   </div>
@@ -221,7 +221,7 @@ const SECTIONS = [
 <p>Ericsson and colleagues described deliberate practice as work designed to improve a specific part of performance, with clear goals, full concentration and immediate feedback. In their study of violinists, the best performers had accumulated far more of it than the others (${cite("ericsson1993", "Ericsson, Krampe & Tesch-Römer, 1993")}).</p>
 <p>The goals that support this kind of practice are process goals: what you do, not what happens. In a study of dart throwing, learners who set process goals (the steps of the throw) and switched to outcome goals only once the steps were automatic outperformed learners who chased the score from the start. Recording their own progress helped further (${cite("zimmerman1997", "Zimmerman & Kitsantas, 1997")}).</p>
 <h3>In Overlearn</h3>
-<p>A goal is a specific behavior you can count in a replay, like "check the minimap before every engagement", with a target success rate. In review you count attempts and successes, and the goal's history shows the rate over time. Win and loss tracking is off by default and is never shown in game lists, so the record you look at is the record of what you practiced.</p>
+<p>A goal is a specific behavior you can count in a replay, like "get to cover before every reload", with a target success rate. In review you count attempts and successes, and the goal's history shows the rate over time. Win and loss tracking is off by default and is never shown in game lists, so the record you look at is the record of what you practiced.</p>
 <h3>Limits</h3>
 <p>A later meta-analysis found that deliberate practice explains a real but limited share of differences in performance: about a quarter in games, less in sports, and much less in professions (${cite("macnamara2014", "Macnamara, Hambrick & Oswald, 2014")}). Practice structure matters. It isn't the only thing that does.</p>`,
     refs: ["ericsson1993", "zimmerman1997", "macnamara2014"],
