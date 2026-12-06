@@ -48,7 +48,7 @@ const list = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice
 // Cues are left out on purpose: showing a cue before the game primes it,
 // and a cue has to be brought back by the game, not by this page.
 //
-// The Playing row lists the heroes played lately (recentHeroes). A hero is
+// The Playing row lists the last five heroes played (recentHeroes). A hero is
 // covered when a goal for it or for one of its groups applies; an Any hero
 // goal alone doesn't count, so uncovered heroes are marked and, when
 // picked, offer to add a goal for them. Without JavaScript every active

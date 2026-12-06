@@ -795,6 +795,10 @@ test("pre-queue panel on /log: goals only; every recent hero in Playing; heroes 
   assert.doesNotMatch(panel, new RegExp(`data-gap="${heroId("Sojourn")}"`));
   assert.match(panel, /7\/10/);
 
+  for (const hero of ["ana", "lucio", "zen"]) await req("/log", { method: "POST", form: logForm({ hero, played_at: recent }) });
+  const playing = (await req("/log")).text.match(/name="pq_hero" value="(\w+)"/g).slice(1);
+  assert.equal(playing.length, 5, "Playing shows the last five heroes, not every recent one");
+
   r = await req(`/goals/new?scope=${heroId("Kiriko")}`);
   assert.match(r.text, new RegExp(`value="${heroId("Kiriko")}" selected`), "the new-goal form takes the hero from the link");
 
