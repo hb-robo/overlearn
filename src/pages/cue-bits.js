@@ -1,4 +1,5 @@
 import { html, raw } from "../lib/html.js";
+import { mapThumb, slotFace, tok } from "./layout.js";
 
 // "as Ana · on Busan (ATT) · with Zarya · vs Orisa"; "any" slots are left out.
 export function cueScope(ref, c) {
@@ -26,6 +27,28 @@ export function scopePhrase(ref, c) {
   return s[0].toUpperCase() + s.slice(1);
 }
 
+// The same If with small pictures: "As [Ana] Ana, vs. [Winston] Winston".
+// Words stay text; the pictures are decoration. null when any game.
+export function scopeArt(ref, c) {
+  const face = (id) => slotFace(ref, id, "xxs");
+  const bits = [
+    c.me_ref && ["as", tok(face(c.me_ref), ref.name(c.me_ref) ?? "?")],
+    c.map_id && ["on", tok(mapThumb(ref, c.map_id, "xs"), `${ref.name(c.map_id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`)],
+    c.ally_ref && ["with", tok(face(c.ally_ref), ref.name(c.ally_ref) ?? "?")],
+    c.enemy_ref && ["vs.", tok(face(c.enemy_ref), ref.name(c.enemy_ref) ?? "?")],
+  ].filter(Boolean);
+  if (!bits.length) return null;
+  return html`${bits.map(([w, t], i) => html`${i ? ", " : ""}${i ? w : w[0].toUpperCase() + w.slice(1)} ${t}`)}`;
+}
+
+// A cue as one sentence with pictures in its If, when the If is the picked
+// scope; hand-typed Ifs read as plain text.
+export function cueLine(ref, c) {
+  const art = scopeArt(ref, c);
+  if (!art || String(c.if_text ?? "").trim() !== scopePhrase(ref, c)) return cueSentence(c);
+  return html`${art}, ${String(c.then_text).trim().replace(/[.\s]+$/, "")}.`;
+}
+
 // The builder's older wording ("I'm Ana on Busan vs Winston"), so cues it
 // wrote aren't shown as having extra if text.
 const oldPhrase = (ref, c) =>
@@ -38,7 +61,7 @@ export function ifParts(ref, c) {
   const scope = scopePhrase(ref, c);
   const typed = String(c.if_text ?? "").trim();
   const extra = typed && typed !== scope && typed !== oldPhrase(ref, c) ? typed : null;
-  return { scope: scope ?? extra ?? "Any game", extra: scope ? extra : null };
+  return { scope: scope ?? extra ?? "Any game", art: scope ? scopeArt(ref, c) : null, extra: scope ? extra : null };
 }
 
 // One sentence, as the sketch writes cues: "If I'm Cassidy vs Tracer, then

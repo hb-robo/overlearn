@@ -17,7 +17,7 @@ export const nextLabel = (c, tz) =>
 export const cuesTable = (cues) => html`<table class="cues">
 <thead><tr><th>If</th><th>Then</th><th style="width:150px">Grades</th><th>Next</th></tr></thead>
 <tbody>${cues.map((c) => html`<tr${c.href ? raw(' class="rowlink"') : ""}>
-  <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if.scope}</a>` : c.if.scope}${c.if.extra ? html`<span class="if-extra">${c.if.extra}</span>` : ""}</td>
+  <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if.art ?? c.if.scope}</a>` : c.if.art ?? c.if.scope}${c.if.extra ? html`<span class="if-extra">${c.if.extra}</span>` : ""}</td>
   <td class="then">${c.then_text}</td>
   <td>${gradeBar(c)}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
   <td class="num muted nowrap">${c.next}</td>
@@ -61,7 +61,7 @@ export async function show(ctx) {
 ${owed > 0 && html`<div class="notice" role="status">The wider scope fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} this cue a grade, listed below.</div>`}
 <p class="sub">${cueScope(ref, c)} · ${stateTag(c.state)}${c.archived_at ? html` <span class="tag">archived</span>` : ""}${c.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</p>
 <div class="grid2">
-  <section class="panel box"><dl class="kv cue"><dt>If</dt><dd>${ifParts(ref, c).scope}${ifParts(ref, c).extra ? html`<span class="if-extra">${ifParts(ref, c).extra}</span>` : ""}</dd><dt>Then</dt><dd>${c.then_text}</dd></dl></section>
+  <section class="panel box"><dl class="kv cue"><dt>If</dt><dd>${ifParts(ref, c).art ?? ifParts(ref, c).scope}${ifParts(ref, c).extra ? html`<span class="if-extra">${ifParts(ref, c).extra}</span>` : ""}</dd><dt>Then</dt><dd>${c.then_text}</dd></dl></section>
   <section class="panel box"><dl class="kv">
     <dt>Due</dt><dd>${c.state === "learning" ? "every game in scope" : c.due_at ? fmtDate(c.due_at, tz) : "—"}</dd>
     <dt>Interval</dt><dd class="num">${c.interval_days} days</dd>

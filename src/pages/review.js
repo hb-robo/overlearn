@@ -11,8 +11,8 @@ import { listPatches, newerGames, replayState } from "../data/patches.js";
 import { replayLine } from "./patches.js";
 import { cueRates, getMatch, pickGoal, recentGoalNotes, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
 import { mentions } from "../lib/match.js";
-import { cueScope, cueSentence, cueSource, lessonSummary, scopePhrase } from "./cue-bits.js";
-import { errorBox, heroName, page, partTags } from "./layout.js";
+import { cueLine, cueScope, cueSentence, cueSource, lessonSummary, scopePhrase } from "./cue-bits.js";
+import { errorBox, heroName, mapThumb, page, partTags, portrait, tok } from "./layout.js";
 import { moodText } from "./mood.js";
 import { GRADE_ICONS } from "../icons.js";
 
@@ -128,7 +128,9 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   const allies = m.others.filter((o) => o.side === "ally").map((o) => o.hero_id);
   const enemies = m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id);
   const mode = [m.competitive == null ? null : m.competitive ? "Competitive" : "Quick Play", m.format_id ? ref.name(m.format_id) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ");
-  const lobby = html`${m.heroes.map((h, i) => html`${i ? " → " : ""}${h.hero_name}`)}${allies.length ? ` · with ${allies.map((id) => ref.name(id)).join(", ")}` : ""}${enemies.length ? ` · vs ${enemies.map((id) => ref.name(id)).join(", ")}` : ""}`;
+  // Your heroes by name; allies and enemies as faces, named on hover.
+  const faces = (ids) => html`<span class="faces">${ids.map((id) => html`<span title="${ref.name(id)}" role="img" aria-label="${ref.name(id)}">${portrait(ref, id, "sm")}</span>`)}</span>`;
+  const lobby = html`<span class="lobby"><span>${m.heroes.map((h, i) => html`${i ? html`<span class="faint">→</span>` : ""}${tok(portrait(ref, h.hero_id, "sm"), h.hero_name)}`)}</span>${allies.length ? html`<span>With ${faces(allies)}</span>` : ""}${enemies.length ? html`<span>Against ${faces(enemies)}</span>` : ""}</span>`;
   const goalOpts = [{ value: "", label: "No goal" }, ...goals.filter((g) => !g.archived_at).map((g) => ({ value: g.id, label: g.status === "active" ? g.title : `${g.title} (${g.status})` }))];
 
   // A. goals
@@ -164,7 +166,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
     const r = hints.rates[c.id];
     return html`<div class="cue-row" data-cue-row data-cue="${c.id}" data-shown="${r?.shown ?? 0}" data-came-up="${r?.cameUp ?? 0}">
   <div class="cr-main">
-    <span class="cue-text">${cueSentence(c)}</span>
+    <span class="cue-text">${cueLine(ref, c)}</span>
     <div class="row" style="gap:6px">${why.map((w) => html`<span class="why">${w}</span>`)}<span class="tiny muted">${cueSource(c)}</span>${owed ? html`<span class="tag bad">${gap.reason === "widened" ? "owed: scope widened" : "owed from the old tracker"}</span>` : ""}${surfaced.some((s) => s.id === c.id) ? "" : html`<span class="tag">out of scope now</span>`}</div>
   </div>
   <div class="seg grades-seg" role="radiogroup" aria-label="Grade this cue">${GRADES.map((g) => gradeChip(`g_${c.id}`, g, current[c.id] === g.value))}</div>
@@ -189,11 +191,11 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   const builder = html`<div class="builder when-new">
   <div class="if-row"><b class="cue-k">If</b>
   <div class="ifgroups chipsel" data-if>
-    ${group("I'm playing", "pick one", heroIds.map((id) => chip("if_me", id, ref.name(id), d.me === id)))}
-    ${group("On map", "optional", chip("if_map", "1", `on ${ref.name(m.map_id)}`, d.map === "1", { type: "checkbox" }))}
+    ${group("I'm playing", "pick one", heroIds.map((id) => chip("if_me", id, html`${portrait(ref, id, "xs")}${ref.name(id)}`, d.me === id)))}
+    ${group("On map", "optional", chip("if_map", "1", html`${mapThumb(ref, m.map_id, "xs")}on ${ref.name(m.map_id)}`, d.map === "1", { type: "checkbox" }))}
     ${parts.length ? group("Part", "optional", parts.map((p) => chip("if_part", p.id, p.label, d.part === p.id))) : ""}
-    ${allies.length ? group("With", "optional", allies.map((id) => chip("if_ally", id, `with ${ref.name(id)}`, d.ally === id))) : ""}
-    ${enemies.length ? group("Against", "optional", enemies.map((id) => chip("if_enemy", id, `vs ${ref.name(id)}`, d.enemy === id))) : ""}
+    ${allies.length ? group("With", "optional", allies.map((id) => chip("if_ally", id, html`${portrait(ref, id, "xs")}with ${ref.name(id)}`, d.ally === id))) : ""}
+    ${enemies.length ? group("Against", "optional", enemies.map((id) => chip("if_enemy", id, html`${portrait(ref, id, "xs")}vs ${ref.name(id)}`, d.enemy === id))) : ""}
   </div></div>
   <span class="tiny muted">Pick your hero, then anything else the lesson depends on.</span>
   <div class="if-row"><label class="cue-k" for="rv-then">Then</label>
@@ -223,8 +225,9 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   <div class="rv-head">
     <div style="display:flex;flex-direction:column;gap:4px">
       <nav class="crumb" aria-label="Back to"><a href="/log">Log</a> / Self VOD review</nav>
-      <h1 class="sm">${ref.name(m.map_id)}</h1>
-      <span class="small muted"><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${mode} · ${lobby}</span>
+      <h1 class="sm rv-map">${mapThumb(ref, m.map_id, "lg")}${ref.name(m.map_id)}</h1>
+      <span class="small muted"><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${mode}</span>
+      <span class="small muted">${lobby}</span>
     </div>
     <div class="rv-codebox"><label class="rv-code">Replay code<input class="field mono" name="replay_code" value="${values?.replay ?? m.replay_code ?? ""}" placeholder="ABC123" autocomplete="off" style="text-transform:uppercase"></label>
     ${m.replay && html`<span class="tiny ${m.replay.state === "live" ? "muted" : "rv-due"}">${replayLine(m.replay, tz, { hasCode: !!m.replay_code, newer: m.newer })}</span>`}</div>

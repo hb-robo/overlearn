@@ -16,6 +16,25 @@ export function client() {
     else fn();
   }
 
+  // Small pictures from /media: a hero portrait (initial underneath, from
+  // data-i) or a map tile. Both are decoration; the name sits beside them.
+  function pic(entry, cls) {
+    const el = document.createElement("span");
+    el.setAttribute("aria-hidden", "true");
+    if (!entry || !entry.slug) {
+      el.className = (entry && entry.pic === "maps" ? "mapthumb " : "portrait ") + cls + " empty";
+      return el;
+    }
+    el.className = (entry.pic === "maps" ? "mapthumb " : "portrait ") + cls;
+    if (entry.pic !== "maps") el.dataset.i = entry.name.slice(0, 1);
+    const img = document.createElement("img");
+    img.alt = "";
+    img.decoding = "async";
+    img.src = `/media/${entry.pic}/${entry.slug}`;
+    el.append(img);
+    return el;
+  }
+
   // The header gear (settings, log out) is a <details>: click or tap opens
   // it without JS; this adds open on mouse hover, and closes it on an
   // outside click or Escape.
@@ -100,9 +119,14 @@ export function client() {
         b.type = "button";
         b.setAttribute("role", "option");
         b.setAttribute("aria-selected", String(i === hi));
+        const entry = list.find((x) => x.name === it.name);
         const name = document.createElement("span");
-        name.className = "role " + (it.tag || "").toLowerCase();
-        name.innerHTML = ROLE_ICONS[(it.tag || "").toLowerCase()] || "";
+        name.className = "tok";
+        if (entry && entry.slug) name.append(pic(entry, "xs"));
+        else {
+          name.className = "role " + (it.tag || "").toLowerCase();
+          name.innerHTML = ROLE_ICONS[(it.tag || "").toLowerCase()] || "";
+        }
         name.append(it.name);
         const tag = document.createElement("span");
         tag.className = "tag";
@@ -168,8 +192,8 @@ export function client() {
         b.className = "chip";
         b.setAttribute("aria-label", "Remove " + n);
         const s = document.createElement("span");
-        s.className = "role " + ((entry && entry.tag) || "").toLowerCase();
-        s.innerHTML = ROLE_ICONS[((entry && entry.tag) || "").toLowerCase()] || "";
+        s.className = "tok";
+        if (entry) s.append(pic(entry, "xs"));
         s.append(n);
         const x = document.createElement("span");
         x.className = "x";
@@ -215,11 +239,25 @@ export function client() {
       const best = text ? matchNames(text, ref.maps)[0] : null;
       return best ? ref.maps.find((m) => m.name === best.name) : null;
     };
+    // The portrait beside a hero row and the tile beside the map field show
+    // what the typed shorthand resolves to, as the server will read it.
+    function syncPic(input) {
+      const kind = input.dataset.combo;
+      const slot = kind === "maps" ? form.querySelector("[data-map-thumb]") : input.closest("[data-hero-row]") && input.closest("[data-hero-row]").querySelector("[data-face]");
+      if (!slot) return;
+      const text = input.value.trim();
+      const best = text ? matchNames(text, ref[kind])[0] : null;
+      const entry = best ? ref[kind].find((x) => x.name === best.name) : null;
+      slot.replaceChildren(pic(entry || { pic: kind }, kind === "maps" ? "lg" : ""));
+    }
     for (const input of form.querySelectorAll("input[data-combo]")) {
       const list = ref[input.dataset.combo];
       if (input.closest("[data-chips]")) continue;
+      input.addEventListener("input", () => syncPic(input));
+      input.addEventListener("change", () => syncPic(input));
       combo(input, list, (name, it) => {
         input.value = name;
+        syncPic(input);
         if (input.dataset.combo === "maps") {
           if (modeLabel) modeLabel.textContent = it.tag || "—";
           syncParts();
@@ -305,7 +343,9 @@ export function client() {
       const btn = e.target.closest("[data-remove-row]");
       if (!btn) return;
       const row = btn.closest("[data-hero-row]");
-      row.querySelector("input").value = "";
+      const inp = row.querySelector("input");
+      inp.value = "";
+      syncPic(inp);
       row.hidden = true;
       row.parentElement.insertBefore(row, addBtn);
       syncRows();

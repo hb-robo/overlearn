@@ -193,7 +193,7 @@ details > summary::-webkit-details-marker { display: none; }
 .ifgroup .t b { font: 600 13px var(--sans); color: var(--text); }
 .ifgroup .t span { font-size: 11px; color: var(--muted); }
 .chipsel { flex: 1 1 220px; display: flex; flex-wrap: wrap; gap: 6px; }
-.chipsel label { position: relative; display: inline-flex; align-items: center; height: 38px; padding: 0 14px; border-radius: 3px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; border: 1px solid var(--line-2); }
+.chipsel label { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; border-radius: 3px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; border: 1px solid var(--line-2); }
 .chipsel input { position: absolute; opacity: 0; pointer-events: none; }
 .chipsel label:has(input:checked) { background: var(--accent-2-soft); border-color: var(--accent-2); color: var(--text); }
 .builder { display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--panel); border-radius: 6px; }
@@ -430,7 +430,28 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
 /* Hero portrait: the image sits over the hero's initial. */
 .portrait { position: relative; width: 32px; height: 32px; flex: none; border-radius: 4px; overflow: hidden; background: var(--raise); display: inline-grid; place-items: center; font: 600 14px var(--sans); color: var(--faint); }
 .portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.portrait::before { content: attr(data-i); }
 .portrait.sm { width: 24px; height: 24px; border-radius: 3px; font-size: 11px; }
+.portrait.xs { width: 20px; height: 20px; border-radius: 3px; font-size: 10px; }
+.portrait.xxs { width: 18px; height: 18px; border-radius: 3px; font-size: 10px; }
+.portrait.role-sq::before { content: none; }
+.portrait.role-sq .ri { width: 70%; height: 70%; }
+/* Map tile: the map's art cropped to a small strip. */
+.mapthumb { position: relative; width: 40px; height: 22px; flex: none; border-radius: 3px; overflow: hidden; background: var(--raise); display: inline-block; }
+.mapthumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
+.mapthumb.lg { width: 64px; height: 36px; border-radius: 4px; }
+.mapthumb.xs { width: 30px; height: 18px; }
+.pic-slot { display: contents; }
+.rv-map { display: flex; align-items: center; gap: 12px; }
+.portrait.empty::before { content: none; }
+.portrait.empty { background: var(--panel); border: 1px dashed var(--line-2); }
+.mapthumb.empty { background: var(--panel); border: 1px dashed var(--line-2); }
+/* Picture then name inside a sentence or cell, kept together. */
+.tok { white-space: nowrap; }
+.tok > .portrait, .tok > .mapthumb { margin-right: 5px; vertical-align: middle; position: relative; top: -2px; }
+.faces { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; }
+.lobby { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; }
+.lobby > span { display: inline-flex; align-items: center; gap: 8px; }
 .hero-face { display: inline-flex; align-items: center; gap: 8px; }
 .hero-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 @media (max-width: 600px) {

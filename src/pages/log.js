@@ -9,7 +9,7 @@ import { goalsForPicking, preQueue } from "../data/goals.js";
 import { carriedCheckin, FILTERS, getMatch, lastLogged, pickGoal, reviewQueue, saveMatch } from "../data/matches.js";
 import { listPatches, liveToReviewCount, nextWipe, replayState } from "../data/patches.js";
 import { replayTag, wipeNotice } from "./patches.js";
-import { errorBox, heroName, page, partTag, partTags } from "./layout.js";
+import { errorBox, heroName, mapThumb, page, partTag, partTags, portrait } from "./layout.js";
 import { CONTROL, isSpike, moodGrid, moodText, parseMood } from "./mood.js";
 import { preQueuePanel } from "./prequeue.js";
 
@@ -42,8 +42,8 @@ function seg(name, items, value, { sub = false, label } = {}) {
 // Hero and map lists for the browser's suggestions, in the page as JSON.
 export function refData(ref) {
   const json = JSON.stringify({
-    heroes: ref.heroEntries.map(({ name, tag, aliases }) => ({ name, tag, aliases })),
-    maps: ref.mapEntries.map(({ id, name, tag, aliases }) => ({ name, tag, aliases, parts: ref.partsFor(id, false).map(chipPart) })),
+    heroes: ref.heroEntries.map(({ id, name, tag, aliases }) => ({ name, tag, aliases, pic: "heroes", slug: ref.byId.get(id)?.slug })),
+    maps: ref.mapEntries.map(({ id, name, tag, aliases }) => ({ name, tag, aliases, pic: "maps", slug: ref.byId.get(id)?.slug, parts: ref.partsFor(id, false).map(chipPart) })),
     rounds: roundsOf(ref).map(chipPart),
   }).replace(/</g, "\\u003c");
   return html`<script type="application/json" id="ref-data">${raw(json)}</script>`;
@@ -63,8 +63,15 @@ function partChips(i, available, picked) {
   )}</div>`;
 }
 
-function heroRow(i, row, available, { spare = false, first = false } = {}) {
+// The portrait of the hero a row's text resolves to, or an empty square.
+const rowFace = (ref, text) => {
+  const h = text ? ref.findHero(text) : null;
+  return html`<span class="pic-slot" data-face>${h ? portrait(ref, h.id) : html`<span class="portrait empty" aria-hidden="true"></span>`}</span>`;
+};
+
+function heroRow(ref, i, row, available, { spare = false, first = false } = {}) {
   return html`<div class="row${spare ? " spare" : ""}" data-hero-row>
+  ${rowFace(ref, row.text)}
   <div class="grow" style="flex-basis:220px"><input class="field" name="hero_${i}" value="${row.text}" placeholder="${first ? "rein, jpc, cass…" : "swapped to…"}" aria-label="Hero played" autocomplete="off" data-combo="heroes"></div>
   <div data-parts-slot>${partChips(i, available, row.parts)}</div>
   <button type="button" class="icon-btn jsonly" aria-label="Remove hero" data-remove-row>×</button>
@@ -115,12 +122,13 @@ ${start && html`<input type="hidden" name="carried" value="${start.valence},${st
   ${seg("stack_size", stacks(ctx.gameModule?.maxStack ?? 6), v.stack_size, { label: "Group" })}
 </div>`));
   sections.push(panel(html`<label for="map">Map</label>`, null, html`<div class="row">
+  <span class="pic-slot" data-map-thumb>${map ? mapThumb(ref, map.id, "lg") : html`<span class="mapthumb lg empty" aria-hidden="true"></span>`}</span>
   <div class="grow"><input class="field" id="map" name="map" value="${v.map}" placeholder="kr, gib, nqs, lij…" autocomplete="off" data-combo="maps" required></div>
   <span class="mode-tag" data-mode-label>${v.map ? ref.findMap(v.map) ? ref.name(ref.findMap(v.map).mode_id) : "—" : "—"}</span>
 </div>`));
   sections.push(panel("Played", null, html`<div style="display:flex;flex-direction:column;gap:10px" data-hero-rows>
-  ${heroes.map((h, i) => heroRow(i, h, available, { first: i === 0 }))}
-  ${Array.from({ length: spares }, (_, k) => heroRow(heroes.length + k, { text: "", parts: null }, available, { spare: true }))}
+  ${heroes.map((h, i) => heroRow(ref, i, h, available, { first: i === 0 }))}
+  ${Array.from({ length: spares }, (_, k) => heroRow(ref, heroes.length + k, { text: "", parts: null }, available, { spare: true }))}
   <button type="button" class="btn dashed jsonly" style="align-self:flex-start" data-add-row>+ Swapped hero</button>
 </div>`));
   sections.push(panel("Lobby", null, html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px">
