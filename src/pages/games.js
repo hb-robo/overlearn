@@ -18,14 +18,15 @@ function statusTags(m) {
 const queueLine = (ref, m) =>
   [m.competitive == null ? null : m.competitive ? "Competitive" : "Quick Play", m.format_id ? ref.name(m.format_id) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ");
 
-export async function list(ctx) {
+// The Games tab of the profile.
+export async function section(ctx) {
   const filter = FILTERS[ctx.url.searchParams.get("f")] ? ctx.url.searchParams.get("f") : "all";
   const before = ctx.url.searchParams.get("before");
   const ref = await ctx.ref();
   const { rows, more } = await listMatches(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, filter, before });
   const tz = ctx.user.tz;
   const body = html`
-<div class="tabs">${Object.entries(FILTER_LABELS).map(([k, label]) => html`<a href="/games?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div>
+<div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "owes_grades")).map(([k, label]) => html`<a href="/profile?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>
 ${rows.length ? html`<table>
 <thead><tr><th>Played</th><th>Map</th><th>Heroes · goal counts</th><th>Status</th></tr></thead>
 <tbody>${rows.map((m) => html`<tr class="rowlink">
@@ -34,14 +35,8 @@ ${rows.length ? html`<table>
   <td><div class="herolist">${m.heroes.map((h, i) => html`<span>${i ? html`<span class="arrow">→</span>` : ""}${heroName(ref, h.hero_id)}${partTags(ref, h.parts)}${h.total != null ? html` <span class="num muted small">${h.correct}/${h.total}</span>` : ""}</span>`)}</div></td>
   <td>${statusTags(m)}${ctx.signedIn && (!m.reviewed_at || m.open_gaps > 0) ? html`<a class="small" href="/games/${m.id}/review">Review →</a>` : ""}</td>
 </tr>`)}</tbody></table>` : html`<div class="empty">No games here.</div>`}
-${more && html`<a class="small" href="/games?f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
-  return page(ctx, {
-    title: "Games",
-    heading: "Games",
-    eyebrow: `${ctx.game.name} · newest first`,
-    actions: ctx.signedIn && html`<a class="btn solid" href="/log">Log a match</a>`,
-    body,
-  });
+${more && html`<a class="small" href="/profile?f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
+  return { body, stat: "newest first" };
 }
 
 async function loadMatch(ctx) {
@@ -98,7 +93,7 @@ ${ctx.signedIn && html`<form method="post" action="/games/${m.id}/delete" class=
   return page(ctx, {
     title: ref.name(m.map_id),
     heading: ref.name(m.map_id),
-    eyebrow: "Game",
+    crumb: [["/profile", "Profile"], ["/profile", "Games"]],
     actions: ctx.signedIn && html`<a class="btn" href="/games/${m.id}/edit">Edit</a><a class="btn solid" href="/games/${m.id}/review">Review</a>`,
     body,
   });
@@ -107,5 +102,5 @@ ${ctx.signedIn && html`<form method="post" action="/games/${m.id}/delete" class=
 export async function remove(ctx) {
   await loadMatch(ctx);
   await deleteMatch(ctx.db, ctx.user.id, ctx.params.id);
-  return redirect("/games");
+  return redirect("/profile");
 }

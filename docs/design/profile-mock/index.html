@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overlearn profile mock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE: the shipped app, unchanged; this is a product mock, not a poster.
+   IDEA: the profile is the player's practice record, four ledgers in one place.
+   PICTURE: the page itself, with the four section cards doubling as tabs.
+   COLOUR and TYPE: the app's own tokens and fonts (inlined app.css below).
+   LAYOUT: mock controls strip, then the app frame exactly as the Worker renders it. */
+
+:root {
+  --bg: #12161C; --panel: #1A2029; --raise: #232B36; --hover: #2E3847; --mid: #1F2732;
+  --line: #252E3A; --line-2: #334052; --text: #E8E6E1; --muted: #9AA3AF; --faint: #6B7685; --off: #4A5361;
+  --accent: #F2A541; --good: #7CC4A0; --bad: #E58A7B; --err: #F08A7A; --tank: #7FA7D9;
+  --sans: "Barlow", system-ui, sans-serif;
+  --cond: "Barlow Semi Condensed", "Barlow", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
+body { margin: 0; }
+a { color: var(--accent); } a:hover { color: var(--text); }
+input, select, button, textarea { font: inherit; color: inherit; }
+::placeholder { color: var(--faint); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(242,165,65,.25); }
+button:focus-visible, .seg label:has(input:focus-visible), .chipsel label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* shell */
+.wrap { max-width: 1160px; margin: 0 auto; padding: 20px 16px 72px; display: flex; flex-direction: column; gap: 24px; }
+.topbar { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.brand { font: 600 15px var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--text); text-decoration: none; }
+.brand b { color: var(--accent); font-weight: 600; }
+.topnav { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; font: 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.topnav a { color: var(--muted); text-decoration: none; padding: 4px 0; }
+.topnav a:hover, .topnav a.on { color: var(--accent); }
+.topnav a.on { box-shadow: inset 0 -1px 0 var(--accent); }
+.topnav form { display: inline; }
+.topnav button { background: none; border: 0; padding: 0; cursor: pointer; color: var(--faint); font: inherit; letter-spacing: inherit; text-transform: inherit; }
+.topnav button:hover { color: var(--text); }
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.head > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.eyebrow { font: 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 0; font: 700 36px/1.1 var(--cond); letter-spacing: .05em; text-transform: uppercase; }
+h1.sm { font-size: 28px; font-weight: 600; }
+h2 { margin: 0; font: 600 17px var(--cond); letter-spacing: .05em; text-transform: uppercase; color: var(--text); }
+h2 .aside, .aside { font: 400 13px var(--sans); letter-spacing: 0; text-transform: none; color: var(--muted); }
+.sub { margin: 0; color: var(--muted); font-size: 14px; }
+.cols { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.cols > .main { flex: 999 1 580px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.cols > aside { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.narrow { max-width: 860px; display: flex; flex-direction: column; gap: 14px; }
+
+/* panels */
+.panel { display: flex; flex-direction: column; gap: 12px; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.panel-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.num-tag { font: 12px var(--mono); color: var(--accent); }
+.card { padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; display: flex; flex-direction: column; gap: 8px; }
+.card-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.card-title { font: 600 16px var(--cond); letter-spacing: .05em; text-transform: uppercase; color: var(--text); text-decoration: none; }
+.mono { font-family: var(--mono); } .muted { color: var(--muted); } .faint { color: var(--faint); }
+.small { font-size: 13px; } .tiny { font-size: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.grow { flex: 1 1 280px; min-width: 0; position: relative; }
+.empty { padding: 28px; text-align: center; color: var(--faint); background: var(--panel); border: 1px dashed var(--line-2); border-radius: 6px; }
+.notice { padding: 12px 14px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; font-size: 14px; color: var(--muted); }
+.notice.ok { color: var(--good); border-color: #3c5a4c; }
+.error { padding: 12px 14px; background: var(--bg); border: 1px solid var(--err); border-radius: 4px; color: var(--err); font-size: 14px; }
+.error ul { margin: 0; padding-left: 18px; }
+.callout { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--bg); border-left: 2px solid var(--accent); border-radius: 0 4px 4px 0; }
+.dashed { padding: 12px 14px; background: var(--bg); border: 1px dashed var(--accent); border-radius: 4px; display: flex; flex-direction: column; gap: 4px; }
+
+/* fields */
+.field { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--panel); color: var(--text); }
+textarea.field { height: auto; min-height: 72px; padding: 10px 12px; resize: vertical; }
+select.field { padding-right: 8px; }
+.field.sm { height: 36px; font-size: 14px; padding: 0 10px; color-scheme: dark; width: auto; }
+label.lbl { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: var(--text); }
+label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
+.check { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); cursor: pointer; min-height: 44px; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.mode-tag { font: 12px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 10px; border: 1px solid var(--line-2); border-radius: 4px; }
+
+/* segmented toggles: radios styled as the sketch's pressed buttons */
+.seg { display: inline-flex; flex-wrap: wrap; align-self: flex-start; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; padding: 3px; gap: 2px; }
+.seg label { position: relative; display: inline-flex; align-items: center; height: 38px; padding: 0 14px; border-radius: 3px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label:has(input:checked) { background: var(--accent); color: var(--bg); }
+.seg label:has(input:disabled) { color: var(--off); cursor: not-allowed; }
+.seg.sub-seg label:has(input:checked) { background: var(--hover); color: var(--accent); }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; font-size: 14px; text-decoration: none; }
+.btn:hover { border-color: var(--accent); color: var(--text); }
+.btn.sm { height: 36px; padding: 0 12px; font-size: 13px; }
+.btn.accent { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.btn.dashed { border-style: dashed; }
+.btn.solid { border: 0; background: var(--accent); color: var(--bg); font-weight: 600; }
+.btn.big { justify-content: center; height: 46px; padding: 0 22px; border: 0; background: var(--accent); color: var(--bg); font: 600 16px var(--cond); letter-spacing: .08em; text-transform: uppercase; }
+.btn.big .k { font: 13px var(--mono); text-transform: none; opacity: .75; }
+.btn.danger { color: var(--bad); border-color: #6a4039; }
+.btn[disabled], .btn.big[disabled] { opacity: .45; cursor: not-allowed; }
+.icon-btn { width: 44px; height: 44px; border: 1px solid var(--line-2); border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; font-size: 18px; }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font-size: 13px; }
+
+/* combobox */
+.combo-list { position: absolute; top: 48px; left: 0; right: 0; z-index: 10; background: var(--raise); border: 1px solid var(--line-2); border-radius: 4px; box-shadow: 0 12px 32px rgba(0,0,0,.45); padding: 4px; display: flex; flex-direction: column; }
+.combo-list button { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 40px; padding: 0 10px; border: 0; border-radius: 3px; text-align: left; cursor: pointer; font-size: 14px; color: var(--text); background: transparent; }
+.combo-list button[aria-selected=true] { background: var(--hover); box-shadow: inset 2px 0 0 var(--accent); }
+.combo-list .tag { font: 12px var(--mono); color: var(--muted); }
+.role { display: inline-flex; align-items: center; gap: 6px; }
+.role .ri { width: 14px; height: 14px; flex: none; }
+.role.tank .ri { color: var(--tank); }
+.role.damage .ri { color: var(--bad); }
+.role.support .ri { color: var(--good); }
+
+/* chips */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 32px; }
+.chip { height: 32px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--raise); color: var(--text); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.chip .x { color: var(--muted); }
+.ptag { font: 10px/1 var(--mono); padding: 3px 5px; border: 1px solid var(--line-2); border-radius: 2px; background: var(--bg); color: var(--muted); letter-spacing: .04em; }
+.why { font: 11px var(--mono); padding: 2px 8px; border: 1px solid var(--line-2); border-radius: 3px; color: var(--muted); }
+.tag { display: inline-block; font: 11px var(--mono); padding: 2px 8px; border: 1px solid var(--line-2); border-radius: 3px; color: var(--muted); white-space: nowrap; }
+.tag.accent { color: var(--accent); border-color: var(--accent); }
+.tag.good { color: var(--good); border-color: #3c5a4c; }
+.tag.bad { color: var(--bad); border-color: #6a4039; }
+.tag.info { color: var(--tank); border-color: #3d5068; }
+
+/* mood grid */
+.mood { display: grid; grid-template-columns: auto auto; column-gap: 8px; row-gap: 6px; align-items: center; }
+.mood .yax { display: flex; flex-direction: column; justify-content: space-between; height: 192px; font: 11px var(--mono); color: var(--muted); text-align: right; }
+.mood .xax { display: flex; justify-content: space-between; width: 192px; font: 11px var(--mono); color: var(--muted); }
+.mood .cells { display: grid; grid-template-columns: repeat(5, 36px); grid-template-rows: repeat(5, 36px); gap: 3px; }
+.mood.lg .yax { height: 232px; } .mood.lg .xax { width: 232px; }
+.mood.lg .cells { grid-template-columns: repeat(5, 44px); grid-template-rows: repeat(5, 44px); }
+.mood .cells label { position: relative; border: 1px solid var(--line-2); border-radius: 3px; background: var(--raise); cursor: pointer; }
+.mood .cells label.mid { background: var(--mid); }
+.mood .cells label.was { border: 2px solid var(--accent); }
+.mood .cells input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.mood .cells label:has(input:checked) { background: var(--accent); border-color: var(--accent); }
+.state-big { font-size: 18px; font-weight: 600; color: var(--text); }
+details > summary { list-style: none; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+
+/* to-review queue */
+.todo { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; color: var(--muted); }
+.todo .box { display: inline-flex; align-items: center; gap: 6px; }
+.todo .box::before { content: ""; width: 12px; height: 12px; border: 1px solid var(--faint); border-radius: 2px; }
+.todo .done { color: var(--accent); } .todo .done::before { content: "✓"; border: 0; width: auto; height: auto; font-size: 12px; }
+.herolist { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 14px; }
+.herolist .arrow { color: var(--faint); margin-right: 4px; }
+
+/* review */
+.marks { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); }
+.marks .ok { color: var(--accent); }
+.goal-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); }
+.goal-row .what { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ok-t { color: var(--accent); } .fail-t { color: var(--bad); }
+.steppers { display: flex; align-items: center; gap: 18px; }
+.stepper { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.stepper > div { display: flex; align-items: center; gap: 6px; }
+.stepper button { width: 36px; height: 36px; border: 1px solid var(--line-2); border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; font-size: 16px; }
+.stepper input { width: 52px; height: 36px; text-align: center; font: 18px var(--mono); background: transparent; border: 1px solid transparent; border-radius: 4px; color: var(--text); -moz-appearance: textfield; }
+.stepper input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.ratio { font: 20px var(--mono); min-width: 56px; text-align: right; color: var(--accent); }
+.cue-row { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.cue-text { font-size: 15px; color: var(--text); }
+.legend { font-size: 13px; color: var(--muted); } .legend b { color: var(--text); font-weight: 600; }
+.ifgroups { display: flex; flex-direction: column; }
+.ifgroup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.ifgroup .t { flex: 0 0 96px; display: flex; flex-direction: column; gap: 1px; }
+.ifgroup .t b { font: 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--text); font-weight: 400; }
+.ifgroup .t span { font-size: 11px; color: var(--muted); }
+.chipsel { flex: 1 1 220px; display: flex; flex-wrap: wrap; gap: 6px; }
+.chipsel label { position: relative; display: inline-flex; align-items: center; height: 38px; padding: 0 14px; border-radius: 3px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; border: 1px solid var(--line-2); }
+.chipsel input { position: absolute; opacity: 0; pointer-events: none; }
+.chipsel label:has(input:checked) { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.builder { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; }
+.lesson-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; background: var(--bg); border: 1px solid var(--accent); border-radius: 4px; }
+.was { font-size: 13px; color: var(--muted); text-decoration: line-through; }
+.pick { display: flex; flex-direction: column; gap: 6px; }
+.pick label { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--bg); cursor: pointer; font-size: 14px; }
+.pick label:has(input:checked) { border-color: var(--accent); }
+.pick input { position: absolute; opacity: 0; }
+.lesson .when-new, .lesson .when-sharpen { display: none; }
+.lesson:has(input[name=lesson_mode][value=new]:checked) .when-new { display: flex; }
+.lesson:has(input[name=lesson_mode][value=sharpen]:checked) .when-sharpen { display: flex; }
+.finish { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+
+/* tables (history pages) */
+table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+th { text-align: left; font: 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding: 10px 12px; border-bottom: 1px solid var(--line); font-weight: 400; }
+td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: var(--mid); }
+td a { color: var(--text); text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+td a:hover { color: var(--accent); }
+/* Whole row opens the game: the date link stretches over the row, other
+   links in it stay clickable above it. */
+tr.rowlink { position: relative; cursor: pointer; }
+tr.rowlink a.stretch { text-decoration: none; }
+tr.rowlink a.stretch::after { content: ""; position: absolute; inset: 0; }
+tr.rowlink a:not(.stretch) { position: relative; z-index: 1; }
+tr.rowlink:hover a.stretch { color: var(--accent); }
+.r { text-align: right; } .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.meter { height: 3px; background: var(--line); border-radius: 2px; margin-top: 6px; position: relative; min-width: 80px; }
+.meter i { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 2px; }
+.meter b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
+.tabs { display: inline-flex; flex-wrap: wrap; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; padding: 3px; gap: 2px; }
+.tabs a { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 3px; font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; }
+.tabs a.on { background: var(--accent); color: var(--bg); }
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
+dl.kv dt { font: 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding-top: 3px; }
+dl.kv dd { margin: 0; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.note { white-space: pre-wrap; color: var(--muted); }
+form.stack { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+.login { max-width: 380px; margin: 12vh auto 0; }
+.hint { margin: 0; color: var(--muted); font-size: 13px; }
+/* plain forms (goals, cues, check-ins) */
+form.stack label:not(.check):not(.lbl) { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+form.stack input:not([type=checkbox]):not([type=radio]):not([type=hidden]), form.stack select, form.stack textarea { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--bg); color: var(--text); color-scheme: dark; }
+form.stack textarea { height: auto; min-height: 72px; padding: 10px 12px; resize: vertical; }
+form.stack .row { align-items: flex-end; }
+form.stack .row > * { flex: 1 1 160px; }
+button.primary, .btn.primary { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--accent); color: var(--bg); font-weight: 600; cursor: pointer; text-decoration: none; }
+button.danger { height: 40px; padding: 0 14px; border: 1px solid #6a4039; border-radius: 4px; background: transparent; color: var(--bad); cursor: pointer; }
+form.stack a.btn:not(.primary) { height: 40px; }
+.cue .if, .cue .then { display: inline; }
+/* home + methods */
+.hero { display: flex; flex-direction: column; gap: 14px; padding: 28px 0 8px; max-width: 820px; }
+h1.display { font-size: clamp(40px, 7vw, 68px); line-height: 1; }
+.lede { margin: 0; font-size: 17px; line-height: 1.6; color: var(--muted); max-width: 720px; }
+.stack-lg { display: flex; flex-direction: column; gap: 14px; }
+.loop { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.loop > .panel:first-child { border-color: var(--accent); }
+.units { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+.unit .sub { line-height: 1.6; }
+.goal-demo { font-size: 18px; font-weight: 600; }
+.loop .sub { line-height: 1.55; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.why-card { text-decoration: none; color: inherit; gap: 6px; }
+.why-card:hover { border-color: var(--accent); color: inherit; }
+.cue-demo { display: flex; gap: 14px; align-items: baseline; font-size: 16px; }
+.cue-demo .k { flex: 0 0 44px; font: 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
+.grades { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+.grades > div { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.panel.plain { background: transparent; }
+.method { display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start; }
+.toc { flex: 0 1 240px; position: sticky; top: 20px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.toc .eyebrow { margin-bottom: 8px; }
+.toc a { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; color: var(--muted); text-decoration: none; border-bottom: 1px solid var(--line); }
+.toc a:hover { color: var(--accent); }
+.prose { flex: 1 1 560px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 8px; }
+.prose p { margin: 0 0 12px; line-height: 1.7; color: #CBD0D6; }
+.prose p.lede { color: var(--muted); }
+.prose h3 { margin: 10px 0 6px; font: 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 500; }
+.prose b { color: var(--text); font-weight: 600; }
+.msec { padding: 28px 0 12px; border-top: 1px solid var(--line); scroll-margin-top: 16px; display: flex; flex-direction: column; }
+.msec > .panel-h { margin-bottom: 12px; }
+.msec h2 { font-size: 22px; }
+a.cite { color: var(--text); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+a.cite:hover { color: var(--accent); }
+.srcs summary { color: var(--faint); padding: 4px 0; letter-spacing: .06em; text-transform: uppercase; }
+.srcs summary:hover { color: var(--accent); }
+.refs { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.refs a { font: 12px var(--mono); }
+@media (max-width: 860px) { .toc { position: static; flex-basis: 100%; } }
+.foot { margin-top: 40px; padding: 16px 0 8px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; justify-content: space-between; font: 12px var(--mono); color: var(--muted); }
+.foot nav { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.foot a { color: var(--muted); text-decoration: none; }
+.foot a:hover { color: var(--accent); }
+h2.role { display: inline-flex; gap: 8px; }
+h2.role .ri { width: 16px; height: 16px; }
+.js .nojs { display: none !important; }
+html:not(.js) .jsonly { display: none !important; }
+
+/* ---- proposed additions for the profile page ---- */
+.topbar { gap: 8px 24px; }
+.topnav .qlog { height: 32px; padding: 0 12px; font: 600 13px var(--sans); letter-spacing: 0; text-transform: none; color: var(--bg); box-shadow: none; }
+.topnav .qlog:hover { color: var(--bg); filter: brightness(1.08); }
+.topnav .qlog kbd { font: 11px var(--mono); opacity: .7; }
+.head > div.who { display: flex; flex-direction: row; gap: 16px; align-items: center; }
+.avatar { width: 56px; height: 56px; border-radius: 6px; background: var(--raise); border: 1px solid var(--line-2); display: grid; place-items: center; font: 700 26px var(--cond); color: var(--accent); flex: none; }
+.secs { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 10px; }
+.sec { text-decoration: none; color: var(--text); padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; display: flex; flex-direction: column; gap: 4px; min-height: 92px; position: relative; }
+.sec:hover { border-color: var(--line-2); background: var(--mid); color: var(--text); }
+.sec .k { font: 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sec .big { font: 700 28px/1 var(--cond); }
+.sec .s { font-size: 13px; color: var(--muted); }
+.sec .s b { color: var(--accent); font-weight: 600; }
+.sec.on { border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+.sec.on .k { color: var(--accent); }
+.ptabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line-2); overflow-x: auto; margin-bottom: -10px; }
+.ptabs a { position: relative; padding: 14px 18px 12px; font: 600 15px var(--cond); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.ptabs a:hover { color: var(--text); }
+.ptabs a.on { color: var(--accent); border-bottom-color: var(--accent); }
+.ptabs .badge { position: absolute; top: 4px; right: -2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--bg); font: 600 11px/18px var(--mono); letter-spacing: 0; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+.aim { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; text-align: right; max-width: 340px; }
+.aim-t { font: 600 20px/1.15 var(--cond); letter-spacing: .03em; color: var(--text); }
+.goalin { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.goalin .inp { max-width: 420px; font-family: var(--sans); }
+.rankpick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rankpick select { height: 34px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 8px; }
+.chip[data-sug] { cursor: pointer; }
+#goalmsg.err { color: var(--err); }
+@media (max-width: 600px) { .aim { align-items: flex-start; text-align: left; } }
+.handle .tw { color: var(--muted); text-decoration: none; border-bottom: 1px dotted var(--line-2); } .handle .tw:hover { color: var(--accent); }
+#twmsg.err { color: var(--err); }
+.aimcol { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+.ranks { display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
+.rkrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.rkfmt { font: 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); min-width: 90px; text-align: right; }
+@media (max-width: 600px) { .ranks { align-items: flex-start; } .rkrow { justify-content: flex-start; } .rkfmt { text-align: left; } }
+.rk { font: 12px var(--mono); color: var(--text); padding: 3px 8px; border: 1px solid var(--line-2); border-radius: 3px; background: rgba(18,22,28,.6); }
+@media (max-width: 600px) { .aimcol { align-items: flex-start; } .ranks { justify-content: flex-start; } }
+.statline { font: 12px var(--mono); color: var(--faint); }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.gear { position: relative; display: inline-flex; }
+.gear > button { width: 36px; height: 36px; display: grid; place-items: center; background: none; border: 1px solid transparent; border-radius: 4px; color: var(--muted); cursor: pointer; padding: 0; }
+.gear > button svg { width: 18px; height: 18px; }
+.gear:hover > button, .gear:focus-within > button, .gear.on > button { color: var(--accent); border-color: var(--line-2); }
+.gear .menu { display: none; position: absolute; right: 0; top: 100%; padding-top: 6px; z-index: 5; }
+.gear:hover .menu, .gear:focus-within .menu { display: block; }
+.gear .menu > div { min-width: 168px; background: var(--raise); border: 1px solid var(--line-2); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; box-shadow: 0 12px 28px rgba(0,0,0,.45); }
+.gear .menu a { display: block; padding: 8px 10px; border-radius: 3px; color: var(--text); font: 600 13px var(--sans); letter-spacing: 0; text-transform: none; box-shadow: none; }
+.gear .menu a:hover { background: var(--hover); color: var(--text); }
+.gear .menu .faint-a { color: var(--muted); }
+.gear .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+.ident { position: relative; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
+.namecard { height: 132px; position: relative; background: linear-gradient(115deg, #2a1f3d 0%, #1d3350 45%, #1a2a33 100%); }
+.namecard svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.namecard .src { position: absolute; right: 12px; top: 10px; font: 11px var(--mono); color: rgba(232,230,225,.55); }
+.ident-row { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; justify-content: space-between; padding: 0 20px 18px; margin-top: -44px; position: relative; }
+.ident-me { display: flex; gap: 16px; align-items: flex-end; }
+.pic { width: 96px; height: 96px; border-radius: 8px; border: 3px solid var(--panel); background: radial-gradient(circle at 35% 30%, #F2A541, #9c5a1c 60%, #3b2410); display: grid; place-items: center; flex: none; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.pic svg { width: 54px; height: 54px; color: rgba(18,22,28,.75); }
+.ident h1 { line-height: 1; }
+.ident h1 .tagno { font: 500 16px var(--mono); color: var(--faint); letter-spacing: 0; margin-left: 4px; text-transform: none; }
+.handle { font: 13px var(--mono); color: var(--muted); }
+.ident-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.set { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; }
+.set nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 16px; }
+.set nav a { padding: 8px 12px; border-radius: 4px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px; }
+.set nav a.on { background: var(--raise); color: var(--accent); }
+.set .panel h2 { margin-bottom: 2px; }
+.opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.opt:first-of-type { border-top: 0; }
+.opt input { accent-color: var(--accent); width: 18px; height: 18px; margin-top: 3px; flex: none; }
+.opt b { display: block; font-weight: 600; }
+.acct { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 12px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); }
+.acct .pic { width: 44px; height: 44px; border-width: 1px; border-radius: 4px; box-shadow: none; }
+.acct .pic svg { width: 24px; height: 24px; }
+.acct .grow { display: flex; flex-direction: column; gap: 2px; }
+.inp { height: 40px; padding: 0 12px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; font: 15px var(--mono); color: var(--text); width: 100%; max-width: 280px; }
+@media (max-width: 760px) { .set { grid-template-columns: minmax(0,1fr); } .set nav { position: static; flex-direction: row; flex-wrap: wrap; } }
+.prefs { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); }
+.prefs label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.prefs input { accent-color: var(--accent); width: 16px; height: 16px; }
+.crumb { font: 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.crumb a { color: var(--muted); text-decoration: none; } .crumb a:hover { color: var(--accent); }
+/* mock-only chrome */
+.mockbar { background: #0B0E12; border-bottom: 1px dashed var(--line-2); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: center; font: 12px var(--mono); color: var(--faint); }
+.mockbar .tabs a { height: 30px; cursor: pointer; }
+.mockbar .url { color: var(--muted); }
+.mocknote { font: 12px var(--mono); color: var(--faint); border-left: 2px solid var(--line-2); padding: 2px 10px; }
+@media (max-width: 760px) { .secs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  table { font-size: 13px; } .hide-sm { display: none; }
+  .topbar { flex-direction: column; align-items: flex-start; }
+}
+</style>
+</head>
+<body>
+<div class="mockbar" aria-label="Mock controls">
+  <span>MOCK</span>
+  <div class="tabs" id="who"><a data-v="owner" class="on">Signed in</a><a data-v="visitor">Signed-out visitor</a></div>
+  <div class="tabs" id="ci"><a data-v="on" class="on">Check-ins on</a><a data-v="off">Check-ins off</a></div>
+  <div class="tabs" id="pg"><a data-v="profile" class="on">Profile</a><a data-v="detail">A game page</a><a data-v="settings">Settings</a></div>
+  <span class="url" id="url"></span>
+</div>
+<div class="wrap">
+  <div class="topbar">
+    <a class="brand" href="#games">Over<b>learn</b></a>
+    <nav class="topnav" id="nav"></nav>
+  </div>
+  <main id="main" style="display:flex;flex-direction:column;gap:24px"></main>
+  <footer class="foot">
+    <span>© 2026 Hayden Brown</span>
+    <nav aria-label="Reference data"><span class="faint">Reference</span><a href="#games">Heroes</a><a href="#games">Maps</a><a href="#games">Modes</a></nav>
+    <nav aria-label="Links"><span class="faint">Ko-fi</span><a href="#games">GitHub</a><a href="#games">haydenbrown.dev</a></nav>
+  </footer>
+</div>
+<script>
+{
+const ICON = {"tank":"<svg class=\"ri\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M8 .8 14.6 3v5c0 3.7-2.8 6.2-6.6 7.4C4.2 14.2 1.4 11.7 1.4 8V3Z\" fill=\"currentColor\"/><path d=\"M8 3.6v9.1\" stroke=\"var(--bg)\" stroke-width=\"1.6\"/></svg>","damage":"<svg class=\"ri\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"4.6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\"/><path d=\"M8 .5v4M8 11.5v4M.5 8h4M11.5 8h4\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><circle cx=\"8\" cy=\"8\" r=\"1.3\" fill=\"currentColor\"/></svg>","support":"<svg class=\"ri\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M5.6 1h4.8v4.6H15v4.8h-4.6V15H5.6v-4.6H1V5.6h4.6Z\" fill=\"currentColor\"/></svg>"};
+const ROLE = { Ana: "support", Kiriko: "support", "Lúcio": "support", Baptiste: "support", Zenyatta: "support", Tracer: "damage", Sojourn: "damage", Cassidy: "damage", Ashe: "damage", Winston: "tank", "D.Va": "tank", Reinhardt: "tank", Orisa: "tank", Sigma: "tank", Genji: "damage", Mercy: "support" };
+const hero = (n) => `<span class="role ${ROLE[n] || ""}">${ICON[ROLE[n]] || ""}${n}</span>`;
+const pt = (a) => a.map((p) => ` <span class="ptag">${p}</span>`).join("");
+const pct = (c, t) => Math.round((100 * c) / t);
+const meter = (c, t, tg) => `<span class="num">${c}/${t}</span> <span class="num ${tg && pct(c, t) >= tg ? "" : "muted"}">${pct(c, t)}%</span><div class="meter"><i style="width:${pct(c, t)}%"></i>${tg ? `<b style="left:${tg}%"></b>` : ""}</div>`;
+
+// Sample data, made up for the mock.
+const GAMES = [
+  ["Dec 5, 9:42 PM", "Circuit Royal", "Escort", [["Ana", ["ATT"], "7/9"], ["Kiriko", ["DEF"], "5/8"]], "review"],
+  ["Dec 5, 9:10 PM", "Lijiang Tower", "Control", [["Ana", ["NIGHT MARKET", "GARDEN"], "8/10"]], "owes"],
+  ["Dec 5, 8:31 PM", "Midtown", "Hybrid", [["Lúcio", ["ATT", "DEF"], "6/6"]], "reviewed"],
+  ["Dec 4, 10:05 PM", "Suravasa", "Flashpoint", [["Ana", [], "9/12"]], "reviewed"],
+  ["Dec 4, 9:20 PM", "King's Row", "Hybrid", [["Baptiste", ["ATT"], null], ["Ana", ["DEF"], null]], "review"],
+  ["Dec 3, 11:48 PM", "Ilios", "Control", [["Kiriko", ["RUINS", "WELL"], "4/7"]], "reviewed"],
+  ["Nov 29, 8:02 PM", "Dorado", "Escort", [["Ana", ["ATT", "DEF"], "3/5"]], "imported"],
+];
+const GOALS = [
+  ["Sleep the dive target's first cooldown, not the tank", "Ana", "active", 31, 112, 151, 80],
+  ["Path to high ground before each fight", "Support", "active", 18, 61, 94, 75],
+  ["Swap song before the engage, not during", "Lúcio", "queued", 4, 9, 14, 80],
+  ["Check the minimap before every engagement", "Every hero", "done", 52, 188, 214, 85],
+];
+const CUES = [
+  ["the enemy Winston jumps the backline", "hold sleep until he commits bubble, then sleep", "Playing Ana · against Winston", "learning", 9, 2, 3, "every game"],
+  ["we take first pick on Night Market", "push past the stall to the left high ground", "Lijiang Tower: Night Market", "learning", 4, 0, 1, "every game"],
+  ["Sojourn has rail charged", "break line of sight before peeking", "Against Sojourn", "reviewing", 14, 6, 2, "Dec 8"],
+  ["the D.Va boosters toward me", "save Suzu for the bomb, don't cleanse early", "Playing Kiriko · against D.Va", "reviewing", 11, 7, 1, "Dec 11"],
+  ["our tank uses a big cooldown", "nade the enemy frontline right after", "Playing Ana", "automatic", 26, 19, 0, "Jan 2"],
+];
+const CHECKINS = [
+  ["Dec 5, 9:59 PM", "After the game", "+1", "Pleasant", "0", "Neutral", "", "game"],
+  ["Dec 5, 9:27 PM", "After the game", "−2", "Very unpleasant", "+2", "Wired", "Partly", "game"],
+  ["Dec 5, 8:24 PM", "Coming in", "+1", "Pleasant", "−1", "Calm", "", ""],
+  ["Dec 4, 10:20 PM", "After the game", "0", "Neutral", "+1", "Alert", "", "game"],
+];
+
+const PIC = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.6 1h4.8v4.6H15v4.8h-4.6V15H5.6v-4.6H1V5.6h4.6Z" transform="translate(4 4)" fill="currentColor"/></svg>`;
+const NAMECARD = `<svg viewBox="0 0 800 132" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="rgba(242,165,65,.28)" stroke-width="1.5"><path d="M420 132 560 0M470 132 610 0M520 132 660 0"/><circle cx="700" cy="40" r="70"/><circle cx="700" cy="40" r="44" stroke="rgba(124,196,160,.25)"/></g><path d="M0 132 0 90 120 70 260 96 380 60 520 88 800 50 800 132Z" fill="rgba(18,22,28,.55)"/></svg>`;
+const esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const RANKS = [["Role queue", [["tank", "Diamond 3"], ["damage", "Platinum 1"], ["support", "Master 4"]]], ["Open queue", [["", "Diamond 1"]]], ["Stadium", [["", "Elite 2"]]]];
+const S = { twitch: "haydenplays", goal: "Reach Grandmaster on support", who: "owner", ci: "on", pg: "profile", sec: "games", gf: "all" };
+const owner = () => S.who === "owner";
+const ciOn = () => S.ci === "on" && owner();
+const SECS = () => [
+  ["games", "Games", owner() ? 3 : 0, "2 games to review, 1 owes cue grades", "142 games · newest first"],
+  ["goals", "Goals", 0, "", "2 active · 1 queued · 1 done"],
+  ["cues", "Cues", 0, "", "5 cues · 2 learning · 2 reviewing · 1 automatic"],
+  ...(ciOn() ? [["checkins", "Check-ins", 0, "", "38 check-ins · only you see these"]] : []),
+];
+const PATH = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins" };
+
+function nav() {
+  const on = S.pg === "profile" || S.pg === "detail";
+  document.getElementById("nav").innerHTML =
+    `<a href="#games">Home</a><a href="#games">Methods</a><a href="#games"${on ? ' class="on"' : ""}>Profile</a>` +
+    (owner() ? `<a class="btn solid qlog" href="#games" title="Opens /log">+ Quick log</a><span class="gear${S.pg === "settings" ? " on" : ""}"><button type="button" aria-label="Account menu" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button><span class="menu"><div><a href="#settings">Settings</a><hr><a class="faint-a" href="#games">Log out</a></div></span></span>` : `<a href="#games">Log in</a>`);
+}
+
+function statusTags(s) {
+  return { review: `<span class="tag accent">to review</span>`, owes: `<span class="tag good">reviewed</span> <span class="tag bad">owes 1 grade</span>`, reviewed: `<span class="tag good">reviewed</span>`, imported: `<span class="tag">imported</span> <span class="tag good">reviewed</span>` }[s];
+}
+
+function games() {
+  const F = owner() ? [["all", "All"], ["review", "To review"], ["owes", "Owes cue grades"], ["reviewed", "Reviewed"], ["imported", "Imported"]] : [["all", "All"], ["reviewed", "Reviewed"], ["imported", "Imported"]];
+  const rows = GAMES.filter((g) => S.gf === "all" || g[4] === S.gf || (S.gf === "reviewed" && g[4] === "owes"));
+  return `<div class="bar"><div class="tabs">${F.map(([k, l]) => `<a href="#games" data-gf="${k}"${k === S.gf ? ' class="on"' : ""}>${l}</a>`).join("")}</div></div>
+${rows.length ? `<table><thead><tr><th>Played</th><th>Map</th><th>Heroes · goal counts</th><th>Status</th></tr></thead><tbody>
+${rows.map((g) => `<tr class="rowlink"><td class="num"><a class="stretch" href="#detail">${g[0]}</a></td>
+<td><span style="font:600 15px var(--cond);letter-spacing:.05em;text-transform:uppercase">${g[1]}</span> <span class="tiny mono faint hide-sm">${g[2]}</span></td>
+<td><div class="herolist">${g[3].map((h, i) => `<span>${i ? '<span class="arrow">→</span>' : ""}${hero(h[0])}${pt(h[1])}${h[2] ? ` <span class="num muted small">${h[2]}</span>` : ""}</span>`).join("")}</div></td>
+<td>${statusTags(g[4])} ${owner() && (g[4] === "review" || g[4] === "owes") ? `<a class="small" href="#detail">Review →</a>` : ""}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">No games here.</div>`}
+<a class="small" href="#games">Older games →</a>`;
+}
+
+function goals() {
+  return `<div class="bar"><div class="tabs"><a class="on" href="#goals">Current</a><a href="#goals">Archived</a></div>${owner() ? `<a class="btn" href="#goals">New goal</a>` : ""}</div>
+<p class="sub">Process goals, counted correct out of total each game.</p>
+<table><thead><tr><th>Goal</th><th class="hide-sm">Scope</th><th>Status</th><th class="r hide-sm">Games</th><th style="width:180px">All-time vs target</th></tr></thead><tbody>
+${GOALS.map((g) => `<tr><td><a href="#goals">${g[0]}</a></td><td class="hide-sm">${ROLE[g[1]] ? hero(g[1]) : g[1]}</td><td><span class="tag ${g[2] === "active" ? "accent" : ""}">${g[2]}</span></td><td class="r num hide-sm">${g[3]}</td><td>${meter(g[4], g[5], g[6])}</td></tr>`).join("")}</tbody></table>`;
+}
+
+function cues() {
+  const tag = (s) => `<span class="tag ${s === "learning" ? "accent" : s === "automatic" ? "good" : ""}">${s}</span>`;
+  return `<div class="bar"><div class="tabs"><a class="on" href="#cues">All</a><a href="#cues">Learning</a><a href="#cues">Reviewing</a><a href="#cues">Automatic</a><a href="#cues">Archived</a></div>${owner() ? `<a class="btn" href="#cues">New cue</a>` : ""}</div>
+<p class="sub">If-then checks that come up by hero, map and matchup.</p>
+<table><thead><tr><th>Cue</th><th class="hide-sm">When</th><th>State</th><th class="r hide-sm">Seen</th><th class="r hide-sm">Auto</th><th class="r hide-sm">Missed</th><th>Due</th></tr></thead><tbody>
+${CUES.map((c, i) => `<tr><td><a href="#cues" style="text-decoration:none"><span class="faint">If</span> ${c[0]}, <span class="faint">then</span> ${c[1]}</a></td><td class="muted hide-sm">${c[2]}</td><td>${tag(c[3])}${owner() && i === 1 ? ' <span class="tag bad">owes 1</span>' : ""}</td><td class="r num hide-sm">${c[4]}</td><td class="r num hide-sm">${c[5]}</td><td class="r num hide-sm">${c[6]}</td><td class="num muted">${c[7]}</td></tr>`).join("")}</tbody></table>`;
+}
+
+function checkins() {
+  return `<div class="bar"><p class="sub">How you felt coming in and after games. Only you see these.</p><a class="btn" href="#checkins">New check-in</a></div>
+<table><thead><tr><th>When</th><th>Phase</th><th>Feeling</th><th>Energy</th><th class="hide-sm">In control</th><th class="hide-sm">Game</th><th></th></tr></thead><tbody>
+${CHECKINS.map((c) => `<tr><td class="num">${c[0]}</td><td>${c[1]}</td><td><span class="num">${c[2]}</span> <span class="faint hide-sm">${c[3]}</span></td><td><span class="num">${c[4]}</span> <span class="faint hide-sm">${c[5]}</span></td><td class="hide-sm">${c[6]}</td><td class="hide-sm">${c[7] ? `<a href="#detail">game</a>` : ""}</td><td class="r"><a href="#checkins">Edit</a></td></tr>`).join("")}</tbody></table>`;
+}
+
+function profile() {
+  const secs = SECS();
+  if (!secs.some((s) => s[0] === S.sec)) S.sec = "games";
+  const body = { games, goals, cues, checkins }[S.sec]();
+  return `<section class="ident" aria-label="Player">
+  <div class="namecard">${NAMECARD}<span class="src">namecard · from Overwatch</span></div>
+  <div class="ident-row">
+    <div class="ident-me"><div class="pic">${PIC}</div>
+      <div style="display:flex;flex-direction:column;gap:4px;padding-bottom:2px"><span class="eyebrow">Overwatch 2</span><h1>ROBO<span class="tagno">#11428</span></h1><span class="handle">@hayden${S.twitch ? ` · <a class="tw" href="#games">twitch.tv/${esc(S.twitch)}</a>` : ""}</span></div></div>
+    <div class="aimcol"><div class="ranks" title="Current season, from the public career profile (sample values)">${RANKS.map(([fmt, list]) => `<div class="rkrow"><span class="rkfmt">${fmt}</span>${list.map(([r, d]) => `<span class="rk role ${r}">${r ? ICON[r] : ""}${d}</span>`).join("")}</div>`).join("")}</div>${S.goal ? `<div class="aim"><span class="eyebrow">Goal</span><span class="aim-t">${esc(S.goal)}</span></div>` : ""}</div>
+  </div>
+</section>
+<nav class="ptabs" aria-label="Profile sections">${secs.map(([k, l, n, why]) => `<a class="${k === S.sec ? "on" : ""}" href="#${k}"${k === S.sec ? ' aria-current="page"' : ""}>${l}${n ? `<span class="badge" title="${why}" aria-label="${why}">${n}</span>` : ""}</a>`).join("")}</nav>
+<section style="display:flex;flex-direction:column;gap:14px"><span class="statline">${secs.find((x) => x[0] === S.sec)[4]}</span>${body}</section>
+${S.ci === "off" && owner() ? `<p class="mocknote">Check-ins are off, so their card is gone and the log skips the mood grids. Turning them back on brings back past check-ins.</p>` : ""}
+${!owner() ? `<p class="mocknote">Signed out with public browsing on: games, goals and cues are readable; check-ins never show, and nothing is editable.</p>` : ""}`;
+}
+
+function detail() {
+  return `<header class="head"><div><span class="crumb"><a href="#games">Profile</a> / <a href="#games">Games</a></span><h1>Circuit Royal</h1></div>
+${owner() ? `<div class="row"><a class="btn" href="#detail">Edit</a><a class="btn solid" href="#detail">Review</a></div>` : ""}</header>
+<div class="narrow"><div class="row small muted"><span class="mono">Dec 5, 9:42 PM · Competitive · Escort</span> <span class="tag accent">to review</span></div>
+<section class="panel"><div class="panel-h"><span class="num-tag">A</span><h2>Goals</h2></div>
+<div class="goal-row"><div class="what"><span class="small muted">${hero("Ana")}${pt(["ATT"])}</span><a href="#goals" style="font-size:16px;font-weight:600;color:var(--text)">Sleep the dive target's first cooldown, not the tank</a></div><div style="min-width:140px">${meter(7, 9)}</div></div>
+<div class="goal-row"><div class="what"><span class="small muted">${hero("Kiriko")}${pt(["DEF"])}</span><a href="#goals" style="font-size:16px;font-weight:600;color:var(--text)">Path to high ground before each fight</a></div><div style="min-width:140px">${meter(5, 8)}</div></div></section>
+<p class="mocknote">Detail pages keep their own URLs (/games/:id, /goals/:id, /cues/:id). The eyebrow becomes a trail back to the profile section they came from.</p></div>`;
+}
+
+function settings() {
+  if (!owner()) return `<div class="empty">Log in to see settings.</div>`;
+  return `<header class="head"><div><span class="eyebrow">Account</span><h1>Settings</h1></div></header>
+<div class="set">
+<nav aria-label="Settings sections"><a class="on" href="#settings">Profile</a><a href="#settings">Tracking</a><a href="#settings">Account</a></nav>
+<div style="display:flex;flex-direction:column;gap:16px">
+<section class="panel"><div class="panel-h"><h2>Battle.net</h2><span class="aside">The BattleTag you pick to show becomes your profile name. Its player icon and namecard become your avatar and banner.</span></div>
+  <div class="acct"><div class="pic">${PIC}</div><div class="grow"><b>ROBO<span class="faint mono" style="font-weight:400">#11428</span></b><span class="small muted">Icon, namecard and ranks from the public career profile · fetched today</span></div>
+    <span class="tag good">shown on profile</span><a class="btn sm" href="#settings">Refresh</a><a class="btn sm" href="#settings">Remove</a></div>
+  <div class="acct"><div class="pic" style="background:var(--raise)"></div><div class="grow"><b>Hbalt<span class="faint mono" style="font-weight:400">#2291</span></b><span class="small muted">Alt account · games still log to this profile</span></div>
+    <a class="btn sm" href="#settings">Show on profile</a><a class="btn sm" href="#settings">Remove</a></div>
+  <div class="row"><input class="inp" placeholder="Name#1234" aria-label="BattleTag"><a class="btn" href="#settings">Add BattleTag</a><span class="small faint">Not verified yet. Battle.net sign-in comes later.</span></div>
+  <p class="small faint" style="margin:0">Icon and namecard come from your Overwatch career profile, which has to be public. With a private profile we show your BattleTag with a plain avatar.</p>
+</section>
+<section class="panel"><div class="panel-h"><h2>Banner goal</h2><span class="aside">One line on your profile banner about what you're working toward.</span></div>
+  <div class="goalin"><input class="inp" id="goal" maxlength="60" value="${esc(S.goal)}" placeholder="Prove it to myself" aria-describedby="goalmsg"><span class="mono small faint" id="goalcount">${S.goal.length}/60</span><a class="btn" id="goalsave" href="#settings">Save</a><a class="btn" id="goalclear" href="#settings">Clear</a></div>
+  <div class="rankpick small muted">Or pick a rank: Reach <select id="rk">${["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Master", "Grandmaster", "Champion", "Top 500"].map((r) => `<option>${r}</option>`).join("")}</select> on <select id="rl"><option>support</option><option>damage</option><option>tank</option><option>every role</option></select> <a class="btn sm" id="rkuse" href="#settings">Use</a></div>
+  <div class="chips">${["Go pro", "Be the best I can be", "Prove it to myself", "Make the playoffs with my team", "Climb every season"].map((s) => `<button type="button" class="chip" data-sug="${s}">${s}</button>`).join("")}</div>
+  <p class="small faint" id="goalmsg" style="margin:0">Plain text, one line, 60 characters. Links, @handles and words on a blocked list are refused.</p>
+</section>
+<section class="panel"><div class="panel-h"><h2>Twitch</h2><span class="aside">Optional. A link under your name on your profile.</span></div>
+  <div class="goalin"><span class="mono muted">twitch.tv/</span><input class="inp" id="tw" maxlength="25" value="${esc(S.twitch)}" placeholder="yourchannel" aria-describedby="twmsg" style="max-width:240px;font-family:var(--mono)"><a class="btn" id="twsave" href="#settings">Save</a><a class="btn" id="twclear" href="#settings">Clear</a></div>
+  <p class="small faint" id="twmsg" style="margin:0">Just the channel name: 4 to 25 letters, numbers or underscores. Not verified.</p>
+</section>
+<section class="panel"><div class="panel-h"><h2>Tracking</h2><span class="aside">What the log asks for.</span></div>
+  <label class="opt"><input type="checkbox" data-pref="ci"${S.ci === "on" ? " checked" : ""}><span><b>Check-ins</b><span class="small muted">The coming-in and after-game mood grids. Off hides them from the log and hides Check-ins on your profile. Past check-ins are kept.</span></span></label>
+  <label class="opt"><input type="checkbox" data-pref="wl"><span><b>Win/loss</b><span class="small muted">Adds a result field to the log. Results never show in game lists.</span></span></label>
+</section>
+<section class="panel"><div class="panel-h"><h2>Account</h2></div>
+  <label class="small muted" style="display:flex;flex-direction:column;gap:6px">Username<span class="row" style="gap:6px"><span class="mono muted">@</span><input class="inp" value="hayden" aria-label="Username"></span></label>
+  <span class="small faint">Shown under your BattleTag and used in your profile link.</span>
+</section>
+</div></div>`;
+}
+
+function render() {
+  nav();
+  document.getElementById("main").innerHTML = S.pg === "detail" ? detail() : S.pg === "settings" ? settings() : profile();
+  document.getElementById("url").textContent = S.pg === "detail" ? "/games/01JF…" : S.pg === "settings" ? "/settings" : PATH[S.sec];
+  for (const [id, key] of [["who", "who"], ["ci", "ci"], ["pg", "pg"]]) for (const a of document.querySelectorAll(`#${id} a`)) a.classList.toggle("on", a.dataset.v === S[key]);
+}
+
+document.addEventListener("click", (e) => {
+  const m = e.target.closest(".mockbar a[data-v]");
+  if (m) { S[m.parentElement.id] = m.dataset.v; render(); return; }
+  const gf = e.target.closest("[data-gf]");
+  if (gf) { e.preventDefault(); S.gf = gf.dataset.gf; render(); }
+});
+const BLOCK = ["badword", "slur"]; // stand-in; the real check uses a maintained list
+function checkGoal(v) {
+  if (/https?:|www\.|\.(com|gg|tv|net|org)\b/i.test(v)) return "Links aren't allowed here.";
+  if (/(^|\s)@\w/.test(v)) return "@handles aren't allowed here.";
+  if (BLOCK.some((w) => v.toLowerCase().replace(/[^a-z]/g, "").includes(w))) return "That has a word we don't allow on profiles.";
+  return "";
+}
+function setGoal(v, save) {
+  const inp = document.getElementById("goal"), msg = document.getElementById("goalmsg");
+  if (inp && inp.value !== v) inp.value = v;
+  const err = checkGoal(v);
+  msg.textContent = err || (save ? "Saved. It shows on your banner." : "Plain text, one line, 60 characters. Links, @handles and words on a blocked list are refused.");
+  msg.classList.toggle("err", !!err);
+  document.getElementById("goalcount").textContent = v.length + "/60";
+  if (save && !err) S.goal = v.trim();
+}
+document.addEventListener("input", (e) => { if (e.target.id === "goal") setGoal(e.target.value, false); });
+document.addEventListener("click", (e) => {
+  const sug = e.target.closest("[data-sug]");
+  if (sug) setGoal(sug.dataset.sug, false);
+  if (e.target.id === "rkuse") { e.preventDefault(); setGoal(`Reach ${document.getElementById("rk").value} on ${document.getElementById("rl").value}`, false); }
+  if (e.target.id === "goalsave") { e.preventDefault(); setGoal(document.getElementById("goal").value, true); }
+  if (e.target.id === "twsave" || e.target.id === "twclear") {
+    e.preventDefault();
+    const inp = document.getElementById("tw"), msg = document.getElementById("twmsg");
+    if (e.target.id === "twclear") inp.value = "";
+    const v = inp.value.trim().replace(/^(https?:\/\/)?(www\.)?twitch\.tv\//i, "");
+    const ok = v === "" || /^[A-Za-z0-9_]{4,25}$/.test(v);
+    msg.classList.toggle("err", !ok);
+    msg.textContent = ok ? (v ? "Saved. It shows under your name." : "Removed from your profile.") : "Use 4 to 25 letters, numbers or underscores.";
+    if (ok) { S.twitch = v; inp.value = v; }
+  }
+  if (e.target.id === "goalclear") { e.preventDefault(); S.goal = ""; setGoal("", false); }
+});
+document.addEventListener("change", (e) => {
+  if (e.target.dataset.pref === "ci") { S.ci = e.target.checked ? "on" : "off"; render(); }
+});
+function route() {
+  const h = location.hash.slice(1);
+  if (h === "detail" || h === "settings") S.pg = h;
+  else if (["games", "goals", "cues", "checkins"].includes(h)) { S.pg = "profile"; S.sec = h; }
+  render();
+}
+window.addEventListener("hashchange", route);
+route();
+}
+</script>
+</body>
+</html>

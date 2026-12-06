@@ -1,0 +1,95 @@
+// The profile: who the player is (game account banner, @username, Twitch,
+// banner goal, current ranks), then their games, goals, cues and
+// check-ins as tabs. Check-ins show only to the signed-in owner, and only
+// while they're turned on in settings.
+import { html, raw } from "../lib/html.js";
+import { redirect } from "../lib/http.js";
+import { fmtDate } from "../lib/time.js";
+import { isStale, refreshAccount, shownAccount } from "../data/accounts.js";
+import { profileCounts } from "../data/profile.js";
+import { fallbackUsername } from "../lib/textcheck.js";
+import { ROLE_ICONS } from "../icons.js";
+import * as checkins from "./checkins.js";
+import * as cues from "./cues.js";
+import * as games from "./games.js";
+import * as goals from "./goals.js";
+import { page } from "./layout.js";
+
+export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins" };
+const SECTIONS = { games, goals, cues, checkins };
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const join = (parts) => parts.filter(Boolean).join(" · ");
+
+// Old list URLs (/games, /goals, /cues, /checkins) keep working.
+export const legacy = (tab) => (ctx) => redirect(PATHS[tab] + ctx.url.search, { "cache-control": "no-store" });
+
+const RANK_QUEUES = [
+  ["Role queue", ["tank", "damage", "support"]],
+  ["Open queue", ["open"]],
+];
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const rankText = (r) => `${cap(r.division)}${r.tier ? ` ${r.tier}` : ""}`;
+
+function banner(ctx, account) {
+  const p = account?.profile;
+  const media = (kind) => `/media/accounts/${account.id}/${kind}?v=${encodeURIComponent(account.fetched_at ?? "")}`;
+  const ranks = p?.ranks ?? {};
+  const rows = RANK_QUEUES.map(([label, qs]) => [label, qs.filter((q) => ranks[q])]).filter(([, qs]) => qs.length);
+  const handle = ctx.user.username ?? fallbackUsername(ctx.user);
+  return html`<section class="ident" aria-label="Player">
+  <div class="namecard">${p?.namecard ? html`<img src="${media("namecard")}" alt="" loading="lazy">` : ""}</div>
+  <div class="ident-row">
+    <div class="ident-me">
+      <div class="pic">${p?.avatar ? html`<img src="${media("avatar")}" alt="">` : html`<span>${(account?.name ?? ctx.user.display_name ?? "?").slice(0, 1).toUpperCase()}</span>`}</div>
+      <div class="ident-name"><span class="eyebrow">${ctx.game.name}${p?.title ? ` · ${p.title}` : ""}</span>
+        <h1>${account ? html`${account.name}<span class="tagno">#${account.number}</span>` : ctx.user.display_name}</h1>
+        <span class="handle">@${handle}${ctx.user.twitch ? html` · <a class="tw" href="https://www.twitch.tv/${ctx.user.twitch}" rel="noopener">twitch.tv/${ctx.user.twitch}</a>` : ""}</span>
+      </div>
+    </div>
+    <div class="aimcol">
+      ${rows.length ? html`<div class="ranks" title="${p.season ? `Season ${p.season}, ` : ""}from the public career profile">${rows.map(([label, qs]) => html`<div class="rkrow"><span class="rkfmt">${label}</span>${qs.map((q) => html`<span class="rk role ${q}">${raw(ROLE_ICONS[q] ?? "")}${rankText(ranks[q])}</span>`)}</div>`)}</div>` : ""}
+      ${ctx.user.banner_goal && html`<div class="aim"><span class="eyebrow">Goal</span><span class="aim-t">${ctx.user.banner_goal}</span></div>`}
+    </div>
+  </div>
+</section>
+${ctx.signedIn && !account ? html`<p class="small faint">Add your BattleTag in <a href="/settings">settings</a> to show your icon, namecard and ranks here.</p>` : ""}
+${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "ok" ? html`<p class="small faint">${
+    account.fetch_status === "private" ? "Your Overwatch career profile looks private, so there's no icon, namecard or rank to show. Make it public in the game's social settings."
+    : account.fetch_status === "not_found" ? html`Overwatch has no public profile for ${account.handle}. Check the BattleTag in <a href="/settings">settings</a>.`
+    : `Couldn't reach the profile source${account.fetched_at ? ` (last tried ${fmtDate(account.fetched_at, ctx.user.tz)})` : ""}. It retries on its own.`
+  }</p>` : ""}`;
+}
+
+function show(tab) {
+  return async (ctx) => {
+    const withCheckins = ctx.signedIn && !!ctx.user.track_checkins;
+    if (tab === "checkins" && !withCheckins) return redirect(PATHS.games);
+    const [counts, account, sec] = await Promise.all([
+      profileCounts(ctx.db, ctx.user.id, ctx.game.id),
+      shownAccount(ctx.db, ctx.user.id, ctx.game.id),
+      SECTIONS[tab].section(ctx),
+    ]);
+    // Keep the banner fresh without making the page wait for it.
+    if (account && isStale(account) && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast") {
+      ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
+    }
+    const g = counts.goals, c = counts.cues;
+    const tabs = [
+      ["games", "Games", ctx.signedIn ? counts.toReview : 0, ctx.signedIn && counts.toReview ? `${plural(counts.toReview, "game")} to review or owing cue grades` : "", join([plural(counts.games, "game"), "newest first"])],
+      ["goals", "Goals", 0, "", join([`${g.active ?? 0} active`, g.queued && `${g.queued} queued`, g.done && `${g.done} done`])],
+      ["cues", "Cues", 0, "", join([plural(Object.values(c).reduce((a, b) => a + b, 0), "cue"), c.learning && `${c.learning} learning`, c.learned && `${c.learned} learned`, c.suggested && `${c.suggested} suggested`])],
+      ...(withCheckins ? [["checkins", "Check-ins", 0, "", join([plural(counts.checkins, "check-in"), "only you see these"])]] : []),
+    ];
+    const stat = tabs.find((t) => t[0] === tab)[4];
+    const body = html`${banner(ctx, account)}
+<nav class="ptabs" aria-label="Profile sections">${tabs.map(([k, label, n, why]) => html`<a href="${PATHS[k]}"${k === tab ? raw(' class="on" aria-current="page"') : ""}>${label}${n ? html`<span class="badge" title="${why}" aria-hidden="true">${n}</span><span class="vh"> (${why})</span>` : ""}</a>`)}</nav>
+<section class="psec"><span class="statline">${stat}</span>${sec.body}</section>`;
+    const name = account?.name ?? ctx.user.display_name;
+    return page(ctx, { title: tab === "games" ? name : `${name} · ${tabs.find((t) => t[0] === tab)[1]}`, body });
+  };
+}
+
+export const gamesTab = show("games");
+export const goalsTab = show("goals");
+export const cuesTab = show("cues");
+export const checkinsTab = show("checkins");

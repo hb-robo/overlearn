@@ -21,6 +21,8 @@ import * as login from "./pages/login.js";
 import * as about from "./pages/about.js";
 import * as reference from "./pages/reference.js";
 import * as review from "./pages/review.js";
+import * as profile from "./pages/profile.js";
+import * as settings from "./pages/settings.js";
 import { serveAsset } from "./assets.js";
 
 const ID = "([0-9A-Z]{26})";
@@ -38,28 +40,38 @@ const ROUTES = [
   ["POST", "/logout", login.logout, "public"],
   ["GET", "/log", log.show, "owner"],
   ["POST", "/log", log.save, "owner"],
-  ["POST", "/settings/results", log.setTrackResults, "owner"],
-  ["POST", "/settings/checkins", log.setTrackCheckins, "owner"],
-  ["GET", "/games", games.list, "read"],
+  ["GET", "/profile", profile.gamesTab, "read"],
+  ["GET", "/profile/goals", profile.goalsTab, "read"],
+  ["GET", "/profile/cues", profile.cuesTab, "read"],
+  ["GET", "/profile/checkins", profile.checkinsTab, "owner"],
+  ["GET", "/settings", settings.show, "owner"],
+  ["POST", "/settings/profile", settings.saveProfile, "owner"],
+  ["POST", "/settings/tracking", settings.saveTracking, "owner"],
+  ["POST", "/settings/accounts", settings.addHandle, "owner"],
+  ["POST", `/settings/accounts/${ID}/show`, settings.showHandle, "owner"],
+  ["POST", `/settings/accounts/${ID}/remove`, settings.removeHandle, "owner"],
+  ["POST", `/settings/accounts/${ID}/refresh`, settings.refreshHandle, "owner"],
+  ["GET", `/media/accounts/${ID}/(?:avatar|namecard)`, settings.media, "read"],
+  ["GET", "/games", profile.legacy("games"), "read"],
   ["GET", `/games/${ID}`, games.show, "read"],
   ["GET", `/games/${ID}/edit`, log.editForm, "owner"],
   ["POST", `/games/${ID}/edit`, log.editSave, "owner"],
   ["GET", `/games/${ID}/review`, review.form, "owner"],
   ["POST", `/games/${ID}/review`, review.save, "owner"],
   ["POST", `/games/${ID}/delete`, games.remove, "owner"],
-  ["GET", "/goals", goals.list, "read"],
+  ["GET", "/goals", profile.legacy("goals"), "read"],
   ["GET", "/goals/new", goals.form, "owner"],
   ["POST", "/goals/new", goals.save, "owner"],
   ["GET", `/goals/${ID}`, goals.show, "read"],
   ["GET", `/goals/${ID}/edit`, goals.form, "owner"],
   ["POST", `/goals/${ID}/edit`, goals.save, "owner"],
-  ["GET", "/cues", cues.list, "read"],
+  ["GET", "/cues", profile.legacy("cues"), "read"],
   ["GET", "/cues/new", cues.form, "owner"],
   ["POST", "/cues/new", cues.save, "owner"],
   ["GET", `/cues/${ID}`, cues.show, "read"],
   ["GET", `/cues/${ID}/edit`, cues.form, "owner"],
   ["POST", `/cues/${ID}/edit`, cues.save, "owner"],
-  ["GET", "/checkins", checkins.list, "owner"],
+  ["GET", "/checkins", profile.legacy("checkins"), "owner"],
   ["GET", "/checkins/new", checkins.form, "owner"],
   ["POST", "/checkins/new", checkins.save, "owner"],
   ["GET", `/checkins/${ID}/edit`, checkins.form, "owner"],
@@ -79,7 +91,7 @@ function match(method, pathname) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, exec) {
     const url = new URL(request.url);
 
     if (url.pathname === "/healthz") {
@@ -95,7 +107,7 @@ export default {
     if (request.method === "POST" && !sameOrigin(request)) return new Response("Cross-site form posts are refused.", { status: 403 });
 
     const signed = await currentUser(request, env);
-    const ctx = { request, env, url, params, db: env.DB, signedIn: !!signed, user: signed };
+    const ctx = { request, env, url, params, db: env.DB, signedIn: !!signed, user: signed, waitUntil: exec?.waitUntil?.bind(exec) };
 
     try {
       if (route.access !== "public" && !signed) {

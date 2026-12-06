@@ -1,0 +1,168 @@
+// Game accounts (BattleTags) and the public profile data shown on the
+// profile banner: icon, namecard, title and current-season ranks.
+//
+// Overwatch has no official profile API. OverFast
+// (https://github.com/TeKrop/overfast-api) reads the player's public career
+// page on overwatch.blizzard.com and returns it as JSON; it only works when
+// the player's career profile is public. The handle is typed in and not
+// verified until Battle.net sign-in lands (planned for the prod launch).
+import { nowIso } from "../lib/time.js";
+import { ulid } from "../lib/ulid.js";
+
+export const OVERFAST = "https://overfast-api.tekrop.fr";
+const STALE_MS = 24 * 60 * 60 * 1000;
+
+// "Name#1234", the form Battle.net shows. Names are 3-12 characters and may
+// use accented letters, so only the shape is checked here.
+export function parseBattleTag(raw) {
+  const s = String(raw ?? "").trim().replace(/\s+/g, "");
+  const m = /^([^#\s-]{2,12})[#-](\d{3,6})$/u.exec(s);
+  return m ? `${m[1]}#${m[2]}` : null;
+}
+
+export async function listAccounts(db, userId, gameId) {
+  const { results } = await db
+    .prepare("SELECT * FROM game_accounts WHERE user_id = ? AND game_id = ? ORDER BY shown DESC, created_at")
+    .bind(userId, gameId)
+    .all();
+  return results.map(withProfile);
+}
+
+export async function shownAccount(db, userId, gameId) {
+  const row = await db.prepare("SELECT * FROM game_accounts WHERE user_id = ? AND game_id = ? AND shown = 1").bind(userId, gameId).first();
+  return row ? withProfile(row) : null;
+}
+
+export async function getAccount(db, id) {
+  const row = await db.prepare("SELECT * FROM game_accounts WHERE id = ?").bind(id).first();
+  return row ? withProfile(row) : null;
+}
+
+function withProfile(row) {
+  let profile = null;
+  try {
+    profile = row.profile_json ? JSON.parse(row.profile_json) : null;
+  } catch {
+    profile = null;
+  }
+  const [name, number] = row.handle.split("#");
+  return { ...row, profile, name, number };
+}
+
+// Adds a handle. The first one added is shown on the profile.
+export async function addAccount(db, { userId, gameId, handle }) {
+  const dup = await db
+    .prepare("SELECT id FROM game_accounts WHERE user_id = ? AND game_id = ? AND handle = ? COLLATE NOCASE")
+    .bind(userId, gameId, handle)
+    .first();
+  if (dup) return { id: dup.id, existed: true };
+  const any = await db.prepare("SELECT 1 FROM game_accounts WHERE user_id = ? AND game_id = ? AND shown = 1").bind(userId, gameId).first();
+  const id = ulid();
+  await db
+    .prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown) VALUES (?, ?, ?, ?, ?)")
+    .bind(id, userId, gameId, handle, any ? 0 : 1)
+    .run();
+  return { id, existed: false };
+}
+
+export async function showAccount(db, userId, id) {
+  const a = await db.prepare("SELECT game_id FROM game_accounts WHERE id = ? AND user_id = ?").bind(id, userId).first();
+  if (!a) return false;
+  const now = nowIso();
+  await db.batch([
+    db.prepare("UPDATE game_accounts SET shown = 0, updated_at = ? WHERE user_id = ? AND game_id = ? AND shown = 1").bind(now, userId, a.game_id),
+    db.prepare("UPDATE game_accounts SET shown = 1, updated_at = ? WHERE id = ?").bind(now, id),
+  ]);
+  return true;
+}
+
+// Removing the shown account shows the oldest remaining one.
+export async function removeAccount(db, userId, id) {
+  const a = await db.prepare("SELECT game_id, shown FROM game_accounts WHERE id = ? AND user_id = ?").bind(id, userId).first();
+  if (!a) return false;
+  await db.prepare("DELETE FROM game_accounts WHERE id = ?").bind(id).run();
+  if (a.shown) {
+    await db
+      .prepare(`UPDATE game_accounts SET shown = 1, updated_at = ? WHERE id =
+        (SELECT id FROM game_accounts WHERE user_id = ? AND game_id = ? ORDER BY created_at LIMIT 1)`)
+      .bind(nowIso(), userId, a.game_id)
+      .run();
+  }
+  return true;
+}
+
+export const isStale = (a, nowMs = Date.now()) => !a.fetched_at || nowMs - Date.parse(a.fetched_at) > STALE_MS;
+
+// OverFast's player summary, reduced to what the banner shows. Ranks come
+// per platform; PC wins when both have any. Role queue is tank, damage,
+// support; open queue is "open". Stadium has its own ladder and is left
+// out for now.
+export function summaryToProfile(s) {
+  const title = typeof s?.title === "string" ? s.title : s?.title?.en_us ?? null;
+  const pick = (p) => (p && ["tank", "damage", "support", "open"].some((q) => p[q]) ? p : null);
+  const plat = pick(s?.competitive?.pc) ?? pick(s?.competitive?.console);
+  const rank = (r) =>
+    r && typeof r.division === "string"
+      ? { division: r.division.toLowerCase(), tier: Number.isInteger(r.tier) ? r.tier : null }
+      : null;
+  const ranks = plat
+    ? Object.fromEntries(["tank", "damage", "support", "open"].map((q) => [q, rank(plat[q])]).filter(([, r]) => r))
+    : {};
+  const url = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : null);
+  return {
+    avatar: url(s?.avatar),
+    namecard: url(s?.namecard),
+    title,
+    season: plat?.season ?? null,
+    platform: plat === s?.competitive?.pc ? "pc" : plat ? "console" : null,
+    ranks,
+  };
+}
+
+// Fetches and stores the profile. Never throws: a failure is kept as
+// fetch_status so the page can say why the banner is plain.
+export async function refreshAccount(db, account, { fetchImpl = fetch, base = OVERFAST, gameId } = {}) {
+  let status = "error";
+  let profile = null;
+  try {
+    const res = await fetchImpl(`${base}/players/${encodeURIComponent(account.handle.replace("#", "-"))}/summary`, {
+      headers: { accept: "application/json", "user-agent": "Overlearn/1.0" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.status === 404) status = "not_found";
+    else if (res.ok) {
+      const body = await res.json();
+      profile = summaryToProfile(body);
+      status = body?.privacy === "private" || (!profile.avatar && !Object.keys(profile.ranks).length) ? "private" : "ok";
+    }
+  } catch {
+    status = "error";
+  }
+  const now = nowIso();
+  // Keep the last good profile when a refresh fails.
+  const keep = !profile && account.profile_json;
+  await db
+    .prepare("UPDATE game_accounts SET profile_json = ?, fetch_status = ?, fetched_at = ?, updated_at = ? WHERE id = ?")
+    .bind(keep ? account.profile_json : profile ? JSON.stringify(profile) : null, status, now, now, account.id)
+    .run();
+  if (profile && gameId) await snapshotRanks(db, account.user_id, gameId, profile.ranks, now);
+  return status;
+}
+
+// rank_snapshots (data plan): one row per queue whenever the rank changes,
+// so a rank history builds up from refreshes.
+async function snapshotRanks(db, userId, gameId, ranks, at) {
+  const stmts = [];
+  for (const [queue, r] of Object.entries(ranks)) {
+    const last = await db
+      .prepare("SELECT rank_tier, rank_division FROM rank_snapshots WHERE user_id = ? AND game_id = ? AND queue = ? AND source = 'overfast' ORDER BY taken_at DESC LIMIT 1")
+      .bind(userId, gameId, queue)
+      .first();
+    if (last && last.rank_tier === r.division && last.rank_division === r.tier) continue;
+    stmts.push(
+      db.prepare("INSERT INTO rank_snapshots (id, user_id, game_id, queue, rank_tier, rank_division, source, taken_at) VALUES (?, ?, ?, ?, ?, ?, 'overfast', ?)")
+        .bind(ulid(), userId, gameId, queue, r.division, r.tier, at),
+    );
+  }
+  if (stmts.length) await db.batch(stmts);
+}

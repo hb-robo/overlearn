@@ -7,7 +7,8 @@ import { scopeOptions } from "../data/ref.js";
 import { cueScope, cueText, gradeTag, stateTag } from "./cue-bits.js";
 import { errorBox, page } from "./layout.js";
 
-export async function list(ctx) {
+// The Cues tab of the profile.
+export async function section(ctx) {
   const ref = await ctx.ref();
   const q = ctx.url.searchParams;
   const archived = q.get("archived") === "1";
@@ -15,12 +16,12 @@ export async function list(ctx) {
   const cues = await listCues(ctx.db, ctx.user.id, ctx.game.id, { state, archived });
   const tab = (href, label, on) => html`<a href="${href}"${on ? raw(' class="on"') : ""}>${label}</a>`;
   const body = html`
+<div class="bar"><div class="tabs">
+  ${tab("/profile/cues", "All", !state && !archived)}
+  ${STATES.map((s) => tab(`/profile/cues?state=${s}`, s[0].toUpperCase() + s.slice(1), state === s && !archived))}
+  ${tab("/profile/cues?archived=1", "Archived", archived)}
+</div>${ctx.signedIn && html`<a class="btn" href="/cues/new">New cue</a>`}</div>
 <p class="sub">If-then checks that come up by hero, map and matchup.</p>
-<div><div class="tabs">
-  ${tab("/cues", "All", !state && !archived)}
-  ${STATES.map((s) => tab(`/cues?state=${s}`, s[0].toUpperCase() + s.slice(1), state === s && !archived))}
-  ${tab("/cues?archived=1", "Archived", archived)}
-</div></div>
 ${cues.length ? html`<table>
 <thead><tr><th>Cue</th><th>When</th><th>State</th><th class="r">Seen</th><th class="r">Auto</th><th class="r">Missed</th><th>Due</th></tr></thead>
 <tbody>${cues.map((c) => html`<tr>
@@ -30,7 +31,7 @@ ${cues.length ? html`<table>
   <td class="r num">${c.seen}</td><td class="r num">${c.automatic}</td><td class="r num">${c.missed}</td>
   <td class="num muted">${c.state === "learning" ? "every game" : fmtDate(c.due_at, ctx.user.tz)}</td>
 </tr>`)}</tbody></table>` : html`<div class="empty">No cues here.</div>`}`;
-  return page(ctx, { title: "Cues", heading: "Cues", eyebrow: `${ctx.game.name} · practice`, actions: ctx.signedIn && html`<a class="btn solid" href="/cues/new">New cue</a>`, body });
+  return { body };
 }
 
 async function load(ctx) {
@@ -66,7 +67,7 @@ ${h.grades.length ? html`<table><tbody>${h.grades.map((g) => html`<tr>
 ${h.lessons.length ? html`<h2>Lessons</h2><table><tbody>${h.lessons.map((l) => html`<tr>
   <td class="num"><a href="/games/${l.match_id}">${fmtDateTime(l.played_at, tz)}</a></td><td>${l.kind === "new" ? "Written" : "Sharpened"}</td>
   <td class="muted">${l.before_if ? `was: ${l.before_if} → ${l.before_then}` : ""}</td></tr>`)}</tbody></table>` : ""}`;
-  return page(ctx, { title: "Cue", heading: "Cue", eyebrow: "Cue", actions: ctx.signedIn && html`<a class="btn" href="/cues/${c.id}/edit">Edit</a>`, body });
+  return page(ctx, { title: "Cue", heading: "Cue", crumb: [["/profile", "Profile"], ["/profile/cues", "Cues"]], actions: ctx.signedIn && html`<a class="btn" href="/cues/${c.id}/edit">Edit</a>`, body });
 }
 
 function cueForm(ctx, { ref, v, errors, action, title }) {
@@ -95,9 +96,9 @@ ${errorBox(errors)}
   </div>
   <label class="check"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}> Archived</label>
   <p class="faint">State changes from grades on the next review; set it here only to correct it.</p>
-  <div><button class="primary">Save</button> <a class="btn" href="${ctx.params.id ? `/cues/${ctx.params.id}` : "/cues"}">Cancel</a></div>
+  <div><button class="primary">Save</button> <a class="btn" href="${ctx.params.id ? `/cues/${ctx.params.id}` : "/profile/cues"}">Cancel</a></div>
 </form>`;
-  return page(ctx, { title, heading: title, eyebrow: "Cue", body, status: errors?.length ? 400 : 200 });
+  return page(ctx, { title, heading: title, crumb: [["/profile", "Profile"], ["/profile/cues", "Cues"]], body, status: errors?.length ? 400 : 200 });
 }
 
 const FIELDS = ["if_text", "then_text", "me_ref", "map_id", "part_id", "ally_ref", "enemy_ref", "state"];
