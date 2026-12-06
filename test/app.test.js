@@ -91,10 +91,10 @@ test("wrong password is refused; right one sets a __Host- HttpOnly cookie", asyn
   // Only the hash of the token is stored.
   const row = db.prepare("SELECT token_hash FROM sessions").get();
   assert.notEqual(row.token_hash, r.setCookie.split(";")[0].split("=")[1]);
-  assert.equal((await req("/games")).status, 200);
+  assert.equal((await req("/profile")).status, 200);
   await req("/logout", { method: "POST" });
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sessions").get().n, 0);
-  assert.equal((await req("/games")).status, 303);
+  assert.equal((await req("/profile")).status, 303);
 });
 
 test("cross-site posts are refused even when signed in", async () => {
@@ -105,11 +105,13 @@ test("cross-site posts are refused even when signed in", async () => {
 
 test("PUBLIC_BROWSE opens reading, not check-ins or writes", async () => {
   const { req } = setup({ PUBLIC_BROWSE: "1" });
-  assert.equal((await req("/games")).status, 200);
-  assert.equal((await req("/cues")).status, 200);
-  assert.equal((await req("/checkins")).status, 303);
+  assert.equal((await req("/profile")).status, 200);
+  assert.equal((await req("/profile/cues")).status, 200);
+  assert.equal((await req("/profile/checkins")).status, 303);
   assert.equal((await req("/games/new")).status, 303);
-  assert.doesNotMatch((await req("/games")).text, /Log a game/);
+  const r = await req("/profile");
+  assert.doesNotMatch(r.text, /Quick log|New goal|Review →|To review|Check-ins|\/settings/);
+  assert.match(r.text, /href="\/profile"[^>]*>Profile</, "Profile is in the header");
 });
 
 async function makeGoalAndCue(req) {
@@ -168,7 +170,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.match(r.text, /Review →/);
   assert.match(r.text, /Carried over/, "the after-game check-in carries into the next game");
 
-  r = await req("/games");
+  r = await req("/profile");
   assert.match(r.text, /Busan/);
   assert.match(r.text, /to review/);
   assert.doesNotMatch(r.text, /\b(win|loss)\b/i);
@@ -241,7 +243,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   r = await req(`/games/${gameId}`);
   assert.match(r.text, /Held the left side\./);
   assert.match(r.text, /valid until the next wiping patch/);
-  r = await req("/goals");
+  r = await req("/profile/goals");
   assert.match(r.text, /7\/9/);
 
   r = await req(`/games/${gameId}/delete`, { method: "POST" });
@@ -435,17 +437,19 @@ test("check-ins can be left blank, cleared when carried, or turned off", async (
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM checkins WHERE match_id = ?").get(second).n, 0, "left blank: no coming-in check-in");
 
   // Off: no grids, no Check-ins in the nav, nothing saved.
-  r = await req("/settings/checkins", { method: "POST", form: {} });
+  r = await req("/settings/tracking", { method: "POST", form: {} });
   assert.equal(r.status, 303);
   r = await req("/log");
   assert.doesNotMatch(r.text, /Coming in/);
   assert.doesNotMatch(r.text, /name="now"/);
-  assert.doesNotMatch(r.text, /href="\/checkins"/);
+  assert.doesNotMatch(r.text, /href="\/profile\/checkins"/);
+  assert.doesNotMatch((await req("/profile")).text, /Check-ins/, "no Check-ins tab");
+  assert.equal((await req("/profile/checkins")).location, "/profile");
   assert.match(r.text, /<span class="num-tag">01<\/span><h2>Queue/, "panels renumber");
   r = await req("/log", { method: "POST", form: logForm({ carried: "1,0", now: "-2,2", played_at: "" }) });
   const third = r.location.split("saved=")[1];
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM checkins WHERE match_id = ?").get(third).n, 0);
-  r = await req("/settings/checkins", { method: "POST", form: { track_checkins: "1" } });
+  r = await req("/settings/tracking", { method: "POST", form: { track_checkins: "1" } });
   assert.match((await req("/log")).text, /Coming in/);
 });
 
@@ -454,7 +458,7 @@ test("imported games follow the same review rules", async () => {
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const map = db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
   db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
-  let r = await req("/games?f=to_review");
+  let r = await req("/profile?f=to_review");
   assert.match(r.text, /<span class="tag">imported<\/span> <span class="tag accent">to review<\/span>/);
   r = await req("/log");
   assert.match(r.text, /Busan <span class="tag">imported<\/span>/, "incomplete imported games sit in the review queue too");
@@ -479,7 +483,7 @@ test("check-ins save and list on their own", async () => {
   assert.equal(r.status, 303, r.text);
   const c = db.prepare("SELECT * FROM checkins").get();
   assert.deepEqual([c.valence, c.arousal, c.in_control, c.tilt_flag], [-1, 2, "partly", 0]);
-  r = await req("/checkins");
+  r = await req("/profile/checkins");
   assert.match(r.text, />wired</);
   assert.doesNotMatch(r.text, /tilt/i);
   r = await req("/checkins/new", { method: "POST", form: { created_at: "2026-12-03T20:00", phase: "now", affect: "9,9", in_control: "" } });
@@ -501,4 +505,114 @@ test("home and methods pages are public and cite their sources", async () => {
   const hrefs = [...m.text.matchAll(/href="(https?:[^"]+)"/g)].map((x) => x[1]).filter((u) => !u.includes("fonts.googleapis"));
   assert.ok(hrefs.length >= 17);
   for (const u of hrefs) assert.match(u, /^https:\/\//);
+});
+
+test("old list URLs land on the profile tabs, query kept", async () => {
+  const { req } = await signedIn();
+  assert.equal((await req("/games?f=to_review")).location, "/profile?f=to_review");
+  assert.equal((await req("/goals?archived=1")).location, "/profile/goals?archived=1");
+  assert.equal((await req("/cues")).location, "/profile/cues");
+  assert.equal((await req("/checkins")).location, "/profile/checkins");
+});
+
+test("header: Home, Methods, Profile, Quick log and the gear menu; tabs badge only what needs action", async () => {
+  const { req } = await signedIn();
+  let r = await req("/profile");
+  assert.match(r.text, /<a href="\/"[^>]*>Home<\/a><a href="\/methods"[^>]*>Methods<\/a><a href="\/profile" class="on"[^>]*>Profile<\/a>/);
+  assert.match(r.text, /class="btn solid qlog" href="\/log">\+ Quick log/);
+  assert.match(r.text, /<details class="gear">[\s\S]*href="\/settings">Settings[\s\S]*action="\/logout"/);
+  assert.doesNotMatch(r.text, /class="badge"/, "nothing to review yet");
+  assert.match(r.text, /0 games · newest first/);
+  await req("/log", { method: "POST", form: logForm({ played_at: "" }) });
+  r = await req("/profile/goals");
+  assert.match(r.text, /Games<span class="badge"[^>]*>1<\/span><span class="vh"> \(1 game to review or owing cue grades\)/);
+  assert.match(r.text, /<a href="\/profile\/goals" class="on"/);
+  r = await req(`/games/${(await req("/profile")).text.match(/href="\/games\/([0-9A-Z]{26})"/)[1]}`);
+  assert.match(r.text, /<nav class="crumb eyebrow" aria-label="Back to"><a href="\/profile">Profile<\/a> \/ <a href="\/profile">Games<\/a><\/nav>/);
+});
+
+test("settings: username, banner goal and Twitch are checked; tracking saves both toggles", async () => {
+  const { req, db } = await signedIn();
+  const user = () => db.prepare("SELECT username, banner_goal, twitch, track_checkins, track_results FROM users").get();
+  let r = await req("/settings");
+  assert.equal(r.status, 200);
+  assert.match(r.text, /<option value="Reach Grandmaster on support">/);
+  for (const [goal, why] of [["follow me at twitch.tv/x", /Links aren&#39;t allowed/], ["hit @everyone", /@handles/], ["no more sh1t teammates", /word we don&#39;t allow/], ["x".repeat(61), /60 characters/]]) {
+    r = await req("/settings/profile", { method: "POST", form: { username: "", banner_goal: goal, twitch: "" } });
+    assert.equal(r.status, 400, goal);
+    assert.match(r.text, why);
+  }
+  r = await req("/settings/profile", { method: "POST", form: { username: "a b", banner_goal: "", twitch: "" } });
+  assert.match(r.text, /3 to 20 lowercase/);
+  r = await req("/settings/profile", { method: "POST", form: { username: "@Robo", banner_goal: "  Reach  Grandmaster on support ", twitch: "https://www.twitch.tv/HaydenPlays/videos" } });
+  assert.equal(r.status, 303, r.text);
+  assert.deepEqual({ ...user() }, { username: "robo", banner_goal: "Reach Grandmaster on support", twitch: "HaydenPlays", track_checkins: 1, track_results: 0 });
+  r = await req("/profile");
+  assert.match(r.text, /@robo · <a class="tw" href="https:\/\/www.twitch.tv\/HaydenPlays"/);
+  assert.match(r.text, /<span class="aim-t">Reach Grandmaster on support<\/span>/);
+  r = await req("/settings/tracking", { method: "POST", form: { track_results: "1" } });
+  assert.deepEqual([user().track_checkins, user().track_results], [0, 1]);
+});
+
+// OverFast's player summary, trimmed to the fields we read.
+const SUMMARY = {
+  username: "ROBO",
+  avatar: "https://cdn.example/avatar.png",
+  namecard: "https://cdn.example/namecard.png",
+  title: "Night Owl",
+  competitive: {
+    pc: { season: 20, tank: { division: "diamond", tier: 3 }, damage: null, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1 } },
+    console: null,
+  },
+};
+
+function fakeFetch(calls) {
+  return async (url) => {
+    calls.push(String(url));
+    if (String(url).endsWith("/players/ROBO-11428/summary")) return Response.json(SUMMARY);
+    if (String(url).includes("/players/")) return new Response("{}", { status: 404 });
+    if (String(url) === SUMMARY.avatar) return new Response("PNG", { headers: { "content-type": "image/png" } });
+    return new Response("nope", { status: 404 });
+  };
+}
+
+test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots, show/remove, media pass-through", async () => {
+  const calls = [];
+  const { req, db } = await signedIn({ FETCH: fakeFetch(calls) });
+  let r = await req("/settings/accounts", { method: "POST", form: { handle: "not a tag" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /Name#1234/);
+  r = await req("/settings/accounts", { method: "POST", form: { handle: "ROBO#11428" } });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(calls[0], "https://overfast-api.tekrop.fr/players/ROBO-11428/summary");
+  const a = db.prepare("SELECT * FROM game_accounts").get();
+  assert.deepEqual([a.handle, a.shown, a.verified, a.fetch_status], ["ROBO#11428", 1, 0, "ok"]);
+  assert.deepEqual(JSON.parse(a.profile_json).ranks, { tank: { division: "diamond", tier: 3 }, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1 } });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_snapshots WHERE source = 'overfast'").get().n, 3);
+
+  r = await req("/profile");
+  assert.match(r.text, /<h1>ROBO<span class="tagno">#11428<\/span><\/h1>/);
+  assert.match(r.text, /Overwatch 2 · Night Owl/);
+  assert.match(r.text, /<span class="rkfmt">Role queue<\/span><span class="rk role tank">.*?Diamond 3<\/span><span class="rk role support">.*?Master 4<\/span><\/div><div class="rkrow"><span class="rkfmt">Open queue<\/span><span class="rk role open">Diamond 1/s);
+  assert.doesNotMatch(r.text, /Damage \d|Stadium/);
+  assert.match(r.text, new RegExp(`<img src="/media/accounts/${a.id}/avatar\\?v=`));
+
+  r = await req(`/media/accounts/${a.id}/avatar`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("content-type"), "image/png");
+  assert.equal((await req(`/media/accounts/${a.id}/namecard`)).status, 404, "a non-image answer is refused");
+
+  // Refreshing with the same ranks adds no snapshots.
+  await req(`/settings/accounts/${a.id}/refresh`, { method: "POST" });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_snapshots").get().n, 3);
+
+  r = await req("/settings/accounts", { method: "POST", form: { handle: "Alt#2291" } });
+  const alt = db.prepare("SELECT * FROM game_accounts WHERE handle = 'Alt#2291'").get();
+  assert.deepEqual([alt.shown, alt.fetch_status], [0, "not_found"]);
+  await req(`/settings/accounts/${alt.id}/show`, { method: "POST" });
+  r = await req("/profile");
+  assert.match(r.text, /<h1>Alt<span class="tagno">#2291/);
+  assert.match(r.text, /no public profile for Alt#2291/);
+  await req(`/settings/accounts/${alt.id}/remove`, { method: "POST" });
+  assert.equal(db.prepare("SELECT handle FROM game_accounts WHERE shown = 1").get().handle, "ROBO#11428", "removing the shown one shows the next");
 });

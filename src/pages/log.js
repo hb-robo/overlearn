@@ -170,17 +170,10 @@ ${sections}
     <div class="todo"><span class="box${goalsDone ? " done" : ""}">goal counts</span><span class="box${cuesDone ? " done" : ""}">cues</span><span class="box${lessonDone ? " done" : ""}">lesson</span></div>
     <a class="btn sm accent" style="align-self:flex-start" href="/games/${m.id}/review">Review →</a>
   </div>`) : html`<div class="empty">Nothing waiting. Log a game and it shows up here.</div>`}
-  ${queue.total > queue.items.length && html`<a class="small" href="/games?f=to_review">All ${queue.total} →</a>`}
+  ${queue.total > queue.items.length && html`<a class="small" href="/profile?f=to_review">All ${queue.total} →</a>`}
 </aside>`;
 
-  const actions = !editing && html`<form method="post" action="/settings/results" class="row">
-  <label class="check"><input type="checkbox" name="track_results" value="1"${ctx.user.track_results ? raw(" checked") : ""} data-autosubmit>Record results</label>
-  <button class="btn sm nojs">Save</button>
-</form>
-<form method="post" action="/settings/checkins" class="row">
-  <label class="check" title="The coming-in and after-game mood grids. Off saves no check-ins."><input type="checkbox" name="track_checkins" value="1"${ctx.user.track_checkins ? raw(" checked") : ""} data-autosubmit>Check-ins</label>
-  <button class="btn sm nojs">Save</button>
-</form>`;
+  const actions = !editing && html`<a class="small muted" href="/settings#tracking">Check-ins and win/loss are in settings</a>`;
 
   return page(ctx, {
     title: editing ? "Edit game" : "Log a match",
@@ -353,16 +346,4 @@ export async function editSave(ctx) {
   });
   await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: m.id, match, heroes: rows, others });
   return redirect(`/games/${m.id}`);
-}
-
-export async function setTrackCheckins(ctx) {
-  const f = await readForm(ctx.request);
-  await ctx.db.prepare("UPDATE users SET track_checkins = ?, updated_at = ? WHERE id = ?").bind(f.get("track_checkins") === "1" ? 1 : 0, nowIso(), ctx.user.id).run();
-  return redirect("/log");
-}
-
-export async function setTrackResults(ctx) {
-  const f = await readForm(ctx.request);
-  await ctx.db.prepare("UPDATE users SET track_results = ?, updated_at = ? WHERE id = ?").bind(f.get("track_results") === "1" ? 1 : 0, nowIso(), ctx.user.id).run();
-  return redirect("/log");
 }

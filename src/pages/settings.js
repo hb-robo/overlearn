@@ -1,0 +1,156 @@
+// /settings: the game accounts shown on the profile, the profile's own
+// fields (@username, banner goal, Twitch), and what the log asks for.
+import { html, raw } from "../lib/html.js";
+import { HttpError, readForm, redirect } from "../lib/http.js";
+import { fmtDateTime, nowIso } from "../lib/time.js";
+import { addAccount, getAccount, listAccounts, parseBattleTag, refreshAccount, removeAccount, showAccount } from "../data/accounts.js";
+import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
+import { errorBox, page } from "./layout.js";
+
+const SAVED = {
+  profile: "Profile saved.",
+  tracking: "Tracking saved.",
+  added: "BattleTag added.",
+  shown: "That account now shows on your profile.",
+  removed: "BattleTag removed.",
+  refreshed: "Fetched again.",
+};
+const STATUS = {
+  ok: "Icon, namecard and ranks from the public career profile",
+  private: "Career profile is private: no icon, namecard or ranks",
+  not_found: "No public Overwatch profile found for this BattleTag",
+  error: "Couldn't reach the profile source; it retries on its own",
+};
+const RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Master", "Grandmaster", "Champion", "Top 500"];
+const IDEAS = ["Go pro", "Prove it to myself", "Be the best I can be", "Climb every season", "Make the playoffs with my team"];
+
+async function render(ctx, { errors = [], v = {}, status = 200 } = {}) {
+  const u = ctx.user;
+  const accounts = await listAccounts(ctx.db, u.id, ctx.game.id);
+  const saved = SAVED[ctx.url.searchParams.get("saved")];
+  const val = (k) => v[k] ?? u[k] ?? "";
+  const roles = (ctx.gameModule?.roles ?? []).map((r) => r.toLowerCase());
+  const ideas = [...IDEAS, ...RANKS.flatMap((r) => [...roles, "every role"].map((role) => `Reach ${r} on ${role}`))];
+  const pic = (a) => html`<div class="pic sm">${a.profile?.avatar ? html`<img src="/media/accounts/${a.id}/avatar?v=${encodeURIComponent(a.fetched_at ?? "")}" alt="">` : html`<span>${a.name.slice(0, 1).toUpperCase()}</span>`}</div>`;
+  const post = (path, label, cls = "btn sm") => html`<form method="post" action="${path}"><button class="${cls}">${label}</button></form>`;
+  const body = html`
+${saved && html`<div class="notice ok" role="status">${saved}</div>`}
+${errorBox(errors)}
+<div class="set">
+<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a><a href="#profile">Profile</a><a href="#tracking">Tracking</a></nav>
+<div class="set-main">
+<section class="panel" id="accounts">
+  <div class="panel-h"><h2>BattleTags</h2><span class="aside">The one you show becomes your profile name, with its player icon and namecard as your avatar and banner.</span></div>
+  ${accounts.map((a) => html`<div class="acct">${pic(a)}<div class="grow"><b>${a.name}<span class="faint mono" style="font-weight:400">#${a.number}</span></b>
+    <span class="small muted">${a.fetch_status ? STATUS[a.fetch_status] ?? "" : "Not fetched yet"}${a.fetched_at ? ` · ${fmtDateTime(a.fetched_at, u.tz)}` : ""}</span></div>
+    ${a.shown ? html`<span class="tag good">shown on profile</span>` : post(`/settings/accounts/${a.id}/show`, "Show on profile")}
+    ${post(`/settings/accounts/${a.id}/refresh`, "Refresh")}${post(`/settings/accounts/${a.id}/remove`, "Remove")}</div>`)}
+  <form method="post" action="/settings/accounts" class="row">
+    <input class="inp mono" name="handle" value="${v.handle ?? ""}" placeholder="Name#1234" aria-label="BattleTag" required autocomplete="off" spellcheck="false">
+    <button class="btn">Add BattleTag</button>
+  </form>
+  <p class="small faint">Not verified yet: Battle.net sign-in comes later. Icon, namecard and ranks come from your Overwatch career profile, which has to be public.</p>
+</section>
+
+<form class="panel" id="profile" method="post" action="/settings/profile">
+  <div class="panel-h"><h2>Profile</h2></div>
+  <label class="fields">Username<span class="row"><span class="mono muted">@</span><input class="inp mono" name="username" value="${val("username")}" placeholder="${fallbackUsername(u)}" maxlength="20" autocomplete="off" spellcheck="false"></span>
+    <span class="small faint">Shown under your BattleTag. 3 to 20 lowercase letters, numbers or underscores.</span></label>
+  <label class="fields">Banner goal<input class="inp" style="max-width:480px" name="banner_goal" value="${val("banner_goal")}" maxlength="${GOAL_MAX}" list="goal-ideas" placeholder="Reach Grandmaster on support" autocomplete="off">
+    <span class="small faint">One line on your banner about what you're working toward. ${GOAL_MAX} characters, no links or @handles. Start typing "Reach" for ranks.</span></label>
+  <datalist id="goal-ideas">${ideas.map((i) => html`<option value="${i}"></option>`)}</datalist>
+  <label class="fields">Twitch<span class="row"><span class="mono muted">twitch.tv/</span><input class="inp mono" name="twitch" value="${val("twitch")}" placeholder="yourchannel" maxlength="60" autocomplete="off" spellcheck="false"></span>
+    <span class="small faint">Optional. A link under your name. Not verified.</span></label>
+  <div><button class="primary">Save profile</button></div>
+</form>
+
+<form class="panel" id="tracking" method="post" action="/settings/tracking">
+  <div class="panel-h"><h2>Tracking</h2><span class="aside">What the log asks for.</span></div>
+  <label class="opt"><input type="checkbox" name="track_checkins" value="1"${u.track_checkins ? raw(" checked") : ""}><span><b>Check-ins</b><span class="small muted">The coming-in and after-game mood grids. Off hides them from the log and hides Check-ins on your profile. Past check-ins are kept.</span></span></label>
+  <label class="opt"><input type="checkbox" name="track_results" value="1"${u.track_results ? raw(" checked") : ""}><span><b>Win/loss</b><span class="small muted">Adds a result field to the log. Results never show in game lists.</span></span></label>
+  <div><button class="primary">Save tracking</button></div>
+</form>
+</div></div>`;
+  return page(ctx, { title: "Settings", heading: "Settings", eyebrow: "Account", body, status });
+}
+
+export const show = (ctx) => render(ctx);
+
+export async function saveProfile(ctx) {
+  const f = await readForm(ctx.request);
+  const v = { username: f.get("username"), banner_goal: f.get("banner_goal"), twitch: f.get("twitch") };
+  const checks = { username: checkUsername(v.username), banner_goal: checkBannerGoal(v.banner_goal), twitch: checkTwitch(v.twitch) };
+  const errors = Object.values(checks).map((c) => c.error).filter(Boolean);
+  if (!errors.length && checks.username.value) {
+    const taken = await ctx.db.prepare("SELECT 1 FROM users WHERE username = ? COLLATE NOCASE AND id <> ?").bind(checks.username.value, ctx.user.id).first();
+    if (taken) errors.push("That username is taken.");
+  }
+  if (errors.length) return render(ctx, { errors, v, status: 400 });
+  await ctx.db
+    .prepare("UPDATE users SET username = ?, banner_goal = ?, twitch = ?, updated_at = ? WHERE id = ?")
+    .bind(checks.username.value, checks.banner_goal.value, checks.twitch.value, nowIso(), ctx.user.id)
+    .run();
+  return redirect("/settings?saved=profile#profile");
+}
+
+export async function saveTracking(ctx) {
+  const f = await readForm(ctx.request);
+  await ctx.db
+    .prepare("UPDATE users SET track_checkins = ?, track_results = ?, updated_at = ? WHERE id = ?")
+    .bind(f.get("track_checkins") === "1" ? 1 : 0, f.get("track_results") === "1" ? 1 : 0, nowIso(), ctx.user.id)
+    .run();
+  return redirect("/settings?saved=tracking#tracking");
+}
+
+const fetchOpts = (ctx) => ({ gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH });
+
+export async function addHandle(ctx) {
+  const f = await readForm(ctx.request);
+  const handle = parseBattleTag(f.get("handle"));
+  if (!handle) return render(ctx, { errors: ["A BattleTag looks like Name#1234."], v: { handle: f.get("handle") }, status: 400 });
+  const { id, existed } = await addAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, handle });
+  if (!existed && ctx.gameModule?.profileSource === "overfast") await refreshAccount(ctx.db, await getAccount(ctx.db, id), fetchOpts(ctx));
+  return redirect("/settings?saved=added#accounts");
+}
+
+async function own(ctx) {
+  const a = await getAccount(ctx.db, ctx.params.id);
+  if (!a || a.user_id !== ctx.user.id) throw new HttpError(404, "No such BattleTag.");
+  return a;
+}
+
+export async function showHandle(ctx) {
+  await own(ctx);
+  await showAccount(ctx.db, ctx.user.id, ctx.params.id);
+  return redirect("/settings?saved=shown#accounts");
+}
+
+export async function removeHandle(ctx) {
+  await own(ctx);
+  await removeAccount(ctx.db, ctx.user.id, ctx.params.id);
+  return redirect("/settings?saved=removed#accounts");
+}
+
+export async function refreshHandle(ctx) {
+  const a = await own(ctx);
+  if (ctx.gameModule?.profileSource === "overfast") await refreshAccount(ctx.db, a, fetchOpts(ctx));
+  return redirect("/settings?saved=refreshed#accounts");
+}
+
+// Icon and namecard images, passed through from the source's CDN so the
+// page's CSP stays 'self' and only URLs we stored can be fetched.
+export async function media(ctx) {
+  const [, , , id, kind] = ctx.url.pathname.split("/");
+  const a = await getAccount(ctx.db, id);
+  const src = a && a.user_id === ctx.user.id && (kind === "avatar" || kind === "namecard") ? a.profile?.[kind] : null;
+  if (!src) return new Response("Not found", { status: 404 });
+  let res;
+  try {
+    res = await (ctx.env.FETCH ?? fetch)(src, { cf: { cacheEverything: true, cacheTtl: 86400 }, signal: AbortSignal.timeout(8000) });
+  } catch {
+    return new Response("Not found", { status: 404 });
+  }
+  const type = res.headers.get("content-type") ?? "";
+  if (!res.ok || !type.startsWith("image/")) return new Response("Not found", { status: 404 });
+  return new Response(res.body, { headers: { "content-type": type, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
+}

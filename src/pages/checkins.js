@@ -12,10 +12,11 @@ const PHASES = [{ value: "coming_in", label: "Coming in" }, { value: "now", labe
 const CONTROL = [{ value: "", label: "—" }, { value: "yes", label: "In my control" }, { value: "partly", label: "Partly" }, { value: "no", label: "Not in my control" }];
 const sign = (n) => (n > 0 ? `+${n}` : String(n));
 
-export async function list(ctx) {
+// The Check-ins tab of the profile.
+export async function section(ctx) {
   const rows = await listCheckins(ctx.db, ctx.user.id, ctx.game.id);
   const body = html`
-<p class="sub">How you felt coming in and after games. Only you see these.</p>
+<div class="bar"><p class="sub">How you felt coming in and after games. Only you see these.</p><a class="btn" href="/checkins/new">New check-in</a></div>
 ${rows.length ? html`<table><thead><tr><th>When</th><th>Phase</th><th>Feeling</th><th>Energy</th><th>In control</th><th>Game</th><th></th></tr></thead><tbody>
 ${rows.map((c) => html`<tr>
   <td class="num">${fmtDateTime(c.created_at, ctx.user.tz)}</td>
@@ -26,7 +27,7 @@ ${rows.map((c) => html`<tr>
   <td>${c.match_id ? html`<a href="/games/${c.match_id}">game</a>` : ""}</td>
   <td class="r"><a href="/checkins/${c.id}/edit">Edit</a></td>
 </tr>`)}</tbody></table>` : html`<div class="empty">No check-ins yet.</div>`}`;
-  return page(ctx, { title: "Check-ins", heading: "Check-ins", eyebrow: "Mental", actions: html`<a class="btn solid" href="/checkins/new">New check-in</a>`, body });
+  return { body };
 }
 
 async function checkinForm(ctx, { v, errors, action, title }) {
@@ -43,10 +44,10 @@ ${errorBox(errors)}
   </div>
   <div class="lbl">Feeling and energy${moodGrid({ name: "affect", value: Number.isInteger(v.valence) ? { valence: Number(v.valence), arousal: Number(v.arousal) } : null, large: true, label: "Feeling and energy", required: true })}</div>
   <label style="max-width:240px">Felt in control?<select name="in_control">${options(CONTROL, v.in_control)}</select></label>
-  <div><button class="primary">Save</button> <a class="btn" href="/checkins">Cancel</a></div>
+  <div><button class="primary">Save</button> <a class="btn" href="/profile/checkins">Cancel</a></div>
 </form>
 ${ctx.params.id && html`<form method="post" action="/checkins/${ctx.params.id}/delete" class="more"><button class="danger">Delete check-in</button></form>`}`;
-  return page(ctx, { title, heading: title, eyebrow: "Mental", body, status: errors?.length ? 400 : 200 });
+  return page(ctx, { title, heading: title, crumb: [["/profile", "Profile"], ["/profile/checkins", "Check-ins"]], body, status: errors?.length ? 400 : 200 });
 }
 
 async function load(ctx) {
@@ -86,7 +87,7 @@ export async function save(ctx) {
       userId: ctx.user.id, gameId: ctx.game.id, id: ctx.params.id,
       c: { ...v, match_id: v.match_id || null, in_control: v.in_control || null, created_at: at },
     });
-    return redirect("/checkins");
+    return redirect("/profile/checkins");
   }
   return checkinForm(ctx, { v, errors, action: ctx.params.id ? `/checkins/${ctx.params.id}/edit` : "/checkins/new", title: ctx.params.id ? "Edit check-in" : "New check-in" });
 }
@@ -94,5 +95,5 @@ export async function save(ctx) {
 export async function remove(ctx) {
   await load(ctx);
   await deleteCheckin(ctx.db, ctx.user.id, ctx.params.id);
-  return redirect("/checkins");
+  return redirect("/profile/checkins");
 }

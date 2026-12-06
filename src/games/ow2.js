@@ -7,6 +7,9 @@ export default {
   name: "Overwatch 2",
   // Replay codes die on patches that wipe them (game_patches.wipes_replays).
   replay: { policy: "patch_wipe", ttlDays: null },
+  // Where profile banners come from: OverFast reads public career pages
+  // (src/data/accounts.js). Handles are BattleTags.
+  profileSource: "overfast",
   // Role queue names; heroes join them through role hero_groups.
   roles: ["Tank", "Damage", "Support"],
   modes: ["escort", "hybrid", "control", "push", "flashpoint", "clash", "stadium"],

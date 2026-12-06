@@ -8,13 +8,14 @@ import { errorBox, meter, page } from "./layout.js";
 const scopeLabel = (ref, g) => (g.scope_kind === "all" ? "Every hero" : ref.name(g.scope_ref) ?? "?");
 const STATUS = [{ value: "active", label: "Active" }, { value: "queued", label: "Queued" }, { value: "done", label: "Done" }];
 
-export async function list(ctx) {
+// The Goals tab of the profile.
+export async function section(ctx) {
   const ref = await ctx.ref();
   const archived = ctx.url.searchParams.get("archived") === "1";
   const goals = await listGoals(ctx.db, ctx.user.id, ctx.game.id, { archived });
   const body = html`
+<div class="bar"><div class="tabs"><a href="/profile/goals"${archived ? "" : raw(' class="on"')}>Current</a><a href="/profile/goals?archived=1"${archived ? raw(' class="on"') : ""}>Archived</a></div>${ctx.signedIn && html`<a class="btn" href="/goals/new">New goal</a>`}</div>
 <p class="sub">Process goals, counted correct out of total each game.</p>
-<div><div class="tabs"><a href="/goals"${archived ? "" : raw(' class="on"')}>Current</a><a href="/goals?archived=1"${archived ? raw(' class="on"') : ""}>Archived</a></div></div>
 ${goals.length ? html`<table>
 <thead><tr><th>Goal</th><th>Scope</th><th>Status</th><th class="r">Games</th><th style="width:180px">All-time vs target</th></tr></thead>
 <tbody>${goals.map((g) => html`<tr>
@@ -24,7 +25,7 @@ ${goals.length ? html`<table>
   <td class="r num">${g.games}</td>
   <td>${meter(g.correct, g.total, g.target_pct)}</td>
 </tr>`)}</tbody></table>` : html`<div class="empty">No goals here.</div>`}`;
-  return page(ctx, { title: "Goals", heading: "Goals", eyebrow: `${ctx.game.name} · practice`, actions: ctx.signedIn && html`<a class="btn solid" href="/goals/new">New goal</a>`, body });
+  return { body };
 }
 
 async function load(ctx) {
@@ -54,7 +55,7 @@ ${rows.map((r) => html`<tr>
   <td>${ref.name(r.hero_id)}</td><td>${ref.name(r.map_id)}</td>
   <td>${meter(r.correct, r.total, g.target_pct)}</td><td class="note">${r.note}</td>
 </tr>`)}</tbody></table>` : html`<p class="faint">Not counted in any game yet.</p>`}`;
-  return page(ctx, { title: g.title, heading: g.title, eyebrow: "Goal", actions: ctx.signedIn && html`<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
+  return page(ctx, { title: g.title, heading: g.title, crumb: [["/profile", "Profile"], ["/profile/goals", "Goals"]], actions: ctx.signedIn && html`<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
 }
 
 function goalForm(ctx, { ref, v, errors, action, title }) {
@@ -70,9 +71,9 @@ ${errorBox(errors)}
   <label>Counts as correct when<textarea name="success_text">${v.success_text}</textarea></label>
   <label>Counts as a miss when<textarea name="failure_text">${v.failure_text}</textarea></label>
   <label class="check"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}> Archived</label>
-  <div><button class="primary">Save</button> <a class="btn" href="${ctx.params.id ? `/goals/${ctx.params.id}` : "/goals"}">Cancel</a></div>
+  <div><button class="primary">Save</button> <a class="btn" href="${ctx.params.id ? `/goals/${ctx.params.id}` : "/profile/goals"}">Cancel</a></div>
 </form>`;
-  return page(ctx, { title, heading: title, eyebrow: "Goal", body, status: errors?.length ? 400 : 200 });
+  return page(ctx, { title, heading: title, crumb: [["/profile", "Profile"], ["/profile/goals", "Goals"]], body, status: errors?.length ? 400 : 200 });
 }
 
 export async function form(ctx) {
