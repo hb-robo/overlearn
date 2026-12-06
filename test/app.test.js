@@ -598,7 +598,8 @@ function fakeFetch(calls) {
     calls.push(String(url));
     if (String(url).endsWith("/players/ROBO-11428/summary")) return Response.json(SUMMARY);
     if (String(url).includes("/players/")) return new Response("{}", { status: 404 });
-    if (String(url) === SUMMARY.avatar || String(url).endsWith("Rank_DiamondTier.png") || String(url) === "https://cdn.example/role/open.abc.svg") return new Response("PNG", { headers: { "content-type": "image/png" } });
+    if (String(url) === "https://cdn.example/role/open.abc.svg") return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><g id="icon" fill="#fff"><circle cx="32" cy="32" r="20"/></g></svg>', { headers: { "content-type": "image/svg+xml" } });
+    if (String(url) === SUMMARY.avatar || String(url).endsWith("Rank_DiamondTier.png")) return new Response("PNG", { headers: { "content-type": "image/png" } });
     return new Response("nope", { status: 404 });
   };
 }
@@ -627,8 +628,11 @@ test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots,
   assert.match(r.text, /<span class="rk role support"><span class="ri ri-support" aria-hidden="true"><\/span>Master 4/, "text only without one");
   assert.equal((await req(`/media/accounts/${a.id}/rank/tank`)).status, 200);
   assert.equal((await req(`/media/accounts/${a.id}/rank/support`)).status, 404);
-  assert.match(r.text, new RegExp(`<span class="rk role open"><svg class="ri ri-open" aria-hidden="true"><use href="/media/accounts/${a.id}/role/open\\?v=[^"#]*#icon"></use></svg>Diamond 1`), "open queue's flex icon");
-  assert.equal((await req(`/media/accounts/${a.id}/role/open`)).status, 200, "fetched without the #icon fragment");
+  assert.match(r.text, new RegExp(`<span class="rk role open"><span class="ri ri-open" style="--ri: url\\('/media/accounts/${a.id}/role/open\\?v=[^"]*'\\)" aria-hidden="true"></span>Diamond 1`), "open queue's flex icon");
+  const flex = await req(`/media/accounts/${a.id}/role/open`);
+  assert.equal(flex.status, 200, "fetched without the #icon fragment");
+  assert.equal(flex.text, '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 64"><g id="icon" fill="#fff"><circle cx="32" cy="32" r="20"/></g></svg>');
+  assert.match(flex.headers.get("content-security-policy"), /sandbox/);
 
   r = await req(`/media/accounts/${a.id}/avatar`);
   assert.equal(r.status, 200);
@@ -959,4 +963,15 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   assert.match(r.text, /<span class="portrait" aria-hidden="true">A<img src="\/media\/heroes\/ana"/);
   r = await s.req("/games/01JIMPORTED000000000000000");
   assert.match(r.text, /<div class="map-banner"><img src="\/media\/maps\/busan"/);
+});
+
+test("career-page sprite icons are cut out to scale", async () => {
+  const { standaloneIcon } = await import("../src/lib/svg-icon.js");
+  assert.equal(
+    standaloneIcon('<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="a"/></defs><symbol id="icon" viewBox="0 0 30 20"><path d="M0 0h30v20z"/></symbol></svg>'),
+    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 30 20"><defs><linearGradient id="a"/></defs><path d="M0 0h30v20z"/></svg>',
+  );
+  assert.match(standaloneIcon('<svg width="40" height="40"><svg id="icon"><path d="M1 1"/></svg></svg>'), /viewBox="0 0 40 40"><path d="M1 1"\/><\/svg>$/, "falls back to the root's size");
+  assert.doesNotMatch(standaloneIcon('<svg viewBox="0 0 8 8"><g id="icon" onclick="x()"><script>alert(1)</script><path d="M0 0"/></g></svg>'), /script|onclick/);
+  assert.equal(standaloneIcon("not svg"), null);
 });

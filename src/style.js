@@ -128,7 +128,6 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .ri-tank { --ri: url(/media/roles/tank); }
 .ri-damage { --ri: url(/media/roles/damage); }
 .ri-support { --ri: url(/media/roles/support); }
-svg.ri { background: none; -webkit-mask: none; mask: none; fill: currentColor; }
 .ri-open { color: var(--muted); }
 .role .ri { width: 14px; height: 14px; flex: none; }
 .role.tank .ri, .ri-tank { color: var(--tank); }
