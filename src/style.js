@@ -9,6 +9,7 @@ export const CSS = `
   --accent: #F2A541; --accent-2: #7FB8E6; --accent-2-soft: rgba(127,184,230,.12); --accent-2-line: #3E5A75; --good: #7CC4A0; --bad: #E58A7B; --err: #F08A7A; --tank: #7FA7D9;
   --sans: "Barlow", system-ui, sans-serif;
   --cond: "Barlow Semi Condensed", "Barlow", sans-serif;
+  --display: "Fraunces", Georgia, serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; }
@@ -249,6 +250,7 @@ h1.display { font-size: clamp(40px, 7vw, 68px); line-height: 1; }
 .dots { display: inline-flex; gap: 4px; }
 .dots i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--accent-2-line); }
 .dots i.on { background: var(--accent-2); border-color: var(--accent-2); }
+.home-hero h1.display { font-family: var(--display); font-weight: 600; text-transform: none; letter-spacing: -.01em; line-height: 1.02; font-size: clamp(44px, 7vw, 76px); }
 .home-hero h1 .alt { color: var(--accent-2); }
 .home-hero .lede { font-size: 19px; line-height: 1.65; color: #C3C9D1; }
 .btn.alt2 { border-color: var(--accent-2-line); color: var(--accent-2); }
