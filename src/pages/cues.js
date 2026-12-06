@@ -5,7 +5,7 @@ import { cueHistory, getCue, listCues, saveCue, STATES } from "../data/cues.js";
 import { owedAfterWidening } from "../data/matches.js";
 import { scopeOptions } from "../data/ref.js";
 import { cueScope, cueSentence, gradeBar, gradeTag, ifParts, scopePhrase, stateTag, streakDots } from "./cue-bits.js";
-import { errorBox, page } from "./layout.js";
+import { errorBox, page, whenCell } from "./layout.js";
 
 // When a cue comes up next: learning cues come up every game in scope.
 export const nextLabel = (c, tz) =>
@@ -73,14 +73,14 @@ ${owed > 0 && html`<div class="notice" role="status">The wider scope fits ${owed
   ${recent.length ? html`<div class="row small muted" style="gap:8px">Last ${recent.length}, oldest first <span class="gstrip">${recent.map((g) => html`<i class="g-${g.grade}" title="${fmtDateTime(g.played_at, tz)} · ${ref.name(g.map_id)} · ${g.grade}"></i>`)}</span></div>` : ""}
 </section>
 ${h.gaps.length ? html`<h2>Owed grades</h2><table><tbody>${h.gaps.map((g) => html`<tr>
-  <td class="num"><a href="/games/${g.match_id}/review">${fmtDateTime(g.played_at, tz)}</a></td><td>${ref.name(g.map_id)}</td>
+  ${whenCell(g.played_at, tz, `/games/${g.match_id}/review`)}<td>${ref.name(g.map_id)}</td>
   <td class="faint">${g.reason === "widened" ? "fits the widened scope; replay still live" : g.old_status === "scheduled" ? "old tracker had graduated it" : "left blank in the old tracker"}</td></tr>`)}</tbody></table>` : ""}
 <h2>Grades</h2>
 ${h.grades.length ? html`<table><tbody>${h.grades.map((g) => html`<tr>
-  <td class="num"><a href="/games/${g.match_id}">${fmtDateTime(g.played_at, tz)}</a></td><td>${ref.name(g.map_id)}</td><td class="r">${gradeTag(g.grade)}</td></tr>`)}</tbody></table>`
+  ${whenCell(g.played_at, tz, `/games/${g.match_id}`)}<td>${ref.name(g.map_id)}</td><td class="r">${gradeTag(g.grade)}</td></tr>`)}</tbody></table>`
   : html`<p class="faint">Not graded yet.</p>`}
 ${h.lessons.length ? html`<h2>Lessons</h2><table><tbody>${h.lessons.map((l) => html`<tr>
-  <td class="num"><a href="/games/${l.match_id}">${fmtDateTime(l.played_at, tz)}</a></td><td>${l.kind === "new" ? "Written" : "Sharpened"}</td>
+  ${whenCell(l.played_at, tz, `/games/${l.match_id}`)}<td>${l.kind === "new" ? "Written" : "Sharpened"}</td>
   <td class="muted">${l.before_if ? `was: ${l.before_if} → ${l.before_then}` : ""}</td></tr>`)}</tbody></table>` : ""}`;
   return page(ctx, { title: "Cue", heading: "Cue", crumb: [["/profile", "Profile"], ["/profile/cues", "Cues"]], actions: ctx.signedIn && html`<a class="btn" href="/cues/${c.id}/edit">Edit</a>`, body });
 }

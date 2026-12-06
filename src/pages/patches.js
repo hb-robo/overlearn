@@ -10,7 +10,7 @@ import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, fromLocalInput, toLocalInput } from "../lib/time.js";
 import { confirmPatch, deletePatch, getPatch, listPatches, nextWipe, savePatch } from "../data/patches.js";
-import { errorBox, page } from "./layout.js";
+import { errorBox, page, whenCell } from "./layout.js";
 import { refTabs } from "./reference.js";
 
 const DAY = 86400000;
@@ -83,8 +83,8 @@ ${next ? html`<div class="notice due" role="status">${wipeSentence(next, tz)}</d
 ${patches.length ? html`<section class="panel"><table class="patches">
 <thead><tr><th>Released</th><th>Patch</th><th>Replays</th><th>What the notes say</th>${owner ? html`<th></th>` : ""}</tr></thead>
 <tbody>${patches.map((p) => html`<tr>
-  <td class="num">${fmtDate(p.released_at, tz)}${p.confirmed ? "" : html` <span class="tag late">${Date.parse(p.released_at) > Date.now() ? "expected" : "unconfirmed"}</span>`}</td>
-  <td>${p.title ?? html`<span class="faint">patch</span>`}</td>
+  ${whenCell(p.released_at, tz)}
+  <td>${p.title ?? html`<span class="faint">patch</span>`}${p.confirmed ? "" : html` <span class="tag late">${Date.parse(p.released_at) > Date.now() ? "expected" : "unconfirmed"}</span>`}</td>
   <td>${p.wipes_replays ? html`<span class="tag bad">wiped</span>` : html`<span class="tag">kept</span>`}</td>
   <td class="small muted">${p.replay_note ?? ""}${p.source_url ? html` <a href="${p.source_url}" rel="noopener">source</a>` : ""}</td>
   ${owner ? html`<td class="r"><div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${p.confirmed ? "" : post(`/reference/patches/${p.id}/confirm`, "Confirm")}<a class="btn sm" href="/reference/patches/${p.id}/edit#patch-form">Edit</a></div></td>` : ""}

@@ -63,7 +63,11 @@ export async function section(ctx) {
   const live = next && (filter === "all" || filter === "to_review" || filter === "owes_grades") && !before
     ? await liveToReviewCount(ctx.db, ctx.game, ctx.user.id, patches, FILTERS.to_review) : 0;
   const tz = ctx.user.tz;
+  // After a review the player lands here, on what's left to review.
+  const doneId = ctx.url.searchParams.get("reviewed");
+  const done = doneId && (await ctx.db.prepare("SELECT map_id FROM matches WHERE id = ? AND user_id = ?").bind(doneId, ctx.user.id).first());
   const body = html`
+${done && html`<div class="notice ok" role="status">Review saved for ${ref.name(done.map_id)}.${filter === "to_review" && !rows.length ? " Nothing else to review." : ""}</div>`}
 ${wipeNotice(next, live, tz)}
 <div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "owes_grades")).map(([k, label]) => html`<a href="/profile?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>
 ${rows.length ? html`${gamesTable(rows.map((m) => ({

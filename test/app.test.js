@@ -219,7 +219,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
     method: "POST",
     form: { ...base, [`g_${cueId}`]: "automatic", if_me: heroId("Wuyang"), if_map: "1", if_enemy: heroId("Kiriko"), then: "Hold sleep for her TP.", action: "finish" },
   });
-  assert.equal(r.location, `/log?reviewed=${gameId}`);
+  assert.equal(r.location, `/profile?f=to_review&reviewed=${gameId}`);
   const done = db.prepare("SELECT reviewed_at, replay_code FROM matches WHERE id = ?").get(gameId);
   assert.ok(done.reviewed_at);
   assert.equal(done.replay_code, "AB12CD");
@@ -246,7 +246,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
     method: "POST",
     form: { ...base, [`g_${cueId}`]: "automatic", [`g_${kiriCue}`]: "not_seen", if_me: heroId("Wuyang"), then: "roll to cover, never into open ground.", action: "finish" },
   });
-  assert.equal(r.location, `/log?reviewed=${gameId}`);
+  assert.equal(r.location, `/profile?f=to_review&reviewed=${gameId}`);
   const asGoal = db.prepare("SELECT l.kind, l.cue_id, g.scope_kind, g.scope_ref, g.title, g.status FROM lessons l JOIN goals g ON g.id = l.goal_id").get();
   assert.deepEqual({ ...asGoal }, { kind: "goal", cue_id: null, scope_kind: "hero", scope_ref: heroId("Wuyang"), title: "Roll to cover, never into open ground", status: "queued" });
   r = await req(`/games/${gameId}`);
@@ -271,7 +271,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.match(r.text, /Review by [^<]*5 Jan[^<]*, when Season 99 is expected to wipe replays\./);
   db.prepare("UPDATE game_patches SET released_at = '2026-12-04T19:00:00Z', version = '2026-12-04', confirmed = 1 WHERE id = 'P9'").run();
   r = await req(`/games/${gameId}`);
-  assert.match(r.text, /Wiped by Season 99 on 4 Dec 2026\./);
+  assert.match(r.text, /Wiped by Season 99 on 4 Dec( 2026)?\./);
   r = await req("/profile/goals");
   assert.match(r.text, /7\/9/);
 
@@ -1406,4 +1406,36 @@ test("the home page goal example is the /log panel, item for item", async () => 
   const table = (await req("/profile/goals")).text;
   assert.match(table, /class="goals-table"/);
   assert.match(table, /portrait any-sq sm[^]*?Any hero/, "the table names and pictures the scope the same way");
+});
+
+test("goal page: games at target stand out; Hero column only for multi-hero goals; one date format", async () => {
+  const { req, db } = await signedIn();
+  let r = await req("/goals/new", { method: "POST", form: { title: "Sleep only a dive", scope: heroId("Ana"), target_pct: "70", status: "active" } });
+  const anaGoal = r.location.split("/").pop();
+  r = await req("/goals/new", { method: "POST", form: { title: "Cover before reload", scope: "", target_pct: "70", status: "active" } });
+  const anyGoal = r.location.split("/").pop();
+  const ids = [];
+  for (const hero of ["ana", "ana", "soj"]) ids.push((await req("/log", { method: "POST", form: logForm({ hero, played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1]);
+  const mh = ids.map((id) => db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(id).id);
+  db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('g1', ?, ?, 9, 10), ('g2', ?, ?, 3, 10)").run(mh[0], anaGoal, mh[1], anaGoal);
+  db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('g3', ?, ?, 5, 10)").run(mh[2], anyGoal);
+
+  r = await req(`/goals/${anaGoal}`);
+  assert.equal(r.status, 200, r.text);
+  assert.equal((r.text.match(/<tr class="met">/g) ?? []).length, 1, "only the 9/10 game is at target");
+  assert.doesNotMatch(r.text, /<th>Hero<\/th>/, "a one-hero goal has no Hero column");
+  assert.match(r.text, /<td class="when"><a href="\/games\/[0-9A-Z]{26}">3 Dec<\/a><span>Thu 21:15<\/span><\/td>/, "same date cell as the game log");
+  assert.match((await req(`/goals/${anyGoal}`)).text, /<th>Hero<\/th>/, "an Any hero goal keeps it");
+});
+
+test("dates are formatted only by src/lib/time.js", async () => {
+  const { readdirSync } = await import("node:fs");
+  for (const dir of ["../src/pages/", "../src/data/", "../src/lib/"]) {
+    const base = new URL(dir, import.meta.url);
+    for (const f of readdirSync(base).filter((f) => f.endsWith(".js") && f !== "time.js")) {
+      const src = readFileSync(new URL(f, base), "utf8");
+      assert.doesNotMatch(src, /DateTimeFormat\([^;]*?\)\.format(?:ToParts)?\(|toLocale(?:Date|Time)?String/, `${f} formats a date itself; use fmtDate/fmtDateTime/whenCell`);
+      assert.doesNotMatch(src, /<td class="num">\$\{fmtDate(?:Time)?\(/, `${f}: put dates in tables with whenCell`);
+    }
+  }
 });

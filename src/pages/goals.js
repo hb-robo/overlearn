@@ -1,9 +1,9 @@
 import { html, options, raw } from "../lib/html.js";
+import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { fmtDateTime } from "../lib/time.js";
 import { getGoal, goalResults, listGoals, saveGoal } from "../data/goals.js";
 import { scopeOptions } from "../data/ref.js";
-import { errorBox, mapThumb, meter, page, slotFace, tok } from "./layout.js";
+import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
 import { goalScopeCell, goalsTable } from "./goal-bits.js";
 const STATUS = [{ value: "active", label: "Active" }, { value: "queued", label: "Queued" }, { value: "done", label: "Done" }];
@@ -30,6 +30,8 @@ export async function show(ctx) {
   const g = await load(ctx);
   const ref = await ctx.ref();
   const rows = await goalResults(ctx.db, g.id);
+  // One hero: the Hero column would repeat it on every row.
+  const multi = g.scope_kind !== "hero";
   const sum = rows.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
   const body = html`
 <p class="sub">${goalScopeCell(ref, g)} · target ${g.target_pct}% · <span class="tag">${g.status}</span>${g.archived_at ? html` <span class="tag">archived</span>` : ""}</p>
@@ -41,12 +43,15 @@ export async function show(ctx) {
   </dl></section>
 </div>
 <h2>Games</h2>
-${rows.length ? html`<table><thead><tr><th>Played</th><th>Hero</th><th>Map</th><th>Counts</th><th>Note</th></tr></thead><tbody>
-${rows.map((r) => html`<tr>
-  <td class="num"><a href="/games/${r.match_id}">${fmtDateTime(r.played_at, ctx.user.tz)}</a></td>
-  <td>${tok(slotFace(ref, r.hero_id, "sm"), ref.name(r.hero_id))}</td><td>${tok(mapThumb(ref, r.map_id), ref.name(r.map_id))}</td>
-  <td>${meter(r.correct, r.total, g.target_pct)}</td><td class="note">${r.note}</td>
-</tr>`)}</tbody></table>` : html`<p class="faint">Not counted in any game yet.</p>`}`;
+${rows.length ? html`<table class="goal-games"><thead><tr><th>Played</th>${multi && html`<th>Hero</th>`}<th>Map</th><th>Counts</th><th>Note</th></tr></thead><tbody>
+${rows.map((r) => {
+  const met = r.total > 0 && (100 * r.correct) / r.total >= g.target_pct;
+  return html`<tr${met ? raw(' class="met"') : ""}>
+  ${whenCell(r.played_at, ctx.user.tz, `/games/${r.match_id}`)}
+  ${multi && html`<td>${tok(slotFace(ref, r.hero_id, "sm"), ref.name(r.hero_id))}</td>`}<td>${tok(mapThumb(ref, r.map_id), ref.name(r.map_id))}</td>
+  <td>${met ? html`<span class="met-k" title="At or above the ${g.target_pct}% target">${raw(GRADE_ICONS.applied)}<span class="vh">Target met</span></span>` : ""}${meter(r.correct, r.total, g.target_pct)}</td><td class="note">${r.note}</td>
+</tr>`;
+})}</tbody></table>` : html`<p class="faint">Not counted in any game yet.</p>`}`;
   return page(ctx, { title: g.title, heading: g.title, crumb: [["/profile", "Profile"], ["/profile/goals", "Goals"]], actions: ctx.signedIn && html`<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
 }
 

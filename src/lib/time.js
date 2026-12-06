@@ -42,32 +42,27 @@ export function fromLocalInput(local, tz) {
   return nowIso(ms);
 }
 
-// "Thu 3 Dec, 21:40" in tz.
-export function fmtDateTime(iso, tz) {
-  if (!iso) return "";
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: tz,
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(new Date(iso));
-}
-
-// Two short lines for tables: "3 Dec" (with the year when it isn't this
-// year's) and "Thu 21:40".
+// One date format for the whole site (Hayden, 2026-12-06), the game log's:
+// the day "3 Dec" (with the year only when it isn't this year's) and the
+// time "Thu 21:40", 24-hour, in the player's zone. Tables show the two as
+// stacked lines (whenCell in pages/layout.js); running text joins them
+// with " · ". Don't format dates any other way.
 export function fmtPlayed(iso, tz, nowMs = Date.now()) {
   if (!iso) return { day: "", time: "" };
-  const d = new Date(iso);
-  const year = (x) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric" }).format(x);
-  const day = new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short", ...(year(d) !== year(new Date(nowMs)) ? { year: "numeric" } : {}) }).format(d);
-  const time = new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
-  return { day, time };
+  return { day: fmtDate(iso, tz, nowMs), time: new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)) };
 }
 
-export function fmtDate(iso, tz) {
+// "3 Dec · Thu 21:40".
+export function fmtDateTime(iso, tz, nowMs = Date.now()) {
   if (!iso) return "";
-  return new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
+  const { day, time } = fmtPlayed(iso, tz, nowMs);
+  return `${day} · ${time}`;
+}
+
+// "3 Dec", or "3 Dec 2025" outside this year.
+export function fmtDate(iso, tz, nowMs = Date.now()) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const year = (x) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric" }).format(x);
+  return new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short", ...(year(d) !== year(new Date(nowMs)) ? { year: "numeric" } : {}) }).format(d);
 }

@@ -3,6 +3,7 @@ import { htmlResponse } from "../lib/http.js";
 import { assetUrl } from "../assets.js";
 import { ROLE_ICONS } from "../icons.js";
 import { SITE } from "../site.js";
+import { fmtPlayed } from "../lib/time.js";
 import { fallbackUsername } from "../lib/textcheck.js";
 import { MARK_SVG, OG_IMAGES, SITE_DESCRIPTION } from "../brand.js";
 import { BRAND_V } from "../brand-version.js";
@@ -173,6 +174,13 @@ export function mapThumb(ref, id, cls = "") {
   const m = id && ref.byId.get(id);
   return m?.mode_id ? html`<span class="${cls ? `mapthumb ${cls}` : "mapthumb"}" aria-hidden="true"><img src="${mediaUrl("maps", m.slug)}" alt="" loading="lazy" decoding="async"></span>` : "";
 }
+// A date in a table: the day, linked when href is given, over the weekday
+// and time (src/lib/time.js fmtPlayed). Same cell in every table.
+export const whenCell = (iso, tz, href = null, { time = true } = {}) => {
+  const { day, time: t } = fmtPlayed(iso, tz);
+  return html`<td class="when">${href ? html`<a href="${href}">${day}</a>` : html`<b>${day}</b>`}${time && iso ? html`<span>${t}</span>` : ""}</td>`;
+};
+
 // Picture then name, kept on one line: used inside sentences and tables.
 export const tok = (pic, label) => html`<span class="tok">${pic}${label}</span>`;
 // Portrait, then the role-colored name.

@@ -370,6 +370,6 @@ export async function save(ctx) {
   const missing = reviewGaps(m, surfaced, grades, hasLesson);
   const finish = f.get("action") === "finish";
   await saveReview(ctx.db, { m, replay_code: values.replay || null, goals, grades, lesson, reviewed: finish && !missing.length ? true : finish ? false : !!m.reviewed_at && !missing.length });
-  if (finish && !missing.length) return redirect(ctx.user.first_loop_at ? `/log?reviewed=${m.id}` : "/start/done");
+  if (finish && !missing.length) return redirect(ctx.user.first_loop_at ? `/profile?f=to_review&reviewed=${m.id}` : "/start/done");
   return redirect(`/games/${m.id}/review?saved=1`);
 }
