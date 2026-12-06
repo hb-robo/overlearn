@@ -545,12 +545,20 @@ test("old list URLs land on the profile tabs, query kept", async () => {
   assert.equal((await req("/checkins")).location, "/profile/checkins");
 });
 
-test("header: Home, Methods, Profile, Quick log and the gear menu; tabs badge only what needs action", async () => {
-  const { req } = await signedIn();
+test("header: Home, Methods, Quick log and the account chip; tabs badge only what needs action", async () => {
+  const { req, db } = await signedIn();
   let r = await req("/profile");
-  assert.match(r.text, /<a href="\/"[^>]*>Home<\/a><a href="\/methods"[^>]*>Methods<\/a><a href="\/profile" class="on"[^>]*>Profile<\/a>/);
-  assert.match(r.text, /class="btn solid qlog" href="\/log">\+ Quick log/);
-  assert.match(r.text, /<details class="gear">[\s\S]*href="\/settings">Settings[\s\S]*action="\/logout"/);
+  assert.match(r.text, /<a href="\/"[^>]*>Home<\/a><a href="\/methods"[^>]*>Methods<\/a>\s*<a class="btn solid qlog" href="\/log">\+ Quick log/);
+  assert.doesNotMatch(r.text, />Profile<\/a>\s*<a class="btn solid qlog"/, "no Profile tab when signed in");
+  // No BattleTag yet: the chip falls back to the @handle and its initial.
+  assert.match(r.text, /<div class="me-chip on">\s*<a class="me-link" href="\/profile" aria-current="page"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
+  assert.match(r.text, /<details class="gear">[\s\S]*<b>zero<\/b><span>@zero<\/span>[\s\S]*href="\/profile">Profile[\s\S]*href="\/settings">Settings[\s\S]*action="\/logout"/);
+  const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown, profile_json, fetched_at) VALUES ('01JACC00000000000000000000', '01JZERO0000000000000000000', ?, 'ROBO#11428', 1, ?, '2026-12-06T00:00:00Z')").run(gid, JSON.stringify({ avatar: "https://cdn.example/a.png" }));
+  r = await req("/methods");
+  assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><img src="\/media\/accounts\/01JACC00000000000000000000\/avatar\?v=[^"]+" alt=""><\/span><span class="me-name">ROBO<\/span>/);
+  assert.match(r.text, /<b>ROBO#11428<\/b><span>@zero<\/span>/);
+  r = await req("/profile");
   assert.doesNotMatch(r.text, /class="badge"/, "nothing to review yet");
   assert.match(r.text, /0 games · newest first/);
   await req("/log", { method: "POST", form: logForm({ played_at: "" }) });

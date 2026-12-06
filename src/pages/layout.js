@@ -3,18 +3,33 @@ import { htmlResponse } from "../lib/http.js";
 import { assetUrl } from "../assets.js";
 import { ROLE_ICONS } from "../icons.js";
 import { SITE } from "../site.js";
+import { fallbackUsername } from "../lib/textcheck.js";
 import { MARK_SVG, OG_IMAGES, SITE_DESCRIPTION } from "../brand.js";
 import { BRAND_V } from "../brand-version.js";
 
 // Games, goals, cues and check-ins live on the profile as tabs; the log
-// opens from the Quick log button; settings and log out sit behind the gear.
+// opens from the Quick log button. Signed in, the profile link is the
+// account chip at the right (icon + name), which also holds settings and
+// log out. Signed out, Profile stays a plain tab and shows the example.
+const PROFILE_PATHS = ["/profile", "/games", "/goals", "/cues", "/checkins"];
 const NAV = [
   ["/", "Home"],
   ["/methods", "Methods"],
-  ["/profile", "Profile", ["/games", "/goals", "/cues", "/checkins"]],
 ];
+const CARET = '<svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
 
-const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+// The player's face for the header: the shown BattleTag's icon and name,
+// else the first letter of the @handle.
+function me(ctx) {
+  const a = ctx.me;
+  const handle = ctx.user?.username ?? fallbackUsername(ctx.user);
+  const name = a?.name ?? handle;
+  const pic = a?.profile?.avatar
+    ? html`<img src="/media/accounts/${a.id}/avatar?v=${encodeURIComponent(a.fetched_at ?? "")}" alt="">`
+    : html`<span>${name.slice(0, 1).toUpperCase()}</span>`;
+  return { name, handle, tag: a ? `${a.name}#${a.number}` : null, pic };
+}
+
 
 const under = (path, href) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
 
@@ -47,12 +62,8 @@ ${headTags(ctx, title, share, status)}
 <div class="topbar">
   <a class="brand" href="/">${raw(MARK_SVG)}<span>Over<b>learn</b></span></a>
   ${!bare && html`<nav class="topnav">${nav.map(([href, label, also = []]) => html`<a href="${href}"${[href, ...also].some((h) => under(path, h)) ? html` class="on" aria-current="page"` : ""}>${label}</a>`)}
-  ${owner
-    ? html`<a class="btn solid qlog" href="/log">+ Quick log</a>
-  <details class="gear${path === "/settings" ? " on" : ""}"><summary aria-label="Settings and log out" title="Settings and log out">${raw(GEAR)}</summary>
-    <div class="menu"><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/badges">Badges</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form></div>
-  </details>`
-    : html`<a href="/login?next=${encodeURIComponent(path + ctx.url.search)}">Log in</a>`}</nav>`}
+  ${owner ? accountNav(ctx, path) : html`<a href="/profile"${PROFILE_PATHS.some((h) => under(path, h)) ? html` class="on" aria-current="page"` : ""}>Profile</a>
+  <a href="/login?next=${encodeURIComponent(path + ctx.url.search)}">Log in</a>`}</nav>`}
 </div>
 ${heading && html`<header class="head">
   <div>${crumb
@@ -181,3 +192,19 @@ export function mapImage(ref, id) {
 const PART_ABBR = { Attack: "ATT", Defense: "DEF" };
 export const partTag = (label) => (PART_ABBR[label] ?? label).toUpperCase();
 export const partTags = (ref, parts = []) => parts.map((id) => html` <span class="ptag">${partTag(ref.name(id) ?? "?")}</span>`);
+
+// Signed-in right side of the top bar. "chip": the account chip replaces the
+// gear; its icon + name open the profile, the caret (or a mouse hover) opens
+// the menu. "tab": the Profile tab carries the icon + name, gear unchanged.
+function accountNav(ctx, path) {
+  const m = me(ctx);
+  const onProfile = PROFILE_PATHS.some((h) => under(path, h));
+  const items = html`<a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/badges">Badges</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
+  return html`<a class="btn solid qlog" href="/log">+ Quick log</a>
+  <div class="me-chip${onProfile ? " on" : ""}${path === "/settings" ? " set" : ""}">
+    <a class="me-link" href="/profile"${onProfile ? html` aria-current="page"` : ""}><span class="me-pic">${m.pic}</span><span class="me-name">${m.name}</span></a>
+    <details class="gear"><summary aria-label="Account menu" title="Account menu">${raw(CARET)}</summary>
+      <div class="menu"><div class="me-who"><b>${m.tag ?? m.name}</b><span>@${m.handle}</span></div><a href="/profile">Profile</a>${items}</div>
+    </details>
+  </div>`;
+}

@@ -425,6 +425,22 @@ html:not(.js) .jsonly { display: none !important; }
 .gear .menu a:hover, .gear .menu button:hover { background: var(--hover); color: var(--text); }
 .gear .menu form { display: block; }
 .gear .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+/* Account chip (signed in): icon + name link to the profile, caret opens the
+   gear menu. Underlined like a nav tab while on the profile pages. */
+.me-pic { width: 26px; height: 26px; border-radius: 4px; background: var(--raise); border: 1px solid var(--line-2); display: grid; place-items: center; overflow: hidden; flex: none; font: 600 13px var(--display); color: var(--accent); }
+.me-pic img { width: 100%; height: 100%; object-fit: cover; }
+.me-chip { display: flex; align-items: center; height: 36px; border: 1px solid transparent; border-radius: 4px; }
+.me-chip:hover, .me-chip:has(details[open]) { border-color: var(--line-2); }
+.topnav .me-chip .me-link { display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 4px 0 5px; color: var(--text); font: 600 14px var(--sans); }
+.me-chip.on .me-link { box-shadow: inset 0 -2px 0 var(--accent); }
+.me-name { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-chip .gear summary { width: 24px; height: 34px; border: 0; }
+.me-chip .gear summary svg { width: 12px; height: 12px; }
+.me-chip.set .gear summary { color: var(--accent); }
+.gear .menu .me-who { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); font: 13px var(--sans); }
+.gear .menu .me-who b { font-weight: 600; color: var(--text); }
+.gear .menu .me-who span { color: var(--faint); font-size: 12px; }
+@media (max-width: 560px) { .me-name { display: none; } }
 .crumb a { color: inherit; text-decoration: none; } .crumb a:hover { color: var(--text); }
 
 /* Profile banner: namecard behind, player icon, BattleTag, @username,
