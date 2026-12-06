@@ -66,7 +66,7 @@ function footer() {
   const ext = (href, label) => html`<a href="${href}" rel="noopener">${label}</a>`;
   return html`<footer class="foot">
   <span>© ${new Date().getUTCFullYear()} ${SITE.owner}</span>
-  <nav aria-label="Reference data"><span class="faint">Reference</span><a href="/reference/heroes">Heroes</a><a href="/reference/maps">Maps</a><a href="/reference/modes">Modes</a></nav>
+  <nav aria-label="Reference data"><span class="faint">Reference</span><a href="/reference/heroes">Heroes</a><a href="/reference/maps">Maps</a><a href="/reference/modes">Modes</a><a href="/reference/patches">Patches</a></nav>
   <nav aria-label="Links">${SITE.kofi ? ext(SITE.kofi, "Ko-fi") : html`<span class="faint" title="Coming soon">Ko-fi</span>`}${ext(SITE.github, "GitHub")}${ext(SITE.personal, "haydenbrown.dev")}</nav>
 </footer>`;
 }

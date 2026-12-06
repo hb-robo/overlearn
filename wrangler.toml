@@ -5,6 +5,11 @@ name = "overlearn"
 main = "./src/index.js"
 compatibility_date = "2026-11-01"
 
+# Every 3 hours: read the patch notes for new patches and replay wipes
+# (src/data/patch-watch.js). Inherited by every env.
+[triggers]
+crons = ["17 */3 * * *"]
+
 [vars]
 # The domain lives in one value so the move to overlearn.gg is a config change.
 APP_ORIGIN = "http://localhost:8787"

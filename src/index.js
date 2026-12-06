@@ -23,7 +23,9 @@ import * as reference from "./pages/reference.js";
 import * as review from "./pages/review.js";
 import * as profile from "./pages/profile.js";
 import * as settings from "./pages/settings.js";
+import * as patches from "./pages/patches.js";
 import { serveAsset } from "./assets.js";
+import { watchPatches } from "./data/patch-watch.js";
 
 const ID = "([0-9A-Z]{26})";
 // [method, path pattern, handler, access]: "public" = no login needed,
@@ -35,6 +37,12 @@ const ROUTES = [
   ["GET", "/reference/heroes", reference.heroes, "public"],
   ["GET", "/reference/maps", reference.maps, "public"],
   ["GET", "/reference/modes", reference.modes, "public"],
+  ["GET", "/reference/patches", patches.list, "public"],
+  ["POST", "/reference/patches", patches.save, "owner"],
+  ["GET", `/reference/patches/${ID}/edit`, patches.list, "owner"],
+  ["POST", `/reference/patches/${ID}/edit`, patches.save, "owner"],
+  ["POST", `/reference/patches/${ID}/confirm`, patches.confirm, "owner"],
+  ["POST", `/reference/patches/${ID}/delete`, patches.remove, "owner"],
   ["GET", "/login", login.form, "public"],
   ["POST", "/login", login.submit, "public"],
   ["POST", "/logout", login.logout, "public"],
@@ -92,6 +100,17 @@ function match(method, pathname) {
 }
 
 export default {
+  // Cron (wrangler.toml [triggers]): read the patch notes for new patches
+  // and replay wipes.
+  async scheduled(event, env, exec) {
+    exec.waitUntil(
+      watchPatches(env).then(
+        (report) => console.log(JSON.stringify({ patchWatch: report })),
+        (e) => console.error("patch watch failed", e),
+      ),
+    );
+  },
+
   async fetch(request, env, exec) {
     const url = new URL(request.url);
 

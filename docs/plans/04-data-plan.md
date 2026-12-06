@@ -157,6 +157,8 @@ The self VOD review as built in PR 11: goal counts per hero, grades for the cues
 
 A shared code's deadline is the first `game_patches` row after `matches.played_at` with `wipes_replays = 1`. If none is known yet, the code shows "valid until the next wiping patch". An admin adds patch rows when Blizzard announces them; a daily cron can flag patch-note wording for confirmation.
 
+Built (migration 0017, 2026-12-06): `game_patches` gained `title`, `confirmed` (0 = expected, or inferred by the watcher) and `replay_note`, with `(game_id, version)` unique; version is the release date. Seeded with Overwatch patches since September 2026 and Season 6 as expected. The deadline applies to the replay, code or not, since a wipe also empties the in-game list: games to review show "review by" or "replay wiped", and the review queue and Games tab say when the next wipe lands and how many games to review are still watchable. Unconfirmed wipes count for deadlines but only past ones close a replay. `/reference/patches` lists patches; the owner adds, edits, confirms and deletes them. A cron every 3 hours reads this and last month's patch notes ("Replay codes have been wiped" / "...still available"; no replay line = full patch, a wipe, left unconfirmed unless a later hotfix names it).
+
 ## Indexes, retention and deletion
 
 **Indexes** (each matches a hot query):

@@ -1,0 +1,138 @@
+// /reference/patches: the game's patches and which ones wiped replays.
+// They set the "review by" dates on games. Anyone can read the list; the
+// signed-in owner (the admin, while there's one user) adds, edits and
+// confirms rows. The cron watcher (src/data/patch-watch.js) adds rows it
+// reads off the patch notes.
+//
+// Also the shared wording for a game's replay state, used by the game list,
+// the review queue, the game page and the review page.
+import { html, raw } from "../lib/html.js";
+import { HttpError, readForm, redirect } from "../lib/http.js";
+import { fmtDate, fmtDateTime, fromLocalInput, toLocalInput } from "../lib/time.js";
+import { confirmPatch, deletePatch, getPatch, listPatches, nextWipe, savePatch } from "../data/patches.js";
+import { errorBox, page } from "./layout.js";
+import { refTabs } from "./reference.js";
+
+const DAY = 86400000;
+// "Season 6" stays a name; "Hotfix" reads as "the hotfix".
+const patchName = (p) => (!p.title ? "the patch" : /^season\b/i.test(p.title) ? p.title : `the ${p.title.toLowerCase()}`);
+
+// "Season 6 (expected) wipes replays Tue 8 Dec, 19:00."
+export const wipeSentence = (p, tz) =>
+  `${p.title ? `${p.title}${p.confirmed ? "" : " (expected)"}` : p.confirmed ? "The next patch" : "An expected patch"} wipes replays ${fmtDateTime(p.released_at, tz)}.`;
+
+// One line for the game and review pages.
+export function replayLine(st, tz, { hasCode = false, newer = 0 } = {}) {
+  if (!st) return "";
+  if (st.state === "wiped") return st.patch ? `Wiped by ${patchName(st.patch)} on ${fmtDate(st.at, tz)}.` : `Expired ${fmtDate(st.at, tz)}.`;
+  const list = !hasCode && newer >= 40 ? ` You've logged ${newer} games since; the in-game replay list keeps about 50, so save the code soon.` : "";
+  if (st.state === "live") return `Watchable until the next patch that wipes replays.${list}`;
+  return `Review by ${fmtDateTime(st.at, tz)}${st.patch ? `, when ${patchName(st.patch)}${st.patch.confirmed ? "" : " is expected to"} wipe${st.patch.confirmed ? "s" : ""} replays` : ""}.${list}`;
+}
+
+// A status tag for games still to review: wiped, or a wipe within a week.
+export function replayTag(st, tz, nowMs = Date.now()) {
+  if (!st) return "";
+  if (st.state === "wiped") return html`<span class="tag" title="A patch wiped this replay">replay wiped</span>`;
+  if (st.state === "due" && Date.parse(st.at) - nowMs < 7 * DAY) {
+    return html`<span class="tag late" title="${replayLine(st, tz)}">review by ${fmtDate(st.at, tz).replace(/ \d{4}$/, "")}</span>`;
+  }
+  return "";
+}
+
+// The notice over the review queue and the games list.
+export function wipeNotice(next, live, tz) {
+  if (!next || !live) return "";
+  return html`<div class="notice due" role="status">${wipeSentence(next, tz)} ${live === 1 ? "1 game to review is" : `${live} games to review are`} still watchable until then.</div>`;
+}
+
+function patchForm(ctx, p, errors) {
+  const tz = ctx.user.tz;
+  const v = p ?? { wipes_replays: 1, confirmed: 1 };
+  const action = p?.id ? `/reference/patches/${p.id}/edit` : "/reference/patches";
+  return html`<form class="panel" id="patch-form" method="post" action="${action}">
+  <div class="panel-h"><h2>${p?.id ? `Edit ${p.version ?? "patch"}` : "Add a patch"}</h2><span class="aside">Only you can change this list.</span></div>
+  ${errorBox(errors)}
+  <div class="row" style="gap:16px;align-items:flex-end">
+    <label class="fields">Released<input class="inp mono" type="datetime-local" name="released_at" value="${v.released_local ?? toLocalInput(v.released_at, tz)}" required></label>
+    <label class="fields">What it is<input class="inp" name="title" value="${v.title ?? ""}" placeholder="Season 6, Hotfix" maxlength="60" autocomplete="off"></label>
+  </div>
+  <label class="opt"><input type="checkbox" name="wipes_replays" value="1"${v.wipes_replays ? raw(" checked") : ""}><span><b>Wipes replays</b><span class="small muted">Codes from before it stop working. Season launches and full patches do; most hotfixes say codes are still available.</span></span></label>
+  <label class="opt"><input type="checkbox" name="confirmed" value="1"${v.confirmed ? raw(" checked") : ""}><span><b>Confirmed</b><span class="small muted">Leave off for an expected date (a battle pass timer, a rumored patch). Expected wipes still set review-by dates, marked expected.</span></span></label>
+  <label class="fields">What the notes say about replays<input class="inp" name="replay_note" value="${v.replay_note ?? ""}" placeholder="Replay codes have been wiped." maxlength="300" autocomplete="off"></label>
+  <label class="fields">Source<input class="inp" type="url" name="source_url" value="${v.source_url ?? ""}" placeholder="https://overwatch.blizzard.com/en-us/news/patch-notes/" autocomplete="off"></label>
+  <div class="row" style="gap:10px"><button class="primary">${p?.id ? "Save patch" : "Add patch"}</button>${p?.id ? html`<a class="btn" href="/reference/patches">Cancel</a>` : ""}</div>
+</form>
+${p?.id ? html`<form method="post" action="/reference/patches/${p.id}/delete" class="row"><button class="btn danger">Delete this patch</button><span class="small faint">Games' review-by dates are worked out again.</span></form>` : ""}`;
+}
+
+export async function list(ctx, { errors = [], draft = null, status = 200 } = {}) {
+  const tz = ctx.user?.tz ?? "UTC";
+  const patches = await listPatches(ctx.db, ctx.game.id);
+  const editing = ctx.params.id ? patches.find((p) => p.id === ctx.params.id) : null;
+  if (ctx.params.id && !editing) throw new HttpError(404, "No such patch.");
+  const next = nextWipe(patches);
+  const owner = ctx.signedIn;
+  const post = (path, label) => html`<form method="post" action="${path}"><button class="btn sm">${label}</button></form>`;
+  const policy = ctx.game.replay_policy;
+  const body = html`${refTabs(ctx.url.pathname)}
+<p class="sub" style="margin:0">${policy === "patch_wipe"
+    ? "Replay codes work until a patch wipes them, and a wipe also empties the in-game replay list. This list sets the review-by date on every game."
+    : policy === "ttl_days" ? `Replays in ${ctx.game.name} last ${ctx.game.replay_ttl_days} days, whatever the patch.` : `${ctx.game.name} replays don't expire on a schedule this site tracks.`}</p>
+${next ? html`<div class="notice due" role="status">${wipeSentence(next, tz)}</div>` : ""}
+${patches.length ? html`<section class="panel"><table class="patches">
+<thead><tr><th>Released</th><th>Patch</th><th>Replays</th><th>What the notes say</th>${owner ? html`<th></th>` : ""}</tr></thead>
+<tbody>${patches.map((p) => html`<tr>
+  <td class="num">${fmtDate(p.released_at, tz)}${p.confirmed ? "" : html` <span class="tag late">${Date.parse(p.released_at) > Date.now() ? "expected" : "unconfirmed"}</span>`}</td>
+  <td>${p.title ?? html`<span class="faint">patch</span>`}</td>
+  <td>${p.wipes_replays ? html`<span class="tag bad">wiped</span>` : html`<span class="tag">kept</span>`}</td>
+  <td class="small muted">${p.replay_note ?? ""}${p.source_url ? html` <a href="${p.source_url}" rel="noopener">source</a>` : ""}</td>
+  ${owner ? html`<td class="r"><div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${p.confirmed ? "" : post(`/reference/patches/${p.id}/confirm`, "Confirm")}<a class="btn sm" href="/reference/patches/${p.id}/edit#patch-form">Edit</a></div></td>` : ""}
+</tr>`)}</tbody></table></section>` : html`<div class="empty">No patches recorded yet.</div>`}
+${owner ? patchForm(ctx, draft ?? editing, errors) : ""}
+<p class="sub">Checked every 3 hours against ${html`<a href="https://overwatch.blizzard.com/en-us/news/patch-notes/" rel="noopener">Blizzard's patch notes</a>`}. A patch whose notes don't mention replays is recorded as a wipe and marked unconfirmed until checked.</p>`;
+  return page(ctx, { title: "Patches · Reference", heading: "Patches", eyebrow: `${ctx.game.name} · reference`, body, status });
+}
+
+export async function save(ctx) {
+  const id = ctx.params.id ?? null;
+  if (id && !(await getPatch(ctx.db, ctx.game.id, id))) throw new HttpError(404, "No such patch.");
+  const f = await readForm(ctx.request);
+  const tz = ctx.user.tz;
+  const local = f.get("released_at") ?? "";
+  const released_at = fromLocalInput(local, tz);
+  const url = (f.get("source_url") ?? "").trim();
+  const p = {
+    id,
+    released_local: local,
+    released_at,
+    version: released_at ? toLocalInput(released_at, "America/Los_Angeles").slice(0, 10) : null,
+    title: (f.get("title") ?? "").trim() || null,
+    wipes_replays: f.get("wipes_replays") === "1" ? 1 : 0,
+    confirmed: f.get("confirmed") === "1" ? 1 : 0,
+    replay_note: (f.get("replay_note") ?? "").trim() || null,
+    source_url: url || null,
+  };
+  const errors = [];
+  if (!released_at) errors.push("Give the release date and time.");
+  if (url && !/^https:\/\/\S+$/.test(url)) errors.push("The source has to be an https link.");
+  if (!errors.length) {
+    const clash = (await listPatches(ctx.db, ctx.game.id)).find((x) => x.version === p.version && x.id !== id);
+    if (clash) errors.push(`There's already a patch on ${p.version}. Edit that one instead.`);
+  }
+  if (errors.length) return list(ctx, { errors, draft: p, status: 400 });
+  await savePatch(ctx.db, ctx.game.id, p, id);
+  return redirect("/reference/patches");
+}
+
+export async function confirm(ctx) {
+  if (!(await getPatch(ctx.db, ctx.game.id, ctx.params.id))) throw new HttpError(404, "No such patch.");
+  await confirmPatch(ctx.db, ctx.game.id, ctx.params.id);
+  return redirect("/reference/patches");
+}
+
+export async function remove(ctx) {
+  if (!(await getPatch(ctx.db, ctx.game.id, ctx.params.id))) throw new HttpError(404, "No such patch.");
+  await deletePatch(ctx.db, ctx.game.id, ctx.params.id);
+  return redirect("/reference/patches");
+}

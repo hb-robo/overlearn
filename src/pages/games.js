@@ -1,7 +1,9 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, redirect } from "../lib/http.js";
-import { fmtDate, fmtDateTime, fmtPlayed } from "../lib/time.js";
-import { deleteMatch, FILTERS, getMatch, listMatches, replayDeadline } from "../data/matches.js";
+import { fmtDateTime, fmtPlayed } from "../lib/time.js";
+import { deleteMatch, FILTERS, getMatch, listMatches } from "../data/matches.js";
+import { listPatches, liveToReviewCount, newerGames, nextWipe, replayState } from "../data/patches.js";
+import { replayLine, replayTag, wipeNotice } from "./patches.js";
 import { cueSentence, gradeTag, lessonSummary } from "./cue-bits.js";
 import { heroName, meter, page, partTags } from "./layout.js";
 
@@ -20,11 +22,15 @@ export const gamesTable = (rows) => html`<table class="games">
   <td><div class="tag-stack">${g.tags}</div></td>
 </tr>`)}</tbody></table>`;
 
-function statusTags(m) {
+// st: the game's replay state (src/data/patches.js); its tag shows only
+// while the game still needs reviewing.
+function statusTags(m, st = null, tz = "UTC") {
+  const open = !m.reviewed_at || m.open_gaps > 0;
   return [
     m.source === "owdb" && html`<span class="tag">imported</span>`,
     m.reviewed_at && !(m.open_gaps > 0) ? html`<span class="tag good">reviewed</span>` : html`<span class="tag accent">to review</span>`,
     m.open_gaps > 0 && html`<span class="tag bad">owes ${m.open_gaps} grade${m.open_gaps > 1 ? "s" : ""}</span>`,
+    open && replayTag(st, tz),
   ].filter(Boolean);
 }
 
@@ -37,8 +43,13 @@ export async function section(ctx) {
   const before = ctx.url.searchParams.get("before");
   const ref = await ctx.ref();
   const { rows, more } = await listMatches(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, filter, before });
+  const patches = await listPatches(ctx.db, ctx.game.id);
+  const next = nextWipe(patches);
+  const live = next && (filter === "all" || filter === "to_review" || filter === "owes_grades") && !before
+    ? await liveToReviewCount(ctx.db, ctx.game, ctx.user.id, patches, FILTERS.to_review) : 0;
   const tz = ctx.user.tz;
   const body = html`
+${wipeNotice(next, live, tz)}
 <div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "owes_grades")).map(([k, label]) => html`<a href="/profile?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>
 ${rows.length ? html`<table>
 ${gamesTable(rows.map((m) => ({
@@ -47,7 +58,7 @@ ${gamesTable(rows.map((m) => ({
     map: ref.name(m.map_id),
     mode: ref.name(m.mode_id),
     heroes: m.heroes.map((h) => ({ name: heroName(ref, h.hero_id), parts: partTags(ref, h.parts), counts: h.total != null ? `${h.correct}/${h.total}` : null })),
-    tags: statusTags(m),
+    tags: statusTags(m, replayState(ctx.game, patches, m), tz),
   })))}` : html`<div class="empty">No games here.</div>`}
 ${more && html`<a class="small" href="/profile?f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
   return { body, stat: "newest first" };
@@ -63,21 +74,20 @@ export async function show(ctx) {
   const m = await loadMatch(ctx);
   const ref = await ctx.ref();
   const tz = ctx.user.tz;
-  const deadline = await replayDeadline(ctx.db, ctx.game, m);
+  const st = replayState(ctx.game, await listPatches(ctx.db, ctx.game.id), m);
+  const line = replayLine(st, tz, { hasCode: !!m.replay_code, newer: st?.state === "wiped" ? 0 : await newerGames(ctx.db, m) });
   m.open_gaps = m.gaps.filter((g) => !g.closed).length;
   const allies = m.others.filter((o) => o.side === "ally");
   const enemies = m.others.filter((o) => o.side === "enemy");
   const side = (list) => (list.length ? html`<div class="herolist">${list.map((o) => heroName(ref, o.hero_id))}</div>` : html`<span class="faint">not logged</span>`);
   const body = html`
 <div class="narrow">
-<div class="row small muted"><span><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${queueLine(ref, m)}</span> ${statusTags(m)}</div>
+<div class="row small muted"><span><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${queueLine(ref, m)}</span> ${statusTags(m, st, tz)}</div>
 <div class="grid2">
   <section class="panel"><dl class="kv">
     ${ctx.user.track_results && m.result ? html`<dt>Result</dt><dd>${m.result}</dd>` : ""}
     ${m.stack_size && html`<dt>Stack</dt><dd>${m.stack_size === 1 ? "solo" : m.stack_size}</dd>`}
-    <dt>Replay</dt><dd>${m.replay_code ? html`<span class="mono">${m.replay_code}</span> <span class="faint small">${
-      !deadline ? "" : deadline.at == null ? "valid until the next wiping patch" : Date.parse(deadline.at) < Date.now() ? `expired ${fmtDate(deadline.at, tz)}` : `valid until ${fmtDate(deadline.at, tz)}`
-    }</span>` : html`<span class="faint">none</span>`}</dd>
+    <dt>Replay</dt><dd>${m.replay_code ? html`<span class="mono">${m.replay_code}</span> <br>` : html`<span class="faint">no code saved</span><br>`}<span class="faint small">${line}</span></dd>
     ${m.reviewed_at && html`<dt>Reviewed</dt><dd>${fmtDateTime(m.reviewed_at, tz)}</dd>`}
   </dl></section>
   <section class="panel"><dl class="kv"><dt>With</dt><dd>${side(allies)}</dd><dt>Against</dt><dd>${side(enemies)}</dd></dl></section>

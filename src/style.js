@@ -71,6 +71,7 @@ h2 .aside, .aside { font: 400 13px var(--sans); letter-spacing: 0; text-transfor
 .empty { padding: 28px; text-align: center; color: var(--faint); background: var(--panel); border: 1px dashed var(--line-2); border-radius: 6px; }
 .notice { padding: 12px 14px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; font-size: 14px; color: var(--muted); }
 .notice.ok { color: var(--good); border-color: #3c5a4c; }
+.notice.due { color: var(--late); border-color: #5a4a3c; }
 .error { padding: 12px 14px; background: var(--bg); border: 1px solid var(--err); border-radius: 4px; color: var(--err); font-size: 14px; }
 .error ul { margin: 0; padding-left: 18px; }
 .callout { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--panel); border-radius: 6px; }
@@ -480,6 +481,8 @@ form.review { display: flex; flex-direction: column; gap: 18px; }
 .rv-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
 .rv-code { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
 .rv-code input { width: 130px; height: 38px; }
+.rv-codebox { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 360px; text-align: right; }
+.rv-due { color: var(--late); }
 .rv-cols { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
 .rv-main { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
 .rv-side { flex: 1 1 240px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 16px; }

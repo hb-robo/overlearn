@@ -9,8 +9,10 @@ const TABS = [
   ["/reference/heroes", "Heroes"],
   ["/reference/maps", "Maps"],
   ["/reference/modes", "Modes and formats"],
+  ["/reference/patches", "Patches"],
 ];
-const tabs = (path) => html`<div class="tabs">${TABS.map(([href, label]) => html`<a href="${href}"${href === path ? raw(' class="on"') : ""}>${label}</a>`)}</div>`;
+export const refTabs = (path) => tabs(path);
+const tabs = (path) => html`<div class="tabs">${TABS.map(([href, label]) => html`<a href="${href}"${path.startsWith(href) ? raw(' class="on"') : ""}>${label}</a>`)}</div>`;
 
 function shell(ctx, title, body) {
   return page(ctx, {
