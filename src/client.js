@@ -504,7 +504,9 @@ export function client() {
       const has = form.querySelector("[data-sharpen-has]");
       const none = form.querySelector("[data-sharpen-none]");
       if (has) has.hidden = !any;
-      if (none) none.hidden = any;
+      for (const g of gaps) g.hidden = g.dataset.gap !== value;
+      const k0 = panel.querySelector(".pq-k");
+      if (k0) k0.hidden = !any;
     }
     form.addEventListener("change", (e) => {
       const row = e.target.closest("[data-cue-row]");
@@ -560,7 +562,7 @@ export function client() {
       set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} },
     };
     const goals = [...panel.querySelectorAll(".pq-goal")];
-    const none = panel.querySelector("[data-pq-none]");
+    const gaps = [...panel.querySelectorAll("[data-gap]")];
     const radios = [...panel.querySelectorAll("input[name=pq_hero]")];
     function show(value) {
       for (const r of radios) r.closest("label").classList.toggle("on", r.value === value);
@@ -570,7 +572,9 @@ export function client() {
         g.hidden = !on;
         any = any || on;
       }
-      if (none) none.hidden = any;
+      for (const g of gaps) g.hidden = g.dataset.gap !== value;
+      const k0 = panel.querySelector(".pq-k");
+      if (k0) k0.hidden = !any;
       const k = panel.querySelector(".pq-k");
       if (k) k.textContent = goals.filter((g) => !g.hidden).length > 1 ? "Goals" : "Goal";
     }

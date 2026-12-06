@@ -76,8 +76,9 @@ export async function goalsForPicking(db, userId, gameId) {
 
 // What the pre-queue panel on /log needs: active goals with their counts
 // over the last few counted games, and the heroes played most recently
-// (plus any hero an active goal names) for the "Playing" picker.
+// in the last RECENT_DAYS days for the "Playing" picker, most recent first.
 export const PREQUEUE_GAMES = 5;
+export const RECENT_DAYS = 30;
 export async function preQueue(db, userId, gameId) {
   const [goals, heroes] = await db.batch([
     db
@@ -97,10 +98,10 @@ export async function preQueue(db, userId, gameId) {
       .prepare(
         `SELECT mh.hero_id, MAX(m.played_at) AS last
          FROM match_heroes mh JOIN matches m ON m.id = mh.match_id
-         WHERE m.user_id = ? AND m.game_id = ?
-         GROUP BY mh.hero_id ORDER BY last DESC LIMIT 4`,
+         WHERE m.user_id = ? AND m.game_id = ? AND m.played_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)
+         GROUP BY mh.hero_id ORDER BY last DESC`,
       )
-      .bind(userId, gameId),
+      .bind(userId, gameId, `-${RECENT_DAYS} days`),
   ]);
   return { goals: goals.results, recentHeroes: heroes.results.map((h) => h.hero_id) };
 }
