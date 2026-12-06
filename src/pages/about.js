@@ -3,8 +3,8 @@
 // link in SOURCES was checked to resolve to the paper (or its record) when
 // it was added; keep it that way when adding one.
 import { html, raw } from "../lib/html.js";
-import { GRADE_ICONS } from "../icons.js";
-import { meter, page } from "./layout.js";
+import { GRADE_ICONS, ROLE_ICONS } from "../icons.js";
+import { mapThumb, meter, modeIcon, page, portrait, tok } from "./layout.js";
 
 // key -> citation. url is a DOI or a stable record (PubMed, publisher,
 // university repository). A source without a url is cited, not linked.
@@ -164,8 +164,43 @@ async function firstRun(ctx) {
 </section>`;
 }
 
+// Game art for the examples, through the same helpers the app uses. With no
+// game seeded (or a slug missing) each helper returns "" and the example
+// still reads as text.
+function homeArt(ref) {
+  const id = (list, slug) => list?.find((x) => x.slug === slug)?.id;
+  const face = (slug, cls = "") => (ref ? portrait(ref, id(ref.heroes, slug), cls) : "");
+  const map = (slug, cls = "") => (ref ? mapThumb(ref, id(ref.maps, slug), cls) : "");
+  const mode = (slug) => (ref ? modeIcon(ref, id(ref.modes, slug)) : "");
+  return { face, map, mode };
+}
+
+// "Any hero": the three role icons in a portrait-sized square.
+const anyHero = html`<span class="portrait any-sq" aria-hidden="true">${raw(ROLE_ICONS.tank + ROLE_ICONS.damage + ROLE_ICONS.support)}</span>`;
+
+// A small example under each step, built from the app's own pieces.
+function stepDemos(art) {
+  const grade = (g, label, on) => html`<span class="hd-grade gr-${g}${on ? " on" : ""}" title="${label}">${raw(GRADE_ICONS[g])}</span>`;
+  return [
+    html`<div class="hd">
+  <span class="hd-goal">${anyHero}<span><span class="hd-k goal">Goal on any hero</span><span class="hd-t">Get to cover before every reload</span></span></span>
+</div>`,
+    html`<div class="hd hd-game">
+  <span class="hd-map">${art.map("circuit-royal", "lg")}<span><b>Circuit Royal</b><span class="tiny muted">${art.mode("escort")}Escort · Competitive</span></span></span>
+  <span class="hd-heroes"><span class="hd-hero">${art.face("ana", "sm")}Ana <span class="ptag">ATT</span></span><span class="hd-hero">${art.face("kiriko", "sm")}Kiriko <span class="ptag">DEF</span></span></span>
+</div>`,
+    html`<div class="hd">
+  <span class="small">${meter(14, 20, 80)}</span>
+  <span class="hd-cue"><span class="k">If</span><span>${tok(art.face("ana", "xxs"), "As Ana")}, with ${tok(art.face("genji", "xxs"), "Genji")}</span></span>
+  <span class="hd-grades" aria-label="Grades: missed, late, applied, automatic">${grade("missed", "Missed")}${grade("late", "Late")}${grade("applied", "Applied", true)}${grade("automatic", "Automatic")}</span>
+</div>`,
+  ];
+}
+
 export async function home(ctx) {
   const first = await firstRun(ctx);
+  const art = homeArt(!first && ctx.ref ? await ctx.ref() : null);
+  const demos = stepDemos(art);
   const gone = !ctx.signedIn && ctx.url.searchParams.has("deleted") && html`<div class="notice ok" role="status">Your account and everything on it were deleted.</div>`;
   const body = html`${gone}${first ?? html`
 <section class="home-hero">
@@ -179,17 +214,23 @@ export async function home(ctx) {
   </div>
   <aside class="hero-card" aria-label="Example: the goals you take into a match">
     <div class="hc-h"><span class="eyebrow">Before you queue</span><span class="small faint">Any hero</span></div>
-    <div class="hc-item goal">
-      <span class="hc-k">Goal on Ana</span>
-      <span class="hc-t">Sleep only a dive or an ultimate</span>
-      <div class="small">${meter(9, 15, 70)}</div>
-      <span class="tiny faint">last 3 games · used instead of the other goal when you play Ana</span>
+    <div class="hc-item goal hc-face">
+      ${art.face("ana") || html`<span class="portrait empty" aria-hidden="true"></span>`}
+      <div>
+        <span class="hc-k">Goal on Ana</span>
+        <span class="hc-t">Sleep only a dive or an ultimate</span>
+        <div class="small">${meter(9, 15, 70)}</div>
+        <span class="tiny faint">last 3 games · used instead of the other goal when you play Ana</span>
+      </div>
     </div>
-    <div class="hc-item goal">
-      <span class="hc-k">Goal on any hero</span>
-      <span class="hc-t">Get to cover before every reload</span>
-      <div class="small">${meter(14, 20, 80)}</div>
-      <span class="tiny faint">last 5 games</span>
+    <div class="hc-item goal hc-face">
+      ${anyHero}
+      <div>
+        <span class="hc-k">Goal on any hero</span>
+        <span class="hc-t">Get to cover before every reload</span>
+        <div class="small">${meter(14, 20, 80)}</div>
+        <span class="tiny faint">last 5 games</span>
+      </div>
     </div>
     <p class="small muted" style="margin:0;padding-top:12px;border-top:1px solid var(--line)">Your cues stay out of sight here. The game brings them up, and you grade them in the replay.</p>
   </aside>
@@ -201,6 +242,7 @@ export async function home(ctx) {
     <span class="step-k"><i>${i + 1}</i>${when}</span>
     <h3>${t}</h3>
     <p>${d}</p>
+    ${demos[i]}
   </li>`)}</ol>
   <p class="home-note">Then do it again. Getting something right once is where practice starts. Overlearn keeps a lesson in front of you until you've done it without thinking on <b>three different days</b>, then brings it back less and less often.</p>
 </section>
@@ -222,7 +264,7 @@ export async function home(ctx) {
       <p>An if-then reminder saved from a past game. The if is where it applies: your hero, a map, an ally or an enemy. The then is what to watch for and what to do. It only comes up in matches where that context is there, and you note each time whether it happened.</p>
       <div class="demo">
         <span class="eyebrow">Example</span>
-        <div class="cue-demo"><span class="k">If</span><span>As Ana, with Genji</span></div>
+        <div class="cue-demo"><span class="k">If</span><span>${tok(art.face("ana", "xxs"), "As Ana")}, with ${tok(art.face("genji", "xxs"), "Genji")}</span></div>
         <div class="cue-demo"><span class="k">Then</span><span>save Nano for his Dragonblade</span></div>
       </div>
     </div>
