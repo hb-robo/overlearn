@@ -1,11 +1,12 @@
-// The Overlearn mark: an O with a bar over it (Ō, "over"). This file is the
+// The Overlearn mark: an O (for Over) with a tick that breaks out of it at
+// the upper right, past the ring: practice past correct. This file is the
 // source for the favicon, app icons and link-preview images, which
 // scripts/build-brand.mjs renders into public/. Change the mark here, then
 // run `npm run brand` and commit what it writes.
 //
-// Drawn on a 64x64 grid. The O is the text color, the bar is the amber
+// Drawn on a 64x64 grid. The ring is the text color, the tick is the amber
 // accent; on a tile they sit on --panel.
-export const MARK_PATHS = `<rect x="13" y="7" width="38" height="7" rx="3.5" fill="#F2A541"/><rect x="15.5" y="21.5" width="33" height="35" rx="13" fill="none" stroke="#E8E6E1" stroke-width="7.5"/>`;
+export const MARK_PATHS = `<path d="M46 20 A20 20 0 1 0 50 34" fill="none" stroke="#E8E6E1" stroke-width="6.5" stroke-linecap="round"/><path d="M21 33 L30 42 L57 12" fill="none" stroke="#F2A541" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`;
 
 // Bare mark, for the top bar (sits on the page background).
 export const MARK_SVG = `<svg class="mark" viewBox="0 0 64 64" aria-hidden="true">${MARK_PATHS}</svg>`;
