@@ -152,10 +152,10 @@ export function home(ctx) {
     </div>
     <div class="panel unit">
       <div class="panel-h"><span class="num-tag">CUE</span><h2>If-then plan</h2></div>
-      <div class="cue-demo"><span class="k">If</span><span>the enemy uses their engage cooldown on a teammate</span></div>
-      <div class="cue-demo"><span class="k">Then</span><span>I turn and cover that teammate before I trade damage</span></div>
-      <div class="row tiny muted"><span class="tag">scope: enemy</span><span class="tag">learning · every game in scope</span></div>
-      <p class="sub">A cue names a situation the game hands you and the response you want. It's scoped to you, a map, part of a map, an ally or an enemy, so it only comes up where it applies. A lesson with no trigger, something you could do any time, becomes a goal instead.</p>
+      <div class="cue-demo"><span class="k">If</span><span>As Ana, vs. Winston</span></div>
+      <div class="cue-demo"><span class="k">Then</span><span>hold sleep until he commits bubble when he jumps the backline</span></div>
+      <div class="row tiny muted"><span class="tag">scope: hero + enemy</span><span class="tag">learning · every game in scope</span></div>
+      <p class="sub">A cue's if is the context you pick: your hero, a map or part of one, an ally, an enemy. It only comes up in games where that context was there. The then says what to watch for and what to do about it. A lesson with no trigger, something you could do any time, becomes a goal instead.</p>
     </div>
   </div>
   <div class="panel grades-row">

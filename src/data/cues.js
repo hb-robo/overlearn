@@ -17,6 +17,8 @@ export async function listCues(db, userId, gameId, { state = null, archived = fa
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade != 'not_seen') AS seen,
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'automatic') AS automatic,
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'missed') AS missed,
+         (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'late') AS late,
+         (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'applied') AS applied,
          (SELECT COUNT(*) FROM cue_grade_gaps x WHERE x.cue_id = c.id
             AND NOT EXISTS (SELECT 1 FROM cue_grades g WHERE g.cue_id = x.cue_id AND g.match_id = x.match_id)) AS open_gaps
        FROM cues c

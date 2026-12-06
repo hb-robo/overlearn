@@ -368,6 +368,31 @@ export function client() {
     syncParts();
   }
 
+  // New/edit cue: the If is the picked scope, read back as one sentence the
+  // way scopePhrase writes it ("As Ana, vs. Winston, hold sleep until…").
+  function setupCueForm(form) {
+    const out = form.querySelector("[data-cue-preview]");
+    if (!out) return;
+    const pick = (n) => {
+      const el = form.querySelector(`select[name=${n}]`);
+      if (!el || !el.value) return "";
+      return el.selectedOptions[0].textContent.replace(/ \((role|group)\)$/, "").replace(/^[^:]+: /, "");
+    };
+    const sync = () => {
+      const legacy = form.querySelector("textarea[name=legacy_if]");
+      const then = form.querySelector("textarea[name=then_text]").value.trim().replace(/[.\s]+$/, "");
+      const map = pick("map_id");
+      const part = map && pick("part_id");
+      const bits = [pick("me_ref") && `as ${pick("me_ref")}`, map && `on ${map}${part ? ` (${part})` : ""}`, pick("ally_ref") && `with ${pick("ally_ref")}`, pick("enemy_ref") && `vs. ${pick("enemy_ref")}`].filter(Boolean).join(", ");
+      const old = legacy && legacy.value.trim();
+      const ifText = old ? `If ${old}, then` : bits ? bits[0].toUpperCase() + bits.slice(1) + "," : "…,";
+      out.textContent = `${ifText} ${then || "…"}.`;
+    };
+    form.addEventListener("input", sync);
+    form.addEventListener("change", sync);
+    sync();
+  }
+
   function setupReview(form) {
     const finish = form.querySelector("[data-finish]");
     const hint = form.querySelector("[data-finish-hint]");
@@ -499,8 +524,9 @@ export function client() {
       const enemy = val("if_enemy");
       const thenEl = form.querySelector("input[name=then]");
       const then = thenEl ? thenEl.value.trim() : "";
-      const bits = [me && `I'm ${me}`, map && `${map}${part ? " " + part : ""}`, ally, enemy].filter(Boolean);
-      if (preview) preview.textContent = `If ${bits.join(" ") || "…"}, then ${then || "…"}.`;
+      // Matches scopePhrase on the server: "As Ana, on Busan (Attack), vs. Winston".
+      const bits = [me && `as ${me}`, map && `${map}${part ? ` (${part})` : ""}`, ally, enemy && enemy.replace(/^vs /, "vs. ")].filter(Boolean).join(", ");
+      if (preview) preview.textContent = `${bits ? bits[0].toUpperCase() + bits.slice(1) : "…"}, ${then || "…"}.`;
       // Only the hero set: no trigger the game hands you, so it saves as a goal.
       const asGoal = !!(me && !map && !part && !ally && !enemy);
       if (nudge) nudge.hidden = !asGoal;
@@ -528,6 +554,8 @@ export function client() {
   ready(() => {
     const data = document.getElementById("ref-data");
     const ref = data ? JSON.parse(data.textContent) : { heroes: [], maps: [] };
+    const cueForm = document.querySelector("form[data-cue-form]");
+    if (cueForm) setupCueForm(cueForm);
     const log = document.querySelector("form[data-log]");
     if (log) setupLog(log, ref);
     const review = document.querySelector("form[data-review]");

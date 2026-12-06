@@ -4,8 +4,24 @@ import { fmtDate, fmtDateTime } from "../lib/time.js";
 import { cueHistory, getCue, listCues, saveCue, STATES } from "../data/cues.js";
 import { owedAfterWidening } from "../data/matches.js";
 import { scopeOptions } from "../data/ref.js";
-import { cueScope, cueText, gradeTag, stateTag } from "./cue-bits.js";
+import { cueScope, cueSentence, gradeBar, gradeTag, ifParts, scopePhrase, stateTag } from "./cue-bits.js";
 import { errorBox, page } from "./layout.js";
+
+// When a cue comes up next: learning cues come up every game in scope.
+export const nextLabel = (c, tz) =>
+  c.state === "suggested" ? html`<span class="tag info">suggested</span>` : c.state === "learning" ? "every game" : c.due_at ? fmtDate(c.due_at, tz) : "—";
+
+// If and Then as their own columns, the grade split as one bar, and when
+// it comes up next. Scope, state and full history are on the cue's page.
+// Also used by the example profile, whose rows have no href.
+export const cuesTable = (cues) => html`<table class="cues">
+<thead><tr><th>If</th><th>Then</th><th style="width:150px">Grades</th><th>Next</th></tr></thead>
+<tbody>${cues.map((c) => html`<tr${c.href ? raw(' class="rowlink"') : ""}>
+  <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if.scope}</a>` : c.if.scope}${c.if.extra ? html`<span class="if-extra">${c.if.extra}</span>` : ""}</td>
+  <td class="then">${c.then_text}</td>
+  <td>${gradeBar(c)}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
+  <td class="num muted nowrap">${c.next}</td>
+</tr>`)}</tbody></table>`;
 
 // The Cues tab of the profile.
 export async function section(ctx) {
@@ -22,15 +38,7 @@ export async function section(ctx) {
   ${tab("/profile/cues?archived=1", "Archived", archived)}
 </div>${ctx.signedIn && html`<a class="btn" href="/cues/new">New cue</a>`}</div>
 <p class="sub">If-then checks that come up by hero, map and matchup.</p>
-${cues.length ? html`<table>
-<thead><tr><th>Cue</th><th>When</th><th>State</th><th class="r">Seen</th><th class="r">Auto</th><th class="r">Missed</th><th>Due</th></tr></thead>
-<tbody>${cues.map((c) => html`<tr>
-  <td><a href="/cues/${c.id}" style="text-decoration:none">${cueText(c)}</a></td>
-  <td class="muted">${cueScope(ref, c)}</td>
-  <td>${stateTag(c.state)}${c.open_gaps > 0 ? html` <span class="tag bad">owes ${c.open_gaps}</span>` : ""}</td>
-  <td class="r num">${c.seen}</td><td class="r num">${c.automatic}</td><td class="r num">${c.missed}</td>
-  <td class="num muted">${c.state === "learning" ? "every game" : fmtDate(c.due_at, ctx.user.tz)}</td>
-</tr>`)}</tbody></table>` : html`<div class="empty">No cues here.</div>`}`;
+${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: `/cues/${c.id}`, next: nextLabel(c, ctx.user.tz) }))) : html`<div class="empty">No cues here.</div>`}`;
   return { body };
 }
 
@@ -46,17 +54,24 @@ export async function show(ctx) {
   const h = await cueHistory(ctx.db, c.id);
   const tz = ctx.user.tz;
   const owed = Number(ctx.url.searchParams.get("owed")) || 0;
+  const counts = {};
+  for (const g of h.grades) counts[g.grade] = (counts[g.grade] ?? 0) + 1;
+  const recent = h.grades.filter((g) => g.grade !== "not_seen").slice(0, 12).reverse();
   const body = html`
 ${owed > 0 && html`<div class="notice" role="status">The wider scope fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} this cue a grade, listed below.</div>`}
 <p class="sub">${cueScope(ref, c)} · ${stateTag(c.state)}${c.archived_at ? html` <span class="tag">archived</span>` : ""}${c.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</p>
 <div class="grid2">
-  <section class="panel">${cueText(c)}</section>
+  <section class="panel"><dl class="kv"><dt>If</dt><dd>${ifParts(ref, c).scope}${ifParts(ref, c).extra ? html`<span class="if-extra">${ifParts(ref, c).extra}</span>` : ""}</dd><dt>Then</dt><dd>${c.then_text}</dd></dl></section>
   <section class="panel"><dl class="kv">
     <dt>Due</dt><dd class="num">${c.state === "learning" ? "every game in scope" : c.due_at ? fmtDate(c.due_at, tz) : "—"}</dd>
     <dt>Interval</dt><dd class="num">${c.interval_days} days</dd>
     <dt>Automatic streak</dt><dd class="num">${c.automatic_streak} of 3</dd>
   </dl></section>
 </div>
+<section class="panel"><div class="panel-h"><h2>When it came up</h2><span class="aside">${counts.not_seen ? `${counts.not_seen} more game${counts.not_seen === 1 ? "" : "s"} in scope where it didn't come up.` : ""}</span></div>
+  ${gradeBar(counts, { legend: true })}
+  ${recent.length ? html`<div class="row small muted" style="gap:8px">Last ${recent.length}, oldest first <span class="gstrip">${recent.map((g) => html`<i class="g-${g.grade}" title="${fmtDateTime(g.played_at, tz)} · ${ref.name(g.map_id)} · ${g.grade}"></i>`)}</span></div>` : ""}
+</section>
 ${h.gaps.length ? html`<h2>Owed grades</h2><table><tbody>${h.gaps.map((g) => html`<tr>
   <td class="num"><a href="/games/${g.match_id}/review">${fmtDateTime(g.played_at, tz)}</a></td><td>${ref.name(g.map_id)}</td>
   <td class="faint">${g.reason === "widened" ? "fits the widened scope; replay still live" : g.old_status === "scheduled" ? "old tracker had graduated it" : "left blank in the old tracker"}</td></tr>`)}</tbody></table>` : ""}
@@ -81,9 +96,8 @@ function cueForm(ctx, { ref, v, errors, action, title }) {
   )}`;
   const body = html`
 ${errorBox(errors)}
-<form class="stack panel" method="post" action="${action}">
-  <label>If<textarea name="if_text" required placeholder="Orisa has javelin up">${v.if_text}</textarea></label>
-  <label>Then<textarea name="then_text" required placeholder="Wait it out behind cover before diving">${v.then_text}</textarea></label>
+<form class="stack panel" method="post" action="${action}" data-cue-form>
+  <fieldset class="if-pick"><legend>If</legend>
   <div class="row">
     <label>Playing<select name="me_ref">${options(scopeOptions(ref, "Any hero"), v.me_ref)}</select></label>
     <label>Map<select name="map_id">${options(mapOpts, v.map_id)}</select></label>
@@ -92,8 +106,12 @@ ${errorBox(errors)}
   <div class="row">
     <label>With<select name="ally_ref">${options(scopeOptions(ref, "Anyone"), v.ally_ref)}</select></label>
     <label>Against<select name="enemy_ref">${options(scopeOptions(ref, "Anyone"), v.enemy_ref)}</select></label>
-    <label>State<select name="state">${options(STATES.map((s) => ({ value: s, label: s })), v.state)}</select></label>
   </div>
+  ${v.legacy_if ? html`<label>Older if text<textarea name="legacy_if">${v.legacy_if}</textarea><span class="faint">Written before the pickers. Clear it to use the picked scope only.</span></label>` : ""}
+  </fieldset>
+  <label>Then<textarea name="then_text" required placeholder="hold sleep until he commits bubble when he jumps the backline">${v.then_text}</textarea></label>
+  <p class="cue-preview"><span class="eyebrow">Reads</span> <span data-cue-preview>${v.if_preview ?? "…"}</span></p>
+  <label>State<select name="state">${options(STATES.map((s) => ({ value: s, label: s })), v.state)}</select></label>
   <label class="check"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}> Archived</label>
   <p class="faint">State changes from grades on the next review; set it here only to correct it.</p>
   <div><button class="primary">Save</button> <a class="btn" href="${ctx.params.id ? `/cues/${ctx.params.id}` : "/profile/cues"}">Cancel</a></div>
@@ -109,6 +127,8 @@ export async function form(ctx) {
     const c = await load(ctx);
     const v = Object.fromEntries(FIELDS.map((k) => [k, c[k] ?? ""]));
     v.archived = !!c.archived_at;
+    v.legacy_if = ifParts(ref, c).extra ?? (scopePhrase(ref, c) ? "" : c.if_text ?? "");
+    v.if_preview = cueSentence(c);
     return cueForm(ctx, { ref, v, action: `/cues/${c.id}/edit`, title: "Edit cue" });
   }
   const v = Object.fromEntries(FIELDS.map((k) => [k, ""]));
@@ -122,8 +142,16 @@ export async function save(ctx) {
   const f = await readForm(ctx.request);
   const v = Object.fromEntries(FIELDS.map((k) => [k, f.get(k)]));
   v.archived = f.get("archived") === "1";
+  v.legacy_if = String(f.get("legacy_if") ?? "").trim();
+  // The If is built from the pickers, like the review builder writes it.
+  // Text typed before the pickers existed is kept until it's cleared.
+  v.if_text = v.legacy_if || scopePhrase(ref, v) || "";
   const errors = [];
-  if (!v.if_text || !v.then_text) errors.push("A cue needs both an if and a then.");
+  const context = v.map_id || v.ally_ref || v.enemy_ref;
+  if (!scopePhrase(ref, v) && !v.legacy_if) errors.push("Pick the context for this cue: a map, who you're with or who you're against.");
+  // Hero-only lessons are goals: nothing in the game triggers them.
+  else if (!ctx.params.id && !context) errors.push("A hero alone isn't a trigger the game hands you. Add a map, ally or enemy, or make it a goal instead.");
+  if (!v.then_text) errors.push("A cue needs a then.");
   const isSlot = (id) => !id || ref.heroes.some((h) => h.id === id) || ref.groups.some((g) => g.id === id);
   if (![v.me_ref, v.ally_ref, v.enemy_ref].every(isSlot)) errors.push("Unknown hero or group.");
   if (v.map_id && !ref.maps.some((m) => m.id === v.map_id)) errors.push("Unknown map.");

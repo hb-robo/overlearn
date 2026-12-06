@@ -343,4 +343,45 @@ html:not(.js) .jsonly { display: none !important; }
 .opt input { accent-color: var(--accent); width: 18px; height: 18px; margin-top: 3px; flex: none; }
 .opt b { display: block; font-weight: 600; }
 @media (max-width: 760px) { .set { grid-template-columns: minmax(0, 1fr); } .set > nav { position: static; flex-direction: row; flex-wrap: wrap; } }
+/* Games table */
+table.games td { padding-top: 12px; padding-bottom: 12px; line-height: 1.35; }
+table.games td.when { white-space: nowrap; width: 1%; }
+table.games td.when a, table.games td.when > :first-child { font: 500 14px var(--mono); }
+table.games td.when span, table.games td.map span { display: block; font: 12px var(--mono); color: var(--faint); margin-top: 2px; }
+table.games td.map { white-space: nowrap; }
+table.games td.map b { font: 600 15px var(--cond); letter-spacing: .05em; text-transform: uppercase; }
+.hero-lines { display: flex; flex-direction: column; gap: 6px; }
+.hero-lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.hero-lines .num { margin-left: 2px; }
+.tag-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+/* Cues table and grade bars: Missed, Late, Applied, Automatic. */
+table.cues td.then { color: var(--muted); }
+.if-extra { display: block; font-size: 13px; color: var(--faint); margin-top: 2px; }
+.if-pick { border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px 14px; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.if-pick legend { font: 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); padding: 0 6px; }
+.cue-preview { margin: 0; font-size: 15px; }
+.cue-preview .eyebrow { margin-right: 8px; }
+table.cues td a.stretch { color: var(--text); }
+.nowrap { white-space: nowrap; }
+.gbar-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 110px; }
+.gbar { display: flex; height: 8px; border-radius: 2px; overflow: hidden; background: var(--line); gap: 1px; }
+.gbar i { display: block; min-width: 3px; }
+.g-missed { background: var(--bad); } .g-late { background: var(--tank); } .g-applied { background: var(--accent); } .g-automatic { background: var(--good); } .g-not_seen { background: var(--line-2); }
+.glegend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); margin-top: 4px; }
+.glegend span { display: inline-flex; align-items: center; gap: 6px; }
+.glegend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.glegend b { color: var(--text); font-weight: 500; }
+.gstrip { display: inline-flex; gap: 3px; }
+.gstrip i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+@media (max-width: 600px) {
+  table.cues thead { display: none; }
+  table.cues tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
+  table.cues tr:last-child { border-bottom: 0; }
+  table.cues td { border: 0; padding: 0; }
+  table.cues td:nth-child(1), table.cues td:nth-child(2) { grid-column: 1 / -1; }
+  table.cues td:nth-child(1)::before { content: "If "; color: var(--faint); }
+  table.cues td.then::before { content: "Then "; color: var(--faint); }
+  table.cues td:nth-child(3) { margin-top: 6px; }
+  table.cues td:nth-child(4) { margin-top: 6px; text-align: right; }
+}
 `;

@@ -56,6 +56,17 @@ export function fmtDateTime(iso, tz) {
   }).format(new Date(iso));
 }
 
+// Two short lines for tables: "3 Dec" (with the year when it isn't this
+// year's) and "Thu 21:40".
+export function fmtPlayed(iso, tz, nowMs = Date.now()) {
+  if (!iso) return { day: "", time: "" };
+  const d = new Date(iso);
+  const year = (x) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric" }).format(x);
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short", ...(year(d) !== year(new Date(nowMs)) ? { year: "numeric" } : {}) }).format(d);
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
+  return { day, time };
+}
+
 export function fmtDate(iso, tz) {
   if (!iso) return "";
   return new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
