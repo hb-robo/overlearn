@@ -154,8 +154,8 @@ export function home(ctx) {
       <p>An if-then reminder saved from a past game. The if is where it applies: your hero, a map, an ally or an enemy. The then is what to watch for and what to do. It only comes up in matches where that context is there, and you note each time whether it happened.</p>
       <div class="demo">
         <span class="eyebrow">Example</span>
-        <div class="cue-demo"><span class="k">If</span><span>As Ana, vs. Genji</span></div>
-        <div class="cue-demo"><span class="k">Then</span><span>sleep his blade</span></div>
+        <div class="cue-demo"><span class="k">If</span><span>As Ana, with Genji</span></div>
+        <div class="cue-demo"><span class="k">Then</span><span>save Nano for his Dragonblade</span></div>
       </div>
     </div>
   </div>
