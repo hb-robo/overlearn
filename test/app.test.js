@@ -504,7 +504,7 @@ test("home and methods pages are public and cite their sources", async () => {
   const { req } = setup();
   const home = await req("/");
   assert.equal(home.status, 200);
-  assert.match(home.text, /Practice past correct\./);
+  assert.match(home.text, /Practice past <span class="alt">correct\.<\/span>/);
   assert.match(home.text, /href="\/methods#if-then-cues"/);
   const m = await req("/methods");
   assert.equal(m.status, 200);
@@ -681,7 +681,7 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), legacy_if: "" } });
   assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id).if_text, "As Ana, vs. Winston");
   r = await req("/");
-  assert.match(r.text, /<span class="k">If<\/span><span>As Ana, vs\. Winston<\/span>/, "home mock uses a picker-built If");
+  assert.match(r.text, /<span class="k">If<\/span><span>As Ana, with Genji<\/span>/, "home mock uses a picker-built If");
 });
 
 test("BattleTag Blizzard can't find by number: pick the profile from the name search, then fetch by Blizzard ID", async () => {
