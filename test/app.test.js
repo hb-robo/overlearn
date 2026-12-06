@@ -1357,3 +1357,41 @@ test("PILOT_SIGNUPS is off in any env served from overlearn.gg", () => {
     assert.doesNotMatch(line, /PILOT_SIGNUPS\s*=\s*"1"/, "Launching on overlearn.gg: set PILOT_SIGNUPS = \"0\" (new accounts stop getting the Pilot badge)");
   }
 });
+
+// ---------- one goal design everywhere ----------
+// Hayden (2026-12-06): the home page example, the /log panel and the goals
+// table drifted apart more than once. Goals render only from
+// src/pages/goal-bits.js; these tests fail if a page builds its own.
+
+test("goal markup lives only in goal-bits.js", async () => {
+  const { readdirSync } = await import("node:fs");
+  const dir = new URL("../src/pages/", import.meta.url);
+  const own = [/class="goal-item/, /class="gi-[kt]/, /<th>Goal<\/th>/, /Goal on /, /Every hero/, /class="(?:hc|pq)-(?:item|goal|k|t|gt)\b/];
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".js") && f !== "goal-bits.js")) {
+    const src = readFileSync(new URL(f, dir), "utf8");
+    for (const re of own) assert.doesNotMatch(src, re, `${f} builds goal markup itself (${re}); use goal-bits.js`);
+  }
+});
+
+test("the home page goal example is the /log panel, item for item", async () => {
+  const { req } = await signedIn();
+  await req("/goals/new", { method: "POST", form: { title: "Get to cover before every reload", scope: "", target_pct: "80", status: "active" } });
+  const item = (text) => {
+    const at = text.indexOf('<div class="goal-item"');
+    assert.ok(at >= 0, "a goal item is shown");
+    return text.slice(at, text.indexOf("</div>\n</div>", at));
+  };
+  // Tags and classes in order, minus the meter (its numbers differ) and
+  // the attributes that only make sense live (links, the picker's data-for).
+  const skeleton = (h) => [...h.replace(/<div class="small">[^]*?<\/div>\s*<\/div>|<div class="small">\s*<\/div>/, "").matchAll(/<(\w+)(?: class="([^"]*)")?/g)].map((m) => `${m[1] === "a" ? "span" : m[1]}.${m[2] ?? ""}`).join(" ");
+  const live = await req("/log");
+  const home = await req("/");
+  const panel = (t) => t.slice(t.indexOf('<section class="goal-panel"'));
+  assert.equal(skeleton(item(panel(home.text))), skeleton(item(panel(live.text))));
+  for (const part of ['class="gp-h"', 'class="gp-goals"', 'class="gp-foot"', "Before you queue", "Goal on any hero"]) {
+    assert.ok(home.text.includes(part) && live.text.includes(part), `${part} on both`);
+  }
+  const table = (await req("/profile/goals")).text;
+  assert.match(table, /class="goals-table"/);
+  assert.match(table, /portrait any-sq sm[^]*?Any hero/, "the table names and pictures the scope the same way");
+});

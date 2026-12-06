@@ -25,7 +25,7 @@ function examples(ctx, ref) {
     .filter((ex) => ex.scopeId !== null);
 }
 
-const scopeLabel = (ref, id) => (id ? `On ${ref.name(id)}` : "Every hero");
+const scopeLabel = (ref, id) => (id ? `On ${ref.name(id)}` : "Any hero");
 
 function render(ctx, { ref, v, errors = [], picked = null, status = 200 }) {
   const exs = examples(ctx, ref);
@@ -36,10 +36,10 @@ function render(ctx, { ref, v, errors = [], picked = null, status = 200 }) {
       ${errorBox(errors)}
       <label>Goal<input class="field" name="title" value="${v.title}" required maxlength="200" placeholder="What you'll do, every time it can happen"></label>
       <div class="row" style="align-items:flex-end;flex-wrap:nowrap">
-        <label class="grow">For<select class="field" name="scope">${options(scopeOptions(ref, "Every hero"), v.scope)}</select></label>
+        <label class="grow">For<select class="field" name="scope">${options(scopeOptions(ref, "Any hero"), v.scope)}</select></label>
         <label>Target %<input class="field" type="number" name="target_pct" min="1" max="100" value="${v.target_pct}" required style="width:110px"></label>
       </div>
-      <span class="small faint">Every hero, a role, one of your hero groups, or one hero.</span>
+      <span class="small faint">Any hero, a role, one of your hero groups, or one hero.</span>
       <label>Counts as correct when<textarea class="field" name="success_text" rows="2">${v.success_text}</textarea></label>
       <label>Counts as a miss when<textarea class="field" name="failure_text" rows="2">${v.failure_text}</textarea></label>
       <div class="row" style="gap:16px"><button class="btn big">Start with this goal</button></div>

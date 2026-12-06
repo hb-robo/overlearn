@@ -11,7 +11,7 @@ import { listPatches, liveToReviewCount, nextWipe, replayState } from "../data/p
 import { replayTag, wipeNotice } from "./patches.js";
 import { errorBox, heroName, mapThumb, page, partTag, partTags, portrait } from "./layout.js";
 import { CONTROL, isSpike, moodGrid, moodText, parseMood } from "./mood.js";
-import { preQueuePanel } from "./prequeue.js";
+import { goalPanel } from "./goal-bits.js";
 
 const QUEUES = [
   { value: "competitive", label: "Competitive" },
@@ -208,7 +208,7 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
     heading: editing ? "Edit game" : "Log a match",
     actions,
     status: errors.length ? 400 : 200,
-    body: html`${prequeue && preQueuePanel(ref, prequeue)}${refData(ref)}<div class="cols">${form}${aside}</div>`,
+    body: html`${prequeue && goalPanel(ref, prequeue)}${refData(ref)}<div class="cols">${form}${aside}</div>`,
   });
 }
 

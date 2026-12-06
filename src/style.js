@@ -319,13 +319,6 @@ h1.display { font-size: clamp(40px, 7vw, 68px); line-height: 1; }
 .home-hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 48px; align-items: center; padding: 56px 0 40px; }
 .home-hero .hero { padding: 0; gap: 20px; }
 @media (max-width: 900px) { .home-hero { grid-template-columns: 1fr; gap: 32px; padding-top: 40px; } }
-.hero-card { display: flex; flex-direction: column; padding: 8px 20px; border-radius: 8px; background: var(--panel); }
-.hc-h { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0; }
-.hc-item { display: flex; flex-direction: column; gap: 6px; padding: 14px 0; border-top: 1px solid var(--line); }
-.hc-k { font: 600 13px var(--sans); color: var(--accent); }
-.hc-item.cue .hc-k { color: var(--accent-2); }
-.hc-t { font-size: 15px; font-weight: 600; line-height: 1.4; }
-.hc-t .muted { font-weight: 400; }
 .home-hero h1.display { font-family: var(--display); font-weight: 600; text-transform: none; letter-spacing: -.01em; line-height: 1.02; font-size: clamp(44px, 7vw, 76px); }
 .home-hero h1 .alt { color: var(--accent-2); }
 .home-hero .lede { font-size: 19px; line-height: 1.65; color: #C3C9D1; }
@@ -345,23 +338,34 @@ h2.home-h { font-size: 24px; }
 .pair-card.cue h3 { color: var(--accent-2); }
 .pair-card .demo { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; background: var(--panel); border-radius: 8px; }
 .pair-card p { margin: 0 0 6px; font-size: 15px; line-height: 1.65; color: var(--muted); }
-/* home: hero-card faces and the small example under each step */
-.hc-face { flex-direction: row; gap: 14px; align-items: flex-start; }
-.hc-face > div { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
-.hc-face > .portrait { width: 40px; height: 40px; border-radius: 5px; margin-top: 2px; }
+/* goals: one look everywhere (src/pages/goal-bits.js), the home page
+   example's design. The panel is the card; .hero-card only places it. */
+.goal-panel { display: flex; flex-direction: column; gap: 12px; padding: 8px 20px 4px; border-radius: 8px; background: var(--panel); }
+.gp-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 12px; }
+.gp-h h2.eyebrow { margin: 0; font: 600 13px var(--sans); color: var(--muted); }
+.gp-empty { margin: 0 0 12px; }
+.gp-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); column-gap: 32px; }
+.goal-item { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); min-width: 0; }
+.goal-item[hidden] { display: none; }
+.goal-item > div { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.goal-item > .portrait { width: 40px; height: 40px; border-radius: 5px; margin-top: 2px; }
+.gi-k { font: 600 13px var(--sans); color: var(--accent); }
+.gi-t { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--text); text-decoration: none; }
+a.gi-t:hover { color: var(--accent); }
+.goal-item .meter { max-width: 260px; }
+.gp-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 20px; padding: 12px 0; border-top: 1px solid var(--line); }
+.gp-foot p { margin: 0; }
+.hd .goal-item { padding: 0; border: 0; }
+/* home: the small example under each step */
 .steps { align-items: stretch; }
 .step .hd { margin-top: auto; }
 .hd { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: var(--panel); border-radius: 8px; font-size: 14px; }
 .portrait.any-sq::before { content: none; }
-.portrait.any-sq { display: grid; grid-template-columns: 1fr 1fr; place-items: center; padding: 5px; gap: 1px; }
+.portrait.any-sq { display: inline-grid; grid-template-columns: 1fr 1fr; place-items: center; padding: 5px; gap: 1px; }
+.portrait.any-sq.sm { padding: 2px; gap: 0; }
+.portrait.any-sq.sm .ri { width: 8px; height: 8px; }
 .portrait.any-sq .ri { width: 12px; height: 12px; }
 .portrait.any-sq .ri:last-child { grid-column: 1 / -1; }
-.hd-goal { display: flex; gap: 12px; align-items: center; }
-.hd-goal > span:last-child { display: flex; flex-direction: column; gap: 2px; }
-.hd-goal .portrait { width: 32px; height: 32px; padding: 3px; }
-.hd-goal .portrait .ri { width: 10px; height: 10px; }
-.hd-k { font: 600 13px var(--sans); color: var(--accent); }
-.hd-t { font-weight: 600; font-size: 15px; }
 .hd-game { gap: 12px; }
 .hd-map { display: flex; gap: 12px; align-items: center; }
 .hd-map > span:last-child { display: flex; flex-direction: column; gap: 2px; }
@@ -597,8 +601,6 @@ table.cues td a.stretch { color: var(--text); }
 }
 /* quick log as one panel (mockup A) */
 /* pre-queue panel on /log: goals only, never cues (see pages/prequeue.js) */
-.pq { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 18px; background: var(--panel); border-radius: 8px; }
-.pq-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; }
 .pq-playrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .pq-lbl { font: 600 13px var(--sans); color: var(--muted); }
 .pq-heroes label { gap: 6px; height: 34px; padding: 0 12px; }
@@ -606,18 +608,12 @@ table.cues td a.stretch { color: var(--text); }
 .pq-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
 .pq-gapline { display: inline-flex; align-items: center; gap: 8px; }
 .pq-gap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 12px 14px; border-radius: 6px; background: var(--accent-soft); }
-.pq-hide { margin-left: auto; background: none; border: 0; padding: 0; cursor: pointer; color: var(--faint); font-size: 13px; text-decoration: underline; }
+.pq-hide { background: none; border: 0; padding: 0; cursor: pointer; color: var(--faint); font-size: 13px; text-decoration: underline; }
 .pq-hide:hover { color: var(--text); }
 .pq.closed { gap: 0; padding-bottom: 16px; }
-.pq.closed .pq-play, .pq.closed .pq-body { display: none; }
+.goal-panel.closed .pq-play, .goal-panel.closed .pq-body { display: none; }
 .pq-body { display: flex; flex-direction: column; gap: 10px; }
-.pq-k { font: 600 13px var(--sans); color: var(--accent); }
-.pq-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px 40px; }
-.pq-goal { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); min-width: 0; }
-.pq-gt { font-size: 16px; font-weight: 600; line-height: 1.35; color: var(--text); text-decoration: none; }
-.pq-gt:hover { color: var(--accent); }
-.pq-goal .meter { max-width: 220px; }
-@media (max-width: 720px) { .pq { padding: 14px 14px 16px; } .pq-hide { margin-left: 0; } }
+@media (max-width: 720px) { .goal-panel { padding: 4px 14px; } }
 .lp { background: var(--panel); border-radius: 8px; }
 .lp-row { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 4px 16px; padding: 12px 16px; align-items: start; }
 .lp-row + .lp-row { border-top: 1px solid var(--line); }
