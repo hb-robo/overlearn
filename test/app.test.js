@@ -333,7 +333,7 @@ test("review hints: repeated note mentions, narrow cues; widening a cue reopens 
     games.push(r.location.split("saved=")[1]);
   }
   const mhOf = (g) => db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(g).id;
-  const notes = ["Winston dove me every fight", "slow rotations", "winnie jumped me on first point", ""];
+  const notes = ["Winston dove me every fight", "slow rotations", "monkey jumped me on first point", ""];
   for (let i = 0; i < 4; i++) {
     const mh = mhOf(games[i]);
     r = await req(`/games/${games[i]}/review`, {
