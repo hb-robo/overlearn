@@ -3,11 +3,11 @@
 //
 // Access (single owner, no user system yet):
 // - Signed in (OWNER_PASSWORD_HASH login): everything.
-// - Signed out: redirected to /login, unless PUBLIC_BROWSE = "1", which lets
-//   anyone read games, goals and cues (like the old /ow page) but never
-//   check-ins and never any write.
+// - Signed out: home, methods, reference pages, and /profile, which then
+//   shows a made-up example player (src/pages/example.js). The owner's own
+//   games, goals, cues and check-ins are never shown signed out.
 import { GAMES } from "./games/index.js";
-import { currentUser, ownerUser } from "./lib/auth.js";
+import { currentUser } from "./lib/auth.js";
 import { html } from "./lib/html.js";
 import { HttpError, redirect, sameOrigin } from "./lib/http.js";
 import { currentGame, loadRef } from "./data/ref.js";
@@ -27,7 +27,7 @@ import { serveAsset } from "./assets.js";
 
 const ID = "([0-9A-Z]{26})";
 // [method, path pattern, handler, access]: "public" = no login needed,
-// "read" = login or PUBLIC_BROWSE, "owner" = login.
+// "owner" = login.
 const ROUTES = [
   ["GET", "/", about.home, "public"],
   ["GET", "/methods", about.methods, "public"],
@@ -40,9 +40,9 @@ const ROUTES = [
   ["POST", "/logout", login.logout, "public"],
   ["GET", "/log", log.show, "owner"],
   ["POST", "/log", log.save, "owner"],
-  ["GET", "/profile", profile.gamesTab, "read"],
-  ["GET", "/profile/goals", profile.goalsTab, "read"],
-  ["GET", "/profile/cues", profile.cuesTab, "read"],
+  ["GET", "/profile", profile.gamesTab, "public"],
+  ["GET", "/profile/goals", profile.goalsTab, "public"],
+  ["GET", "/profile/cues", profile.cuesTab, "public"],
   ["GET", "/profile/checkins", profile.checkinsTab, "owner"],
   ["GET", "/settings", settings.show, "owner"],
   ["POST", "/settings/profile", settings.saveProfile, "owner"],
@@ -51,24 +51,24 @@ const ROUTES = [
   ["POST", `/settings/accounts/${ID}/show`, settings.showHandle, "owner"],
   ["POST", `/settings/accounts/${ID}/remove`, settings.removeHandle, "owner"],
   ["POST", `/settings/accounts/${ID}/refresh`, settings.refreshHandle, "owner"],
-  ["GET", `/media/accounts/${ID}/(?:avatar|namecard)`, settings.media, "read"],
-  ["GET", "/games", profile.legacy("games"), "read"],
-  ["GET", `/games/${ID}`, games.show, "read"],
+  ["GET", `/media/accounts/${ID}/(?:avatar|namecard)`, settings.media, "owner"],
+  ["GET", "/games", profile.legacy("games"), "public"],
+  ["GET", `/games/${ID}`, games.show, "owner"],
   ["GET", `/games/${ID}/edit`, log.editForm, "owner"],
   ["POST", `/games/${ID}/edit`, log.editSave, "owner"],
   ["GET", `/games/${ID}/review`, review.form, "owner"],
   ["POST", `/games/${ID}/review`, review.save, "owner"],
   ["POST", `/games/${ID}/delete`, games.remove, "owner"],
-  ["GET", "/goals", profile.legacy("goals"), "read"],
+  ["GET", "/goals", profile.legacy("goals"), "public"],
   ["GET", "/goals/new", goals.form, "owner"],
   ["POST", "/goals/new", goals.save, "owner"],
-  ["GET", `/goals/${ID}`, goals.show, "read"],
+  ["GET", `/goals/${ID}`, goals.show, "owner"],
   ["GET", `/goals/${ID}/edit`, goals.form, "owner"],
   ["POST", `/goals/${ID}/edit`, goals.save, "owner"],
-  ["GET", "/cues", profile.legacy("cues"), "read"],
+  ["GET", "/cues", profile.legacy("cues"), "public"],
   ["GET", "/cues/new", cues.form, "owner"],
   ["POST", "/cues/new", cues.save, "owner"],
-  ["GET", `/cues/${ID}`, cues.show, "read"],
+  ["GET", `/cues/${ID}`, cues.show, "owner"],
   ["GET", `/cues/${ID}/edit`, cues.form, "owner"],
   ["POST", `/cues/${ID}/edit`, cues.save, "owner"],
   ["GET", "/checkins", profile.legacy("checkins"), "owner"],
@@ -111,18 +111,13 @@ export default {
 
     try {
       if (route.access !== "public" && !signed) {
-        const browsable = route.access === "read" && env.PUBLIC_BROWSE === "1";
-        if (!browsable) {
-          if (request.method !== "GET") return new Response("Log in first.", { status: 401 });
-          return redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
-        }
-        ctx.user = await ownerUser(env);
-        if (!ctx.user) throw new HttpError(503, "No owner account yet.");
+        if (request.method !== "GET") return new Response("Log in first.", { status: 401 });
+        return redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
       }
       // Public pages (home, methods, reference) get the game too when one is
       // seeded; everything else requires it.
       ctx.game = await currentGame(env.DB, env.GAME_SLUG);
-      if (!ctx.game && (route.access !== "public" || url.pathname.startsWith("/reference"))) {
+      if (!ctx.game && (route.access !== "public" || url.pathname.startsWith("/reference") || url.pathname.startsWith("/profile"))) {
         throw new HttpError(503, "No game is seeded. Run the migrations.");
       }
       if (ctx.game) {
