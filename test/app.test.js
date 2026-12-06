@@ -25,7 +25,7 @@ const HASH = await hashPassword(PASSWORD, 1000);
 
 function setup(extraEnv = {}) {
   const db = migratedDb();
-  db.prepare("INSERT INTO users (id, email, display_name, tz, track_results, is_admin, setup_at) VALUES (?, ?, ?, ?, ?, 1, '2026-01-01T00:00:00Z')").run(
+  db.prepare("INSERT INTO users (id, email, display_name, tz, track_results, is_admin, setup_at, start_seen_at, results_asked_at, log_hints_left, first_loop_at) VALUES (?, ?, ?, ?, ?, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, '2026-01-01T00:00:00Z')").run(
     "01JZERO0000000000000000000", "zero@example.com", "Zero", "America/New_York", 0,
   );
   const env = { DB: d1(db), OWNER_PASSWORD_HASH: HASH, ...extraEnv };
@@ -1012,7 +1012,7 @@ test("group size: logged, carried to the next log, shown with queue and format",
 // login only knows the owner).
 async function asOther(s) {
   const { startSession } = await import("../src/lib/auth.js");
-  s.db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z')").run("01JOTHER000000000000000000", "other@example.com", "Other", "UTC");
+  s.db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at, first_loop_at, results_asked_at, log_hints_left) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0)").run("01JOTHER000000000000000000", "other@example.com", "Other", "UTC");
   const cookie = (await startSession(s.env, "01JOTHER000000000000000000")).split(";")[0];
   return async (path, { method = "GET", form } = {}) => {
     const headers = { cookie };
@@ -1165,4 +1165,71 @@ test("email: five wrong codes use it up; Turnstile is checked when configured", 
   const last = await req("/login/code", { method: "POST", form: { c: id, code: right } });
   assert.equal(last.status, 400);
   assert.match(last.text, /expired/);
+});
+
+test("first run: handle, first goal from an example, first log asks about win/loss, first review, the loop page once", async () => {
+  const box = mailbox();
+  const { req, db } = setup({ ...box, APP_ORIGIN: ORIGIN });
+  let r = await req("/login", { method: "POST", form: { email: "new@example.com" } });
+  const id = r.location.match(/c=(\w+)/)[1];
+  r = await req("/login/code", { method: "POST", form: { c: id, code: codeIn(box.sent[0]) } });
+  assert.equal(r.location, "/welcome");
+  r = await req("/welcome", { method: "POST", form: { username: "newbie", tz: "Europe/Berlin", next: "/" } });
+  assert.equal(r.location, "/start", "sign-up goes on to the first goal");
+  const uid = db.prepare("SELECT id FROM users WHERE email = 'new@example.com'").get().id;
+
+  // Home before a goal: the three steps, goal first.
+  r = await req("/");
+  assert.match(r.text, /Your first game/);
+  assert.match(r.text, /href="\/start">Pick a goal/);
+
+  // Examples at three scopes; picking one fills the normal goal form.
+  r = await req("/start");
+  assert.match(r.text, /Team check before every engagement/);
+  assert.match(r.text, /Healbot during first peeks and power spikes/);
+  assert.match(r.text, /Dodge roll towards cover, not to advance/);
+  r = await req("/start?ex=1");
+  assert.match(r.text, /value="Healbot during first peeks and power spikes"/);
+  assert.match(r.text, new RegExp(`value="${roleGroupId("Support")}" selected`));
+  r = await req("/start", { method: "POST", form: { title: "Healbot during first peeks and power spikes", scope: roleGroupId("Support"), target_pct: "80", success_text: "healing when it hit", failure_text: "" } });
+  assert.equal(r.location, "/");
+  const goal = db.prepare("SELECT * FROM goals WHERE user_id = ?").get(uid);
+  assert.equal(goal.scope_kind, "group");
+  assert.equal(goal.status, "active");
+  r = await req("/");
+  assert.match(r.text, /Healbot during first peeks and power spikes · on Support/);
+  assert.match(r.text, /href="\/log">Log a game/);
+
+  // First log: the side notes and the one-time win/loss question.
+  r = await req("/log");
+  assert.match(r.text, /First log/);
+  assert.match(r.text, /name="track_results" value="1"/);
+  r = await req("/log", { method: "POST", form: { ...logForm({ hero: "kiri", result: "win" }), track_results: "1" } });
+  assert.equal(r.status, 303);
+  const gameId = r.location.split("saved=")[1];
+  let u = db.prepare("SELECT * FROM users WHERE id = ?").get(uid);
+  assert.equal(u.track_results, 1);
+  assert.ok(u.results_asked_at);
+  assert.equal(u.log_hints_left, 2);
+  assert.equal(db.prepare("SELECT result FROM matches WHERE id = ?").get(gameId).result, "win");
+  r = await req("/log");
+  assert.doesNotMatch(r.text, /name="track_results"/, "asked once");
+  assert.match(r.text, /name="result"/);
+
+  // First review: guidance, then the loop page, shown once.
+  r = await req(`/games/${gameId}/review`);
+  assert.match(r.text, /Your first review/);
+  assert.match(r.text, /None yet, which is expected/);
+  const mh = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(gameId).id;
+  r = await req(`/games/${gameId}/review`, { method: "POST", form: { [`goal_${mh}`]: goal.id, [`c_${mh}`]: "6", [`t_${mh}`]: "9", lesson_mode: "new", if_me: heroId("Kiriko"), if_enemy: heroId("Orisa"), then: "stand near a wall I can climb", action: "finish" } });
+  assert.equal(r.location, "/start/done");
+  r = await req("/start/done");
+  assert.match(r.text, /That&#39;s one full loop/);
+  assert.match(r.text, /6\/9/);
+  assert.match(r.text, /As Kiriko, vs\. Orisa, stand near a wall I can climb\./);
+  u = db.prepare("SELECT * FROM users WHERE id = ?").get(uid);
+  assert.ok(u.first_loop_at);
+  r = await req("/");
+  assert.doesNotMatch(r.text, /Your first game/);
+  assert.match(r.text, /Practice past/);
 });

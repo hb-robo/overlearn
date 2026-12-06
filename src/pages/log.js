@@ -150,7 +150,15 @@ ${start && html`<input type="hidden" name="carried" value="${start.valence},${st
   </div>
 </div></details>`));
   }
-  if (ctx.user.track_results) {
+  // The first log asks once whether to track win/loss; the answer becomes
+  // the setting. Without JavaScript both seg rows show.
+  if (!editing && !ctx.user.results_asked_at) {
+    sections.push(panel("Result", "asked once", html`<div class="ask-results">
+  <p class="small muted" style="margin:0">Track wins and losses? Some players find the score pulls focus from the goal; others want it for their own notes. It never shows in game lists either way, and Settings changes it later.</p>
+  ${seg("track_results", [{ value: "1", label: "Track it" }, { value: "0", label: "Don't track" }], v.trackChoice, { label: "Track wins and losses" })}
+  <div class="if-tracked">${seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })}</div>
+</div>`));
+  } else if (ctx.user.track_results) {
     sections.push(panel("Result", "optional, never shown in lists",
       seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })));
   }
@@ -174,7 +182,15 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 <p class="hint nojs">Shorthand works: kr, gib, nqs for maps; rein, jpc, cass for heroes.</p>
 </form>`;
 
+  const hints = !editing && ctx.user.log_hints_left > 0 && html`<div class="first-notes">
+  <h2>First log</h2>
+  <p><b>Only map and hero are required.</b> The rest makes reviews and cues sharper, so add what you remember.</p>
+  <p><b>Shorthand works.</b> "kr" is King's Row, "rein" is Reinhardt. Enter saves from any field.</p>
+  <p><b>Replay codes expire</b> on patches that wipe replays. Each game shows its deadline.</p>
+  <p class="tiny faint">These notes show on your first three logs, then go.</p>
+</div>`;
   const aside = queue && html`<aside>
+  ${hints}
   <div class="card-h"><h2>To review</h2><span class="small muted">${queue.total} match${queue.total === 1 ? "" : "es"}</span></div>
   ${wipeNotice(queue.next, queue.live, tz)}
   ${queue.items.length ? html`<div class="q-list">${queue.items.map(({ m, goalsDone, cuesDone, lessonDone, replay }) => html`<a class="q-row" href="/games/${m.id}/review">
@@ -219,6 +235,7 @@ function readValues(f, editing) {
     heroes: readHeroes(f), allies: f.get("allies"), enemies: f.get("enemies"),
     start: editing ? null : parseMood(f.get("start")), carried: parseMood(f.get("carried")), startSkip: f.get("start_skip") === "1",
     now: parseMood(f.get("now")), ctrl: f.get("ctrl"), result: f.get("result"), played_at: f.get("played_at"),
+    trackChoice: f.get("track_results"),
   };
 }
 
@@ -308,6 +325,9 @@ export async function save(ctx) {
   const v = readValues(f, false);
   const errors = [];
   const { map, heroes, others } = resolveAll(ref, v, errors);
+  // First log: the win/loss answer applies to this game too.
+  const answered = !ctx.user.results_asked_at && (v.trackChoice === "1" || v.trackChoice === "0");
+  if (answered) ctx.user.track_results = Number(v.trackChoice);
   const match = matchFields(ctx, ref, v, map, errors);
   if (errors.length) {
     const carried = await carriedCheckin(ctx.db, ctx.user.id, ctx.game.id);
@@ -325,6 +345,12 @@ export async function save(ctx) {
     checkins.push({ phase: "now", ...v.now, in_control: CONTROL.some((c) => c.value === v.ctrl) ? v.ctrl : null, tilt_flag: tilt, created_at: nowIso() });
   }
   const id = await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, match, heroes: rows, others, checkins });
+  if (answered || ctx.user.log_hints_left > 0) {
+    await ctx.db
+      .prepare("UPDATE users SET track_results = ?, results_asked_at = COALESCE(results_asked_at, ?), log_hints_left = MAX(0, log_hints_left - 1) WHERE id = ?")
+      .bind(ctx.user.track_results, answered ? nowIso() : null, ctx.user.id)
+      .run();
+  }
   return redirect(`/log?saved=${id}`);
 }
 
