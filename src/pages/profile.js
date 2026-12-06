@@ -14,6 +14,7 @@ import * as cues from "./cues.js";
 import * as games from "./games.js";
 import * as goals from "./goals.js";
 import { page } from "./layout.js";
+import { example } from "./example.js";
 
 export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins" };
 const SECTIONS = { games, goals, cues, checkins };
@@ -30,25 +31,27 @@ const RANK_QUEUES = [
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const rankText = (r) => `${cap(r.division)}${r.tier ? ` ${r.tier}` : ""}`;
 
-function banner(ctx, account) {
+// who: the user row (or the example's stand-in) whose @username, Twitch
+// and banner goal show.
+export function banner(ctx, account, who = ctx.user) {
   const p = account?.profile;
   const media = (kind) => `/media/accounts/${account.id}/${kind}?v=${encodeURIComponent(account.fetched_at ?? "")}`;
   const ranks = p?.ranks ?? {};
   const rows = RANK_QUEUES.map(([label, qs]) => [label, qs.filter((q) => ranks[q])]).filter(([, qs]) => qs.length);
-  const handle = ctx.user.username ?? fallbackUsername(ctx.user);
+  const handle = who.username ?? fallbackUsername(who);
   return html`<section class="ident" aria-label="Player">
   <div class="namecard">${p?.namecard ? html`<img src="${media("namecard")}" alt="" loading="lazy">` : ""}</div>
   <div class="ident-row">
     <div class="ident-me">
-      <div class="pic">${p?.avatar ? html`<img src="${media("avatar")}" alt="">` : html`<span>${(account?.name ?? ctx.user.display_name ?? "?").slice(0, 1).toUpperCase()}</span>`}</div>
+      <div class="pic">${p?.avatar ? html`<img src="${media("avatar")}" alt="">` : html`<span>${(account?.name ?? who.display_name ?? "?").slice(0, 1).toUpperCase()}</span>`}</div>
       <div class="ident-name"><span class="eyebrow">${ctx.game.name}${p?.title ? ` · ${p.title}` : ""}</span>
-        <h1>${account ? html`${account.name}<span class="tagno">#${account.number}</span>` : ctx.user.display_name}</h1>
-        <span class="handle">@${handle}${ctx.user.twitch ? html` · <a class="tw" href="https://www.twitch.tv/${ctx.user.twitch}" rel="noopener">twitch.tv/${ctx.user.twitch}</a>` : ""}</span>
+        <h1>${account ? html`${account.name}<span class="tagno">#${account.number}</span>` : who.display_name}</h1>
+        <span class="handle">@${handle}${who.twitch ? html` · <a class="tw" href="https://www.twitch.tv/${who.twitch}" rel="noopener">twitch.tv/${who.twitch}</a>` : ""}</span>
       </div>
     </div>
     <div class="aimcol">
       ${rows.length ? html`<div class="ranks" title="${p.season ? `Season ${p.season}, ` : ""}from the public career profile">${rows.map(([label, qs]) => html`<div class="rkrow"><span class="rkfmt">${label}</span>${qs.map((q) => html`<span class="rk role ${q}">${raw(ROLE_ICONS[q] ?? "")}${rankText(ranks[q])}</span>`)}</div>`)}</div>` : ""}
-      ${ctx.user.banner_goal && html`<div class="aim"><span class="eyebrow">Goal</span><span class="aim-t">${ctx.user.banner_goal}</span></div>`}
+      ${who.banner_goal && html`<div class="aim"><span class="eyebrow">Goal</span><span class="aim-t">${who.banner_goal}</span></div>`}
     </div>
   </div>
 </section>
@@ -60,9 +63,14 @@ ${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "o
   }</p>` : ""}`;
 }
 
+export const tabNav = (tabs, tab) =>
+  html`<nav class="ptabs" aria-label="Profile sections">${tabs.map(([k, label, n, why]) => html`<a href="${PATHS[k]}"${k === tab ? raw(' class="on" aria-current="page"') : ""}>${label}${n ? html`<span class="badge" title="${why}" aria-hidden="true">${n}</span><span class="vh"> (${why})</span>` : ""}</a>`)}</nav>`;
+
 function show(tab) {
   return async (ctx) => {
-    const withCheckins = ctx.signedIn && !!ctx.user.track_checkins;
+    // Signed out: a made-up example, never the owner's data.
+    if (!ctx.signedIn) return tab === "checkins" ? redirect(PATHS.games) : example(ctx, tab);
+    const withCheckins = !!ctx.user.track_checkins;
     if (tab === "checkins" && !withCheckins) return redirect(PATHS.games);
     const [counts, account, sec] = await Promise.all([
       profileCounts(ctx.db, ctx.user.id, ctx.game.id),
@@ -82,7 +90,7 @@ function show(tab) {
     ];
     const stat = tabs.find((t) => t[0] === tab)[4];
     const body = html`${banner(ctx, account)}
-<nav class="ptabs" aria-label="Profile sections">${tabs.map(([k, label, n, why]) => html`<a href="${PATHS[k]}"${k === tab ? raw(' class="on" aria-current="page"') : ""}>${label}${n ? html`<span class="badge" title="${why}" aria-hidden="true">${n}</span><span class="vh"> (${why})</span>` : ""}</a>`)}</nav>
+${tabNav(tabs, tab)}
 <section class="psec"><span class="statline">${stat}</span>${sec.body}</section>`;
     const name = account?.name ?? ctx.user.display_name;
     return page(ctx, { title: tab === "games" ? name : `${name} · ${tabs.find((t) => t[0] === tab)[1]}`, body });

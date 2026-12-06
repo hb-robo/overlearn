@@ -190,12 +190,12 @@ tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--mid); }
 td a { color: var(--text); text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 td a:hover { color: var(--accent); }
-/* Whole row opens the game: the date link stretches over the row, other
-   links in it stay clickable above it. */
-tr.rowlink { position: relative; cursor: pointer; }
+/* Whole row opens the game. The date is the real link; /app.js makes
+   the rest of the row follow it. (An absolutely positioned ::after over
+   the row isn't safe: browsers that ignore position: relative on <tr>
+   stretch it over the whole page, so every click opened one game.) */
+html.js tr.rowlink { cursor: pointer; }
 tr.rowlink a.stretch { text-decoration: none; }
-tr.rowlink a.stretch::after { content: ""; position: absolute; inset: 0; }
-tr.rowlink a:not(.stretch) { position: relative; z-index: 1; }
 tr.rowlink:hover a.stretch { color: var(--accent); }
 .r { text-align: right; } .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .meter { height: 3px; background: var(--line); border-radius: 2px; margin-top: 6px; position: relative; min-width: 80px; }

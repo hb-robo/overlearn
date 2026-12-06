@@ -53,7 +53,6 @@ mark it reviewed). No registration yet; one password signs in as the owner.
 | --- | --- | --- |
 | `OWNER_PASSWORD_HASH` | secret | PBKDF2 hash of the login password, set with `npm run set-password` |
 | `OWNER_EMAIL` | secret, optional | which `users` row is the owner; unset = the only user |
-| `PUBLIC_BROWSE` | var, optional | `"1"` lets signed-out visitors read games, goals and cues (never check-ins or edits) |
 
 ```bash
 # asks for the password twice (typing hidden) and stores only its hash

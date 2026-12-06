@@ -36,6 +36,25 @@ export function client() {
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && gear.open) { gear.open = false; gear.querySelector("summary").focus(); } });
   });
 
+  // Table rows marked rowlink open their a.stretch link on a click
+  // anywhere in the row, except on another link, button or form control,
+  // or when text is being selected. Ctrl/Cmd/middle click opens a tab.
+  document.addEventListener("click", (e) => {
+    const row = e.target.closest("tr.rowlink");
+    if (!row || e.target.closest("a, button, input, select, textarea, label")) return;
+    if (String(window.getSelection && window.getSelection()).length) return;
+    const link = row.querySelector("a.stretch");
+    if (!link) return;
+    if (e.ctrlKey || e.metaKey || e.shiftKey) window.open(link.href, "_blank", "noopener");
+    else window.location.href = link.href;
+  });
+  document.addEventListener("auxclick", (e) => {
+    const row = e.button === 1 && e.target.closest("tr.rowlink");
+    if (!row || e.target.closest("a")) return;
+    const link = row.querySelector("a.stretch");
+    if (link) window.open(link.href, "_blank", "noopener");
+  });
+
   // Radios marked data-toggleable can be clicked off again (result, grades,
   // lesson chips), like the sketch's pressed buttons.
   document.addEventListener("pointerdown", (e) => {

@@ -74,9 +74,9 @@ test("schedule replays grades per the data plan", () => {
 
 test("signed out: pages redirect to login, posts are refused", async () => {
   const { req } = setup();
-  const r = await req("/games");
+  const r = await req("/log");
   assert.equal(r.status, 303);
-  assert.equal(r.location, "/login?next=%2Fgames");
+  assert.equal(r.location, "/login?next=%2Flog");
   assert.equal((await req("/goals/new", { method: "POST", form: { title: "x" } })).status, 401);
   assert.equal((await req("/login")).status, 200);
 });
@@ -94,7 +94,7 @@ test("wrong password is refused; right one sets a __Host- HttpOnly cookie", asyn
   assert.equal((await req("/profile")).status, 200);
   await req("/logout", { method: "POST" });
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sessions").get().n, 0);
-  assert.equal((await req("/profile")).status, 303);
+  assert.match((await req("/profile")).text, /Example profile/, "signed out again");
 });
 
 test("cross-site posts are refused even when signed in", async () => {
@@ -103,15 +103,25 @@ test("cross-site posts are refused even when signed in", async () => {
   assert.equal((await req("/goals/new", { method: "POST", form: { title: "x" }, origin: null })).status, 403);
 });
 
-test("PUBLIC_BROWSE opens reading, not check-ins or writes", async () => {
-  const { req } = setup({ PUBLIC_BROWSE: "1" });
-  assert.equal((await req("/profile")).status, 200);
-  assert.equal((await req("/profile/cues")).status, 200);
-  assert.equal((await req("/profile/checkins")).status, 303);
+test("signed out: /profile is a made-up example; the owner's data needs a login", async () => {
+  const { req, db } = await signedIn();
+  const r0 = await req("/goals/new", { method: "POST", form: { title: "Owner secret goal", scope: "", target_pct: "80", status: "active" } });
+  const goalId = r0.location.split("/").pop();
+  db.prepare("UPDATE users SET banner_goal = 'Owner banner', username = 'owner'").run();
+  await req("/logout", { method: "POST" });
+  for (const path of ["/profile", "/profile/goals", "/profile/cues"]) {
+    const r = await req(path);
+    assert.equal(r.status, 200, path);
+    assert.match(r.text, /Example profile/);
+    assert.match(r.text, /<h1>Kestrel<span class="tagno">#2187/);
+    assert.doesNotMatch(r.text, /Owner secret goal|Owner banner|@owner|Quick log|\/settings|Check-ins|href="\/(games|goals|cues)\//);
+  }
+  assert.match((await req("/profile/goals")).text, /Sleep the dive target/);
+  assert.equal((await req("/profile/checkins")).location, "/login?next=%2Fprofile%2Fcheckins");
+  assert.equal((await req("/games")).location, "/profile");
+  assert.equal((await req(`/goals/${goalId}`)).status, 303, "real pages need a login");
   assert.equal((await req("/games/new")).status, 303);
-  const r = await req("/profile");
-  assert.doesNotMatch(r.text, /Quick log|New goal|Review →|To review|Check-ins|\/settings/);
-  assert.match(r.text, /href="\/profile"[^>]*>Profile</, "Profile is in the header");
+  assert.match((await req("/")).text, /href="\/profile"[^>]*>Profile</, "Profile is in the header signed out");
 });
 
 async function makeGoalAndCue(req) {

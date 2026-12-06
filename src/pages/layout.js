@@ -23,8 +23,7 @@ const FONTS = "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&
 export function page(ctx, { title, eyebrow, crumb, heading, actions, body, status = 200, headers, bare = false }) {
   const path = ctx.url.pathname;
   const owner = ctx.signedIn;
-  const profileOpen = owner || ctx.env?.PUBLIC_BROWSE === "1";
-  const nav = NAV.filter(([href]) => href !== "/profile" || profileOpen);
+  const nav = NAV;
   const game = ctx.game?.name ?? "";
   const doc = html`<!doctype html>
 <html lang="en">
