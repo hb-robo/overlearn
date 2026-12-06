@@ -50,7 +50,7 @@ ${headTags(ctx, title, share, status)}
   ${owner
     ? html`<a class="btn solid qlog" href="/log">+ Quick log</a>
   <details class="gear${path === "/settings" ? " on" : ""}"><summary aria-label="Settings and log out" title="Settings and log out">${raw(GEAR)}</summary>
-    <div class="menu"><a href="/settings">Settings</a><hr><form method="post" action="/logout"><button>Log out</button></form></div>
+    <div class="menu"><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/badges">Badges</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form></div>
   </details>`
     : html`<a href="/login?next=${encodeURIComponent(path + ctx.url.search)}">Log in</a>`}</nav>`}
 </div>

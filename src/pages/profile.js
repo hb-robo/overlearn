@@ -8,7 +8,8 @@ import { fmtDate } from "../lib/time.js";
 import { isStale, refreshAccount, shownAccount } from "../data/accounts.js";
 import { profileCounts } from "../data/profile.js";
 import { fallbackUsername } from "../lib/textcheck.js";
-import { ROLE_ICONS } from "../icons.js";
+import { BADGE_ICONS, ROLE_ICONS } from "../icons.js";
+import { BADGES, badgesFor } from "../data/badges.js";
 import * as checkins from "./checkins.js";
 import * as cues from "./cues.js";
 import * as games from "./games.js";
@@ -39,9 +40,17 @@ const rankText = (r) =>
 // other role icons (src/style.js .ri).
 const flexIcon = (src) => html`<span class="ri ri-open" style="--ri: url('${src}')" aria-hidden="true"></span>`;
 
+// Site badges under the @handle: icon + word, the description on hover and
+// for screen readers.
+export const badgeRow = (keys) =>
+  keys.length ? html`<ul class="badges" aria-label="Badges">${keys.map((k) => {
+    const b = BADGES[k];
+    return html`<li class="bdg bdg-${b.tone}" title="${b.about}">${raw(BADGE_ICONS[b.icon])}<span>${b.label}</span><span class="vh">: ${b.about}</span></li>`;
+  })}</ul>` : "";
+
 // who: the user row (or the example's stand-in) whose @username, Twitch
-// and banner goal show.
-export function banner(ctx, account, who = ctx.user) {
+// and banner goal show. badges: keys from src/data/badges.js.
+export function banner(ctx, account, who = ctx.user, badges = []) {
   const p = account?.profile;
   const media = (kind) => `/media/accounts/${account.id}/${kind}?v=${encodeURIComponent(account.fetched_at ?? "")}`;
   const ranks = p?.ranks ?? {};
@@ -55,6 +64,7 @@ export function banner(ctx, account, who = ctx.user) {
       <div class="ident-name"><span class="eyebrow">${ctx.game.name}${p?.title ? ` · ${p.title}` : ""}</span>
         <h1>${account ? html`${account.name}<span class="tagno">#${account.number}</span>` : who.display_name}</h1>
         <span class="handle">@${handle}${who.twitch ? html` · <a class="tw" href="https://www.twitch.tv/${who.twitch}" rel="noopener">twitch.tv/${who.twitch}</a>` : ""}</span>
+        ${badgeRow(badges)}
       </div>
     </div>
     <div class="aimcol">
@@ -81,9 +91,10 @@ function show(tab) {
     if (!ctx.signedIn) return tab === "checkins" ? redirect(PATHS.games) : example(ctx, tab);
     const withCheckins = !!ctx.user.track_checkins;
     if (tab === "checkins" && !withCheckins) return redirect(PATHS.games);
-    const [counts, account, sec] = await Promise.all([
+    const [counts, account, badges, sec] = await Promise.all([
       profileCounts(ctx.db, ctx.user.id, ctx.game.id),
       shownAccount(ctx.db, ctx.user.id, ctx.game.id),
+      badgesFor(ctx.db, ctx.user),
       SECTIONS[tab].section(ctx),
     ]);
     // Keep the banner fresh without making the page wait for it.
@@ -98,7 +109,7 @@ function show(tab) {
       ...(withCheckins ? [["checkins", "Check-ins", 0, "", join([plural(counts.checkins, "check-in"), "only you see these"])]] : []),
     ];
     const stat = tabs.find((t) => t[0] === tab)[4];
-    const body = html`${banner(ctx, account)}
+    const body = html`${banner(ctx, account, ctx.user, badges)}
 ${tabNav(tabs, tab)}
 <section class="psec"><span class="statline">${stat}</span>${sec.body}</section>`;
     const name = account?.name ?? ctx.user.display_name;

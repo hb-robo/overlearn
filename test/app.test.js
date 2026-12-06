@@ -1297,3 +1297,40 @@ test("link previews: absolute OG tags per section, private links say so, staging
   assert.equal((await staging.req("/robots.txt")).text, "User-agent: *\nDisallow: /\n");
   assert.equal(meta((await staging.req("/")).text, "robots"), "noindex");
 });
+
+test("profile badges: admin and coach follow the account; pilot and supporter are granted by an admin", async () => {
+  const { req, db, signIn } = await signedIn();
+  db.prepare("UPDATE users SET username = 'zero'").run();
+  let r = await req("/profile");
+  assert.match(r.text, /<ul class="badges" aria-label="Badges"><li class="bdg bdg-admin" title="Runs Overlearn/);
+  assert.match(r.text, /href="\/admin\/badges">Badges</, "admins get the gear link");
+
+  db.prepare("INSERT INTO users (id, email, display_name, username, setup_at) VALUES ('01JPLAYER00000000000000000', 'p@example.com', 'Pat', 'pat', '2026-01-01T00:00:00Z')").run();
+  r = await req("/admin/badges", { method: "POST", form: { username: "@nobody", badge: "pilot", note: "" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /No player has the username @nobody/);
+  r = await req("/admin/badges", { method: "POST", form: { username: "pat", badge: "admin", note: "" } });
+  assert.equal(r.status, 400, "derived badges can't be granted");
+  r = await req("/admin/badges", { method: "POST", form: { username: "@Pat", badge: "pilot", note: "first week" } });
+  assert.equal(r.location, "/admin/badges?saved=granted");
+  await req("/admin/badges", { method: "POST", form: { username: "pat", badge: "supporter", note: "" } });
+  r = await req("/admin/badges");
+  assert.match(r.text, /@pat <span class="faint">Pat<\/span>/);
+  assert.match(r.text, /first week <span class="faint">\(by @zero\)/);
+  assert.match(r.text, /From the admin flag/);
+
+  await signIn("01JPLAYER00000000000000000");
+  db.prepare("INSERT INTO coach_profiles (id, user_id) VALUES ('c1', '01JPLAYER00000000000000000')").run();
+  r = await req("/profile");
+  const shown = [...r.text.matchAll(/class="bdg bdg-(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(shown, ["coach", "pilot", "supporter"], "catalog order, no admin");
+  assert.doesNotMatch(r.text, /href="\/admin\/badges"/);
+  assert.equal((await req("/admin/badges")).status, 404, "non-admins can't see the page");
+  assert.equal((await req("/admin/badges", { method: "POST", form: { username: "pat", badge: "pilot" } })).status, 404);
+  assert.deepEqual(JSON.parse((await req("/settings/export")).text).tables.user_badges.map((b) => b.badge).sort(), ["pilot", "supporter"]);
+
+  await signIn("01JZERO0000000000000000000");
+  r = await req("/admin/badges/revoke", { method: "POST", form: { user_id: "01JPLAYER00000000000000000", badge: "pilot" } });
+  assert.equal(r.location, "/admin/badges?saved=revoked");
+  assert.deepEqual(db.prepare("SELECT badge FROM user_badges").all().map((b) => b.badge), ["supporter"]);
+});

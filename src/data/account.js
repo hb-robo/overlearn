@@ -27,6 +27,7 @@ const OWN = [
   ["coach_students", "SELECT * FROM coach_students WHERE coach_id = ?1 OR student_id = ?1"],
   ["aim_runs", "SELECT * FROM aim_runs WHERE user_id = ?1"],
   ["entitlements", "SELECT * FROM entitlements WHERE user_id = ?1"],
+  ["user_badges", "SELECT * FROM user_badges WHERE user_id = ?1"],
 ];
 
 export async function exportAccount(db, userId) {
