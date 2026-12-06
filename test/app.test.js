@@ -930,7 +930,7 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
     calls.push(url);
     if (url.endsWith("/roles")) return Response.json([{ key: "tank", icon: "https://cdn.test/Tank.svg" }]);
     if (url.endsWith("/heroes")) return Response.json([{ key: "ana", portrait: "https://cdn.test/ana.png" }, { key: "dmon", portrait: "https://cdn.test/dmon.png" }]);
-    if (url.startsWith("https://cdn.test/") || url.includes("/static/maps/busan.jpg")) return new Response("img", { headers: { "content-type": url.endsWith(".png") ? "image/png" : url.endsWith(".svg") ? "image/svg+xml" : "image/jpeg" } });
+    if (url.startsWith("https://cdn.test/") || url.includes("/static/maps/busan.jpg") || url.endsWith("/static/gamemodes/control-icon.svg")) return new Response("img", { headers: { "content-type": url.endsWith(".png") ? "image/png" : url.endsWith(".svg") ? "image/svg+xml" : "image/jpeg" } });
     return new Response("nope", { status: 404 });
   };
   const { req } = setup({ FETCH });
@@ -944,12 +944,15 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   assert.equal((await req("/media/heroes/d-mon")).status, 200, "our slug d-mon is OverFast's dmon");
   assert.equal(calls.filter((u) => u.endsWith("/heroes")).length, 1, "the hero list is fetched once");
   assert.equal((await req("/media/heroes/mercy")).status, 404, "seeded but the source has no portrait");
+  r = await req("/media/modes/control");
+  assert.deepEqual([r.status, r.headers.get("content-type")], [200, "image/svg+xml"]);
   r = await req("/media/roles/tank");
   assert.deepEqual([r.status, r.headers.get("content-type")], [200, "image/svg+xml"]);
   const before = calls.length;
   assert.equal((await req("/media/heroes/not-a-hero")).status, 404);
   assert.equal((await req("/media/maps/evil")).status, 404);
   assert.equal((await req("/media/roles/healer")).status, 404, "only the game's roles");
+  assert.equal((await req("/media/modes/stadium")).status, 404, "no Stadium icon at the source");
   assert.equal(calls.length, before, "unknown slugs never reach the source");
 
   // The games table shows the banner and portraits.
@@ -959,7 +962,7 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   s.db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
   s.db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('MH1', '01JIMPORTED000000000000000', (SELECT id FROM heroes WHERE slug = 'ana'))").run();
   r = await s.req("/profile");
-  assert.match(r.text, /<div class="banner"><img src="\/media\/maps\/busan"[^>]*><div><b>Busan<\/b><span>Control<\/span>/);
+  assert.match(r.text, /<div class="banner"><img src="\/media\/maps\/busan"[^>]*><div><b>Busan<\/b><span><span class="mi" style="--mi: url\('\/media\/modes\/control'\)" aria-hidden="true"><\/span>Control<\/span>/);
   assert.match(r.text, /<span class="portrait" aria-hidden="true">A<img src="\/media\/heroes\/ana"/);
   r = await s.req("/games/01JIMPORTED000000000000000");
   assert.match(r.text, /<div class="map-banner"><img src="\/media\/maps\/busan"/);
@@ -974,4 +977,20 @@ test("career-page sprite icons are cut out to scale", async () => {
   assert.match(standaloneIcon('<svg width="40" height="40"><svg id="icon"><path d="M1 1"/></svg></svg>'), /viewBox="0 0 40 40"><path d="M1 1"\/><\/svg>$/, "falls back to the root's size");
   assert.doesNotMatch(standaloneIcon('<svg viewBox="0 0 8 8"><g id="icon" onclick="x()"><script>alert(1)</script><path d="M0 0"/></g></svg>'), /script|onclick/);
   assert.equal(standaloneIcon("not svg"), null);
+});
+
+test("group size: logged, carried to the next log, shown with queue and format", async () => {
+  const { req, db } = await signedIn();
+  let r = await req("/log");
+  assert.match(r.text, /<input type="radio" name="stack_size" value="1" checked>Solo/, "solo by default");
+  assert.match(r.text, /value="6">6-stack/);
+  const fmt = db.prepare("SELECT id FROM game_formats WHERE slug = '5v5_role'").get().id;
+  r = await req("/log", { method: "POST", form: logForm({ stack_size: "3", format_id: fmt }) });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(db.prepare("SELECT stack_size FROM matches").get().stack_size, 3);
+  assert.match((await req("/log")).text, /name="stack_size" value="3" checked>Trio/, "the last game's group carries over");
+  r = await req("/profile");
+  assert.match(r.text, /<td class="queue"><b>Competitive<\/b><span>5v5 role queue<span class="stack"><svg class="si"[\s\S]*?<\/svg>Trio<\/span><\/span><\/td>/);
+  r = await req("/log", { method: "POST", form: logForm({ stack_size: "9", played_at: "2026-12-03T22:15" }) });
+  assert.equal(db.prepare("SELECT stack_size FROM matches ORDER BY played_at DESC").get().stack_size, null, "out of range is dropped");
 });

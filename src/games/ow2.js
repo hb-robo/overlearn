@@ -16,6 +16,8 @@ export default {
     heroIndex: "https://overfast-api.tekrop.fr/heroes",
     roleIndex: "https://overfast-api.tekrop.fr/roles",
     map: (key) => `https://overfast-api.tekrop.fr/static/maps/${key}.jpg`,
+    // Stadium has no icon there.
+    mode: (key) => (key === "stadium" ? null : `https://overfast-api.tekrop.fr/static/gamemodes/${key}-icon.svg`),
     key: (slug) => ({ "d-mon": "dmon" })[slug] ?? slug,
   },
   // Role queue names; heroes join them through role hero_groups.

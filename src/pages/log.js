@@ -18,6 +18,10 @@ const QUEUES = [
   { value: "quickplay", label: "Quick Play" },
   { value: "stadium", label: "Stadium" },
 ];
+// Group size: who you queued with, by party size. Max from the game module.
+export const STACK_NAMES = { 1: "Solo", 2: "Duo", 3: "Trio" };
+export const stackName = (n) => STACK_NAMES[n] ?? `${n}-stack`;
+const stacks = (max) => Array.from({ length: max }, (_, i) => ({ value: i + 1, label: stackName(i + 1) }));
 const shortFormat = (name) => name.replace(/ role queue$/i, " RQ").replace(/ open queue$/i, " OQ");
 const ago = (iso) => {
   const mins = Math.round((Date.now() - Date.parse(iso)) / 60000);
@@ -108,6 +112,7 @@ ${start && html`<input type="hidden" name="carried" value="${start.valence},${st
   sections.push(panel("Queue", null, html`<div class="row">
   ${seg("queue", QUEUES, v.queue, { label: "Queue" })}
   ${seg("format_id", formats, v.format_id, { label: "Format" })}
+  ${seg("stack_size", stacks(ctx.gameModule?.maxStack ?? 6), v.stack_size, { label: "Group" })}
 </div>`));
   sections.push(panel(html`<label for="map">Map</label>`, null, html`<div class="row">
   <div class="grow"><input class="field" id="map" name="map" value="${v.map}" placeholder="kr, gib, nqs, lij…" autocomplete="off" data-combo="maps" required></div>
@@ -202,7 +207,7 @@ function readHeroes(f) {
 
 function readValues(f, editing) {
   return {
-    queue: f.get("queue"), format_id: f.get("format_id"), map: f.get("map"),
+    queue: f.get("queue"), format_id: f.get("format_id"), stack_size: f.get("stack_size"), map: f.get("map"),
     heroes: readHeroes(f), allies: f.get("allies"), enemies: f.get("enemies"),
     start: editing ? null : parseMood(f.get("start")), carried: parseMood(f.get("carried")), startSkip: f.get("start_skip") === "1",
     now: parseMood(f.get("now")), ctrl: f.get("ctrl"), result: f.get("result"), played_at: f.get("played_at"),
@@ -248,7 +253,7 @@ function matchFields(ctx, ref, v, map, errors) {
     mode_id: v.queue === "stadium" && stadium ? stadium.id : map?.mode_id,
     format_id: v.format_id || null,
     competitive: v.queue === "competitive" ? 1 : v.queue === "quickplay" ? 0 : null,
-    stack_size: null,
+    stack_size: Number.isInteger(Number(v.stack_size)) && v.stack_size >= 1 && v.stack_size <= (ctx.gameModule?.maxStack ?? 6) ? Number(v.stack_size) : null,
     replay_code: null,
     result: ctx.user.track_results && ["win", "loss", "draw"].includes(v.result) ? v.result : null,
   };
@@ -275,6 +280,8 @@ export async function show(ctx) {
   const v = {
     queue: last ? (stadium && last.mode_id === stadium.id ? "stadium" : last.competitive === 0 ? "quickplay" : "competitive") : "competitive",
     format_id: last?.format_id ?? ref.formats[0]?.id ?? "",
+    // Groups tend to last a session, so the last game's size carries over.
+    stack_size: last?.stack_size ?? 1,
     map: "", heroes: [], allies: "", enemies: "", start: null, now: null, ctrl: "", result: "", played_at: "",
   };
   const carried = await carriedCheckin(ctx.db, ctx.user.id, ctx.game.id);
@@ -323,7 +330,7 @@ export async function editForm(ctx) {
   const names = (side) => m.others.filter((o) => o.side === side).map((o) => ref.name(o.hero_id)).join(", ");
   const v = {
     queue: stadium && m.mode_id === stadium.id ? "stadium" : m.competitive === 0 ? "quickplay" : "competitive",
-    format_id: m.format_id ?? "", map: ref.name(m.map_id), heroes: m.heroes.map((h) => ({ text: h.hero_name, parts: h.parts.map((id) => ref.byId.get(id)?.slug).filter(Boolean) })),
+    format_id: m.format_id ?? "", stack_size: m.stack_size ?? "", map: ref.name(m.map_id), heroes: m.heroes.map((h) => ({ text: h.hero_name, parts: h.parts.map((id) => ref.byId.get(id)?.slug).filter(Boolean) })),
     allies: names("ally"), enemies: names("enemy"), result: m.result ?? "", played_at: toLocalInput(m.played_at, ctx.user.tz),
   };
   return logForm(ctx, { ref, v, editing: m });

@@ -459,7 +459,7 @@ export async function carriedCheckin(db, userId, gameId, nowMs = Date.now()) {
 // Queue and format of the last logged game, kept for the next one.
 export async function lastLogged(db, userId, gameId) {
   return db
-    .prepare("SELECT competitive, format_id, mode_id FROM matches WHERE user_id = ? AND game_id = ? AND source = 'app' ORDER BY created_at DESC LIMIT 1")
+    .prepare("SELECT competitive, format_id, mode_id, stack_size FROM matches WHERE user_id = ? AND game_id = ? AND source = 'app' ORDER BY created_at DESC LIMIT 1")
     .bind(userId, gameId)
     .first();
 }

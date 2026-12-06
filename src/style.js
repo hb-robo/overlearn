@@ -416,6 +416,13 @@ table.games td.map { white-space: nowrap; width: 1%; padding-top: 8px; padding-b
 .map-face { display: inline-flex; align-items: center; gap: 10px; }
 .map-face .thumb { width: 72px; height: 28px; border-radius: 3px; overflow: hidden; background: var(--raise); flex: none; }
 .map-face .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Queue column: mode icon in the banner, queue over format and group. */
+.mi { display: inline-block; width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; background-color: currentColor; -webkit-mask: var(--mi) center / contain no-repeat; mask: var(--mi) center / contain no-repeat; }
+table.games td.queue { white-space: nowrap; width: 1%; }
+table.games td.queue b { display: block; font-weight: 600; font-size: 14px; }
+table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 10px; font-size: 13px; color: var(--faint); margin-top: 2px; }
+.stack { display: inline-flex; align-items: center; gap: 4px; }
+.si { width: 14px; height: 14px; flex: none; color: var(--muted); }
 /* Hero portrait: the image sits over the hero's initial. */
 .portrait { position: relative; width: 32px; height: 32px; flex: none; border-radius: 4px; overflow: hidden; background: var(--raise); display: inline-grid; place-items: center; font: 600 14px var(--sans); color: var(--faint); }
 .portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -431,8 +438,11 @@ table.games td.map { white-space: nowrap; width: 1%; padding-top: 8px; padding-b
   table.games .banner { width: 100%; }
   table.games td.when { grid-column: 1; grid-row: 2; display: flex; gap: 8px; align-items: baseline; }
   table.games td.when span { margin-top: 0; }
-  table.games td:nth-child(3) { grid-column: 1; grid-row: 3; }
-  table.games td:nth-child(4) { grid-column: 2; grid-row: 2 / span 2; }
+  table.games td.queue { grid-column: 1; grid-row: 3; width: auto; }
+  table.games td.queue b { display: inline; margin-right: 8px; }
+  table.games td.queue > span { display: inline-flex; }
+  table.games td:nth-child(4) { grid-column: 1; grid-row: 4; }
+  table.games td:nth-child(5) { grid-column: 2; grid-row: 2 / span 3; }
 }
 .hero-lines { display: flex; flex-direction: column; gap: 6px; }
 .hero-lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }

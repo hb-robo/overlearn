@@ -4,7 +4,8 @@
 import { html } from "../lib/html.js";
 import { cuesTable } from "./cues.js";
 import { gamesTable } from "./games.js";
-import { heroFace, heroName, mapImage, meter, page } from "./layout.js";
+import { heroFace, heroName, mapImage, meter, modeIcon, page } from "./layout.js";
+import { stackName } from "./log.js";
 import { banner, tabNav } from "./profile.js";
 
 const WHO = { display_name: "Kestrel", username: "kestrel", twitch: null, banner_goal: "Reach Master on support" };
@@ -14,13 +15,13 @@ const ACCOUNT = {
   profile: { title: null, ranks: { tank: { division: "platinum", tier: 2 }, support: { division: "diamond", tier: 3 }, open: { division: "diamond", tier: 5 } } },
 };
 
-// [day, time, map, mode, [[hero, parts, counts]], status]
+// [day, time, map, mode, [[hero, parts, counts]], status, [queue, format, stack]]
 const GAMES = [
-  ["5 Dec", "Fri 21:42", "Circuit Royal", "Escort", [["Ana", ["ATT"], "7/9"], ["Kiriko", ["DEF"], "5/8"]], "review"],
-  ["5 Dec", "Fri 21:10", "Lijiang Tower", "Control", [["Ana", ["NIGHT MARKET", "GARDEN"], "8/10"]], "reviewed"],
-  ["5 Dec", "Fri 20:31", "Midtown", "Hybrid", [["Lucio", ["ATT", "DEF"], "6/6"]], "reviewed"],
-  ["4 Dec", "Thu 22:05", "Suravasa", "Flashpoint", [["Ana", [], "9/12"]], "reviewed"],
-  ["3 Dec", "Wed 23:48", "Ilios", "Control", [["Kiriko", ["RUINS", "WELL"], "4/7"]], "reviewed"],
+  ["5 Dec", "Fri 21:42", "Circuit Royal", "Escort", [["Ana", ["ATT"], "7/9"], ["Kiriko", ["DEF"], "5/8"]], "review", ["Competitive", "5v5 role queue", 2]],
+  ["5 Dec", "Fri 21:10", "Lijiang Tower", "Control", [["Ana", ["NIGHT MARKET", "GARDEN"], "8/10"]], "reviewed", ["Competitive", "5v5 role queue", 2]],
+  ["5 Dec", "Fri 20:31", "Midtown", "Hybrid", [["Lucio", ["ATT", "DEF"], "6/6"]], "reviewed", ["Quick Play", "5v5 role queue", 1]],
+  ["4 Dec", "Thu 22:05", "Suravasa", "Flashpoint", [["Ana", [], "9/12"]], "reviewed", ["Competitive", "5v5 role queue", 1]],
+  ["3 Dec", "Wed 23:48", "Ilios", "Control", [["Kiriko", ["RUINS", "WELL"], "4/7"]], "reviewed", ["Competitive", "6v6 open queue", 3]],
 ];
 // [title, scope, status, games, correct, total, target]
 const GOALS = [
@@ -45,7 +46,9 @@ const face = (ref, name) => {
 };
 
 function games(ref) {
-  return gamesTable(GAMES.map(([day, time, map, mode, heroes, status]) => ({
+  return gamesTable(GAMES.map(([day, time, map, mode, heroes, status, [queue, format, stack]]) => ({
+    queue, format, stack: { n: stack, label: stackName(stack) },
+    modeIcon: modeIcon(ref, ref.modes.find((x) => x.name === mode)?.id),
     played: { day, time },
     map,
     mapImg: mapImage(ref, ref.maps.find((x) => x.name === map)?.id),

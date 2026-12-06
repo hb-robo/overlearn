@@ -103,6 +103,11 @@ export function portrait(ref, id, cls = "") {
 }
 // Portrait, then the role-colored name.
 export const heroFace = (ref, id, cls = "") => html`<span class="hero-face">${portrait(ref, id, cls)}${heroName(ref, id)}</span>`;
+// Game mode icon (Escort, Control...), drawn as a mask like role icons.
+export function modeIcon(ref, id) {
+  const m = id && ref.byId.get(id);
+  return m && m.slug !== "stadium" ? html`<span class="mi" style="--mi: url('${mediaUrl("modes", m.slug)}')" aria-hidden="true"></span>` : "";
+}
 export function mapImage(ref, id) {
   const m = id && ref.byId.get(id);
   return m ? html`<img src="${mediaUrl("maps", m.slug)}" alt="" loading="lazy" decoding="async">` : "";
