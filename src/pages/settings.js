@@ -3,7 +3,7 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime, nowIso } from "../lib/time.js";
-import { addAccount, getAccount, listAccounts, parseBattleTag, refreshAccount, removeAccount, showAccount } from "../data/accounts.js";
+import { addAccount, getAccount, listAccounts, parseBattleTag, pickProfile, refreshAccount, removeAccount, showAccount } from "../data/accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
 import { errorBox, page } from "./layout.js";
 
@@ -14,11 +14,13 @@ const SAVED = {
   shown: "That account now shows on your profile.",
   removed: "BattleTag removed.",
   refreshed: "Fetched again.",
+  picked: "Profile picked.",
 };
 const STATUS = {
   ok: "Icon, namecard and ranks from the public career profile",
   private: "Career profile is private: no icon, namecard or ranks",
   not_found: "No public Overwatch profile found for this BattleTag",
+  pick: "Overwatch can't look this BattleTag up by its number. Pick your profile below",
   error: "Couldn't reach the profile source; it retries on its own",
 };
 const RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Master", "Grandmaster", "Champion", "Top 500"];
@@ -44,7 +46,12 @@ ${errorBox(errors)}
   ${accounts.map((a) => html`<div class="acct">${pic(a)}<div class="grow"><b>${a.name}<span class="faint mono" style="font-weight:400">#${a.number}</span></b>
     <span class="small muted">${a.fetch_status ? STATUS[a.fetch_status] ?? "" : "Not fetched yet"}${a.fetched_at ? ` · ${fmtDateTime(a.fetched_at, u.tz)}` : ""}</span></div>
     ${a.shown ? html`<span class="tag good">shown on profile</span>` : post(`/settings/accounts/${a.id}/show`, "Show on profile")}
-    ${post(`/settings/accounts/${a.id}/refresh`, "Refresh")}${post(`/settings/accounts/${a.id}/remove`, "Remove")}</div>`)}
+    ${post(`/settings/accounts/${a.id}/refresh`, "Refresh")}${post(`/settings/accounts/${a.id}/remove`, "Remove")}</div>
+  ${a.candidates.length ? html`<div class="picks"><p class="small muted">Public profiles named ${a.name}, most recently played first. Which one is yours?</p>
+    ${a.candidates.map((c, i) => html`<form class="acct pick" method="post" action="/settings/accounts/${a.id}/pick"><input type="hidden" name="blizzard_id" value="${c.blizzard_id}">
+      <div class="pic sm">${c.avatar ? html`<img src="/media/accounts/${a.id}/candidate/${i}" alt="" loading="lazy">` : html`<span>${a.name.slice(0, 1).toUpperCase()}</span>`}</div>
+      <div class="grow"><b>${c.title ?? html`<span class="faint">No title</span>`}</b><span class="small muted">${c.last_updated_at ? `Last played ${fmtDateTime(new Date(c.last_updated_at * 1000).toISOString(), u.tz)}` : ""}</span></div>
+      <button class="btn sm">This is me</button></form>`)}</div>` : ""}`)}
   <form method="post" action="/settings/accounts" class="row">
     <input class="inp mono" name="handle" value="${v.handle ?? ""}" placeholder="Name#1234" aria-label="BattleTag" required autocomplete="off" spellcheck="false">
     <button class="btn">Add BattleTag</button>
@@ -131,6 +138,14 @@ export async function removeHandle(ctx) {
   return redirect("/settings?saved=removed#accounts");
 }
 
+export async function pickHandle(ctx) {
+  const a = await own(ctx);
+  const f = await readForm(ctx.request);
+  if (!(await pickProfile(ctx.db, a, String(f.get("blizzard_id") ?? "")))) throw new HttpError(400, "That profile isn't in the list.");
+  if (ctx.gameModule?.profileSource === "overfast") await refreshAccount(ctx.db, await getAccount(ctx.db, a.id), fetchOpts(ctx));
+  return redirect("/settings?saved=picked#accounts");
+}
+
 export async function refreshHandle(ctx) {
   const a = await own(ctx);
   if (ctx.gameModule?.profileSource === "overfast") await refreshAccount(ctx.db, a, fetchOpts(ctx));
@@ -140,9 +155,10 @@ export async function refreshHandle(ctx) {
 // Icon and namecard images, passed through from the source's CDN so the
 // page's CSP stays 'self' and only URLs we stored can be fetched.
 export async function media(ctx) {
-  const [, , , id, kind] = ctx.url.pathname.split("/");
+  const [, , , id, kind, n] = ctx.url.pathname.split("/");
   const a = await getAccount(ctx.db, id);
-  const src = a && a.user_id === ctx.user.id && (kind === "avatar" || kind === "namecard") ? a.profile?.[kind] : null;
+  const mine = a && a.user_id === ctx.user.id;
+  const src = !mine ? null : kind === "candidate" ? a.candidates[Number(n)]?.avatar : kind === "avatar" || kind === "namecard" ? a.profile?.[kind] : null;
   if (!src) return new Response("Not found", { status: 404 });
   let res;
   try {
