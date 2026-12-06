@@ -214,14 +214,15 @@ export function scopeMatches(ref, c, m) {
 }
 
 // Matches whose replay can still be watched: they have a code and no
-// replay-wiping patch has come out since (or the TTL hasn't run out),
+// replay-wiping patch has come out since (an expected one doesn't count
+// until its date passes) or the TTL hasn't run out,
 // with their heroes, parts and others loaded.
 export async function liveReplayMatches(db, game, userId) {
   const live =
     game.replay_policy === "ttl_days"
       ? `AND m.played_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${Number(game.replay_ttl_days) || 0} days')`
       : game.replay_policy === "patch_wipe"
-        ? "AND NOT EXISTS (SELECT 1 FROM game_patches p WHERE p.game_id = m.game_id AND p.wipes_replays = 1 AND p.released_at > m.played_at)"
+        ? "AND NOT EXISTS (SELECT 1 FROM game_patches p WHERE p.game_id = m.game_id AND p.wipes_replays = 1 AND p.released_at > m.played_at AND p.released_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))"
         : "AND 0";
   const { results: ms } = await db
     .prepare(`SELECT m.id, m.user_id, m.game_id, m.map_id, m.played_at FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.replay_code IS NOT NULL ${live}`)
@@ -440,20 +441,6 @@ export async function recentMatches(db, userId, gameId, limit = 20) {
     .bind(userId, gameId, limit)
     .all();
   return results;
-}
-
-// Replay code deadline under the game's replay policy.
-export async function replayDeadline(db, game, m) {
-  if (!m.replay_code) return null;
-  if (game.replay_policy === "ttl_days") {
-    return { at: new Date(Date.parse(m.played_at) + game.replay_ttl_days * 86400000).toISOString() };
-  }
-  if (game.replay_policy !== "patch_wipe") return null;
-  const p = await db
-    .prepare("SELECT released_at, version FROM game_patches WHERE game_id = ? AND wipes_replays = 1 AND released_at > ? ORDER BY released_at LIMIT 1")
-    .bind(m.game_id, m.played_at)
-    .first();
-  return p ? { at: p.released_at, version: p.version } : { at: null };
 }
 
 // The most recent check-in in the last 30 minutes: how the player probably

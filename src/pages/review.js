@@ -7,6 +7,8 @@ import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime } from "../lib/time.js";
 import { GRADES } from "../data/cues.js";
 import { goalsForPicking } from "../data/goals.js";
+import { listPatches, newerGames, replayState } from "../data/patches.js";
+import { replayLine } from "./patches.js";
 import { cueRates, getMatch, pickGoal, recentGoalNotes, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
 import { mentions } from "../lib/match.js";
 import { cueScope, cueSentence, cueSource, lessonSummary, scopePhrase } from "./cue-bits.js";
@@ -42,6 +44,8 @@ const chip = (name, value, label, on, { type = "radio", toggle = true } = {}) =>
 async function load(ctx) {
   const m = await getMatch(ctx.db, ctx.user.id, ctx.params.id);
   if (!m || m.game_id !== ctx.game.id) throw new HttpError(404, "No such game.");
+  m.replay = replayState(ctx.game, await listPatches(ctx.db, ctx.game.id), m);
+  m.newer = m.replay && m.replay.state !== "wiped" ? await newerGames(ctx.db, m) : 0;
   return m;
 }
 
@@ -222,7 +226,8 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
       <h1 class="sm">${ref.name(m.map_id)}</h1>
       <span class="small muted"><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${mode} · ${lobby}</span>
     </div>
-    <label class="rv-code">Replay code<input class="field mono" name="replay_code" value="${values?.replay ?? m.replay_code ?? ""}" placeholder="ABC123" autocomplete="off" style="text-transform:uppercase"></label>
+    <div class="rv-codebox"><label class="rv-code">Replay code<input class="field mono" name="replay_code" value="${values?.replay ?? m.replay_code ?? ""}" placeholder="ABC123" autocomplete="off" style="text-transform:uppercase"></label>
+    ${m.replay && html`<span class="tiny ${m.replay.state === "live" ? "muted" : "rv-due"}">${replayLine(m.replay, tz, { hasCode: !!m.replay_code, newer: m.newer })}</span>`}</div>
   </div>
   <div class="rv-cols">
   <div class="rv-main">

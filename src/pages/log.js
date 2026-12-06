@@ -6,7 +6,9 @@ import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime, fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
 import { goalsForPicking, preQueue } from "../data/goals.js";
-import { carriedCheckin, getMatch, lastLogged, pickGoal, reviewQueue, saveMatch } from "../data/matches.js";
+import { carriedCheckin, FILTERS, getMatch, lastLogged, pickGoal, reviewQueue, saveMatch } from "../data/matches.js";
+import { listPatches, liveToReviewCount, nextWipe, replayState } from "../data/patches.js";
+import { replayTag, wipeNotice } from "./patches.js";
 import { errorBox, heroName, page, partTag, partTags } from "./layout.js";
 import { CONTROL, isSpike, moodGrid, moodText, parseMood } from "./mood.js";
 import { preQueuePanel } from "./prequeue.js";
@@ -161,8 +163,9 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 
   const aside = queue && html`<aside>
   <div class="card-h"><h2>To review</h2><span class="small muted">${queue.total} match${queue.total === 1 ? "" : "es"}</span></div>
-  ${queue.items.length ? html`<div class="q-list">${queue.items.map(({ m, goalsDone, cuesDone, lessonDone }) => html`<a class="q-row" href="/games/${m.id}/review">
-    <span class="q-top"><b>${ref.name(m.map_id)}</b><span class="num faint tiny">${fmtDateTime(m.played_at, tz)}</span></span>
+  ${wipeNotice(queue.next, queue.live, tz)}
+  ${queue.items.length ? html`<div class="q-list">${queue.items.map(({ m, goalsDone, cuesDone, lessonDone, replay }) => html`<a class="q-row" href="/games/${m.id}/review">
+    <span class="q-top"><span><b>${ref.name(m.map_id)}</b>${replay?.state === "wiped" ? html` ${replayTag(replay, tz)}` : ""}</span><span class="num faint tiny">${fmtDateTime(m.played_at, tz)}</span></span>
     <span class="q-sub"><span class="muted">${m.heroes.map((h, i) => `${i ? " → " : ""}${ref.name(h.hero_id)}`).join("")}${m.source === "owdb" ? " · imported" : ""}</span><span class="todo"><span class="box${goalsDone ? " done" : ""}">counts</span><span class="box${cuesDone ? " done" : ""}">cues</span><span class="box${lessonDone ? " done" : ""}">lesson</span></span></span>
     <span class="q-go">Review →</span>
   </a>`)}</div>` : html`<div class="empty">Nothing waiting. Log a game and it shows up here.</div>`}
@@ -253,8 +256,16 @@ function matchFields(ctx, ref, v, map, errors) {
 
 // ---------- handlers ----------
 
+// The review queue plus each game's replay state and, when a wipe is
+// coming, how many games to review can still be watched before it. Rows
+// only tag a wiped replay: the coming wipe is one date for every live game,
+// so the notice says it once.
 async function queueFor(ctx, ref) {
-  return reviewQueue(ctx.db, ref, ctx.user.id, ctx.game.id);
+  const [queue, patches] = await Promise.all([reviewQueue(ctx.db, ref, ctx.user.id, ctx.game.id), listPatches(ctx.db, ctx.game.id)]);
+  for (const it of queue.items) it.replay = replayState(ctx.game, patches, it.m);
+  queue.next = nextWipe(patches);
+  queue.live = queue.next ? await liveToReviewCount(ctx.db, ctx.game, ctx.user.id, patches, FILTERS.to_review) : 0;
+  return queue;
 }
 
 export async function show(ctx) {

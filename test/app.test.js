@@ -12,6 +12,14 @@ import { d1, migratedDb } from "./helpers/d1.js";
 import { heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
 const ORIGIN = "https://overlearn.test";
+
+// The migrations seed real Overwatch patches, including an expected one,
+// so what counts as wiped moves with the clock. Tests that care start from
+// an empty patch list.
+function clearPatches(db) {
+  db.prepare("UPDATE matches SET patch_id = NULL").run();
+  db.prepare("DELETE FROM game_patches").run();
+}
 const PASSWORD = "correct horse battery";
 const HASH = await hashPassword(PASSWORD, 1000);
 
@@ -252,7 +260,15 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
 
   r = await req(`/games/${gameId}`);
   assert.match(r.text, /Held the left side\./);
-  assert.match(r.text, /valid until the next wiping patch/);
+  clearPatches(db);
+  r = await req(`/games/${gameId}`);
+  assert.match(r.text, /Watchable until the next patch that wipes replays\./);
+  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) SELECT 'P9', game_id, '2099-01-05T19:00:00Z', '2099-01-05', 'Season 99', 1, 0 FROM matches WHERE id = ?").run(gameId);
+  r = await req(`/games/${gameId}`);
+  assert.match(r.text, /Review by [^<]*5 Jan[^<]*, when Season 99 is expected to wipe replays\./);
+  db.prepare("UPDATE game_patches SET released_at = '2026-12-04T19:00:00Z', version = '2026-12-04', confirmed = 1 WHERE id = 'P9'").run();
+  r = await req(`/games/${gameId}`);
+  assert.match(r.text, /Wiped by Season 99 on 4 Dec 2026\./);
   r = await req("/profile/goals");
   assert.match(r.text, /7\/9/);
 
@@ -379,6 +395,7 @@ test("review hints: repeated note mentions, narrow cues; widening a cue reopens 
   const deadGame = r.location.split("saved=")[1];
   db.prepare("UPDATE matches SET replay_code = 'LIVE01' WHERE id = ?").run(kiriGame);
   db.prepare("UPDATE matches SET replay_code = 'DEAD01' WHERE id = ?").run(deadGame);
+  clearPatches(db);
   db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, wipes_replays) SELECT 'P1', game_id, '2026-12-05T05:00:00Z', 'x', 1 FROM matches WHERE id = ?").run(deadGame);
   db.prepare("UPDATE matches SET played_at = '2026-12-05T06:00:00Z' WHERE id = ?").run(kiriGame);
   r = await req(`/cues/${anaCue}/edit`, {
@@ -469,7 +486,7 @@ test("imported games follow the same review rules", async () => {
   const map = db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
   db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
   let r = await req("/profile?f=to_review");
-  assert.match(r.text, /<div class="tag-stack"><span class="tag">imported<\/span><span class="tag accent">to review<\/span><\/div>/);
+  assert.match(r.text, /<div class="tag-stack"><span class="tag">imported<\/span><span class="tag accent">to review<\/span><span class="tag" title="A patch wiped this replay">replay wiped<\/span><\/div>/, "seeded patches wiped its replay long ago");
   r = await req("/log");
   assert.match(r.text, /<b>Busan<\/b>[\s\S]*?· imported/, "incomplete imported games sit in the review queue too");
 });
@@ -761,4 +778,136 @@ test("pre-queue panel on /log: goals only; every recent hero in Playing; heroes 
 
   r = await req(`/games/${gameId}/edit`);
   assert.doesNotMatch(r.text, /Before you queue/, "not on the edit form");
+});
+
+// ---------- replay deadlines ----------
+
+const NOTES = `<html><head><script>var x = "Overwatch Retail Patch Notes &ndash; January 1, 2020";</script></head><body>
+<nav><a>Overwatch Retail Patch Notes &ndash; November 16, 2026</a></nav>
+<div class="PatchNotes-patch"><div class="PatchNotes-date">November 16, 2026</div>
+<h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes &ndash; November 16, 2026</h3>
+<h4>Hotfix Update</h4><p>Replay codes from the November 3 patch are still available.</p></div>
+<div class="PatchNotes-patch"><h3>Overwatch Retail Patch Notes &#8211; November 10, 2026</h3>
+<h4>Bug Fix Update</h4><p>Replay codes have been wiped.</p><p>Fixed a bug.</p></div>
+<div class="PatchNotes-patch"><h3>Overwatch Retail Patch Notes – November 3, 2026</h3>
+<h4>Reign of Talon - Season 5: Midseason</h4><p>New hero balance.</p></div>
+<div class="PatchNotes-patch"><h3>Overwatch Retail Patch Notes – October 28, 2026</h3>
+<h4>Big Patch</h4><p>No word on replays here.</p></div>
+</body></html>`;
+
+test("patch notes parse into wiped, kept and inferred patches", async () => {
+  const { parsePatchNotes } = await import("../src/games/ow2-patch-notes.js");
+  const found = parsePatchNotes(NOTES, "https://example.test/notes");
+  assert.deepEqual(found.map((p) => [p.version, p.title, p.wipes_replays, p.explicit]), [
+    ["2026-10-28", "Patch", 1, false],
+    ["2026-11-03", "Season 5", 1, true],
+    ["2026-11-10", "Bug fix update", 1, true],
+    ["2026-11-16", "Hotfix", 0, true],
+  ], "the script's title isn't a patch; Nov 3 is confirmed by the Nov 16 hotfix's wording");
+  assert.equal(found[3].replay_note, "Replay codes from the November 3 patch are still available.");
+  assert.equal(found[2].replay_note, "Replay codes have been wiped.");
+  assert.match(found[1].replay_note, /the 2026-11-16 notes say codes "from the November 3 patch/);
+  assert.equal(found[3].released_at, "2026-11-16T19:00:00Z", "11:00 Pacific");
+});
+
+test("the watcher records new patches, updates expected ones and leaves confirmed ones", async () => {
+  const { db, env } = setup();
+  clearPatches(db);
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PEXPECT', ?, '2026-11-16T18:00:00Z', '2026-11-16', 'Season 6', 1, 0)").run(game);
+  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed, replay_note) VALUES ('PKEEP', ?, '2026-11-10T19:00:00Z', '2026-11-10', 'Bug fix', 0, 1, 'hand-checked')").run(game);
+  const urls = [];
+  env.FETCH = async (url) => {
+    urls.push(url);
+    return new Response(url.includes("/2026/11/") ? NOTES : "<html>nothing</html>", { status: 200 });
+  };
+  const { watchPatches } = await import("../src/data/patch-watch.js");
+  const [report] = await watchPatches(env, Date.parse("2026-11-20T00:00:00Z"));
+  assert.deepEqual(urls, ["https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/", "https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/10/"]);
+  assert.deepEqual(report.errors, []);
+  const rows = Object.fromEntries(db.prepare("SELECT version, title, wipes_replays, confirmed, released_at, replay_note FROM game_patches").all().map((r) => [r.version, { ...r }]));
+  assert.deepEqual(Object.keys(rows).sort(), ["2026-10-28", "2026-11-03", "2026-11-10", "2026-11-16"]);
+  assert.equal(rows["2026-10-28"].confirmed, 0, "inferred from silence: an admin confirms it");
+  assert.equal(rows["2026-11-03"].confirmed, 1);
+  assert.deepEqual([rows["2026-11-16"].wipes_replays, rows["2026-11-16"].confirmed, rows["2026-11-16"].title, rows["2026-11-16"].released_at], [0, 1, "Season 6", "2026-11-16T18:00:00Z"],
+    "the expected row takes the notes' word, keeps its title and time");
+  assert.equal(rows["2026-11-10"].replay_note, "hand-checked", "confirmed rows are never touched");
+  const again = await watchPatches(env, Date.parse("2026-11-20T00:00:00Z"));
+  assert.deepEqual(again[0].changes, [], "a second run changes nothing");
+
+  env.FETCH = async () => new Response("down", { status: 503 });
+  const [down] = await watchPatches(env, Date.parse("2026-11-20T00:00:00Z"));
+  assert.equal(down.errors.length, 2);
+});
+
+test("patch list: public to read; the owner adds, confirms, edits and deletes", async () => {
+  const anon = setup();
+  let r = await anon.req("/reference/patches");
+  assert.equal(r.status, 200);
+  assert.match(r.text, /Season 6/, "the seeded expected patch");
+  assert.doesNotMatch(r.text, /Add a patch/);
+  r = await anon.req("/reference/patches", { method: "POST", form: { released_at: "2027-01-01T11:00" } });
+  assert.equal(r.status, 401);
+
+  const { req, db } = await signedIn();
+  clearPatches(db);
+  r = await req("/reference/patches", { method: "POST", form: { released_at: "2099-03-02T14:00", title: "Season 99", wipes_replays: "1", replay_note: "", source_url: "" } });
+  assert.equal(r.status, 303, r.text);
+  const p = { ...db.prepare("SELECT * FROM game_patches").get() };
+  assert.deepEqual([p.released_at, p.version, p.wipes_replays, p.confirmed], ["2099-03-02T19:00:00Z", "2099-03-02", 1, 0], "New York 14:00 = 19:00Z; unchecked = expected");
+  r = await req("/reference/patches");
+  assert.match(r.text, /Season 99 \(expected\) wipes replays/);
+  assert.match(r.text, /<span class="tag late">expected<\/span>/);
+  r = await req("/reference/patches", { method: "POST", form: { released_at: "2099-03-02T09:00", title: "dup", source_url: "" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /already a patch on 2099-03-02/);
+  r = await req("/reference/patches", { method: "POST", form: { released_at: "2099-03-05T09:00", source_url: "javascript:alert(1)" } });
+  assert.match(r.text, /https link/);
+  r = await req(`/reference/patches/${p.id}/confirm`, { method: "POST" });
+  assert.equal(db.prepare("SELECT confirmed FROM game_patches").get().confirmed, 1);
+  r = await req(`/reference/patches/${p.id}/edit`);
+  assert.match(r.text, /Edit 2099-03-02/);
+  r = await req(`/reference/patches/${p.id}/edit`, { method: "POST", form: { released_at: "2026-12-01T14:00", title: "Old", wipes_replays: "1", confirmed: "1", source_url: "" } });
+  assert.equal(r.status, 303);
+
+  // A game played before it now points at nothing; one after points at it.
+  r = await req("/log", { method: "POST", form: logForm({ played_at: "2026-12-02T20:00" }) });
+  const after = r.location.split("saved=")[1];
+  assert.equal(db.prepare("SELECT patch_id FROM matches WHERE id = ?").get(after).patch_id, p.id);
+  r = await req(`/reference/patches/${p.id}/delete`, { method: "POST" });
+  assert.equal(r.status, 303);
+  assert.equal(db.prepare("SELECT patch_id FROM matches WHERE id = ?").get(after).patch_id, null);
+});
+
+test("a coming wipe shows over the review queue and on games to review", async () => {
+  const { req, db } = await signedIn();
+  clearPatches(db);
+  let r = await req("/log", { method: "POST", form: logForm({ played_at: "2026-12-02T20:00" }) });
+  const old = r.location.split("saved=")[1];
+  r = await req("/log", { method: "POST", form: logForm({ played_at: "2026-12-04T20:00" }) });
+  const fresh = r.location.split("saved=")[1];
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PPAST', ?, '2026-12-03T19:00:00Z', '2026-12-03', 'Bug fix update', 1, 1)").run(game);
+  const soon = new Date(Date.now() + 2 * 86400000).toISOString().replace(/\.\d+Z$/, "Z");
+  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PSOON', ?, ?, ?, 'Season 6', 1, 0)").run(game, soon, soon.slice(0, 10));
+  r = await req("/log");
+  assert.match(r.text, /<div class="notice due" role="status">Season 6 \(expected\) wipes replays [^<]+\. 1 game to review is still watchable until then\.<\/div>/);
+  assert.match(r.text, /replay wiped/);
+  assert.doesNotMatch(r.text, /review by /, "queue rows tag only wiped replays; the notice gives the date once");
+  r = await req("/profile?f=to_review");
+  assert.match(r.text, /1 game to review is still watchable/);
+  assert.match(r.text, /<span class="tag late" title="[^"]+">review by /, "the games list tags each live game");
+  r = await req(`/games/${fresh}/review`);
+  assert.match(r.text, /Review by [^<]+, when Season 6 is expected to wipe replays\./);
+  r = await req(`/games/${old}/review`);
+  assert.match(r.text, /Wiped by the bug fix update on /);
+});
+
+test("ttl_days games expire a fixed time after they're played", async () => {
+  const { replayState } = await import("../src/data/patches.js");
+  const game = { replay_policy: "ttl_days", replay_ttl_days: 14 };
+  const m = { played_at: "2026-12-01T00:00:00Z" };
+  assert.deepEqual(replayState(game, [], m, Date.parse("2026-12-10T00:00:00Z")), { state: "due", at: "2026-12-15T00:00:00Z", patch: null });
+  assert.equal(replayState(game, [], m, Date.parse("2026-12-16T00:00:00Z")).state, "wiped");
+  assert.equal(replayState({ replay_policy: "none" }, [], m), null);
 });
