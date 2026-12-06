@@ -61,6 +61,7 @@ const ROUTES = [
   ["POST", `/settings/accounts/${ID}/refresh`, settings.refreshHandle, "owner"],
   ["POST", `/settings/accounts/${ID}/pick`, settings.pickHandle, "owner"],
   ["GET", `/media/accounts/${ID}/(?:avatar|namecard|candidate/\\d{1,2})`, settings.media, "owner"],
+  ["GET", "/media/(heroes|maps)/[a-z0-9-]{1,40}", reference.image, "public"],
   ["GET", "/games", profile.legacy("games"), "public"],
   ["GET", `/games/${ID}`, games.show, "owner"],
   ["GET", `/games/${ID}/edit`, log.editForm, "owner"],

@@ -4,7 +4,7 @@
 import { html } from "../lib/html.js";
 import { cuesTable } from "./cues.js";
 import { gamesTable } from "./games.js";
-import { heroName, meter, page } from "./layout.js";
+import { heroFace, heroName, mapImage, meter, page } from "./layout.js";
 import { banner, tabNav } from "./profile.js";
 
 const WHO = { display_name: "Kestrel", username: "kestrel", twitch: null, banner_goal: "Reach Master on support" };
@@ -39,12 +39,18 @@ const hero = (ref, name) => {
   return h ? heroName(ref, h.id) : name;
 };
 
+const face = (ref, name) => {
+  const h = ref.heroes.find((x) => x.name === name);
+  return h ? heroFace(ref, h.id) : name;
+};
+
 function games(ref) {
   return gamesTable(GAMES.map(([day, time, map, mode, heroes, status]) => ({
     played: { day, time },
     map,
+    mapImg: mapImage(ref, ref.maps.find((x) => x.name === map)?.id),
     mode,
-    heroes: heroes.map(([h, parts, counts]) => ({ name: hero(ref, h), parts: parts.map((p) => html` <span class="ptag">${p}</span>`), counts })),
+    heroes: heroes.map(([h, parts, counts]) => ({ face: face(ref, h), parts: parts.map((p) => html` <span class="ptag">${p}</span>`), counts })),
     tags: [status === "review" ? html`<span class="tag accent">to review</span>` : html`<span class="tag good">reviewed</span>`],
   })));
 }
