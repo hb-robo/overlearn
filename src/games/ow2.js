@@ -47,7 +47,7 @@ export default {
     heroes: {
       dva: ["dva"], domina: ["dom"], doomfist: ["doom"], hazard: ["haz"], "junker-queen": ["jq", "queen"],
       orisa: ["ori"], ramattra: ["ram"], reinhardt: ["rein"], roadhog: ["hog"], sigma: ["sig"],
-      winston: ["monkey"], "wrecking-ball": ["ball", "hammond", "hamster", "wb"], zarya: ["zar"],
+      winston: ["monkey", "winst"], "wrecking-ball": ["ball", "hammond", "hamster", "wb"], zarya: ["zar"],
       bastion: ["bast"], cassidy: ["cass", "mccree", "cowboy"], doctrine: ["doc"], junkrat: ["junk", "rat"],
       sojourn: ["soj", "sojo"], "soldier-76": ["soldier", "76", "s76"], symmetra: ["sym", "symm"], reaper: ["rp"], torbjorn: ["torb"],
       vendetta: ["vend"], widowmaker: ["widow"], baptiste: ["bap"], brigitte: ["brig"],
