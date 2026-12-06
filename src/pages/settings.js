@@ -1,5 +1,6 @@
 // /settings: the game accounts shown on the profile, the profile's own
 // fields (@username, banner goal, Twitch), and what the log asks for.
+import { standaloneIcon } from "../lib/svg-icon.js";
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime, nowIso } from "../lib/time.js";
@@ -172,5 +173,12 @@ export async function media(ctx) {
   }
   const type = res.headers.get("content-type") ?? "";
   if (!res.ok || !type.startsWith("image/")) return new Response("Not found", { status: 404 });
+  if (kind === "role") {
+    // A sprite: cut the #icon art out so it scales (src/lib/svg-icon.js).
+    const frag = a.profile.ranks[n].roleIcon.split("#")[1] || "icon";
+    const svg = standaloneIcon(await res.text(), /^[\w-]{1,40}$/.test(frag) ? frag : "icon");
+    if (!svg) return new Response("Not found", { status: 404 });
+    return new Response(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" } });
+  }
   return new Response(res.body, { headers: { "content-type": type, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
 }
