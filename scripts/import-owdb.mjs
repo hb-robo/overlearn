@@ -145,6 +145,14 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
     }, null);
   }
 
+  // A card written from a game is that game's lesson. lessons allows one per
+  // match, so the first map or matchup card wins (general ones never counted).
+  const lessonFor = new Map();
+  for (const c of cards) {
+    if (c.source_match_id === null || c.kind === "general" || lessonFor.has(c.source_match_id)) continue;
+    lessonFor.set(c.source_match_id, c);
+  }
+
   // ---- matches and their children ----
   const matchId = (m) => stableUlid(sec(m.created_at), `${SOURCE}:matches:${m.id}`);
   const matchIds = new Map();
@@ -160,13 +168,18 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
       report.flags.push(`match ${m.id} (${m.played_on}): focus note without counts kept in legacy_note`);
     }
     if (m.focus_item_id !== null && !counted) report.flags.push(`match ${m.id} (${m.played_on}): focus chosen but never counted; no goal_results row`);
+    // Reviewed by Overlearn's rules when the game has its counts and a lesson:
+    // the time the lesson card was written is when the review happened. Owed
+    // cue grades (cue_grade_gaps) still keep it in the queue.
+    const lessonCard = lessonFor.get(m.id);
+    const reviewedAt = lessonCard && (m.focus_item_id === null || m.focus_total > 0) ? isoUtc(sec(lessonCard.created_at)) : null;
 
     emit("matches", {
       id, user_id: userId, game_id: game, played_at: isoUtc(playedAt(m)),
       map_id: map(m.map_id), mode_id: modeId(mapById.get(m.map_id).mode_type),
       result: RESULT[m.result] ?? null,
       format_id: m.format ? formatId(m.format) : null, competitive: m.competitive, stack_size: m.stack_size,
-      legacy_note: legacyNote, source: SOURCE,
+      legacy_note: legacyNote, source: SOURCE, reviewed_at: reviewedAt,
       created_at: isoUtc(ms), updated_at: stamp,
     }, ["played_at", "map_id", "mode_id", "result", "format_id", "competitive", "stack_size", "legacy_note", "updated_at"]);
 
@@ -229,13 +242,6 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
     report.flags.push(`${report.counts.cue_grade_gaps} imported games are missing a cue grade (see cue_grade_gaps)`);
   }
 
-  // A card written from a game is that game's lesson. lessons allows one per
-  // match, so the first map or matchup card wins (general ones never counted).
-  const lessonFor = new Map();
-  for (const c of cards) {
-    if (c.source_match_id === null || c.kind === "general" || lessonFor.has(c.source_match_id)) continue;
-    lessonFor.set(c.source_match_id, c);
-  }
   for (const [mid, c] of lessonFor) {
     emit("lessons", {
       id: stableUlid(sec(c.created_at), `${SOURCE}:lessons:${mid}`),
