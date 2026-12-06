@@ -43,7 +43,7 @@ export function resolveName(text, entries) {
 }
 
 // Whole-word mention check for goal notes: does the text name any of the
-// terms ("Winston", "winnie", "MEKA Base")? Same rules as matchNames: runs
+// terms ("Winston", "monkey", "MEKA Base")? Same rules as matchNames: runs
 // on both sides, so self-contained.
 export function mentions(text, terms) {
   const norm = (t) => " " + String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ";

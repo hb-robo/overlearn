@@ -2,6 +2,7 @@
 // review it, check-ins, and the access rules.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import worker from "../src/index.js";
 import { hashPassword } from "../src/lib/password.js";
 import { esc, html } from "../src/lib/html.js";
@@ -332,7 +333,7 @@ test("review hints: repeated note mentions, narrow cues; widening a cue reopens 
     games.push(r.location.split("saved=")[1]);
   }
   const mhOf = (g) => db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(g).id;
-  const notes = ["Winston dove me every fight", "slow rotations", "winnie jumped me on first point", ""];
+  const notes = ["Winston dove me every fight", "slow rotations", "monkey jumped me on first point", ""];
   for (let i = 0; i < 4; i++) {
     const mh = mhOf(games[i]);
     r = await req(`/games/${games[i]}/review`, {
@@ -401,6 +402,75 @@ test("pages link the stylesheet and script by content hash, so a deploy never mi
   assert.equal((await req("/app.css")).headers.get("cache-control"), "no-cache", "unversioned requests revalidate");
   assert.equal((await req("/app.js?v=old")).headers.get("cache-control"), "no-cache");
   assert.match((await req(js)).headers.get("cache-control"), /immutable/);
+});
+
+test("public reference pages, footer, and Methods in loop order", async () => {
+  const { req } = setup();
+  let r = await req("/reference/heroes");
+  assert.equal(r.status, 200, "reference data is public");
+  assert.match(r.text, /Widowmaker/);
+  assert.match(r.text, /<h2 class="role damage"><svg class="ri"/);
+  r = await req("/reference/maps");
+  assert.match(r.text, /Busan<\/td><td><span class="ptag">DOWNTOWN<\/span>/);
+  assert.match(r.text, new RegExp(`© ${new Date().getUTCFullYear()} Hayden Brown`));
+  assert.match(r.text, /href="https:\/\/github.com\/hb-robo"/);
+  assert.match(r.text, /href="https:\/\/haydenbrown.dev"/);
+  assert.match(r.text, />Ko-fi</);
+  r = await req("/methods");
+  const at = (id) => r.text.indexOf(`<section id="${id}"`);
+  assert.ok(at("process-goals") < at("affect") && at("affect") < at("self-review") && at("self-review") < at("if-then-cues") && at("if-then-cues") < at("overlearning"));
+});
+
+test("check-ins can be left blank, cleared when carried, or turned off", async () => {
+  const { req, db } = await signedIn();
+  // Game one sets a feeling after the game; game two would carry it.
+  let r = await req("/log", { method: "POST", form: logForm({ now: "1,0", played_at: "" }) });
+  assert.equal(r.status, 303, r.text);
+  r = await req("/log");
+  assert.match(r.text, /Carried over/);
+  assert.match(r.text, /name="start_skip"/);
+  assert.match(r.text, /name="start" value="-2,2" aria-label="[^"]+" data-toggleable data-mood/, "grid cells can be tapped off");
+  r = await req("/log", { method: "POST", form: logForm({ carried: "1,0", start_skip: "1", played_at: "" }) });
+  const second = r.location.split("saved=")[1];
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM checkins WHERE match_id = ?").get(second).n, 0, "left blank: no coming-in check-in");
+
+  // Off: no grids, no Check-ins in the nav, nothing saved.
+  r = await req("/settings/checkins", { method: "POST", form: {} });
+  assert.equal(r.status, 303);
+  r = await req("/log");
+  assert.doesNotMatch(r.text, /Coming in/);
+  assert.doesNotMatch(r.text, /name="now"/);
+  assert.doesNotMatch(r.text, /href="\/checkins"/);
+  assert.match(r.text, /<span class="num-tag">01<\/span><h2>Queue/, "panels renumber");
+  r = await req("/log", { method: "POST", form: logForm({ carried: "1,0", now: "-2,2", played_at: "" }) });
+  const third = r.location.split("saved=")[1];
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM checkins WHERE match_id = ?").get(third).n, 0);
+  r = await req("/settings/checkins", { method: "POST", form: { track_checkins: "1" } });
+  assert.match((await req("/log")).text, /Coming in/);
+});
+
+test("imported games follow the same review rules", async () => {
+  const { req, db } = await signedIn();
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const map = db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
+  db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
+  let r = await req("/games?f=to_review");
+  assert.match(r.text, /<span class="tag">imported<\/span> <span class="tag accent">to review<\/span>/);
+  r = await req("/log");
+  assert.match(r.text, /Busan <span class="tag">imported<\/span>/, "incomplete imported games sit in the review queue too");
+});
+
+test("D.Va is spelled right, dva still resolves, and old wording is migrated", async () => {
+  const { req, db } = await signedIn();
+  assert.equal(db.prepare("SELECT name FROM heroes WHERE id = ?").get(heroId("Dva")).name, "D.Va", "same id as before the rename");
+  let r = await req("/log", { method: "POST", form: logForm({ hero: "dva", played_at: "" }) });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(db.prepare("SELECT hero_id FROM match_heroes").get().hero_id, heroId("Dva"));
+  // Re-running the rename migration on old wording fixes the text.
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('C1', '01JZERO0000000000000000000', ?, 'I''m Dva on Busan', 'boost to high ground')").run(game);
+  db.exec(readFileSync(new URL("../migrations/0014_dva_name.sql", import.meta.url), "utf8"));
+  assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = 'C1'").get().if_text, "I'm D.Va on Busan");
 });
 
 test("check-ins save and list on their own", async () => {

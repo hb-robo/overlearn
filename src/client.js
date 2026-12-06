@@ -6,6 +6,7 @@
 // client() is shipped via toString, so it must stay self-contained (it may
 // only use matchNames and mentions, which /app.js defines next to it).
 import { matchNames, mentions } from "./lib/match.js";
+import { ROLE_ICONS } from "./icons.js";
 
 export function client() {
   document.documentElement.classList.add("js");
@@ -62,7 +63,8 @@ export function client() {
         b.setAttribute("aria-selected", String(i === hi));
         const name = document.createElement("span");
         name.className = "role " + (it.tag || "").toLowerCase();
-        name.textContent = it.name;
+        name.innerHTML = ROLE_ICONS[(it.tag || "").toLowerCase()] || "";
+        name.append(it.name);
         const tag = document.createElement("span");
         tag.className = "tag";
         tag.textContent = it.via ? `${it.tag} · ${it.via}` : it.tag;
@@ -128,7 +130,8 @@ export function client() {
         b.setAttribute("aria-label", "Remove " + n);
         const s = document.createElement("span");
         s.className = "role " + ((entry && entry.tag) || "").toLowerCase();
-        s.textContent = n;
+        s.innerHTML = ROLE_ICONS[((entry && entry.tag) || "").toLowerCase()] || "";
+        s.append(n);
         const x = document.createElement("span");
         x.className = "x";
         x.textContent = "×";
@@ -270,6 +273,21 @@ export function client() {
     });
     syncRows();
 
+    // Coming in: a grid tap and "leave blank" undo each other, and the
+    // state line follows whichever is set.
+    const startText = form.querySelector("[data-start-text]");
+    const skipBox = form.querySelector("[data-start-skip]");
+    const carriedInput = form.querySelector("input[name=carried]");
+    const carriedMood = parseMood(carriedInput ? carriedInput.value : "");
+    const carriedText = carriedMood ? `${VAL[carriedMood.v + 2]}, ${ARO[carriedMood.a + 2]}` : "Not recorded";
+    form.addEventListener("change", (e) => {
+      if (!startText || (e.target.name !== "start" && e.target.name !== "start_skip")) return;
+      if (e.target.name === "start" && e.target.checked && skipBox) skipBox.checked = false;
+      if (e.target.name === "start_skip" && e.target.checked) for (const r of form.querySelectorAll("input[name=start]")) r.checked = false;
+      const picked = parseMood((form.querySelector("input[name=start]:checked") || {}).value);
+      startText.textContent = picked ? `${VAL[picked.v + 2]}, ${ARO[picked.a + 2]}` : skipBox && skipBox.checked ? "Not recorded" : carriedText;
+    });
+
     // Tilt prompt: a big drop in feeling with energy held or rising.
     const now = form.querySelector("[data-now]");
     if (now) {
@@ -278,14 +296,15 @@ export function client() {
       const update = () => {
         const n = parseMood((form.querySelector("input[name=now]:checked") || {}).value);
         const picked = form.querySelector("input[name=start]:checked");
-        const s = parseMood(picked ? picked.value : now.dataset.start);
+        const skip = form.querySelector("[data-start-skip]");
+        const s = parseMood(picked ? picked.value : skip && skip.checked ? "" : now.dataset.start);
         text.textContent = n ? `${VAL[n.v + 2]}, ${ARO[n.a + 2]}` : "Not recorded";
         const on = !!(n && s && s.v - n.v >= 2 && n.a >= s.a);
         spike.hidden = !on;
         if (!on) for (const r of spike.querySelectorAll("input")) r.checked = false;
       };
       form.addEventListener("change", (e) => {
-        if (e.target.name === "now" || e.target.name === "start") update();
+        if (e.target.name === "now" || e.target.name === "start" || e.target.name === "start_skip") update();
       });
       update();
     }
@@ -479,4 +498,4 @@ export function client() {
 
 // Wrangler's bundler (esbuild, keepNames) wraps nested functions in
 // __name(fn, "name") calls, so the shipped source needs a stand-in.
-export const CLIENT_JS = `"use strict";\nvar __name = (fn) => fn;\nconst matchNames = ${matchNames.toString()};\nconst mentions = ${mentions.toString()};\n(${client.toString()})();\n`;
+export const CLIENT_JS = `"use strict";\nvar __name = (fn) => fn;\nconst matchNames = ${matchNames.toString()};\nconst mentions = ${mentions.toString()};\nconst ROLE_ICONS = ${JSON.stringify(ROLE_ICONS)};\n(${client.toString()})();\n`;

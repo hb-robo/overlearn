@@ -19,6 +19,7 @@ import * as goals from "./pages/goals.js";
 import * as log from "./pages/log.js";
 import * as login from "./pages/login.js";
 import * as about from "./pages/about.js";
+import * as reference from "./pages/reference.js";
 import * as review from "./pages/review.js";
 import { serveAsset } from "./assets.js";
 
@@ -28,12 +29,17 @@ const ID = "([0-9A-Z]{26})";
 const ROUTES = [
   ["GET", "/", about.home, "public"],
   ["GET", "/methods", about.methods, "public"],
+  ["GET", "/reference", () => redirect("/reference/heroes"), "public"],
+  ["GET", "/reference/heroes", reference.heroes, "public"],
+  ["GET", "/reference/maps", reference.maps, "public"],
+  ["GET", "/reference/modes", reference.modes, "public"],
   ["GET", "/login", login.form, "public"],
   ["POST", "/login", login.submit, "public"],
   ["POST", "/logout", login.logout, "public"],
   ["GET", "/log", log.show, "owner"],
   ["POST", "/log", log.save, "owner"],
   ["POST", "/settings/results", log.setTrackResults, "owner"],
+  ["POST", "/settings/checkins", log.setTrackCheckins, "owner"],
   ["GET", "/games", games.list, "read"],
   ["GET", `/games/${ID}`, games.show, "read"],
   ["GET", `/games/${ID}/edit`, log.editForm, "owner"],
@@ -101,9 +107,13 @@ export default {
         ctx.user = await ownerUser(env);
         if (!ctx.user) throw new HttpError(503, "No owner account yet.");
       }
-      if (route.access !== "public") {
-        ctx.game = await currentGame(env.DB, env.GAME_SLUG);
-        if (!ctx.game) throw new HttpError(503, "No game is seeded. Run the migrations.");
+      // Public pages (home, methods, reference) get the game too when one is
+      // seeded; everything else requires it.
+      ctx.game = await currentGame(env.DB, env.GAME_SLUG);
+      if (!ctx.game && (route.access !== "public" || url.pathname.startsWith("/reference"))) {
+        throw new HttpError(503, "No game is seeded. Run the migrations.");
+      }
+      if (ctx.game) {
         ctx.gameModule = GAMES[ctx.game.slug];
         let ref;
         ctx.ref = () => (ref ??= loadRef(env.DB, ctx.game.id, ctx.gameModule));

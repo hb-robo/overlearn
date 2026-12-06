@@ -116,11 +116,11 @@ const LOOP = [
 
 const WHY = [
   ["process-goals", "Process goals", "Improvement comes from targeted, effortful work on specific parts of performance, measured by what you did rather than whether you won.", [["ericsson1993", "Ericsson et al., 1993"], ["zimmerman1997", "Zimmerman & Kitsantas, 1997"]]],
-  ["overlearning", "Overlearning", "Practice that continues after the first correct performance improves retention and makes the skill resistant to interference.", [["driskell1992", "Driskell et al., 1992"], ["shibata2017", "Shibata et al., 2017"]]],
-  ["if-then-cues", "If-then cues", "Plans in the form “if situation, then response” add a medium-to-large effect on top of the goal itself, including under competitive pressure.", [["gollwitzer2006", "Gollwitzer & Sheeran, 2006"], ["achtziger2008", "Achtziger et al., 2008"]]],
-  ["spacing", "Spaced review", "Reviews spread over time beat the same amount crammed together, and testing yourself beats rereading.", [["cepeda2006", "Cepeda et al., 2006"], ["roediger2006", "Roediger & Karpicke, 2006"]]],
-  ["self-review", "Structured review", "Systematic debriefs after performance improve the next one by about a fifth on average.", [["tannenbaum2013", "Tannenbaum & Cerasoli, 2013"]]],
   ["affect", "Affect check-ins", "Two quick ratings, pleasure and activation, capture state well enough to spot tilt, and naming a feeling dampens it.", [["russell1989", "Russell et al., 1989"], ["lieberman2007", "Lieberman et al., 2007"]]],
+  ["self-review", "Structured review", "Systematic debriefs after performance improve the next one by about a fifth on average.", [["tannenbaum2013", "Tannenbaum & Cerasoli, 2013"]]],
+  ["if-then-cues", "If-then cues", "Plans in the form “if situation, then response” add a medium-to-large effect on top of the goal itself, including under competitive pressure.", [["gollwitzer2006", "Gollwitzer & Sheeran, 2006"], ["achtziger2008", "Achtziger et al., 2008"]]],
+  ["overlearning", "Overlearning", "Practice that continues after the first correct performance improves retention and makes the skill resistant to interference.", [["driskell1992", "Driskell et al., 1992"], ["shibata2017", "Shibata et al., 2017"]]],
+  ["spacing", "Spaced review", "Reviews spread over time beat the same amount crammed together, and testing yourself beats rereading.", [["cepeda2006", "Cepeda et al., 2006"], ["roediger2006", "Roediger & Karpicke, 2006"]]],
 ];
 
 export function home(ctx) {
@@ -265,23 +265,38 @@ const SECTIONS = [
 <p>Naming a feeling has an effect of its own. In an fMRI study, labeling the emotion in a face reduced amygdala response compared to other ways of attending to it (${cite("lieberman2007", "Lieberman et al., 2007")}).</p>
 <h3>In Overlearn</h3>
 <p>Each game has two taps on a 5×5 grid: one coming in (carried over if you check in again within 30 minutes) and one after the game. If the after-game tap is two or more steps less pleasant than coming in, with energy the same or higher, that is the tilt pattern. When it shows up you're asked whether you felt in control, and the game is flagged quietly, shown only on its own review page. Over time the flags show which conditions tilt you, without a number in your face mid-session.</p>
+<p>Both taps are optional. You can leave either one blank for a game, clear a carried-over state, or turn check-ins off entirely if they aren't useful to you or feel intrusive.</p>
 <h3>Limits</h3>
 <p>The original Affect Grid is 9×9. Overlearn uses 5×5 to keep it to one quick tap on a phone, which trades away some resolution. Tilt detection is a simple rule, not a validated measure.</p>`,
     refs: ["russell1980", "russell1989", "lieberman2007"],
   },
 ];
 
+// Methods follows the loop on the home page: what you take in, what you
+// log, how you review, what you keep, and how it repeats.
+const ORDER = [
+  ["process-goals", "01 · Take a goal in"],
+  ["affect", "02 · Log the game"],
+  ["self-review", "03 · Review it"],
+  ["if-then-cues", "04 · Keep one lesson"],
+  ["overlearning", "05 · Repeat"],
+  ["automaticity", "05 · Repeat"],
+  ["spacing", "05 · Repeat"],
+];
+const ORDERED = ORDER.map(([id, step]) => ({ ...SECTIONS.find((s) => s.id === id), step }));
+
 export function methods(ctx) {
   const body = html`
 <div class="method">
   <nav class="toc" aria-label="Sections">
     <span class="eyebrow">On this page</span>
-    ${SECTIONS.map((s, i) => html`<a href="#${s.id}"><span class="num-tag">${String(i + 1).padStart(2, "0")}</span> ${s.title}</a>`)}
+    ${ORDERED.map((s, i) => html`<a href="#${s.id}"><span class="num-tag">${String(i + 1).padStart(2, "0")}</span> ${s.title}</a>`)}
     <a href="#sources"><span class="num-tag">—</span> All sources</a>
   </nav>
   <div class="prose">
-    <p class="lede">Overlearn doesn't add a new theory of practice. It puts several well-studied ones into one routine you can follow after every game. Each section below says what the research found, what Overlearn does with it, and where the evidence runs out.</p>
-    ${SECTIONS.map((s, i) => html`<section id="${s.id}" class="msec">
+    <p class="lede">Overlearn doesn't add a new theory of practice. It puts several well-studied ones into one routine you can follow after every game. The sections follow that routine in order, from the goal you take into a match to how a cue is repeated until it sticks. Each says what the research found, what Overlearn does with it, and where the evidence runs out.</p>
+    ${ORDERED.map((s, i) => html`<section id="${s.id}" class="msec">
+      <span class="eyebrow">The loop · ${s.step}</span>
       <div class="panel-h"><span class="num-tag">${String(i + 1).padStart(2, "0")}</span><h2>${s.title}</h2></div>
       ${s.body}
       <details class="srcs"><summary class="tiny mono">Sources (${s.refs.length})</summary>${refList(s.refs)}</details>

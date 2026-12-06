@@ -27,7 +27,7 @@ export function moodGrid({ name, value, was, large = false, label, required = fa
       const on = value && value.valence === v && value.arousal === a;
       const isWas = was && was.valence === v && was.arousal === a;
       const cls = [v === 0 || a === 0 ? "mid" : "", isWas ? "was" : ""].filter(Boolean).join(" ");
-      cells.push(html`<label class="${cls}" title="${moodText(v, a)}${isWas ? " (coming in)" : ""}"><input type="radio" name="${name}" value="${v},${a}" aria-label="${moodText(v, a)}"${on ? raw(" checked") : ""}${required ? raw(" required") : ""} data-mood></label>`);
+      cells.push(html`<label class="${cls}" title="${moodText(v, a)}${isWas ? " (coming in)" : ""}"><input type="radio" name="${name}" value="${v},${a}" aria-label="${moodText(v, a)}"${on ? raw(" checked") : ""}${required ? raw(" required") : raw(" data-toggleable")} data-mood></label>`);
     }
   }
   return html`<div class="mood${large ? " lg" : ""}">

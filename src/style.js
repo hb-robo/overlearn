@@ -104,10 +104,10 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .combo-list button[aria-selected=true] { background: var(--hover); box-shadow: inset 2px 0 0 var(--accent); }
 .combo-list .tag { font: 12px var(--mono); color: var(--muted); }
 .role { display: inline-flex; align-items: center; gap: 6px; }
-.role::before { content: ""; width: 12px; height: 12px; flex: none; border: 1.7px solid transparent; }
-.role.tank::before { border-color: var(--tank); border-radius: 2px 2px 6px 6px; }
-.role.damage::before { border-color: var(--bad); border-radius: 50%; }
-.role.support::before { border: 0; background: linear-gradient(var(--good), var(--good)) center/2.4px 100% no-repeat, linear-gradient(var(--good), var(--good)) center/100% 2.4px no-repeat; }
+.role .ri { width: 14px; height: 14px; flex: none; }
+.role.tank .ri { color: var(--tank); }
+.role.damage .ri { color: var(--bad); }
+.role.support .ri { color: var(--good); }
 
 /* chips */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 32px; }
@@ -190,6 +190,13 @@ tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--mid); }
 td a { color: var(--text); text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 td a:hover { color: var(--accent); }
+/* Whole row opens the game: the date link stretches over the row, other
+   links in it stay clickable above it. */
+tr.rowlink { position: relative; cursor: pointer; }
+tr.rowlink a.stretch { text-decoration: none; }
+tr.rowlink a.stretch::after { content: ""; position: absolute; inset: 0; }
+tr.rowlink a:not(.stretch) { position: relative; z-index: 1; }
+tr.rowlink:hover a.stretch { color: var(--accent); }
 .r { text-align: right; } .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .meter { height: 3px; background: var(--line); border-radius: 2px; margin-top: 6px; position: relative; min-width: 80px; }
 .meter i { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 2px; }
@@ -254,6 +261,12 @@ a.cite:hover { color: var(--accent); }
 .refs { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.55; color: var(--muted); }
 .refs a { font: 12px var(--mono); }
 @media (max-width: 860px) { .toc { position: static; flex-basis: 100%; } }
+.foot { margin-top: 40px; padding: 16px 0 8px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; justify-content: space-between; font: 12px var(--mono); color: var(--muted); }
+.foot nav { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.foot a { color: var(--muted); text-decoration: none; }
+.foot a:hover { color: var(--accent); }
+h2.role { display: inline-flex; gap: 8px; }
+h2.role .ri { width: 16px; height: 16px; }
 .js .nojs { display: none !important; }
 html:not(.js) .jsonly { display: none !important; }
 `;

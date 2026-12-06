@@ -227,6 +227,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
 }
 
 async function tiltLine(ctx, m) {
+  if (!ctx.user.track_checkins) return null;
   const { results } = await ctx.db
     .prepare("SELECT phase, valence, arousal, in_control, tilt_flag FROM checkins WHERE match_id = ? ORDER BY created_at")
     .bind(m.id)
