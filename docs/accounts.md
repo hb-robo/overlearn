@@ -40,3 +40,11 @@ an account when its code is used, then picks a handle on `/welcome`.
 
 `wrangler dev` has no email binding; `DEV_EMAIL_LOG = "1"` prints each code
 and link to the terminal instead.
+
+## Leaving
+
+Settings → Account has **Download** (`/settings/export`: one JSON file of the
+account's own rows; session, upload-token and sign-in-code hashes are left
+out) and **Delete account** (type the handle or email to confirm). Delete is
+immediate: every row hangs off `users` with `ON DELETE CASCADE`, and sign-in
+codes for the email go too. The only admin can't delete their account.

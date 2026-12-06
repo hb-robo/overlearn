@@ -166,7 +166,8 @@ async function firstRun(ctx) {
 
 export async function home(ctx) {
   const first = await firstRun(ctx);
-  const body = html`${first ?? html`
+  const gone = !ctx.signedIn && ctx.url.searchParams.has("deleted") && html`<div class="notice ok" role="status">Your account and everything on it were deleted.</div>`;
+  const body = html`${gone}${first ?? html`
 <section class="home-hero">
   <div class="hero">
     <h1 class="display">Practice past <span class="alt">correct.</span></h1>

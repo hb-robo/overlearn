@@ -7,6 +7,8 @@ import { fmtDateTime, nowIso } from "../lib/time.js";
 import { addAccount, getAccount, listAccounts, parseBattleTag, pickProfile, refreshAccount, removeAccount, showAccount } from "../data/accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
 import { errorBox, page } from "./layout.js";
+import { canDelete, deleteAccount, exportAccount } from "../data/account.js";
+import { endSession } from "../lib/auth.js";
 
 const SAVED = {
   profile: "Profile saved.",
@@ -40,7 +42,7 @@ async function render(ctx, { errors = [], v = {}, status = 200 } = {}) {
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 ${errorBox(errors)}
 <div class="set">
-<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a><a href="#profile">Profile</a><a href="#tracking">Tracking</a></nav>
+<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a><a href="#profile">Profile</a><a href="#tracking">Tracking</a><a href="#account">Account</a></nav>
 <div class="set-main">
 <section class="panel" id="accounts">
   <div class="panel-h"><h2>BattleTags</h2><span class="aside">The one you show becomes your profile name, with its player icon and namecard as your avatar and banner.</span></div>
@@ -78,11 +80,44 @@ ${errorBox(errors)}
   <label class="opt"><input type="checkbox" name="track_results" value="1"${u.track_results ? raw(" checked") : ""}><span><b>Win/loss</b><span class="small muted">Adds a result field to the log. Results never show in game lists.</span></span></label>
   <div><button class="primary">Save tracking</button></div>
 </form>
+
+<section class="panel" id="account">
+  <div class="panel-h"><h2>Account</h2><span class="aside">Signed in as ${u.email}.</span></div>
+  <div class="opt"><span><b>Download your data</b><span class="small muted">Every game, goal, cue, grade, check-in and BattleTag on this account, as one JSON file.</span></span></div>
+  <div><a class="btn" href="/settings/export" download>Download</a></div>
+  <form class="stack-lg" method="post" action="/settings/delete" style="padding-top:12px;border-top:1px solid var(--line)">
+    <span><b>Delete your account</b><br><span class="small muted">Removes the account and everything on it right away. It can't be undone, so download your data first if you want it. Type your handle${u.username ? html` (<span class="mono">${u.username}</span>)` : " or email"} to confirm.</span></span>
+    <div class="row"><input class="inp mono" name="confirm" autocomplete="off" spellcheck="false" aria-label="Type your handle to confirm" required><button class="btn danger">Delete account</button></div>
+  </form>
+</section>
 </div></div>`;
   return page(ctx, { title: "Settings", heading: "Settings", body, status });
 }
 
 export const show = (ctx) => render(ctx);
+
+export async function exportData(ctx) {
+  const data = await exportAccount(ctx.db, ctx.user.id);
+  const day = nowIso().slice(0, 10);
+  return new Response(JSON.stringify(data, null, 2), {
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "content-disposition": `attachment; filename="overlearn-${ctx.user.username ?? "export"}-${day}.json"`,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
+export async function deleteSelf(ctx) {
+  const f = await readForm(ctx.request);
+  const typed = String(f.get("confirm") ?? "").trim().replace(/^@/, "").toLowerCase();
+  const want = [ctx.user.username, ctx.user.email].filter(Boolean).map((x) => x.toLowerCase());
+  if (!want.includes(typed)) return render(ctx, { errors: ["Type your handle exactly to delete the account."], status: 400 });
+  if (!(await canDelete(ctx.db, ctx.user))) return render(ctx, { errors: ["You're the only admin. Make another account admin before deleting this one."], status: 400 });
+  await deleteAccount(ctx.db, ctx.user);
+  return redirect("/?deleted=1", { "set-cookie": await endSession(ctx.request, ctx.env) });
+}
 
 export async function saveProfile(ctx) {
   const f = await readForm(ctx.request);

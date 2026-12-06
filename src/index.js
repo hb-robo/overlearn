@@ -70,6 +70,8 @@ const ROUTES = [
   ["GET", "/settings", settings.show, "user"],
   ["POST", "/settings/profile", settings.saveProfile, "user"],
   ["POST", "/settings/tracking", settings.saveTracking, "user"],
+  ["GET", "/settings/export", settings.exportData, "user"],
+  ["POST", "/settings/delete", settings.deleteSelf, "user"],
   ["POST", "/settings/accounts", settings.addHandle, "user"],
   ["POST", `/settings/accounts/${ID}/show`, settings.showHandle, "user"],
   ["POST", `/settings/accounts/${ID}/remove`, settings.removeHandle, "user"],
