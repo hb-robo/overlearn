@@ -92,6 +92,22 @@ export const heroName = (ref, id) => {
   return html`<span class="role ${role}">${raw(ROLE_ICONS[role] ?? "")}${ref.name(id)}</span>`;
 };
 
+// Map banners and hero portraits, served by /media (src/data/ref-media.js).
+// The portrait sits over the hero's initial, so a missing image (new hero,
+// source down) still leaves something in the square.
+export const mediaUrl = (kind, slug) => `/media/${kind}/${slug}`;
+export function portrait(ref, id, cls = "") {
+  const h = id && ref.byId.get(id);
+  if (!h) return "";
+  return html`<span class="${cls ? `portrait ${cls}` : "portrait"}" aria-hidden="true">${h.name.slice(0, 1)}<img src="${mediaUrl("heroes", h.slug)}" alt="" loading="lazy" decoding="async"></span>`;
+}
+// Portrait, then the role-colored name.
+export const heroFace = (ref, id, cls = "") => html`<span class="hero-face">${portrait(ref, id, cls)}${heroName(ref, id)}</span>`;
+export function mapImage(ref, id) {
+  const m = id && ref.byId.get(id);
+  return m ? html`<img src="${mediaUrl("maps", m.slug)}" alt="" loading="lazy" decoding="async">` : "";
+}
+
 // Small uppercase tags for the parts a hero played: ATT, DEF, OT,
 // DOWNTOWN, R3.
 const PART_ABBR = { Attack: "ATT", Defense: "DEF" };

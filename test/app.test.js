@@ -440,7 +440,7 @@ test("public reference pages, footer, and Methods in loop order", async () => {
   assert.match(r.text, /Widowmaker/);
   assert.match(r.text, /<h2 class="role damage"><svg class="ri"/);
   r = await req("/reference/maps");
-  assert.match(r.text, /Busan<\/td><td><span class="ptag">DOWNTOWN<\/span>/);
+  assert.match(r.text, /<img src="\/media\/maps\/busan" alt="" loading="lazy" decoding="async"><\/span>Busan<\/span><\/td><td><span class="ptag">DOWNTOWN<\/span>/);
   assert.match(r.text, new RegExp(`© ${new Date().getUTCFullYear()} Hayden Brown`));
   assert.match(r.text, /href="https:\/\/github.com\/hb-robo"/);
   assert.match(r.text, /href="https:\/\/haydenbrown.dev"/);
@@ -910,4 +910,43 @@ test("ttl_days games expire a fixed time after they're played", async () => {
   assert.deepEqual(replayState(game, [], m, Date.parse("2026-12-10T00:00:00Z")), { state: "due", at: "2026-12-15T00:00:00Z", patch: null });
   assert.equal(replayState(game, [], m, Date.parse("2026-12-16T00:00:00Z")).state, "wiped");
   assert.equal(replayState({ replay_policy: "none" }, [], m), null);
+});
+
+test("map banners and hero portraits: passed through for seeded slugs only", async () => {
+  const { resetMediaCache } = await import("../src/data/ref-media.js");
+  resetMediaCache();
+  const calls = [];
+  const FETCH = async (url) => {
+    calls.push(url);
+    if (url.endsWith("/heroes")) return Response.json([{ key: "ana", portrait: "https://cdn.test/ana.png" }, { key: "dmon", portrait: "https://cdn.test/dmon.png" }]);
+    if (url.startsWith("https://cdn.test/") || url.includes("/static/maps/busan.jpg")) return new Response("img", { headers: { "content-type": url.endsWith(".png") ? "image/png" : "image/jpeg" } });
+    return new Response("nope", { status: 404 });
+  };
+  const { req } = setup({ FETCH });
+  let r = await req("/media/maps/busan");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("content-type"), "image/jpeg");
+  assert.match(r.headers.get("cache-control"), /public/);
+  r = await req("/media/heroes/ana");
+  assert.equal(r.status, 200);
+  assert.equal(r.text, "img");
+  assert.equal((await req("/media/heroes/d-mon")).status, 200, "our slug d-mon is OverFast's dmon");
+  assert.equal(calls.filter((u) => u.endsWith("/heroes")).length, 1, "the hero list is fetched once");
+  assert.equal((await req("/media/heroes/mercy")).status, 404, "seeded but the source has no portrait");
+  const before = calls.length;
+  assert.equal((await req("/media/heroes/not-a-hero")).status, 404);
+  assert.equal((await req("/media/maps/evil")).status, 404);
+  assert.equal(calls.length, before, "unknown slugs never reach the source");
+
+  // The games table shows the banner and portraits.
+  const s = await signedIn();
+  const game = s.db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const map = s.db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
+  s.db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
+  s.db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('MH1', '01JIMPORTED000000000000000', (SELECT id FROM heroes WHERE slug = 'ana'))").run();
+  r = await s.req("/profile");
+  assert.match(r.text, /<div class="banner"><img src="\/media\/maps\/busan"[^>]*><div><b>Busan<\/b><span>Control<\/span>/);
+  assert.match(r.text, /<span class="portrait" aria-hidden="true">A<img src="\/media\/heroes\/ana"/);
+  r = await s.req("/games/01JIMPORTED000000000000000");
+  assert.match(r.text, /<div class="map-banner"><img src="\/media\/maps\/busan"/);
 });

@@ -395,11 +395,40 @@ table.games td { padding-top: 12px; padding-bottom: 12px; line-height: 1.35; }
 table.games td.when { white-space: nowrap; width: 1%; }
 table.games td.when a, table.games td.when > :first-child { font: 500 14px var(--mono); }
 table.games td.when span { display: block; font: 12px var(--mono); color: var(--faint); margin-top: 2px; }
-table.games td.map span { display: block; font-size: 13px; color: var(--faint); margin-top: 2px; }
-table.games td.map { white-space: nowrap; }
-table.games td.map b { font-weight: 600; }
+/* Map banner: the map's art behind its name, like the in-game match
+   history. The dark scrim on the left is for legibility, not decoration. */
+table.games td.map { white-space: nowrap; width: 1%; padding-top: 8px; padding-bottom: 8px; }
+.banner { position: relative; width: 208px; height: 60px; border-radius: 4px; overflow: hidden; background: var(--raise); display: flex; align-items: center; }
+.banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.banner > div { position: relative; padding: 0 12px; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; background: linear-gradient(90deg, rgba(18,22,28,.88) 0%, rgba(18,22,28,.6) 55%, rgba(18,22,28,.1) 100%); }
+.banner b { font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.banner span { font-size: 12px; color: #C9CED6; margin-top: 1px; }
+.map-banner { height: 132px; border-radius: 6px; overflow: hidden; background: var(--raise); }
+.map-banner img { width: 100%; height: 100%; object-fit: cover; object-position: center 40%; display: block; }
+.map-face { display: inline-flex; align-items: center; gap: 10px; }
+.map-face .thumb { width: 72px; height: 28px; border-radius: 3px; overflow: hidden; background: var(--raise); flex: none; }
+.map-face .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Hero portrait: the image sits over the hero's initial. */
+.portrait { position: relative; width: 32px; height: 32px; flex: none; border-radius: 4px; overflow: hidden; background: var(--raise); display: inline-grid; place-items: center; font: 600 14px var(--sans); color: var(--faint); }
+.portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.portrait.sm { width: 24px; height: 24px; border-radius: 3px; font-size: 11px; }
+.hero-face { display: inline-flex; align-items: center; gap: 8px; }
+.hero-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+@media (max-width: 600px) {
+  table.games thead { display: none; }
+  table.games tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
+  table.games tr:last-child { border-bottom: 0; }
+  table.games td { border: 0; padding: 0; }
+  table.games td.map { grid-column: 1 / -1; grid-row: 1; width: auto; padding: 0; }
+  table.games .banner { width: 100%; }
+  table.games td.when { grid-column: 1; grid-row: 2; display: flex; gap: 8px; align-items: baseline; }
+  table.games td.when span { margin-top: 0; }
+  table.games td:nth-child(3) { grid-column: 1; grid-row: 3; }
+  table.games td:nth-child(4) { grid-column: 2; grid-row: 2 / span 2; }
+}
 .hero-lines { display: flex; flex-direction: column; gap: 6px; }
 .hero-lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.hero-lines .hero-face { margin-right: 2px; }
 .hero-lines .num { margin-left: 2px; }
 .tag-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 /* Cues table and grade bars: Missed, Late, Applied, Automatic. */

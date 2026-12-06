@@ -5,20 +5,21 @@ import { deleteMatch, FILTERS, getMatch, listMatches } from "../data/matches.js"
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replayState } from "../data/patches.js";
 import { replayLine, replayTag, wipeNotice } from "./patches.js";
 import { cueSentence, gradeTag, lessonSummary } from "./cue-bits.js";
-import { heroName, meter, page, partTags } from "./layout.js";
+import { heroFace, mapImage, meter, page, partTags } from "./layout.js";
 
 const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes cue grades", reviewed: "Reviewed", imported: "Imported" };
 
-// One game per row: day over time, map over mode, one hero per line with
-// its parts and goal counts, status tags stacked. The whole row opens the
+// One game per row, laid out like the in-game match history: day over
+// time, the map's banner with its name and mode on it, one hero per line
+// (portrait, name, parts, goal counts), status tags stacked. The whole row opens the
 // game (/app.js); the date is the real link. Also used by the example
 // profile, whose rows have no href.
 export const gamesTable = (rows) => html`<table class="games">
 <thead><tr><th>Played</th><th>Map</th><th>Heroes · goal counts</th><th>Status</th></tr></thead>
 <tbody>${rows.map((g) => html`<tr${g.href ? raw(' class="rowlink"') : ""}>
   <td class="when">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span></td>
-  <td class="map"><b>${g.map}</b><span>${g.mode}</span></td>
-  <td><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.name}${h.parts}${h.counts ? html`<span class="num muted small">${h.counts}</span>` : ""}</div>`)}</div></td>
+  <td class="map"><div class="banner">${g.mapImg}<div><b>${g.map}</b><span>${g.mode}</span></div></div></td>
+  <td><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${h.counts ? html`<span class="num muted small">${h.counts}</span>` : ""}</div>`)}</div></td>
   <td><div class="tag-stack">${g.tags}</div></td>
 </tr>`)}</tbody></table>`;
 
@@ -51,13 +52,13 @@ export async function section(ctx) {
   const body = html`
 ${wipeNotice(next, live, tz)}
 <div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "owes_grades")).map(([k, label]) => html`<a href="/profile?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>
-${rows.length ? html`<table>
-${gamesTable(rows.map((m) => ({
+${rows.length ? html`${gamesTable(rows.map((m) => ({
     href: `/games/${m.id}`,
     played: fmtPlayed(m.played_at, tz),
     map: ref.name(m.map_id),
+    mapImg: mapImage(ref, m.map_id),
     mode: ref.name(m.mode_id),
-    heroes: m.heroes.map((h) => ({ name: heroName(ref, h.hero_id), parts: partTags(ref, h.parts), counts: h.total != null ? `${h.correct}/${h.total}` : null })),
+    heroes: m.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts), counts: h.total != null ? `${h.correct}/${h.total}` : null })),
     tags: statusTags(m, replayState(ctx.game, patches, m), tz),
   })))}` : html`<div class="empty">No games here.</div>`}
 ${more && html`<a class="small" href="/profile?f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
@@ -79,9 +80,10 @@ export async function show(ctx) {
   m.open_gaps = m.gaps.filter((g) => !g.closed).length;
   const allies = m.others.filter((o) => o.side === "ally");
   const enemies = m.others.filter((o) => o.side === "enemy");
-  const side = (list) => (list.length ? html`<div class="herolist">${list.map((o) => heroName(ref, o.hero_id))}</div>` : html`<span class="faint">not logged</span>`);
+  const side = (list) => (list.length ? html`<div class="herolist">${list.map((o) => heroFace(ref, o.hero_id, "sm"))}</div>` : html`<span class="faint">not logged</span>`);
   const body = html`
 <div class="narrow">
+<div class="map-banner">${mapImage(ref, m.map_id)}</div>
 <div class="row small muted"><span><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${queueLine(ref, m)}</span> ${statusTags(m, st, tz)}</div>
 <div class="grid2">
   <section class="panel"><dl class="kv">
@@ -95,7 +97,7 @@ export async function show(ctx) {
 <section class="panel">
   <div class="panel-h"><span class="num-tag">A</span><h2>Goals</h2></div>
   ${m.heroes.map((h) => html`<div class="goal-row">
-    <div class="what"><span class="small muted">${heroName(ref, h.hero_id)}${partTags(ref, h.parts)}</span>
+    <div class="what"><span class="small muted hero-line">${heroFace(ref, h.hero_id)}${partTags(ref, h.parts)}</span>
       ${h.goal_id ? html`<a href="/goals/${h.goal_id}" style="font-size:16px;font-weight:600;color:var(--text)">${h.goal_title}</a>` : html`<span class="faint">no goal</span>`}
       ${h.note && html`<span class="note small">${h.note}</span>`}</div>
     <div style="min-width:140px">${h.goal_id ? meter(h.correct ?? 0, h.total ?? 0) : ""}</div>

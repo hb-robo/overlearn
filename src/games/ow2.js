@@ -10,6 +10,13 @@ export default {
   // Where profile banners come from: OverFast reads public career pages
   // (src/data/accounts.js). Handles are BattleTags.
   profileSource: "overfast",
+  // Map banners and hero portraits for the game log (src/data/ref-media.js).
+  // OverFast keys match our slugs except where listed in keyFix.
+  media: {
+    heroIndex: "https://overfast-api.tekrop.fr/heroes",
+    map: (key) => `https://overfast-api.tekrop.fr/static/maps/${key}.jpg`,
+    key: (slug) => ({ "d-mon": "dmon" })[slug] ?? slug,
+  },
   // Role queue names; heroes join them through role hero_groups.
   roles: ["Tank", "Damage", "Support"],
   modes: ["escort", "hybrid", "control", "push", "flashpoint", "clash", "stadium"],
