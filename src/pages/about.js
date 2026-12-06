@@ -155,7 +155,7 @@ export function home(ctx) {
       <div class="demo">
         <span class="eyebrow">Example</span>
         <div class="cue-demo"><span class="k">If</span><span>As Ana, vs. Genji</span></div>
-        <div class="cue-demo"><span class="k">Then</span><span>save sleep for his blade and sleep him as he pops it</span></div>
+        <div class="cue-demo"><span class="k">Then</span><span>sleep his blade</span></div>
       </div>
     </div>
   </div>
