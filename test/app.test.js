@@ -1233,3 +1233,38 @@ test("first run: handle, first goal from an example, first log asks about win/lo
   assert.doesNotMatch(r.text, /Your first game/);
   assert.match(r.text, /Practice past/);
 });
+
+test("account: download everything as JSON; delete removes it all, and the only admin can't", async () => {
+  const s = await signedIn();
+  let r = await s.req("/goals/new", { method: "POST", form: { title: "Team check before every engagement", scope: "", target_pct: "80", status: "active" } });
+  const goalId = r.location.split("/goals/")[1];
+  r = await s.req("/log", { method: "POST", form: logForm() });
+  const gameId = r.location.split("saved=")[1];
+  const mh = s.db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(gameId).id;
+  await s.req(`/games/${gameId}/review`, { method: "POST", form: { [`goal_${mh}`]: goalId, [`c_${mh}`]: "6", [`t_${mh}`]: "9", lesson_mode: "new", if_me: heroId("Wuyang"), if_enemy: heroId("Orisa"), then: "stay behind cover", action: "finish" } });
+
+  r = await s.req("/settings/export");
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-disposition"), /attachment; filename="overlearn-export-\d{4}-\d\d-\d\d\.json"/);
+  const data = JSON.parse(r.text);
+  assert.equal(data.user.id, "01JZERO0000000000000000000");
+  assert.equal(data.tables.matches.length, 1);
+  assert.equal(data.tables.goal_results[0].correct, 6);
+  assert.equal(data.tables.cues.length, 1);
+  assert.ok(!("sessions" in data.tables), "no session hashes");
+
+  // The only admin is refused; a wrong confirmation is refused.
+  assert.match((await s.req("/settings")).text, /Delete account/);
+  r = await s.req("/settings/delete", { method: "POST", form: { confirm: "zero@example.com" } });
+  assert.match(r.text, /only admin/);
+  s.db.prepare("UPDATE users SET is_admin = 0").run();
+  r = await s.req("/settings/delete", { method: "POST", form: { confirm: "someone" } });
+  assert.equal(r.status, 400);
+  r = await s.req("/settings/delete", { method: "POST", form: { confirm: "ZERO@example.com" } });
+  assert.equal(r.status, 303);
+  assert.equal(r.location, "/?deleted=1");
+  for (const t of ["users", "matches", "match_heroes", "goals", "goal_results", "cues", "lessons", "sessions"]) {
+    assert.equal(s.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, t);
+  }
+  assert.match((await s.req("/?deleted=1")).text, /were deleted/);
+});

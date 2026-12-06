@@ -1,0 +1,51 @@
+// A player's own data: everything to download (Settings → Account), and
+// deleting the account. Rows hang off users with ON DELETE CASCADE, so one
+// DELETE removes them; sign-in codes are keyed by email, not user id.
+import { nowIso } from "../lib/time.js";
+
+// Tables with the owner's id in a column, and what to select. Sessions,
+// upload tokens and sign-in codes are secrets (hashes), so they stay out.
+const OWN = [
+  ["matches", "SELECT * FROM matches WHERE user_id = ?1 ORDER BY played_at"],
+  ["match_heroes", "SELECT mh.* FROM match_heroes mh JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ?1"],
+  ["match_hero_parts", "SELECT p.* FROM match_hero_parts p JOIN match_heroes mh ON mh.id = p.match_hero_id JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ?1"],
+  ["match_others", "SELECT o.* FROM match_others o JOIN matches m ON m.id = o.match_id WHERE m.user_id = ?1"],
+  ["goals", "SELECT * FROM goals WHERE user_id = ?1 ORDER BY created_at"],
+  ["goal_results", "SELECT r.* FROM goal_results r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ?1"],
+  ["note_mentions", "SELECT n.* FROM note_mentions n JOIN goal_results r ON r.id = n.goal_result_id JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ?1"],
+  ["cues", "SELECT * FROM cues WHERE user_id = ?1 ORDER BY created_at"],
+  ["cue_grades", "SELECT g.* FROM cue_grades g JOIN matches m ON m.id = g.match_id WHERE m.user_id = ?1"],
+  ["cue_grade_gaps", "SELECT g.* FROM cue_grade_gaps g JOIN matches m ON m.id = g.match_id WHERE m.user_id = ?1"],
+  ["lessons", "SELECT l.* FROM lessons l JOIN matches m ON m.id = l.match_id WHERE m.user_id = ?1"],
+  ["checkins", "SELECT * FROM checkins WHERE user_id = ?1 ORDER BY created_at"],
+  ["hero_groups", "SELECT * FROM hero_groups WHERE owner_id = ?1"],
+  ["hero_group_members", "SELECT gm.* FROM hero_group_members gm JOIN hero_groups g ON g.id = gm.group_id WHERE g.owner_id = ?1"],
+  ["game_accounts", "SELECT * FROM game_accounts WHERE user_id = ?1"],
+  ["rank_snapshots", "SELECT * FROM rank_snapshots WHERE user_id = ?1 ORDER BY taken_at"],
+  ["linked_accounts", "SELECT * FROM linked_accounts WHERE user_id = ?1"],
+  ["coach_profiles", "SELECT * FROM coach_profiles WHERE user_id = ?1"],
+  ["coach_students", "SELECT * FROM coach_students WHERE coach_id = ?1 OR student_id = ?1"],
+  ["aim_runs", "SELECT * FROM aim_runs WHERE user_id = ?1"],
+  ["entitlements", "SELECT * FROM entitlements WHERE user_id = ?1"],
+];
+
+export async function exportAccount(db, userId) {
+  const user = await db.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first();
+  const results = await db.batch(OWN.map(([, sql]) => db.prepare(sql).bind(userId)));
+  const tables = Object.fromEntries(OWN.map(([name], i) => [name, results[i].results]));
+  return { format: "overlearn-export", version: 1, exported_at: nowIso(), user, tables };
+}
+
+// The only admin can't delete themselves: the patch list would have no one.
+export async function canDelete(db, user) {
+  if (!user.is_admin) return true;
+  const row = await db.prepare("SELECT COUNT(*) AS n FROM users WHERE is_admin = 1 AND id <> ?").bind(user.id).first();
+  return row.n > 0;
+}
+
+export async function deleteAccount(db, user) {
+  await db.batch([
+    db.prepare("DELETE FROM login_codes WHERE email = ?").bind(user.email),
+    db.prepare("DELETE FROM users WHERE id = ?").bind(user.id),
+  ]);
+}
