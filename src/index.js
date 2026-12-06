@@ -60,7 +60,7 @@ const ROUTES = [
   ["POST", `/settings/accounts/${ID}/remove`, settings.removeHandle, "owner"],
   ["POST", `/settings/accounts/${ID}/refresh`, settings.refreshHandle, "owner"],
   ["POST", `/settings/accounts/${ID}/pick`, settings.pickHandle, "owner"],
-  ["GET", `/media/accounts/${ID}/(?:avatar|namecard|candidate/\\d{1,2}|rank/(?:tank|damage|support|open))`, settings.media, "owner"],
+  ["GET", `/media/accounts/${ID}/(?:avatar|namecard|candidate/\\d{1,2}|rank/(?:tank|damage|support|open)|role/open)`, settings.media, "owner"],
   ["GET", "/media/(heroes|maps|roles)/[a-z0-9-]{1,40}", reference.image, "public"],
   ["GET", "/games", profile.legacy("games"), "public"],
   ["GET", `/games/${ID}`, games.show, "owner"],
