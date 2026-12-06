@@ -345,6 +345,35 @@ h2.home-h { font-size: 24px; }
 .pair-card.cue h3 { color: var(--accent-2); }
 .pair-card .demo { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; background: var(--panel); border-radius: 8px; }
 .pair-card p { margin: 0 0 6px; font-size: 15px; line-height: 1.65; color: var(--muted); }
+/* home: hero-card faces and the small example under each step */
+.hc-face { flex-direction: row; gap: 14px; align-items: flex-start; }
+.hc-face > div { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.hc-face > .portrait { width: 40px; height: 40px; border-radius: 5px; margin-top: 2px; }
+.steps { align-items: stretch; }
+.step .hd { margin-top: auto; }
+.hd { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: var(--panel); border-radius: 8px; font-size: 14px; }
+.portrait.any-sq::before { content: none; }
+.portrait.any-sq { display: grid; grid-template-columns: 1fr 1fr; place-items: center; padding: 5px; gap: 1px; }
+.portrait.any-sq .ri { width: 12px; height: 12px; }
+.portrait.any-sq .ri:last-child { grid-column: 1 / -1; }
+.hd-goal { display: flex; gap: 12px; align-items: center; }
+.hd-goal > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.hd-goal .portrait { width: 32px; height: 32px; padding: 3px; }
+.hd-goal .portrait .ri { width: 10px; height: 10px; }
+.hd-k { font: 600 13px var(--sans); color: var(--accent); }
+.hd-t { font-weight: 600; font-size: 15px; }
+.hd-game { gap: 12px; }
+.hd-map { display: flex; gap: 12px; align-items: center; }
+.hd-map > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.hd-heroes { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.hd-hero { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; }
+.hd-hero .ptag { margin-left: 2px; }
+.hd-cue { display: flex; gap: 10px; align-items: baseline; }
+.hd-cue .k { font: 600 13px var(--sans); color: var(--accent-2); }
+.hd-grades { display: flex; gap: 6px; }
+.hd-grade { display: inline-grid; place-items: center; width: 30px; height: 26px; border-radius: 4px; background: var(--bg); }
+.hd-grade.on { background: var(--raise); box-shadow: inset 0 -2px 0 var(--accent); }
+.hd-grade .gi { width: 15px; height: 15px; }
 .topics { display: flex; flex-wrap: wrap; gap: 10px; }
 .topics { gap: 8px 24px; }
 .topics a { color: var(--accent-2); font-weight: 600; font-size: 15px; text-decoration: underline; text-decoration-color: var(--accent-2-line); text-underline-offset: 4px; }

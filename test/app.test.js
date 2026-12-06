@@ -711,7 +711,8 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), legacy_if: "" } });
   assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id).if_text, "As Ana, vs. Winston");
   r = await req("/");
-  assert.match(r.text, /<span class="k">If<\/span><span>As Ana, with Genji<\/span>/, "home mock uses a picker-built If");
+  const ifLine = r.text.match(/<div class="cue-demo"><span class="k">If<\/span>(.*?)<\/div>/)[1].replace(/<[^>]+>/g, "");
+  assert.equal(ifLine, "As Ana, with Genji", "home mock uses a picker-built If");
 });
 
 test("BattleTag Blizzard can't find by number: pick the profile from the name search, then fetch by Blizzard ID", async () => {

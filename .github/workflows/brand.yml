@@ -1,0 +1,51 @@
+# Renders the favicon, app icons and link-preview images (npm run brand) on
+# GitHub, which can reach the live site's /media art that the cloud sandbox
+# and some networks can't. Runs when the brand source or the render script
+# changes on a pull request, or by hand. It never pushes to the branch it
+# ran on: it commits the result to brand-render/<branch> (replaced on each
+# run) and uploads it as the "brand" artifact. To take it:
+#   git fetch origin brand-render/<branch> && git cherry-pick FETCH_HEAD
+# then delete brand-render/<branch>.
+name: Brand images
+
+on:
+  pull_request:
+    paths: [src/brand.js, scripts/build-brand.mjs]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - run: npm run brand
+      - name: Changed files
+        run: git status --short public src/brand-version.js >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit to brand-render/<branch>
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git add -A public src/brand-version.js
+          if git diff --cached --quiet; then echo "Nothing changed." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Render brand images"
+          git push -f origin "HEAD:refs/heads/brand-render/$BRANCH"
+          echo "Pushed brand-render/$BRANCH" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brand
+          path: |
+            public/
+            src/brand-version.js
+          include-hidden-files: true
