@@ -201,6 +201,28 @@ details > summary::-webkit-details-marker { display: none; }
 .chipsel input { position: absolute; opacity: 0; pointer-events: none; }
 .chipsel label:has(input:checked) { background: var(--accent-2-soft); border-color: var(--accent-2); color: var(--text); }
 .builder { display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--panel); border-radius: 6px; }
+/* Game page cue list: one line per cue, the grade mark in a fixed
+   column on the left. Lessons share the list, marked in cue blue. */
+.cue-list { list-style: none; margin: 0; padding: 0; }
+.cl-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--line); }
+.panel-h + .cue-list > .cl-row:first-child { border-top: 0; }
+.cl-mark { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.cl-mark .gi { width: 14px; height: 14px; position: relative; top: 2px; }
+.cl-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cl-text { font-size: 15px; color: var(--text); text-decoration: none; }
+.cl-text:hover { text-decoration: underline; }
+.cl-row.gr-missed .cl-mark { color: var(--bad); } .cl-row.gr-late .cl-mark { color: var(--late); } .cl-row.gr-automatic .cl-mark { color: var(--good); }
+.cl-row.gr-not_seen .cl-mark, .cl-row.gr-not_seen .cl-text { color: var(--faint); }
+.cl-row.cl-new .cl-mark, .lesson-mark { color: var(--accent-2); }
+.cl-row.cl-owed .cl-mark { color: var(--bad); }
+.cl-main .lesson-note { display: inline-flex; align-items: center; gap: 4px; }
+.cl-main .lesson-note .gi { width: 12px; height: 12px; color: inherit; }
+.lesson-mark { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; margin-right: 6px; }
+.lesson-mark .gi { width: 13px; height: 13px; }
+@media (max-width: 640px) { .cl-row { grid-template-columns: 22px minmax(0, 1fr); gap: 8px; } .cl-mark { font-size: 0; gap: 0; } .cl-mark .gi { width: 16px; height: 16px; } .cl-row.cl-owed .cl-mark { font-size: 11px; } }
+/* With / Against on the game page: portraits only. */
+.facelist { display: flex; flex-wrap: wrap; gap: 6px; }
+.facelist .face { display: inline-flex; }
 .lessons { display: flex; flex-direction: column; background: var(--panel); border-radius: 8px; }
 .lessons > .lesson-now { background: none; border-radius: 0; }
 .lessons > .lesson-now + .lesson-now { border-top: 1px solid var(--line); }

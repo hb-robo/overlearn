@@ -4,8 +4,8 @@ import { fmtDateTime, fmtPlayed } from "../lib/time.js";
 import { deleteMatch, FILTERS, getMatch, listMatches } from "../data/matches.js";
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replayState } from "../data/patches.js";
 import { replayLine, replayTag, wipeNotice } from "./patches.js";
-import { cueSentence, gradeTag, lessonSummary } from "./cue-bits.js";
-import { heroFace, mapImage, meter, modeIcon, page, partTags, statusTag } from "./layout.js";
+import { cueLine, cueSentence } from "./cue-bits.js";
+import { heroFace, mapImage, meter, modeIcon, page, partTags, portrait, slotFace, statusTag } from "./layout.js";
 import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
 import { goalCount } from "./goal-bits.js";
@@ -119,6 +119,33 @@ async function loadMatch(ctx) {
   return m;
 }
 
+// The game page's cue list: one line per cue, a grade mark on the left
+// (worst first, "didn't come up" last) and the cue sentence. Cues this
+// review wrote sit in the same list marked "New"; a sharpened cue keeps
+// its grade row and shows its old wording under it.
+const PLUS_ICON = '<svg class="gi" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>';
+const SHARPEN_ICON = '<svg class="gi" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13 11.5 4.5M9 3.5l3.5 3.5M3 13l1-3 2 2Z"/></svg>';
+const CUE_ORDER = ["missed", "late", "applied", "automatic", "not_seen"];
+export function gameCueList(ref, m) {
+  const sharpened = new Map(m.lessons.filter((l) => l.kind === "sharpen").map((l) => [l.cue_id, l]));
+  const was = (l) => (l?.before_then ? html`<span class="was">${cueSentence({ if_text: l.before_if, then_text: l.before_then })}</span>` : "");
+  const row = (cls, mark, c, extra = "") =>
+    html`<li class="cl-row ${cls}"><span class="cl-mark">${mark}</span><span class="cl-main"><a class="cl-text" href="/cues/${c.cue_id}">${cueLine(ref, c)}</a>${extra}</span></li>`;
+  const graded = [...m.grades].sort((a, b) => CUE_ORDER.indexOf(a.grade) - CUE_ORDER.indexOf(b.grade));
+  const gradedIds = new Set(graded.map((g) => g.cue_id));
+  const rows = [
+    ...m.lessons.filter((l) => l.kind === "new").map((l) => row("cl-new", html`${raw(PLUS_ICON)}New`, l)),
+    // A sharpened cue not graded on this game still shows, as a lesson.
+    ...m.lessons.filter((l) => l.kind === "sharpen" && !gradedIds.has(l.cue_id)).map((l) => row("cl-new", html`${raw(SHARPEN_ICON)}Sharpened`, l, was(l))),
+    ...graded.map((g) => {
+      const l = sharpened.get(g.cue_id);
+      return row(`gr-${g.grade}`, html`${raw(GRADE_ICONS[g.grade])}${GRADE_LABEL[g.grade] ?? "Didn't come up"}`, g, l ? html`<span class="lesson-note">${raw(SHARPEN_ICON)} sharpened in review</span>${was(l)}` : "");
+    }),
+    ...m.gaps.filter((g) => !g.closed).map((g) => row("cl-owed", "owed", g)),
+  ];
+  return rows.length ? html`<ul class="cue-list">${rows}</ul>` : html`<span class="small faint">No cues graded.</span>`;
+}
+
 export async function show(ctx) {
   const m = await loadMatch(ctx);
   const ref = await ctx.ref();
@@ -128,7 +155,8 @@ export async function show(ctx) {
   m.open_gaps = m.gaps.filter((g) => !g.closed).length;
   const allies = m.others.filter((o) => o.side === "ally");
   const enemies = m.others.filter((o) => o.side === "enemy");
-  const side = (list) => (list.length ? html`<div class="herolist">${list.map((o) => heroFace(ref, o.hero_id, "sm"))}</div>` : html`<span class="faint">not logged</span>`);
+  // Portraits only; the name is the tooltip and the accessible label.
+  const side = (list) => (list.length ? html`<div class="facelist">${list.map((o) => html`<span class="face" title="${ref.name(o.hero_id) ?? "?"}" role="img" aria-label="${ref.name(o.hero_id) ?? "?"}">${portrait(ref, o.hero_id)}</span>`)}</div>` : html`<span class="faint">not logged</span>`);
   const body = html`
 <div class="narrow">
 <div class="map-banner">${mapImage(ref, m.map_id)}</div>
@@ -148,21 +176,22 @@ export async function show(ctx) {
     <div class="what"><span class="small muted hero-line">${heroFace(ref, h.hero_id)}${partTags(ref, h.parts)}</span>
       ${h.goal_id ? html`<a href="/goals/${h.goal_id}" style="font-size:16px;font-weight:600;color:var(--text)">${h.goal_title}</a>` : html`<span class="faint">no goal</span>`}
       ${h.note && html`<span class="note small">${h.note}</span>`}</div>
-    <div style="min-width:140px">${h.goal_id ? meter(h.correct ?? 0, h.total ?? 0) : ""}</div>
+    <div style="min-width:140px">${h.goal_id ? meter(h.correct ?? 0, h.total ?? 0, h.target_pct) : ""}</div>
+  </div>`)}
+  ${m.lessons.filter((l) => l.kind === "goal").map((l) => html`<div class="goal-row new-goal">
+    <div class="what"><span class="small hero-line"><span class="lesson-mark">${raw(PLUS_ICON)}New goal</span>${slotFace(ref, l.goal_hero, "sm")}${ref.name(l.goal_hero) ?? "Any hero"}</span>
+      <a href="/goals/${l.goal_id}" style="font-size:16px;font-weight:600;color:var(--text)">${l.goal_title}</a>
+      <a class="small" href="/goals/${l.goal_id}/edit">Add success and failure criteria →</a></div>
+    <div class="small faint">${l.goal_status}</div>
   </div>`)}
 </section>
 <section class="panel">
   <div class="panel-h"><span class="num-tag">B</span><h2>Cues</h2></div>
-  ${m.grades.length || m.open_gaps ? html`${m.grades.map((g) => html`<div class="cue-row"><a class="cue-text" style="color:var(--text);text-decoration:none" href="/cues/${g.cue_id}">${cueSentence(g)}</a><div>${gradeTag(g.grade)}</div></div>`)}
-  ${m.gaps.filter((g) => !g.closed).map((g) => html`<div class="cue-row"><span class="cue-text">${cueSentence(g)}</span><div><span class="tag bad">owed</span></div></div>`)}` : html`<span class="small faint">No cues graded.</span>`}
-</section>
-<section class="panel">
-  <div class="panel-h"><span class="num-tag">C</span><h2>Lessons</h2></div>
-  ${m.lessons.length ? html`<div class="lessons">${m.lessons.map((l) => lessonSummary(ref, l))}</div>` : html`<span class="small faint">None yet.</span>`}
+  ${gameCueList(ref, m)}
 </section>
 ${m.legacy_note && html`<section class="panel"><h2>Old tracker note</h2><div class="note">${m.legacy_note}</div></section>`}
 ${ctx.signedIn && html`<form method="post" action="/games/${m.id}/delete" class="row"><button class="btn danger">Delete this game</button>
-<span class="small faint">Removes its heroes, counts, grades and lesson. Cue schedules are recomputed.</span></form>`}
+<span class="small faint">Removes its heroes, counts, grades and lessons. Cue schedules are recomputed.</span></form>`}
 </div>`;
   return page(ctx, {
     title: ref.name(m.map_id),
