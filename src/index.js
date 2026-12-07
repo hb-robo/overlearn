@@ -69,6 +69,7 @@ const ROUTES = [
   ["GET", "/profile", profile.gamesTab, "public"],
   ["GET", "/profile/goals", profile.goalsTab, "public"],
   ["GET", "/profile/cues", profile.cuesTab, "public"],
+  ["GET", "/profile/progress", profile.progressTab, "public"],
   ["GET", "/profile/checkins", profile.checkinsTab, "user"],
   ["GET", "/settings", settings.show, "user"],
   ["POST", "/settings/profile", settings.saveProfile, "user"],

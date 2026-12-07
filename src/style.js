@@ -802,4 +802,47 @@ dl.rv-facts input { width: 130px; height: 36px; }
 .streak { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; margin-right: 8px; }
 .streak i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--accent-2-line); }
 .streak i.on { background: var(--accent-2); border-color: var(--accent-2); }
+/* Progress tab: sections split by space and a hairline; stats as plain
+   numbers, charts as thin marks on the page surface (no boxes). */
+.pgroup { display: flex; flex-direction: column; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+.pstats { display: flex; flex-wrap: wrap; gap: 14px 40px; }
+.pstat { display: flex; flex-direction: column; gap: 2px; min-width: 120px; }
+.pstat-v { font: 500 26px var(--mono); color: var(--text); }
+.pstat-l { font-size: 14px; color: var(--muted); }
+.pstat-n { font-size: 12px; color: var(--faint); }
+figure.mix, figure.rank-chart { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+figure.mix svg { width: 100%; max-width: 760px; height: auto; display: block; }
+.mx-automatic { fill: var(--good); } .mx-applied { fill: var(--muted); } .mx-late { fill: var(--late); } .mx-missed { fill: var(--bad); }
+svg rect:hover, svg circle:hover { opacity: .8; }
+.mx-base { stroke: var(--line-2); stroke-width: 1; }
+.mx-ax { fill: var(--faint); font: 11px var(--mono); }
+.mix details summary { cursor: pointer; color: var(--muted); }
+.mix-table { margin-top: 8px; max-width: 760px; }
+table.ladder .lad-g { white-space: nowrap; }
+table.ladder .lad-g span { display: inline-flex; margin-right: 2px; }
+table.ladder .lad-g .gi { width: 15px; height: 15px; }
+.lad-g .gr-missed { color: var(--bad); } .lad-g .gr-late { color: var(--late); } .lad-g .gr-applied { color: var(--text); } .lad-g .gr-automatic { color: var(--good); }
+table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
+.pace-chart { width: 220px; height: 56px; display: block; }
+.pc-target { stroke: var(--text); stroke-width: 1; opacity: .5; }
+.pc-dot { fill: var(--off); }
+.pc-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.pace-n { display: flex; flex-direction: column; gap: 2px; }
+.pace-k { font-weight: 600; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.pace-k.on { color: var(--accent); } .pace-k.done { color: var(--good); }
+.pace-k .gi { width: 15px; height: 15px; }
+.rank-charts { display: flex; flex-wrap: wrap; gap: 16px 32px; }
+.rank-chart { width: 300px; }
+.rank-chart figcaption { font-size: 13px; color: var(--muted); }
+.rank-chart svg { width: 300px; height: 90px; display: block; }
+.rk-line { fill: none; stroke: var(--faint); stroke-width: 2; }
+.rk-pt { fill: var(--faint); stroke: var(--bg); stroke-width: 2; }
+.rk-key { display: inline-block; width: 2px; height: 10px; background: var(--accent-2); margin-right: 8px; vertical-align: -1px; }
+.rk-cue { stroke: var(--accent-2); stroke-width: 2; stroke-linecap: round; }
+@media (max-width: 640px) { .pace-table th:nth-child(2), .pace-table td:nth-child(2), .pace-table th:nth-child(4), .pace-table td:nth-child(4) { display: none; } .pstat-v { font-size: 22px; }
+  table.ladder thead { display: none; }
+  table.ladder tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 10px 12px; border-top: 1px solid var(--line); }
+  table.ladder td { padding: 0; border: 0; }
+  table.ladder td:first-child { grid-column: 1 / -1; }
+  table.ladder td:nth-child(3) { display: none; } }
 `;

@@ -66,3 +66,10 @@ export function fmtDate(iso, tz, nowMs = Date.now()) {
   const year = (x) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric" }).format(x);
   return new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short", ...(year(d) !== year(new Date(nowMs)) ? { year: "numeric" } : {}) }).format(d);
 }
+
+// "YYYY-MM-DD" of an instant in the player's zone: for counting separate
+// play days, never for display.
+export function localDay(iso, tz) {
+  const p = parts(Date.parse(iso), tz);
+  return `${p.year}-${p.month}-${p.day}`;
+}

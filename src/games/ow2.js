@@ -20,6 +20,9 @@ export default {
     mode: (key) => (key === "stadium" ? null : `https://overfast-api.tekrop.fr/static/gamemodes/${key}-icon.svg`),
     key: (slug) => ({ "d-mon": "dmon" })[slug] ?? slug,
   },
+  // Competitive ranks, lowest first; each has divisions 5 (low) to 1.
+  // rank_snapshots stores the lowercase name and the division number.
+  ranks: { tiers: ["bronze", "silver", "gold", "platinum", "diamond", "master", "grandmaster", "champion"], divisions: 5 },
   // Role queue names; heroes join them through role hero_groups.
   roles: ["Tank", "Damage", "Support"],
   modes: ["escort", "hybrid", "control", "push", "flashpoint", "clash", "stadium"],
