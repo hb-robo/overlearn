@@ -580,14 +580,16 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
    the status icons beside it; date, queue and heroes each get a row. */
 @media (max-width: 600px) {
   table.games thead { display: none; }
-  table.games tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
+  table.games tr { display: grid; grid-template-columns: minmax(150px, 208px) minmax(0, 1fr); gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
   table.games tr:last-child { border-bottom: 0; }
   table.games td { border: 0; padding: 0; }
   table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
-  table.games .banner { width: 208px; height: 52px; }
+  table.games .banner { width: 100%; height: 52px; }
   table.games td:nth-child(5) { grid-column: 2; grid-row: 1; align-self: start; }
   table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
-  table.games .tag.st { height: 24px; min-width: 24px; padding: 0 5px; justify-content: center; line-height: 24px; }
+  table.games .tag-stack { gap: 6px; }
+  table.games .tag.st { height: 52px; min-width: 52px; padding: 0 6px; flex-direction: column; justify-content: center; gap: 3px; border-radius: 4px; line-height: 1.1; }
+  table.games .tag.st .gi { width: 22px; height: 22px; }
   table.games .tag.st .st-s { display: inline; }
   table.games .tag.st .st-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   table.games td.when { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 8px; align-items: baseline; }
