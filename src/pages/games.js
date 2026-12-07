@@ -6,7 +6,7 @@ import { listPatches, liveToReviewCount, newerGames, nextWipe, replayState } fro
 import { replayLine, replayTag, wipeNotice } from "./patches.js";
 import { cueSentence, gradeTag, lessonSummary } from "./cue-bits.js";
 import { heroFace, mapImage, meter, modeIcon, page, partTags, statusTag } from "./layout.js";
-import { STACK_ICONS } from "../icons.js";
+import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
 
 const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes cue grades", reviewed: "Reviewed", imported: "Imported" };
@@ -22,9 +22,33 @@ export const gamesTable = (rows) => html`<table class="games">
   <td class="when">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span></td>
   <td class="map"><div class="banner">${g.mapImg}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
   <td class="queue">${g.queue ? html`<b class="q-${g.queue.toLowerCase().replace(/\s+/g, "")}">${g.queue}</b>` : ""}<span>${g.format ?? ""}${g.stack ? html`<span class="stack">${raw(STACK_ICONS[g.stack.n > 1 ? "group" : "solo"])}${g.stack.label}</span>` : ""}</span></td>
-  <td><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${h.counts ? html`<span class="num muted small">${h.counts}</span>` : ""}</div>`)}</div></td>
-  <td><div class="tag-stack">${g.tags}</div></td>
+  <td><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${h.goal ? goalCount(h.goal) : h.counts ? html`<span class="num muted small">${h.counts}</span>` : ""}</div>`)}</div></td>
+  <td><div class="tag-stack">${g.tags}${g.cues ? cueStrip(g.cues, g.lessons) : ""}</div></td>
 </tr>`)}</tbody></table>`;
+
+// A hero's goal count against the goal's target: green with a check when
+// the game reached it, plain when it didn't, and a thin meter with the
+// target tick under the numbers.
+export function goalCount({ correct, total, target }) {
+  const p = total ? Math.round((100 * correct) / total) : 0;
+  const hit = target != null && p >= target;
+  return html`<span class="gcount${hit ? " hit" : ""}" title="${correct} of ${total} (${p}%)${target != null ? ` · target ${target}%` : ""}"><span class="num">${hit ? raw(GRADE_ICONS.applied) : ""}${correct}/${total}</span><span class="gmeter"><i style="width:${p}%"></i>${target != null ? html`<b style="left:${target}%"></b>` : ""}</span></span>`;
+}
+
+// What the review found, in place of a "reviewed" tag: one square per cue
+// that came up, in the order graded, colored Missed..Automatic; cues that
+// didn't come up are left out. Lessons the review saved sit under it.
+const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic" };
+export function cueStrip(cues, lessons = null) {
+  const came = cues.filter((c) => GRADE_LABEL[c.grade]);
+  const label = came.length ? came.map((c) => `${GRADE_LABEL[c.grade]}: ${c.text}`).join("\n") : "No cues came up";
+  return html`<div class="outcome"><div class="cstrip" role="img" aria-label="${label}" title="${label}">${came.length
+    ? came.map((c) => html`<i class="g-${c.grade}"></i>`)
+    : html`<span class="faint small">no cues</span>`}</div>${lessons && (lessons.added || lessons.sharpened) ? html`<span class="lesson-note">${[
+      lessons.added && `+${lessons.added} cue${lessons.added > 1 ? "s" : ""}`,
+      lessons.sharpened && `${lessons.sharpened} sharpened`,
+    ].filter(Boolean).join(" · ")}</span>` : ""}</div>`;
+}
 
 // st: the game's replay state (src/data/patches.js); its tag shows only
 // while the game still needs reviewing.

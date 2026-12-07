@@ -586,6 +586,8 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
   table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
   table.games .banner { width: 100%; height: 52px; }
   table.games td:nth-child(5) { grid-column: 2; grid-row: 1; align-self: start; }
+  table.games .outcome { height: 52px; justify-content: center; align-items: flex-end; }
+  table.games .cstrip { max-width: 92px; flex-wrap: nowrap; justify-content: flex-end; }
   table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
   table.games .tag-stack { gap: 6px; flex-wrap: nowrap; }
   table.games .tag.st { height: 52px; min-width: 52px; padding: 0 6px; flex-direction: column; justify-content: center; gap: 3px; border-radius: 4px; line-height: 1.1; }
@@ -605,6 +607,18 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
 .hero-lines .hero-face { margin-right: 2px; }
 .hero-lines .num { margin-left: 2px; }
 .tag-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.gcount { display: inline-flex; flex-direction: column; gap: 3px; margin-left: 4px; font-size: 13px; color: var(--muted); }
+.gcount .num { display: inline-flex; align-items: center; gap: 3px; }
+.gcount.hit { color: var(--good); }
+.gcount .gi { width: 12px; height: 12px; }
+.gmeter { position: relative; display: block; width: 44px; height: 3px; background: var(--line); border-radius: 2px; }
+.gmeter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--muted); border-radius: 2px; }
+.gcount.hit .gmeter i { background: var(--good); }
+.gmeter b { position: absolute; top: -2px; width: 1px; height: 7px; background: var(--text); }
+.cstrip { display: flex; flex-wrap: wrap; gap: 3px; max-width: 104px; padding-top: 2px; }
+.cstrip i { display: block; width: 10px; height: 10px; border-radius: 2px; }
+.outcome { display: flex; flex-direction: column; gap: 6px; }
+.lesson-note { font-size: 12px; color: var(--accent-2); white-space: nowrap; }
 /* Cues table and grade bars: Missed, Late, Applied, Automatic. */
 table.cues td.then { color: var(--muted); }
 .if-extra { display: block; font-size: 13px; color: var(--faint); margin-top: 2px; }

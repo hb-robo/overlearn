@@ -16,14 +16,18 @@ const ACCOUNT = {
   profile: { title: null, ranks: { tank: { division: "platinum", tier: 2 }, support: { division: "diamond", tier: 3 }, open: { division: "diamond", tier: 5 } } },
 };
 
-// [day, time, map, mode, [[hero, parts, counts]], status, [queue, format, stack]]
+// [day, time, map, mode, [[hero, parts, [correct, total, target]]], status, [queue, format, stack], grades, lessons]
+// grades: one letter per cue the review graded, M/L/A/U (automatic); - didn't come up.
 const GAMES = [
-  ["5 Dec", "Fri 21:42", "Circuit Royal", "Escort", [["Ana", ["ATT"], "7/9"], ["Kiriko", ["DEF"], "5/8"]], "review", ["Competitive", "5v5 role queue", 2]],
-  ["5 Dec", "Fri 21:10", "Lijiang Tower", "Control", [["Ana", ["NIGHT MARKET", "GARDEN"], "8/10"]], "reviewed", ["Competitive", "5v5 role queue", 2]],
-  ["5 Dec", "Fri 20:31", "Midtown", "Hybrid", [["Lucio", ["ATT", "DEF"], "6/6"]], "reviewed", ["Quick Play", "5v5 role queue", 1]],
-  ["4 Dec", "Thu 22:05", "Suravasa", "Flashpoint", [["Ana", [], "9/12"]], "reviewed", ["Competitive", "5v5 role queue", 1]],
-  ["3 Dec", "Wed 23:48", "Ilios", "Control", [["Kiriko", ["RUINS", "WELL"], "4/7"]], "reviewed", ["Competitive", "6v6 open queue", 3]],
+  ["5 Dec", "Fri 21:42", "Circuit Royal", "Escort", [["Ana", ["ATT"], [7, 9, 80]], ["Kiriko", ["DEF"], [5, 8, 75]]], "review", ["Competitive", "5v5 role queue", 2]],
+  ["5 Dec", "Fri 21:10", "Lijiang Tower", "Control", [["Ana", ["NIGHT MARKET", "GARDEN"], [17, 21, 80]]], "reviewed", ["Competitive", "5v5 role queue", 2], "AULA-U", { sharpened: 1 }],
+  ["5 Dec", "Fri 20:31", "Midtown", "Hybrid", [["Lucio", ["ATT", "DEF"], [6, 6, 80]]], "reviewed", ["Quick Play", "5v5 role queue", 1], "UU-A", { added: 1 }],
+  ["4 Dec", "Thu 22:05", "Suravasa", "Flashpoint", [["Ana", [], [9, 16, 80]]], "reviewed", ["Competitive", "5v5 role queue", 1], "MMLA-AM", { added: 1, sharpened: 1 }],
+  ["3 Dec", "Wed 23:48", "Ilios", "Control", [["Kiriko", ["RUINS", "WELL"], [4, 7, 75]]], "reviewed", ["Competitive", "6v6 open queue", 3], "LA", { added: 1 }],
+  ["3 Dec", "Wed 23:11", "Hollywood", "Hybrid", [["Kiriko", ["DEF"], [3, 5, 75]], ["Ana", ["DEF"], [8, 10, 80]]], "reviewed", ["Quick Play", "5v5 role queue", 2], "---", { added: 1 }],
 ];
+const GRADES = { M: "missed", L: "late", A: "applied", U: "automatic", "-": "not_seen" };
+const CUE_TEXT = ["As Ana, vs. Winston", "On Lijiang Tower (Night Market)", "As Ana, vs. Sojourn", "As Support, vs. Tracer", "As Ana, with Reinhardt", "As Kiriko, vs. Genji", "As Ana, vs. Doomfist"];
 // [title, scope, status, games, correct, total, target]
 const GOALS = [
   ["Sleep the dive target's first cooldown, not the tank", "Ana", "active", 31, 112, 151, 80],
@@ -42,15 +46,17 @@ const face = (ref, name) => {
 };
 
 function games(ref) {
-  return gamesTable(GAMES.map(([day, time, map, mode, heroes, status, [queue, format, stack]]) => ({
+  return gamesTable(GAMES.map(([day, time, map, mode, heroes, status, [queue, format, stack], grades, lessons]) => ({
     queue, format, stack: { n: stack, label: stackName(stack) },
     modeIcon: modeIcon(ref, ref.modes.find((x) => x.name === mode)?.id),
     played: { day, time },
     map,
     mapImg: mapImage(ref, ref.maps.find((x) => x.name === map)?.id),
     mode,
-    heroes: heroes.map(([h, parts, counts]) => ({ face: face(ref, h), parts: parts.map((p) => html` <span class="ptag">${p}</span>`), counts })),
-    tags: [status === "review" ? statusTag("to_review", "accent", "to review", { short: "review" }) : statusTag("reviewed", "good", "reviewed", { short: "reviewed" })],
+    heroes: heroes.map(([h, parts, [correct, total, target]]) => ({ face: face(ref, h), parts: parts.map((p) => html` <span class="ptag">${p}</span>`), goal: { correct, total, target } })),
+    tags: status === "review" ? [statusTag("to_review", "accent", "to review", { short: "review" })] : [],
+    cues: grades ? [...grades].map((g, i) => ({ grade: GRADES[g], text: CUE_TEXT[i % CUE_TEXT.length] })) : null,
+    lessons,
   })));
 }
 
