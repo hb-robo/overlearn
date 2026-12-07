@@ -589,7 +589,7 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
   table.games .goal-inline { display: contents; }
   table.games td:nth-child(6) { grid-column: 2; grid-row: 1; align-self: start; }
   table.games .outcome { height: 52px; justify-content: center; align-items: flex-end; }
-  table.games .cstrip { max-width: 92px; flex-wrap: nowrap; justify-content: flex-end; }
+  table.games .cstrip { max-width: 112px; flex-wrap: nowrap; justify-content: flex-end; }
   table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
   table.games .tag-stack { gap: 6px; flex-wrap: nowrap; }
   table.games .tag.st { height: 52px; min-width: 52px; padding: 0 6px; flex-direction: column; justify-content: center; gap: 3px; border-radius: 4px; line-height: 1.1; }
@@ -621,8 +621,10 @@ table.games td.goals .gcount { margin-left: 0; }
 .gmeter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--muted); border-radius: 2px; }
 .gcount.hit .gmeter i { background: var(--good); }
 .gmeter b { position: absolute; top: -2px; width: 1px; height: 7px; background: var(--text); }
-.cstrip { display: flex; flex-wrap: wrap; gap: 3px; max-width: 104px; padding-top: 2px; }
-.cstrip i { display: block; width: 10px; height: 10px; border-radius: 2px; }
+.cstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 120px; padding-top: 2px; }
+.cstrip > span { display: block; line-height: 0; }
+.cstrip .gi { width: 14px; height: 14px; }
+.cg-missed { color: var(--bad); } .cg-late { color: var(--late); } .cg-applied { color: var(--muted); } .cg-automatic { color: var(--good); }
 .outcome { display: flex; flex-direction: column; gap: 6px; }
 .lesson-note { font-size: 12px; color: var(--accent-2); white-space: nowrap; }
 /* Cues table and grade bars: Missed, Late, Applied, Automatic. */

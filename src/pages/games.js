@@ -6,7 +6,7 @@ import { listPatches, liveToReviewCount, newerGames, nextWipe, replayState } fro
 import { replayLine, replayTag, wipeNotice } from "./patches.js";
 import { cueSentence, gradeTag, lessonSummary } from "./cue-bits.js";
 import { heroFace, mapImage, meter, modeIcon, page, partTags, statusTag } from "./layout.js";
-import { STACK_ICONS } from "../icons.js";
+import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
 import { goalCount } from "./goal-bits.js";
 
@@ -32,7 +32,7 @@ export const gamesTable = (rows) => html`<table class="games">
 // with the Heroes column; phones hide it and show the count inline instead.
 const heroGoal = (h) => (h.goal ? goalCount(h.goal) : h.counts ? html`<span class="num muted small">${h.counts}</span>` : "");
 
-// What the review found, in place of a "reviewed" tag: one square per cue
+// What the review found, in place of a "reviewed" tag: one grade icon (the review's) per cue
 // that came up, sorted and colored Missed..Automatic; cues that
 // didn't come up are left out. Lessons the review saved sit under it.
 const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic" };
@@ -41,7 +41,7 @@ export function cueStrip(cues, lessons = null) {
   const came = cues.filter((c) => GRADE_LABEL[c.grade]).sort((a, b) => order.indexOf(a.grade) - order.indexOf(b.grade));
   const label = came.length ? came.map((c) => `${GRADE_LABEL[c.grade]}: ${c.text}`).join("\n") : "No cues came up";
   return html`<div class="outcome"><div class="cstrip" role="img" aria-label="${label}" title="${label}">${came.length
-    ? came.map((c) => html`<i class="g-${c.grade}"></i>`)
+    ? came.map((c) => html`<span class="cg-${c.grade}">${raw(GRADE_ICONS[c.grade])}</span>`)
     : html`<span class="faint small">no cues</span>`}</div>${lessons && (lessons.added || lessons.sharpened) ? html`<span class="lesson-note">${[
       lessons.added && `+${lessons.added} cue${lessons.added > 1 ? "s" : ""}`,
       lessons.sharpened && `${lessons.sharpened} sharpened`,
