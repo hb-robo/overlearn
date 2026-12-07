@@ -512,6 +512,7 @@ table.games td { padding-top: 12px; padding-bottom: 12px; line-height: 1.35; }
 /* goal page: games at or above the target read green, with a check */
 table.goal-games tr.met .num { color: var(--good); }
 table.goal-games tr.met .meter i { background: var(--good); }
+table.goal-games td.gcount { white-space: nowrap; min-width: 150px; }
 .met-k { color: var(--good); margin-right: 6px; vertical-align: -2px; }
 .met-k .gi { width: 14px; height: 14px; }
 /* dates in every table: day over weekday + time (whenCell, gamesTable) */
