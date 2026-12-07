@@ -509,9 +509,15 @@ html:not(.js) .jsonly { display: none !important; }
 @media (max-width: 760px) { .set { grid-template-columns: minmax(0, 1fr); } .set > nav { position: static; flex-direction: row; flex-wrap: wrap; } }
 /* Games table */
 table.games td { padding-top: 12px; padding-bottom: 12px; line-height: 1.35; }
-table.games td.when { white-space: nowrap; width: 1%; }
-table.games td.when a, table.games td.when > :first-child { font: 500 14px var(--mono); }
-table.games td.when span { display: block; font: 12px var(--mono); color: var(--faint); margin-top: 2px; }
+/* goal page: games at or above the target read green, with a check */
+table.goal-games tr.met .num { color: var(--good); }
+table.goal-games tr.met .meter i { background: var(--good); }
+.met-k { color: var(--good); margin-right: 6px; vertical-align: -2px; }
+.met-k .gi { width: 14px; height: 14px; }
+/* dates in every table: day over weekday + time (whenCell, gamesTable) */
+td.when { white-space: nowrap; width: 1%; }
+td.when a, td.when > :first-child { font: 500 14px var(--mono); }
+td.when span { display: block; font: 12px var(--mono); color: var(--faint); margin-top: 2px; }
 /* Map banner: the map's art behind its name, like the in-game match
    history. The dark scrim on the left is for legibility, not decoration. */
 table.games td.map { white-space: nowrap; width: 1%; padding-top: 8px; padding-bottom: 8px; }

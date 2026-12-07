@@ -5,7 +5,7 @@ import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime, fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
 import { deleteCheckin, getCheckin, listCheckins, saveCheckin } from "../data/checkins.js";
 import { recentMatches } from "../data/matches.js";
-import { errorBox, page } from "./layout.js";
+import { errorBox, page, whenCell } from "./layout.js";
 import { ARO, moodGrid, VAL } from "./mood.js";
 
 const PHASES = [{ value: "coming_in", label: "Coming in" }, { value: "now", label: "After the game" }];
@@ -19,7 +19,7 @@ export async function section(ctx) {
 <div class="bar"><p class="sub">How you felt coming in and after games. Only you see these.</p><a class="btn" href="/checkins/new">New check-in</a></div>
 ${rows.length ? html`<table><thead><tr><th>When</th><th>Phase</th><th>Feeling</th><th>Energy</th><th>In control</th><th>Game</th><th></th></tr></thead><tbody>
 ${rows.map((c) => html`<tr>
-  <td class="num">${fmtDateTime(c.created_at, ctx.user.tz)}</td>
+  ${whenCell(c.created_at, ctx.user.tz)}
   <td>${PHASES.find((p) => p.value === c.phase)?.label}</td>
   <td><span class="num">${sign(c.valence)}</span> <span class="faint">${VAL[c.valence + 2]}</span></td>
   <td><span class="num">${sign(c.arousal)}</span> <span class="faint">${ARO[c.arousal + 2]}</span></td>
