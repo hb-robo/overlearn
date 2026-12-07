@@ -49,7 +49,7 @@ export async function section(ctx) {
   ${stat(mix.games >= MIN_GAMES ? `${pctOf(auto, seen)}%` : "–", "of grades Automatic", mix.games >= MIN_GAMES ? `${plural(seen, "grade")} over ${plural(mix.games, "game")}` : `needs ${MIN_GAMES} graded games`)}
 </div>
 ${mix.games >= MIN_GAMES ? mixChart(mix, tz) : few(`Grade mix shows once ${MIN_GAMES} games in this view have cue grades (${mix.games} so far).`)}
-${ladder.length ? ladderTable(ref, ladder, tz) : ""}
+${ladderTable(ref, ladder, since, tz)}
 </section>
 
 <section class="pgroup" aria-labelledby="pg-tta">
@@ -121,17 +121,27 @@ const range = (g, tz) => {
   return a === b ? a : `${a} – ${b}`;
 };
 
-// The cue ladder: each cue's last ten grades, oldest to newest, its
-// streak toward learned, and when it got there. Learning cues first.
-function ladderTable(ref, ladder, tz) {
-  const rows = [...ladder].sort((a, b) => (!!a.learnedAt - !!b.learnedAt) || String(b.last ?? "").localeCompare(String(a.last ?? "")));
+// The cue ladder: cues graded in the period (learning first, then ones
+// learned in it), each with its last ten grades oldest to newest, its
+// streak and when it got there. At most LADDER_ROWS; the rest are counted
+// and left to the Cues tab, so a big cue list doesn't flood the page.
+const LADDER_ROWS = 10;
+export function ladderRows(ladder, since) {
+  const active = ladder.filter((r) => r.last && r.last >= since && (!r.learnedAt || r.learnedAt >= since));
+  const sorted = active.sort((a, b) => (!!a.learnedAt - !!b.learnedAt) || String(b.last).localeCompare(String(a.last)));
+  return { rows: sorted.slice(0, LADDER_ROWS), more: Math.max(0, sorted.length - LADDER_ROWS) };
+}
+function ladderTable(ref, ladder, since, tz) {
+  const { rows, more } = ladderRows(ladder, since);
+  if (!rows.length) return few("No cues were graded in this view.");
   return html`<table class="ladder"><thead><tr><th>Cue</th><th>Last 10 grades</th><th>Streak</th><th>Learned</th></tr></thead>
 <tbody>${rows.map((r) => html`<tr>
   <td><a href="/cues/${r.cue.id}">${cueLine(ref, r.cue)}</a></td>
-  <td class="lad-g">${r.recent.length ? r.recent.map((g) => html`<span class="gr-${g.grade}" title="${fmtDate(g.played_at, tz)}: ${g.grade}">${raw(GRADE_ICONS[g.grade])}</span>`) : html`<span class="faint small">not seen yet</span>`}</td>
+  <td class="lad-g">${r.recent.map((g) => html`<span class="gr-${g.grade}" title="${fmtDate(g.played_at, tz)}: ${g.grade}">${raw(GRADE_ICONS[g.grade])}</span>`)}</td>
   <td>${streakDots(Math.min(LEARNED_STREAK, r.cue.automatic_streak))}</td>
   <td class="small">${r.learnedAt ? html`${fmtDate(r.learnedAt, tz)} <span class="faint">· ${plural(r.gamesToLearn, "game")}</span>` : html`<span class="faint">learning</span>`}</td>
-</tr>`)}</tbody></table>`;
+</tr>`)}</tbody></table>
+${more ? html`<p class="small faint">+${more} more graded in this view on the <a href="/profile/cues">Cues tab</a>.</p>` : ""}`;
 }
 
 function ttaTable(tta) {

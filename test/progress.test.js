@@ -112,3 +112,20 @@ test("progress tab: signed in shows growth sections; signed out goes to the exam
   assert.match(text, />Progress</, "a Progress tab in the profile row");
   assert.equal((await get("/profile/progress?p=all", cookie)).status, 200);
 });
+
+test("cue ladder keeps to cues graded in the period, learning first, at most 10", async () => {
+  const { ladderRows } = await import("../src/pages/progress.js");
+  const mk = (i, last, learnedAt = null) => ({ cue: { id: `c${i}` }, last, learnedAt });
+  const ladder = [
+    ...Array.from({ length: 12 }, (_, i) => mk(i, day(10 + i))),
+    mk("old", day(1)), // not graded in the period
+    mk("long", day(20), day(2)), // learned before the period
+    mk("new", day(25), day(25)), // learned in it
+  ];
+  const { rows, more } = ladderRows(ladder, day(5));
+  assert.equal(rows.length, 10);
+  assert.equal(more, 3);
+  assert.ok(rows.every((r) => !r.learnedAt), "learning cues first");
+  assert.ok(!rows.some((r) => ["cold", "clong"].includes(r.cue.id)));
+  assert.equal(ladderRows(ladder, day(24)).rows.at(-1).cue.id, "cnew");
+});
