@@ -17,8 +17,10 @@ import * as goals from "./goals.js";
 import * as progress from "./progress.js";
 import { page } from "./layout.js";
 import { example } from "./example.js";
+import { coachProfile } from "../data/coaching.js";
+import { coachingTab, coachLine } from "./coach-bits.js";
 
-export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins" };
+export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const SECTIONS = { games, goals, cues, progress, checkins };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const join = (parts) => parts.filter(Boolean).join(" · ");
@@ -51,7 +53,8 @@ export const badgeRow = (keys) =>
 
 // who: the user row (or the example's stand-in) whose @username, Twitch
 // and banner goal show. badges: keys from src/data/badges.js.
-export function banner(ctx, account, who = ctx.user, badges = []) {
+// extra: markup for the banner's foot (a coach's coaching line).
+export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
   const p = account?.profile;
   const media = (kind) => `/media/accounts/${account.id}/${kind}?v=${encodeURIComponent(account.fetched_at ?? "")}`;
   const ranks = p?.ranks ?? {};
@@ -73,6 +76,7 @@ export function banner(ctx, account, who = ctx.user, badges = []) {
       ${who.banner_goal && html`<div class="aim"><span class="eyebrow">Goal</span><span class="aim-t">${who.banner_goal}</span></div>`}
     </div>
   </div>
+  ${extra}
 </section>
 ${ctx.signedIn && !account ? html`<p class="small faint">Add your BattleTag in <a href="/settings">settings</a> to show your icon, namecard and ranks here.</p>` : ""}
 ${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "ok" ? html`<p class="small faint">${
@@ -92,18 +96,24 @@ function show(tab) {
     if (!ctx.signedIn) return tab === "checkins" || tab === "progress" ? redirect(PATHS.games) : example(ctx, tab);
     const withCheckins = !!ctx.user.track_checkins;
     if (tab === "checkins" && !withCheckins) return redirect(PATHS.games);
-    const [counts, account, badges, sec] = await Promise.all([
+    if (tab === "coaching" && !ctx.user.is_coach) return redirect(PATHS.games);
+    const [counts, account, badges, cp, ref] = await Promise.all([
       profileCounts(ctx.db, ctx.user.id, ctx.game.id),
       shownAccount(ctx.db, ctx.user.id, ctx.game.id),
       badgesFor(ctx.db, ctx.user),
-      SECTIONS[tab].section(ctx),
+      ctx.user.is_coach ? coachProfile(ctx.db, ctx.user.id, ctx.game.id) : null,
+      ctx.user.is_coach ? ctx.ref() : null,
     ]);
+    const sec = tab === "coaching"
+      ? { body: coachingTab(ref, cp), stat: html`Students see this when they open your invite link · <a href="/settings#coach-profile">Edit</a>` }
+      : await SECTIONS[tab].section(ctx);
     // Keep the banner fresh without making the page wait for it.
     if (account && isStale(account) && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast") {
       ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
     }
     const g = counts.goals, c = counts.cues;
     const tabs = [
+      ...(cp ? [["coaching", "Coaching", 0, "", sec.stat ?? ""]] : []),
       ["games", "Games", ctx.signedIn ? counts.toReview : 0, ctx.signedIn && counts.toReview ? `${plural(counts.toReview, "game")} to review or owing cue grades` : "", join([plural(counts.games, "game"), "newest first"])],
       ["goals", "Goals", 0, "", join([`${g.active ?? 0} active`, g.queued && `${g.queued} queued`, g.done && `${g.done} done`])],
       ["cues", "Cues", 0, "", join([plural(Object.values(c).reduce((a, b) => a + b, 0), "cue"), c.learning && `${c.learning} learning`, c.learned && `${c.learned} learned`, c.suggested && `${c.suggested} suggested`])],
@@ -111,7 +121,7 @@ function show(tab) {
       ...(withCheckins ? [["checkins", "Check-ins", 0, "", join([plural(counts.checkins, "check-in"), "only you see these"])]] : []),
     ];
     const stat = tabs.find((t) => t[0] === tab)[4];
-    const body = html`${banner(ctx, account, ctx.user, badges)}
+    const body = html`${banner(ctx, account, ctx.user, badges, cp ? coachLine(ctx, ref, cp) : "")}
 ${tabNav(tabs, tab)}
 <section class="psec"><span class="statline">${stat}</span>${sec.body}</section>`;
     const name = account?.name ?? ctx.user.display_name;
@@ -124,3 +134,4 @@ export const goalsTab = show("goals");
 export const cuesTab = show("cues");
 export const progressTab = show("progress");
 export const checkinsTab = show("checkins");
+export const coachingPage = show("coaching");

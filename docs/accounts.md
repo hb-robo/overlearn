@@ -69,3 +69,12 @@ Coaching is turned on per account by an admin: on `/admin/badges`, give the **Co
 - Students see their coaches in Settings → Coaching, where they change sharing or end coaching. Coaches end it from `/coach`. Ended links are kept (status `ended`) and grant nothing.
 - A student can have more than one coach in a game.
 - Coaching is free during the pilot; `/coach` says it becomes a paid plan later.
+
+### Coach profile
+
+A coach fills in Settings > Coach profile (bio, taking students, up to 6
+heroes, rank range, languages, up to 3 https links, up to 3 "How I coach"
+items). It shows as a line under the coach's profile banner, a Coaching tab
+on their profile, and the bio/heroes/ranks/languages on their invite page
+(links are left off the invite page). All of it renders from
+src/pages/coach-bits.js.

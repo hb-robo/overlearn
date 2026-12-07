@@ -6,9 +6,9 @@ import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
 import { addAccount, getAccount, listAccounts, parseBattleTag, pickProfile, refreshAccount, removeAccount, showAccount } from "../data/accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
-import { errorBox, page } from "./layout.js";
+import { errorBox, page, portrait } from "./layout.js";
 import { canDelete, deleteAccount, exportAccount } from "../data/account.js";
-import { listCoaches, setSharing } from "../data/coaching.js";
+import { BIO_MAX, checkCoachProfile, coachProfile, HOW_MAX, LANG_MAX, LINK_MAX, listCoaches, saveCoachProfile, setSharing } from "../data/coaching.js";
 import { initialPic, who } from "./coach.js";
 import { endSession } from "../lib/auth.js";
 
@@ -23,6 +23,7 @@ const SAVED = {
   coach_added: "Coaching accepted.",
   coach_ended: "Coaching ended.",
   sharing: "Sharing saved.",
+  coach_profile: "Coach profile saved.",
 };
 const STATUS = {
   ok: "Icon, namecard and ranks from the public career profile",
@@ -34,9 +35,43 @@ const STATUS = {
 const RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Master", "Grandmaster", "Champion", "Top 500"];
 const IDEAS = ["Go pro", "Prove it to myself", "Be the best I can be", "Climb every season", "Make the playoffs with my team"];
 
-async function render(ctx, { errors = [], v = {}, status = 200 } = {}) {
+// The coach's own profile: what students see on the invite page and the
+// profile's Coaching tab. cp: the saved profile, or the rejected form.
+function coachForm(ctx, ref, cp) {
+  const tiers = ctx.gameModule?.ranks?.tiers ?? [];
+  const cap = (t) => t[0].toUpperCase() + t.slice(1);
+  const picked = new Set(cp.heroes.map((h) => h.id ?? h));
+  const roles = ctx.gameModule?.roles ?? [];
+  const byRole = [...roles, ""].map((r) => [r, ref.heroes.filter((h) => (ref.roleOf.get(h.id) ?? "") === r)]).filter(([, hs]) => hs.length);
+  const rankSel = (name, label, cur) => html`<label class="fields">${label}<select class="inp" name="${name}"><option value="">Any</option>${tiers.map((t) => html`<option value="${t}"${t === cur ? raw(" selected") : ""}>${cap(t)}</option>`)}</select></label>`;
+  return html`<form class="panel coach-form" id="coach-profile" method="post" action="/settings/coach-profile">
+  <div class="panel-h"><h2>Coach profile</h2><span class="aside">Students see this on your invite link and your profile's <a href="/profile/coaching">Coaching</a> tab.</span></div>
+  <label class="opt"><input type="checkbox" name="accepting_students" value="1"${cp.accepting_students ? raw(" checked") : ""}><span><b>Taking students</b><span class="small muted">Shown on your profile. Your invite links work either way.</span></span></label>
+  <label class="fields">Bio<textarea class="inp" name="bio" rows="4" maxlength="${BIO_MAX}" placeholder="What you play, how long you've coached, what you focus on.">${cp.bio ?? ""}</textarea>
+    <span class="small faint">Up to ${BIO_MAX} characters.</span></label>
+  <fieldset class="fields hero-pick"><legend>Heroes <span class="small faint">up to 6</span></legend>
+    ${byRole.map(([r, hs]) => html`<div class="hp-role"><span class="small muted">${r || "Other"}</span><div class="hp-list">${hs.map((h) => html`<label class="hp"><input type="checkbox" name="hero" value="${h.id}"${picked.has(h.id) ? raw(" checked") : ""}>${portrait(ref, h.id, "xs")}<span>${h.name}</span></label>`)}</div></div>`)}
+  </fieldset>
+  <div class="row">${rankSel("rank_low", "Ranks from", cp.rank_low)}${rankSel("rank_high", "to", cp.rank_high)}</div>
+  <label class="fields">Languages<input class="inp" style="max-width:320px" name="languages" value="${cp.languages ?? ""}" maxlength="${LANG_MAX}" placeholder="English, Spanish"></label>
+  <fieldset class="fields"><legend>Links</legend>
+    ${Array.from({ length: LINK_MAX }, (_, i) => html`<input class="inp mono" style="max-width:420px" name="link${i}" value="${cp.links[i] ?? ""}" placeholder="https://" autocomplete="off" spellcheck="false" aria-label="Link ${i + 1}">`)}
+  </fieldset>
+  <fieldset class="fields"><legend>How I coach <span class="small faint">up to ${HOW_MAX}, e.g. "Replay codes" / "Send the code, not a recording."</span></legend>
+    ${Array.from({ length: HOW_MAX }, (_, i) => html`<div class="row how-row"><input class="inp" name="how_title${i}" value="${cp.how[i]?.title ?? ""}" maxlength="40" placeholder="Title" aria-label="Item ${i + 1} title"><input class="inp grow" name="how_detail${i}" value="${cp.how[i]?.detail ?? ""}" maxlength="160" placeholder="One line on what it means" aria-label="Item ${i + 1} detail"></div>`)}
+  </fieldset>
+  <div><button class="primary">Save coach profile</button></div>
+</form>`;
+}
+
+async function render(ctx, { errors = [], v = {}, status = 200, coachV = null } = {}) {
   const u = ctx.user;
-  const [accounts, coaches] = await Promise.all([listAccounts(ctx.db, u.id, ctx.game.id), listCoaches(ctx.db, u.id, ctx.game.id)]);
+  const [accounts, coaches, cp, ref] = await Promise.all([
+    listAccounts(ctx.db, u.id, ctx.game.id),
+    listCoaches(ctx.db, u.id, ctx.game.id),
+    u.is_coach && !coachV ? coachProfile(ctx.db, u.id, ctx.game.id) : coachV,
+    u.is_coach ? ctx.ref() : null,
+  ]);
   const saved = SAVED[ctx.url.searchParams.get("saved")];
   const val = (k) => v[k] ?? u[k] ?? "";
   const roles = (ctx.gameModule?.roles ?? []).map((r) => r.toLowerCase());
@@ -47,7 +82,7 @@ async function render(ctx, { errors = [], v = {}, status = 200 } = {}) {
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 ${errorBox(errors)}
 <div class="set">
-<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a>${coaches.length ? html`<a href="#coaching">Coaching</a>` : ""}<a href="#profile">Profile</a><a href="#tracking">Tracking</a><a href="#account">Account</a></nav>
+<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a>${coaches.length ? html`<a href="#coaching">Coaching</a>` : ""}<a href="#profile">Profile</a>${cp ? html`<a href="#coach-profile">Coach profile</a>` : ""}<a href="#tracking">Tracking</a><a href="#account">Account</a></nav>
 <div class="set-main">
 <section class="panel" id="accounts">
   <div class="panel-h"><h2>BattleTags</h2><span class="aside">The one you show becomes your profile name, with its player icon and namecard as your avatar and banner.</span></div>
@@ -92,6 +127,7 @@ ${coaches.length ? html`<section class="panel" id="coaching">
     <span class="small faint">Optional. A link under your name. Not verified.</span></label>
   <div><button class="primary">Save profile</button></div>
 </form>
+${cp ? coachForm(ctx, ref, cp) : ""}
 
 <form class="panel" id="tracking" method="post" action="/settings/tracking">
   <div class="panel-h"><h2>Tracking</h2><span class="aside">What the log asks for.</span></div>
@@ -241,4 +277,14 @@ export async function saveSharing(ctx) {
   const f = await readForm(ctx.request);
   await setSharing(ctx.db, ctx.params.id, ctx.user.id, { checkins: f.get("share_checkins") === "1", results: f.get("share_results") === "1" });
   return redirect("/settings?saved=sharing#coaching");
+}
+
+export async function saveCoach(ctx) {
+  if (!ctx.user.is_coach) throw new HttpError(404, "Not found");
+  const f = await readForm(ctx.request);
+  const ref = await ctx.ref();
+  const { errors, value } = checkCoachProfile(f, { tiers: ctx.gameModule?.ranks?.tiers ?? [], heroIds: ref.heroes.map((h) => h.id) });
+  if (errors.length) return render(ctx, { errors, status: 400, coachV: value });
+  await saveCoachProfile(ctx.db, ctx.user.id, value);
+  return redirect("/settings?saved=coach_profile#coach-profile");
 }

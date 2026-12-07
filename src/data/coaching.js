@@ -32,6 +32,7 @@ export async function revokeCoach(db, userId) {
   await db.batch([
     db.prepare("UPDATE coach_students SET status = 'ended', ended_at = ? WHERE coach_id = ? AND status = 'active'").bind(now, userId),
     db.prepare("DELETE FROM coach_students WHERE coach_id = ? AND status = 'invited'").bind(userId),
+    db.prepare("DELETE FROM coach_profile_heroes WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM coach_profiles WHERE user_id = ?").bind(userId),
   ]);
 }
@@ -104,4 +105,105 @@ export async function endLink(db, linkId, userId) {
   const r = await db.prepare("UPDATE coach_students SET status = 'ended', ended_at = ? WHERE id = ? AND status = 'active' AND (coach_id = ? OR student_id = ?)")
     .bind(nowIso(), linkId, userId, userId).run();
   return r.meta.changes === 1;
+}
+
+// --- The coach profile students see (Coaching tab, invite page) ---
+
+export const BIO_MAX = 600;
+export const HERO_MAX = 6;
+export const LINK_MAX = 3;
+export const HOW_MAX = 3;
+export const LANG_MAX = 60;
+const HOW_TITLE_MAX = 40;
+const HOW_DETAIL_MAX = 160;
+
+const parseJson = (s, fallback) => {
+  try {
+    return s ? JSON.parse(s) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+// The profile, its heroes (picked order) and active student count in
+// this game. Null if the user isn't a coach.
+export async function coachProfile(db, userId, gameId) {
+  const [p, heroes, n] = await db.batch([
+    db.prepare("SELECT bio, accepting_students, rank_low, rank_high, languages, links, how_json FROM coach_profiles WHERE user_id = ?").bind(userId),
+    db.prepare(`SELECT h.id, h.slug, h.name FROM coach_profile_heroes ch JOIN heroes h ON h.id = ch.hero_id
+      WHERE ch.user_id = ? AND h.game_id = ? ORDER BY ch.position`).bind(userId, gameId),
+    db.prepare("SELECT COUNT(*) AS n FROM coach_students WHERE coach_id = ? AND game_id = ? AND status = 'active'").bind(userId, gameId),
+  ]);
+  const row = p.results[0];
+  if (!row) return null;
+  return {
+    ...row,
+    links: (row.links ?? "").split("\n").filter(Boolean),
+    how: parseJson(row.how_json, []),
+    heroes: heroes.results,
+    students: n.results[0]?.n ?? 0,
+  };
+}
+
+const httpsUrl = (s) => {
+  try {
+    const u = new URL(s);
+    return u.protocol === "https:" && !u.username && !u.password ? u.href : null;
+  } catch {
+    return null;
+  }
+};
+// "https://www.twitch.tv/wren/" -> "twitch.tv/wren"
+export const linkLabel = (href) => {
+  const u = new URL(href);
+  return (u.host.replace(/^www\./, "") + u.pathname + u.search).replace(/\/$/, "");
+};
+
+// Checks a Settings form. tiers: the game's rank names, lowest first.
+// heroIds: the game's hero ids. Returns { errors, value } where value is
+// ready for saveCoachProfile.
+export function checkCoachProfile(f, { tiers, heroIds }) {
+  const errors = [];
+  const str = (k) => String(f.get(k) ?? "").trim();
+  const bio = str("bio");
+  if (bio.length > BIO_MAX) errors.push(`Keep the bio under ${BIO_MAX} characters.`);
+  const languages = str("languages");
+  if (languages.length > LANG_MAX) errors.push(`Keep languages under ${LANG_MAX} characters.`);
+  let rank_low = str("rank_low") || null;
+  let rank_high = str("rank_high") || null;
+  if ((rank_low && !tiers.includes(rank_low)) || (rank_high && !tiers.includes(rank_high))) errors.push("Unknown rank.");
+  else if (rank_low && rank_high && tiers.indexOf(rank_low) > tiers.indexOf(rank_high)) [rank_low, rank_high] = [rank_high, rank_low];
+  const known = new Set(heroIds);
+  const heroes = [...new Set(f.getAll("hero"))].filter((id) => known.has(id));
+  if (heroes.length > HERO_MAX) errors.push(`Pick up to ${HERO_MAX} heroes.`);
+  const links = [];
+  for (let i = 0; i < LINK_MAX; i++) {
+    const raw = str(`link${i}`);
+    if (!raw) continue;
+    const href = httpsUrl(/^https?:\/\//i.test(raw) ? raw.replace(/^http:/i, "https:") : `https://${raw}`);
+    if (href) links.push(href);
+    else errors.push(`"${raw.slice(0, 60)}" isn't a link.`);
+  }
+  const how = [];
+  for (let i = 0; i < HOW_MAX; i++) {
+    const title = str(`how_title${i}`), detail = str(`how_detail${i}`);
+    if (!title && !detail) continue;
+    if (!title) errors.push("Each \"How I coach\" item needs a title.");
+    else if (title.length > HOW_TITLE_MAX || detail.length > HOW_DETAIL_MAX) errors.push(`Keep "How I coach" titles under ${HOW_TITLE_MAX} characters and details under ${HOW_DETAIL_MAX}.`);
+    else how.push({ title, detail });
+  }
+  return {
+    errors,
+    value: { bio: bio || null, accepting_students: f.get("accepting_students") === "1" ? 1 : 0, rank_low, rank_high, languages: languages || null, links, how, heroes },
+  };
+}
+
+export async function saveCoachProfile(db, userId, v) {
+  await db.batch([
+    db.prepare(`UPDATE coach_profiles SET bio = ?, accepting_students = ?, rank_low = ?, rank_high = ?, languages = ?, links = ?, how_json = ?,
+      updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE user_id = ?`)
+      .bind(v.bio, v.accepting_students, v.rank_low, v.rank_high, v.languages, v.links.join("\n") || null, v.how.length ? JSON.stringify(v.how) : null, userId),
+    db.prepare("DELETE FROM coach_profile_heroes WHERE user_id = ?").bind(userId),
+    ...v.heroes.map((id, i) => db.prepare("INSERT INTO coach_profile_heroes (user_id, hero_id, position) VALUES (?, ?, ?)").bind(userId, id, i)),
+  ]);
 }

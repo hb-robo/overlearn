@@ -6,7 +6,8 @@ import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
 import { fallbackUsername } from "../lib/textcheck.js";
-import { acceptInvite, activeLink, cancelInvite, createInvite, endLink, findInvite, INVITE_DAYS, listInvites, listStudents } from "../data/coaching.js";
+import { acceptInvite, activeLink, cancelInvite, coachProfile, createInvite, endLink, findInvite, INVITE_DAYS, listInvites, listStudents } from "../data/coaching.js";
+import { coachBio, coachFacts } from "./coach-bits.js";
 import { badgeRow } from "./profile.js";
 import { page } from "./layout.js";
 
@@ -91,6 +92,10 @@ export async function end(ctx) {
 const JOIN_RE = /^\/join\/([0-9A-Za-z-]{8,9})$/;
 const codeOf = (ctx) => JOIN_RE.exec(ctx.url.pathname)?.[1] ?? "";
 
+// The coach as the invite shows them: name card, then their bio and
+// facts from the coach profile (src/pages/coach-bits.js).
+const coachAbout = (ref, cp) => (cp && (cp.bio || cp.heroes.length || cp.languages || cp.rank_low || cp.rank_high)
+  ? html`<div class="coach-about">${coachBio(cp, "bio sm")}${coachFacts(ref, cp, { links: false })}</div>` : "");
 function coachCard(inv) {
   const p = who(inv);
   return html`<div class="coach-card">${initialPic(p.name, "pic")}<div class="who"><span class="eyebrow">Coach</span>
@@ -98,9 +103,9 @@ function coachCard(inv) {
     <span class="handle">@${p.handle} · ${inv.students} student${inv.students === 1 ? "" : "s"}</span>${badgeRow(["coach"])}</div></div>`;
 }
 
-function joinShell(ctx, { title, lead, aside, form, status = 200, card = "" }) {
+function joinShell(ctx, { title, lead, aside, form, status = 200, card = "", about = "" }) {
   const body = html`<div class="signin">
-  <div class="signin-text">${card}<h1>${title}</h1>${lead}${aside && html`<div class="signin-aside">${aside}</div>`}</div>
+  <div class="signin-text">${card}<h1>${title}</h1>${lead}${about}${aside && html`<div class="signin-aside">${aside}</div>`}</div>
   ${form && html`<div class="signin-form panel box">${form}</div>`}
 </div>`;
   return page(ctx, { title, body, status, share: { title: "A coaching invite on Overlearn", description: "Someone wants to coach you on Overlearn. Open the link to see what they'd be able to see." } });
@@ -117,12 +122,15 @@ export async function join(ctx) {
   const inv = await findInvite(ctx.db, codeOf(ctx));
   if (!inv) return dead(ctx);
   const coach = who(inv).name;
+  const [ref, cp] = await Promise.all([ctx.ref(), coachProfile(ctx.db, inv.coach_id, inv.game_id)]);
   const card = coachCard(inv);
+  const about = coachAbout(ref, cp);
   if (!ctx.signedIn) {
     const next = ctx.url.pathname;
     return joinShell(ctx, {
       title: `${coach} wants to coach you`,
       card,
+      about,
       lead: html`<p class="sub lg">Overlearn tracks the habits you practice in each game. ${coach} will be able to assign goals and cues and review your games.</p>`,
       form: html`<form class="signin-fields" method="post" action="/login">
   <input type="hidden" name="next" value="${next}">
@@ -144,6 +152,7 @@ export async function join(ctx) {
   return joinShell(ctx, {
     title: `${coach} wants to coach you`,
     card,
+    about,
     lead: html`<p class="sub lg">${coach} will be able to assign you goals and cues, review your games, and see whether the practice is sticking.</p>`,
     aside: html`<p>You can end this any time in Settings, and so can ${coach}. Your games and history stay yours either way.</p>`,
     form: html`<form method="post" action="${ctx.url.pathname}" class="join-form">

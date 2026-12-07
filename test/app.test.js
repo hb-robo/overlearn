@@ -1691,3 +1691,64 @@ test("coaching: a stranger can't end someone else's link", async () => {
   assert.equal(s.db.prepare("SELECT status FROM coach_students").get().status, "active");
   assert.ok(other);
 });
+
+test("coaching: coach profile in Settings, on the profile and the invite page", async () => {
+  const s = await signedIn();
+  s.db.prepare("UPDATE users SET username = 'zero' WHERE id = ?").run("01JZERO0000000000000000000");
+  const other = await asOther(s);
+
+  // Not a coach: no Coaching tab, no Settings form, saving is refused.
+  assert.equal((await s.req("/profile/coaching")).location, "/profile");
+  assert.doesNotMatch((await s.req("/settings")).text, /id="coach-profile"/);
+  assert.equal((await s.req("/settings/coach-profile", { method: "POST", form: { bio: "x" } })).status, 404);
+
+  await s.req("/admin/badges", { method: "POST", form: { username: "zero", badge: "coach", note: "" } });
+  let r = await s.req("/profile/coaching");
+  assert.equal(r.status, 200);
+  assert.match(r.text, /Nothing here yet/);
+  assert.match(r.text, /class="coachline"/);
+  assert.match((await s.req("/settings")).text, /id="coach-profile"/);
+
+  // A bad link is refused and the form keeps what was typed.
+  const ana = heroId("Ana"), kiriko = heroId("Kiriko");
+  r = await s.req("/settings/coach-profile", { method: "POST", form: { bio: "Support main.", link0: "not a link at all" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /isn(&#39;|')t a link/);
+  assert.match(r.text, /Support main\./);
+
+  const form = new URLSearchParams({ bio: "Support main since 2019.", accepting_students: "1", rank_low: "master", rank_high: "gold", languages: "English, Spanish",
+    link0: "twitch.tv/wrencoaches", how_title0: "Replay codes", how_detail0: "Send the code, not a recording." });
+  form.append("hero", kiriko);
+  form.append("hero", ana);
+  r = await s.req("/settings/coach-profile", { method: "POST", form });
+  assert.equal(r.location, "/settings?saved=coach_profile#coach-profile");
+  const cp = s.db.prepare("SELECT * FROM coach_profiles").get();
+  assert.equal(cp.rank_low, "gold", "a reversed range is put in order");
+  assert.equal(cp.rank_high, "master");
+  assert.equal(cp.links, "https://twitch.tv/wrencoaches");
+  assert.deepEqual(s.db.prepare("SELECT hero_id FROM coach_profile_heroes ORDER BY position").all().map((x) => x.hero_id), [kiriko, ana]);
+
+  r = await s.req("/profile/coaching");
+  assert.match(r.text, /Support main since 2019\./);
+  assert.match(r.text, /Gold to Master/);
+  assert.match(r.text, /Kiriko[\s\S]*Ana/);
+  assert.match(r.text, /href="https:\/\/twitch\.tv\/wrencoaches"/);
+  assert.match(r.text, /Replay codes/);
+  // The banner line shows on every tab, with the role from the heroes.
+  r = await s.req("/profile");
+  assert.match(r.text, /class="coachline"[\s\S]*Taking students[\s\S]*Support[\s\S]*Gold to Master[\s\S]*English, Spanish/);
+  assert.match(r.text, /href="\/profile\/coaching"/);
+
+  // The invite page shows the bio and facts, not the links.
+  await s.req("/coach/invites", { method: "POST" });
+  const code = s.db.prepare("SELECT invite_code FROM coach_students WHERE status = 'invited'").get().invite_code;
+  r = await other(`/join/${code}`);
+  assert.match(r.text, /Support main since 2019\./);
+  assert.match(r.text, /Gold to Master/);
+  assert.doesNotMatch(r.text, /twitch\.tv\/wrencoaches/);
+
+  // One renderer: pages don't build the coach facts themselves.
+  for (const f of ["src/pages/profile.js", "src/pages/coach.js", "src/pages/settings.js"]) {
+    assert.doesNotMatch(readFileSync(f, "utf8"), /class="(facts|coachline|how)"/, `${f} builds coach profile markup; use coach-bits.js`);
+  }
+});
