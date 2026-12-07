@@ -584,7 +584,7 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
   table.games tr:last-child { border-bottom: 0; }
   table.games td { border: 0; padding: 0; }
   table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
-  table.games .banner { width: 100%; max-width: 208px; height: 52px; }
+  table.games .banner { width: 100%; height: 52px; }
   table.games td:nth-child(5) { grid-column: 2; grid-row: 1; align-self: start; }
   table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
   table.games .tag-stack { gap: 6px; flex-wrap: nowrap; }
