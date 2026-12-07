@@ -576,28 +576,26 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
 .lobby > span { display: inline-flex; align-items: center; gap: 8px; }
 .hero-face { display: inline-flex; align-items: center; gap: 8px; }
 .hero-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-/* Phones: the banner becomes a short tile on the left; date and status
-   icons on its first line, queue and heroes under them. */
+/* Phones: rows of information. The banner keeps its desktop width with
+   the status icons beside it; date, queue and heroes each get a row. */
 @media (max-width: 600px) {
   table.games thead { display: none; }
-  table.games tr { display: grid; grid-template-columns: 116px minmax(0, 1fr) auto; gap: 6px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  table.games tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
   table.games tr:last-child { border-bottom: 0; }
   table.games td { border: 0; padding: 0; }
-  table.games td.map { grid-column: 1; grid-row: 1 / span 3; width: auto; padding: 0; }
-  table.games .banner { width: 116px; height: 100%; min-height: 72px; align-items: stretch; }
-  table.games .banner > div { padding: 8px 10px; justify-content: flex-end; background: linear-gradient(0deg, rgba(18,22,28,.9) 0%, rgba(18,22,28,.5) 60%, rgba(18,22,28,.15) 100%); }
-  table.games .banner b { font-size: 14px; line-height: 1.2; white-space: normal; }
-  table.games td.when { grid-column: 2; grid-row: 1; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
-  table.games td.when span { margin-top: 0; }
-  table.games td.queue { grid-column: 2 / -1; grid-row: 2; width: auto; white-space: normal; }
-  table.games td.queue b { display: inline; margin-right: 8px; }
-  table.games td.queue > span { display: inline-flex; flex-wrap: wrap; }
-  table.games td:nth-child(4) { grid-column: 2 / -1; grid-row: 3; }
-  table.games td:nth-child(5) { grid-column: 3; grid-row: 1; }
-  table.games .tag-stack { flex-direction: row; gap: 4px; justify-content: flex-end; }
+  table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
+  table.games .banner { width: 208px; height: 52px; }
+  table.games td:nth-child(5) { grid-column: 2; grid-row: 1; align-self: start; }
+  table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
   table.games .tag.st { padding: 3px 5px; }
   table.games .tag.st .st-s { display: inline; }
   table.games .tag.st .st-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  table.games td.when { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 8px; align-items: baseline; }
+  table.games td.when span { margin-top: 0; }
+  table.games td.queue { grid-column: 1 / -1; grid-row: 3; width: auto; }
+  table.games td.queue b { display: inline; margin-right: 8px; }
+  table.games td.queue > span { display: inline-flex; }
+  table.games td:nth-child(4) { grid-column: 1 / -1; grid-row: 4; }
 }
 .hero-lines { display: flex; flex-direction: column; gap: 6px; }
 .hero-lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
