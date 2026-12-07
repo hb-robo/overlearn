@@ -250,12 +250,43 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   // lesson, and the first lesson is kept.
   r = await req(`/games/${gameId}/review`, {
     method: "POST",
-    form: { ...base, [`g_${cueId}`]: "automatic", lesson_mode: "sharpen", sharpen_cue: cueId, sharpen_then: "wait out javelin behind hard cover", action: "finish" },
+    form: { ...base, [`g_${cueId}`]: "automatic", lesson_mode: "sharpen", sharpen_cue: cueId, then: "wait out javelin behind hard cover", action: "finish" },
   });
   assert.equal(r.status, 303);
   const sharp = db.prepare("SELECT kind, before_then FROM lessons WHERE kind = 'sharpen'").get();
   assert.deepEqual({ ...sharp }, { kind: "sharpen", before_then: "Wait it out" });
   assert.equal(db.prepare("SELECT then_text FROM cues WHERE id = ?").get(cueId).then_text, "wait out javelin behind hard cover");
+
+  // The review shows quick picks plus a select of every hero and group,
+  // and each sharpen pick carries its cue's If for the builder to load.
+  r = await req(`/games/${gameId}/review`);
+  assert.match(r.text, /<select class="more" name="if_enemy_more"[^>]*>.*<optgroup label="Roles">.*Tank/s);
+  assert.match(r.text, new RegExp(`data-scope="[^"]*${heroId("Orisa")}`));
+
+  // Sharpening can change the If too: here "vs. Orisa" becomes "vs. Tank"
+  // from the select. Without the builder loaded from the cue (no
+  // sharpen_from), only the then changes.
+  r = await req(`/games/${gameId}/review`, {
+    method: "POST",
+    form: { ...base, [`g_${cueId}`]: "automatic", lesson_mode: "sharpen", sharpen_cue: cueId, if_me: heroId("Wuyang"), if_enemy_more: roleGroupId("Tank"), then: "wait out the tank's cooldown", action: "lesson" },
+  });
+  assert.equal(r.status, 303);
+  assert.equal(db.prepare("SELECT enemy_ref FROM cues WHERE id = ?").get(cueId).enemy_ref, heroId("Orisa"));
+  r = await req(`/games/${gameId}/review`, {
+    method: "POST",
+    form: { ...base, [`g_${cueId}`]: "automatic", lesson_mode: "sharpen", sharpen_cue: cueId, sharpen_from: cueId, if_me: heroId("Wuyang"), if_enemy_more: roleGroupId("Tank"), then: "wait out the tank's cooldown", action: "lesson" },
+  });
+  assert.equal(r.status, 303);
+  const widened = db.prepare("SELECT if_text, then_text, me_ref, enemy_ref FROM cues WHERE id = ?").get(cueId);
+  assert.deepEqual({ ...widened }, { if_text: "As Wuyang, vs. Tank", then_text: "wait out the tank's cooldown", me_ref: heroId("Wuyang"), enemy_ref: roleGroupId("Tank") });
+  assert.equal(db.prepare("SELECT before_if FROM lessons WHERE kind = 'sharpen'").get().before_if, "As Wuyang, vs. Orisa", "the first wording stays on the lesson");
+  // Sharpening down to a hero alone is refused: that's a goal.
+  r = await req(`/games/${gameId}/review`, {
+    method: "POST",
+    form: { ...base, [`g_${cueId}`]: "automatic", lesson_mode: "sharpen", sharpen_cue: cueId, sharpen_from: cueId, if_me: heroId("Wuyang"), then: "x", action: "lesson" },
+  });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /With only a hero it&#39;s a goal/);
 
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM lessons WHERE match_id = ?").get(gameId).n, 2);
 
@@ -283,6 +314,14 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.equal((r.text.match(/class="lesson-now"/g) ?? []).length, 3);
   const asGoal = db.prepare("SELECT l.kind, l.cue_id, g.scope_kind, g.scope_ref, g.title, g.status FROM lessons l JOIN goals g ON g.id = l.goal_id").get();
   assert.deepEqual({ ...asGoal }, { kind: "goal", cue_id: null, scope_kind: "hero", scope_ref: heroId("Wuyang"), title: "Roll to cover, never into open ground", status: "queued" });
+  // A role picked from the select, alone, is a group goal.
+  r = await req(`/games/${gameId}/review`, {
+    method: "POST",
+    form: { ...base, [`g_${cueId}`]: "automatic", if_me_more: roleGroupId("Support"), then: "call cooldowns", action: "lesson" },
+  });
+  assert.equal(r.status, 303, r.text);
+  const groupGoal = db.prepare("SELECT scope_kind, scope_ref FROM goals WHERE title = 'Call cooldowns'").get();
+  assert.deepEqual({ ...groupGoal }, { scope_kind: "group", scope_ref: roleGroupId("Support") });
   r = await req(`/games/${gameId}`);
   assert.match(r.text, /new goal · queued/);
   assert.match(r.text, /new cue/);

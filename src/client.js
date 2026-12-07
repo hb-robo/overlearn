@@ -474,14 +474,46 @@ export function client() {
 
     const preview = form.querySelector("[data-preview]");
     const nudge = form.querySelector("[data-goal-nudge]");
+    // A slot's words for the preview: its checked quick pick, else the
+    // pick in its "other" select ("with Zarya", "vs. Tank").
     const val = (n) => {
       const el = form.querySelector(`input[name=${n}]:checked`);
-      return el ? el.parentElement.textContent.trim() : "";
+      if (el) return el.parentElement.textContent.trim();
+      const sel = form.querySelector(`select[name=${n}_more]`);
+      if (!sel || !sel.value) return "";
+      const name = sel.selectedOptions[0].textContent.trim();
+      return sel.dataset.word === "as" ? name : `${sel.dataset.word} ${name}`;
+    };
+    // Quick picks and the select fill one slot: picking one clears the
+    // other. A select pick that's also a quick pick checks the chip.
+    const setSlot = (n, value) => {
+      const sel = form.querySelector(`select[name=if_${n}_more]`);
+      let chip = false;
+      for (const el of form.querySelectorAll(`input[name=if_${n}]`)) {
+        el.checked = !!value && el.value === value;
+        chip = chip || el.checked;
+      }
+      if (sel) sel.value = chip ? "" : value || "";
+    };
+    // Load a cue's If and Then into the builder to sharpen it.
+    const loadCue = (input) => {
+      const sc = JSON.parse(input.dataset.scope);
+      for (const n of ["me", "ally", "enemy"]) setSlot(n, sc[n]);
+      pickRadio("if_map", sc.map);
+      pickRadio("if_part", sc.part);
+      const then = form.querySelector("input[name=then]");
+      if (then) then.value = sc.then || "";
+      const from = form.querySelector("input[name=sharpen_from]");
+      if (from) from.value = input.value;
     };
     form.addEventListener("change", (e) => {
-      if (e.target.name === "sharpen_cue") {
-        const t = form.querySelector("input[name=sharpen_then]");
-        if (t && !t.value) t.value = e.target.dataset.then || "";
+      const t = e.target;
+      if (t.name === "sharpen_cue" && t.checked) loadCue(t);
+      const m = /^if_(me|ally|enemy)(_more)?$/.exec(t.name || "");
+      if (m && m[2] && t.value) setSlot(m[1], t.value);
+      else if (m && !m[2] && t.checked) {
+        const sel = form.querySelector(`select[name=if_${m[1]}_more]`);
+        if (sel) sel.value = "";
       }
       update();
     });
@@ -507,11 +539,11 @@ export function client() {
       if (draft) {
         const d = JSON.parse(draft.dataset.draft);
         pickRadio("lesson_mode", "new");
-        pickRadio("if_me", d.me);
+        setSlot("me", d.me);
         pickRadio("if_map", d.map);
         pickRadio("if_part", d.part);
-        pickRadio("if_ally", d.ally);
-        pickRadio("if_enemy", d.enemy);
+        setSlot("ally", d.ally);
+        setSlot("enemy", d.enemy);
         const then = form.querySelector("input[name=then]");
         update();
         then.scrollIntoView({ block: "center" });
@@ -521,8 +553,8 @@ export function client() {
         pickRadio("lesson_mode", "sharpen");
         pickRadio("sharpen_cue", id);
         const pick = form.querySelector(`[data-sharpen-pick="${id}"] input`);
-        const then = form.querySelector("input[name=sharpen_then]");
-        if (pick && then && !then.value) then.value = pick.dataset.then || "";
+        const then = form.querySelector("input[name=then]");
+        if (pick) loadCue(pick);
         update();
         if (then) {
           then.scrollIntoView({ block: "center" });
@@ -580,7 +612,8 @@ export function client() {
       const bits = [me && `as ${me}`, map && `${map}${part ? ` (${part})` : ""}`, ally, enemy && enemy.replace(/^vs /, "vs. ")].filter(Boolean).join(", ");
       if (preview) preview.textContent = `${bits ? bits[0].toUpperCase() + bits.slice(1) : "…"}, ${then || "…"}.`;
       // Only the hero set: no trigger the game hands you, so it saves as a goal.
-      const asGoal = !!(me && !map && !part && !ally && !enemy);
+      const mode = (form.querySelector("input[name=lesson_mode]:checked") || {}).value;
+      const asGoal = mode === "new" && !!(me && !map && !part && !ally && !enemy);
       if (nudge) nudge.hidden = !asGoal;
       if (preview && asGoal) preview.textContent = `New goal for ${me}: ${then || "…"}`;
 
@@ -592,8 +625,7 @@ export function client() {
       if (!goalsOk) missing.push("goal counts");
       const cuesOk = [...form.querySelectorAll("[data-cue-row]")].every((row) => row.querySelector("input:checked"));
       if (!cuesOk) missing.push("a grade on every cue");
-      const mode = (form.querySelector("input[name=lesson_mode]:checked") || {}).value;
-      const sharpenOk = mode === "sharpen" && form.querySelector("input[name=sharpen_cue]:checked") && (form.querySelector("input[name=sharpen_then]") || {}).value;
+      const sharpenOk = mode === "sharpen" && form.querySelector("input[name=sharpen_cue]:checked") && then && (map || ally || enemy);
       const newOk = mode === "new" && then && bits.length;
       if (!(hasLesson || sharpenOk || newOk)) missing.push("a lesson");
       finish.disabled = missing.length > 0;

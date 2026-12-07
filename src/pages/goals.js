@@ -2,10 +2,10 @@ import { html, options, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { getGoal, goalResults, listGoals, saveGoal } from "../data/goals.js";
-import { scopeOptions } from "../data/ref.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
 import { goalScopeCell, goalsTable } from "./goal-bits.js";
+import { scopeSelectOptions } from "./cue-bits.js";
 const STATUS = [{ value: "active", label: "Active" }, { value: "queued", label: "Queued" }, { value: "done", label: "Done" }];
 
 // The Goals tab of the profile.
@@ -61,7 +61,7 @@ ${errorBox(errors)}
 <form class="stack panel" method="post" action="${action}">
   <label>Goal<input name="title" value="${v.title}" required maxlength="200" placeholder="Path to high ground before each fight"></label>
   <div class="row">
-    <label>For<select name="scope">${options(scopeOptions(ref, "Any hero"), v.scope)}</select></label>
+    <label>For<select name="scope">${scopeSelectOptions(ref, "Any hero", v.scope)}</select></label>
     <label>Target %<input type="number" name="target_pct" min="1" max="100" value="${v.target_pct}" required></label>
     <label>Status<select name="status">${options(STATUS, v.status)}</select></label>
   </div>

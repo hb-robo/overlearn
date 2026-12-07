@@ -729,6 +729,11 @@ dl.rv-facts input { width: 130px; height: 36px; }
 .ifgroups .ifgroup { display: contents; }
 .ifgroups .ifgroup + .ifgroup::before { content: ""; width: 1px; height: 22px; background: var(--line-2); margin: 0 4px; }
 .ifgroups label { height: 34px; padding: 0 12px; }
+/* The "other hero or group" select sits with the quick picks, dashed
+   until it holds a pick, then marked like a picked chip. */
+.ifgroups select.more { height: 34px; max-width: 150px; padding: 0 8px; border: 1px dashed var(--line-2); border-radius: 3px; background: var(--bg); color: var(--muted); font: 600 13px var(--sans); cursor: pointer; }
+.ifgroups select.more:has(option:checked:not([value=""])) { border-style: solid; border-color: var(--accent-2); background: var(--accent-2-soft); color: var(--text); }
+.ifgroups select.more option, .ifgroups select.more optgroup { color: var(--text); background: var(--panel); }
 @media (max-width: 640px) { .rv-rows .goal-row { grid-template-columns: minmax(0, 1fr) auto; } .rv-rows .goal-row .what { grid-column: 1 / -1; } }
 .lesson > details > summary.btn { align-self: flex-start; }
 /* The first row under a section heading doesn't need its own rule. */
