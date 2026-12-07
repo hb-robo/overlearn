@@ -1,6 +1,6 @@
 # Overlearn business model
 
-> Snapshot of the living doc at https://claude.ai/artifact/K1CFVVkq4RXimeehLTUd81 (updated 2026-12-05). Diagrams, charts and screenshots stay in the live doc.
+> Snapshot of the living doc at https://claude.ai/artifact/K1CFVVkq4RXimeehLTUd81 (updated 2026-12-06). Diagrams, charts and screenshots stay in the live doc.
 
 Dec 4, 2026 · Hayden
 
@@ -90,6 +90,19 @@ End-of-quarter counts (the live doc shows these as a chart):
 | 2029 Q4 | 28 | 17 | 20 | 32 | 3 | 100 | 6,000 | $788 |
 
 Added up by year, that's about $740 in 2027 (April to December), $3,500 in 2028, and $7,300 in 2029. If coaches sign up half as fast, each game launches about two quarters later and the totals roughly halve. The model still covers its own costs every quarter.
+
+## Community
+
+Overlearn has no open community coaching, where any player could coach or review a stranger. That would make it the marketplace ruled out above: someone would have to judge the quality of advice between strangers and moderate who reviews whose replays. It also only works with many active users, and the pilot has one player.
+
+Two narrower forms can come after the pilot, because each keeps someone accountable for quality:
+
+- **Shared cue library:** players and coaches can publish cues for others to copy, and every copy credits the cue's author (for example, a known player's tech list). This gives most of the value of a community with no live coaching. It is already on the long-term list.
+- **Peer review inside a coach's group:** students on one coach's roster can grade each other's replays. The coach sees and can correct those reviews, so the coach stays accountable for what students are told.
+
+Neither changes pricing. The cue library stays free for everyone. Peer review comes with the coach plans, so it can make Studio and Academy worth more to coaches with larger rosters.
+
+- **Decided (6 Dec 2026):** no open community coaching. After the pilot, add the shared cue library with author credit, then peer review inside a coach's group.
 
 ## Risks and what to check
 
