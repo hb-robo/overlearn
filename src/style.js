@@ -557,7 +557,7 @@ html:not(.js) .jsonly { display: none !important; }
 .ch-side { flex: 1 1 260px; display: flex; flex-direction: column; gap: 10px; }
 .bio { font-size: 16px; line-height: 1.6; margin: 0; max-width: 640px; white-space: pre-line; }
 .bio.sm { font-size: 15px; color: var(--muted); }
-.facts { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px 16px; margin: 0; font-size: 14px; }
+.facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px 16px; margin: 0; font-size: 14px; }
 .facts dt { color: var(--muted); font-weight: 600; font-size: 13px; padding-top: 2px; }
 .facts dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 .coach-about { display: flex; flex-direction: column; gap: 14px; margin: 18px 0; }

@@ -18,17 +18,14 @@ export function rankRange(cp) {
   return null;
 }
 
-// Roles the coach's picks cover, in the game's role order: a hero's role,
-// a role group itself, a curated group's members' roles.
+// Roles the coach covers, in the game's role order: the roles they
+// picked plus their heroes' roles.
 function roles(ref, cp, order) {
-  const have = new Set();
-  for (const p of cp.picks) {
-    if (p.kind === "hero") have.add(ref.roleOf.get(p.id));
-    else if (p.kind === "role") have.add(p.name);
-    else for (const m of ref.members) if (m.group_id === p.id && !m.only_when) have.add(ref.roleOf.get(m.hero_id));
-  }
+  const have = new Set(cp.picks.map((p) => (p.kind === "role" ? p.name : ref.roleOf.get(p.id))));
   return order.filter((r) => have.has(r));
 }
+const pickedRoles = (cp) => cp.picks.filter((p) => p.kind === "role");
+const allRoles = (ctx, cp) => (ctx.gameModule?.roles ?? []).length > 1 && pickedRoles(cp).length === (ctx.gameModule?.roles ?? []).length;
 const roleChip = (r) => html`<span class="role ${r.toLowerCase()}">${raw(ROLE_ICONS[r.toLowerCase()] ?? "")}${r}</span>`;
 
 // The line under the profile banner.
@@ -37,7 +34,7 @@ export function coachLine(ctx, ref, cp) {
     html`<span><b>Coaching</b> ${ctx.game.name}</span>`,
     html`<span><b>${cp.students}</b> ${cp.students === 1 ? "student" : "students"}</span>`,
     cp.accepting_students ? html`<span class="open">Taking students</span>` : html`<span>Not taking students</span>`,
-    ...roles(ref, cp, ctx.gameModule?.roles ?? []).map(roleChip),
+    ...(allRoles(ctx, cp) ? [html`<span>All roles</span>`] : roles(ref, cp, ctx.gameModule?.roles ?? []).map(roleChip)),
     rankRange(cp) && html`<span>${rankRange(cp)}</span>`,
     cp.languages && html`<span>${cp.languages}</span>`,
   ].filter(Boolean);
@@ -46,9 +43,11 @@ export function coachLine(ctx, ref, cp) {
 
 // Heroes, ranks, languages, links. links: false on the invite page,
 // which keeps people on the consent form.
-export function coachFacts(ref, cp, { links = true } = {}) {
+export function coachFacts(ctx, ref, cp, { links = true } = {}) {
+  const heroes = cp.picks.filter((p) => p.kind === "hero");
   const rows = [
-    cp.picks.length && ["Heroes", cp.picks.map((p) => tok(slotFace(ref, p.id, "xs"), p.name))],
+    pickedRoles(cp).length && ["Roles", allRoles(ctx, cp) ? "All roles" : pickedRoles(cp).map((p) => roleChip(p.name))],
+    heroes.length && ["Specializes in", heroes.map((p) => tok(slotFace(ref, p.id, "xs"), p.name))],
     rankRange(cp) && ["Ranks", rankRange(cp)],
     cp.languages && ["Languages", cp.languages],
     links && cp.links.length && ["Links", cp.links.map((l) => html`<a href="${l}" rel="noopener nofollow">${linkLabel(l)}</a>`)],
@@ -60,12 +59,12 @@ export const coachBio = (cp, cls = "bio") => (cp.bio ? html`<p class="${cls}">${
 
 // The profile's Coaching tab. Only the coach sees their own profile, so
 // the side box with their students is always theirs.
-export function coachingTab(ref, cp) {
+export function coachingTab(ctx, ref, cp) {
   const empty = !cp.bio && !cp.picks.length && !cp.how.length && !rankRange(cp) && !cp.languages && !cp.links.length;
   return html`<div class="ch-cols"><div class="ch-main">
-  ${empty ? html`<p class="muted">Nothing here yet. <a href="/settings#coach-profile">Add a bio, heroes and ranks</a> so students know who they're accepting.</p>` : ""}
+  ${empty ? html`<p class="muted">Nothing here yet. <a href="/settings#coach-profile">Add a bio, roles and ranks</a> so students know who they're accepting.</p>` : ""}
   ${coachBio(cp)}
-  ${coachFacts(ref, cp)}
+  ${coachFacts(ctx, ref, cp)}
   ${cp.how.length ? html`<div class="panel"><div class="panel-h"><h2>How I coach</h2></div>
   <ul class="how">${cp.how.map((h) => html`<li><b>${h.title}</b>${h.detail ? html`<span>${h.detail}</span>` : ""}</li>`)}</ul></div>` : ""}
 </div>

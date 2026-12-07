@@ -94,8 +94,8 @@ const codeOf = (ctx) => JOIN_RE.exec(ctx.url.pathname)?.[1] ?? "";
 
 // The coach as the invite shows them: name card, then their bio and
 // facts from the coach profile (src/pages/coach-bits.js).
-const coachAbout = (ref, cp) => (cp && (cp.bio || cp.picks.length || cp.languages || cp.rank_low || cp.rank_high)
-  ? html`<div class="coach-about">${coachBio(cp, "bio sm")}${coachFacts(ref, cp, { links: false })}</div>` : "");
+const coachAbout = (ctx, ref, cp) => (cp && (cp.bio || cp.picks.length || cp.languages || cp.rank_low || cp.rank_high)
+  ? html`<div class="coach-about">${coachBio(cp, "bio sm")}${coachFacts(ctx, ref, cp, { links: false })}</div>` : "");
 function coachCard(inv) {
   const p = who(inv);
   return html`<div class="coach-card">${initialPic(p.name, "pic")}<div class="who"><span class="eyebrow">Coach</span>
@@ -124,7 +124,7 @@ export async function join(ctx) {
   const coach = who(inv).name;
   const [ref, cp] = await Promise.all([ctx.ref(), coachProfile(ctx.db, inv.coach_id, inv.game_id)]);
   const card = coachCard(inv);
-  const about = coachAbout(ref, cp);
+  const about = coachAbout(ctx, ref, cp);
   if (!ctx.signedIn) {
     const next = ctx.url.pathname;
     return joinShell(ctx, {

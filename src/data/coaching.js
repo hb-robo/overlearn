@@ -127,12 +127,12 @@ const parseJson = (s, fallback) => {
 
 // The profile, its picks (heroes and hero groups, picked order) and
 // active student count in this game. Null if the user isn't a coach.
-// picks: [{ id, name, kind }] with kind 'hero', 'role' or 'curated'.
+// picks: [{ id, name, kind }] with kind 'hero' or 'role'.
 export async function coachProfile(db, userId, gameId) {
   const [p, heroes, n] = await db.batch([
     db.prepare("SELECT bio, accepting_students, rank_low, rank_high, languages, links, how_json FROM coach_profiles WHERE user_id = ?").bind(userId),
     db.prepare(`SELECT p.scope_ref AS id, COALESCE(h.name, g.name) AS name, COALESCE(g.kind, 'hero') AS kind
-      FROM coach_profile_picks p LEFT JOIN heroes h ON h.id = p.scope_ref LEFT JOIN hero_groups g ON g.id = p.scope_ref AND g.kind IN ('role', 'curated')
+      FROM coach_profile_picks p LEFT JOIN heroes h ON h.id = p.scope_ref LEFT JOIN hero_groups g ON g.id = p.scope_ref AND g.kind = 'role'
       WHERE p.user_id = ? AND COALESCE(h.game_id, g.game_id) = ? ORDER BY p.position`).bind(userId, gameId),
     db.prepare("SELECT COUNT(*) AS n FROM coach_students WHERE coach_id = ? AND game_id = ? AND status = 'active'").bind(userId, gameId),
   ]);
@@ -162,9 +162,10 @@ export const linkLabel = (href) => {
 };
 
 // Checks a Settings form. tiers: the game's rank names, lowest first.
-// pickIds: the game's hero ids plus its role and curated group ids. Returns { errors, value } where value is
+// heroIds: the game's hero ids. roleIds: its role group ids; "All roles"
+// (all_roles=1) picks every one of them. Returns { errors, value } where value is
 // ready for saveCoachProfile.
-export function checkCoachProfile(f, { tiers, pickIds }) {
+export function checkCoachProfile(f, { tiers, heroIds, roleIds }) {
   const errors = [];
   const str = (k) => String(f.get(k) ?? "").trim();
   const bio = str("bio");
@@ -175,9 +176,13 @@ export function checkCoachProfile(f, { tiers, pickIds }) {
   let rank_high = str("rank_high") || null;
   if ((rank_low && !tiers.includes(rank_low)) || (rank_high && !tiers.includes(rank_high))) errors.push("Unknown rank.");
   else if (rank_low && rank_high && tiers.indexOf(rank_low) > tiers.indexOf(rank_high)) [rank_low, rank_high] = [rank_high, rank_low];
-  const known = new Set(pickIds);
-  const picks = [...new Set(f.getAll("pick"))].filter((id) => known.has(id));
-  if (picks.length > PICK_MAX) errors.push(`Pick up to ${PICK_MAX} roles, groups or heroes in all.`);
+  const picked = new Set(f.getAll("pick"));
+  const roles = f.get("all_roles") === "1" ? roleIds : roleIds.filter((id) => picked.has(id));
+  const heroes = heroIds.filter((id) => picked.has(id));
+  if (heroes.length > PICK_MAX) errors.push(`Pick up to ${PICK_MAX} heroes to specialize in.`);
+  const order = f.getAll("pick");
+  heroes.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const picks = [...roles, ...heroes];
   const links = [];
   for (let i = 0; i < LINK_MAX; i++) {
     const raw = str(`link${i}`);

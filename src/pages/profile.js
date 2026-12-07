@@ -105,7 +105,7 @@ function show(tab) {
       ctx.user.is_coach ? ctx.ref() : null,
     ]);
     const sec = tab === "coaching"
-      ? { body: coachingTab(ref, cp), stat: html`Students see this when they open your invite link · <a href="/settings#coach-profile">Edit</a>` }
+      ? { body: coachingTab(ctx, ref, cp), stat: html`Students see this when they open your invite link · <a href="/settings#coach-profile">Edit</a>` }
       : await SECTIONS[tab].section(ctx);
     // Keep the banner fresh without making the page wait for it.
     if (account && isStale(account) && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast") {

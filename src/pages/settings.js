@@ -8,7 +8,7 @@ import { addAccount, getAccount, listAccounts, parseBattleTag, pickProfile, refr
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
 import { errorBox, page, portrait, slotFace } from "./layout.js";
 import { canDelete, deleteAccount, exportAccount } from "../data/account.js";
-import { BIO_MAX, checkCoachProfile, coachProfile, HOW_MAX, LANG_MAX, LINK_MAX, listCoaches, saveCoachProfile, setSharing } from "../data/coaching.js";
+import { BIO_MAX, checkCoachProfile, coachProfile, HOW_MAX, PICK_MAX, LANG_MAX, LINK_MAX, listCoaches, saveCoachProfile, setSharing } from "../data/coaching.js";
 import { initialPic, who } from "./coach.js";
 import { endSession } from "../lib/auth.js";
 
@@ -44,10 +44,8 @@ function coachForm(ctx, ref, cp) {
   const roles = ctx.gameModule?.roles ?? [];
   const byRole = [...roles, ""].map((r) => [r, ref.heroes.filter((h) => (ref.roleOf.get(h.id) ?? "") === r)]).filter(([, hs]) => hs.length);
   const roleGroups = roles.map((r) => ref.groups.find((g) => g.kind === "role" && g.name === r)).filter(Boolean);
-  const curated = ref.groups.filter((g) => g.kind === "curated");
-  // A curated group's chip lists its members on hover.
-  const members = (g) => ref.members.filter((m) => m.group_id === g.id).map((m) => (m.only_when ? `${ref.name(m.hero_id)} (${m.only_when})` : ref.name(m.hero_id))).join(", ");
-  const chip = (id, label, face = "", title = "") => html`<label class="hp"${title ? html` title="${title}"` : ""}><input type="checkbox" name="pick" value="${id}"${picked.has(id) ? raw(" checked") : ""}>${face}<span>${label}</span></label>`;
+  const all = roleGroups.length > 1 && roleGroups.every((g) => picked.has(g.id));
+  const chip = (id, label, face = "", on = picked.has(id), name = "pick") => html`<label class="hp"><input type="checkbox" name="${name}" value="${id}"${on ? raw(" checked") : ""}>${face}<span>${label}</span></label>`;
   const anyHero = ref.heroes.some((h) => picked.has(h.id));
   const rankSel = (name, label, cur) => html`<label class="fields">${label}<select class="inp" name="${name}"><option value="">Any</option>${tiers.map((t) => html`<option value="${t}"${t === cur ? raw(" selected") : ""}>${cap(t)}</option>`)}</select></label>`;
   return html`<form class="panel coach-form" id="coach-profile" method="post" action="/settings/coach-profile">
@@ -55,10 +53,12 @@ function coachForm(ctx, ref, cp) {
   <label class="opt"><input type="checkbox" name="accepting_students" value="1"${cp.accepting_students ? raw(" checked") : ""}><span><b>Taking students</b><span class="small muted">Shown on your profile. Your invite links work either way.</span></span></label>
   <label class="fields">Bio<textarea class="inp" name="bio" rows="4" maxlength="${BIO_MAX}" placeholder="What you play, how long you've coached, what you focus on.">${cp.bio ?? ""}</textarea>
     <span class="small faint">Up to ${BIO_MAX} characters.</span></label>
-  <fieldset class="fields hero-pick"><legend>What you coach <span class="small faint">up to 6 in all: roles, hero groups or single heroes</span></legend>
-    <div class="hp-role"><span class="small muted">Roles</span><div class="hp-list">${roleGroups.map((g) => chip(g.id, g.name, slotFace(ref, g.id, "xs")))}</div></div>
-    ${curated.length ? html`<div class="hp-role"><span class="small muted">Hero groups</span><div class="hp-list">${curated.map((g) => chip(g.id, g.name, "", members(g)))}</div></div>` : ""}
-    <details class="hp-heroes"${anyHero ? raw(" open") : ""}><summary class="small muted">Single heroes</summary>
+  <fieldset class="fields hero-pick"><legend>Roles</legend>
+    <div class="hp-list">${roleGroups.length > 1 ? chip("1", "All roles", "", all, "all_roles") : ""}${roleGroups.map((g) => chip(g.id, g.name, slotFace(ref, g.id, "xs"), picked.has(g.id) && !all))}</div>
+    <span class="small faint">"All roles" wins over single roles.</span>
+  </fieldset>
+  <fieldset class="fields hero-pick"><legend>Hero specializations <span class="small faint">optional, up to ${PICK_MAX}</span></legend>
+    <details class="hp-heroes"${anyHero ? raw(" open") : ""}><summary class="small muted">Pick heroes</summary>
     ${byRole.map(([r, hs]) => html`<div class="hp-role"><span class="small muted">${r || "Other"}</span><div class="hp-list">${hs.map((h) => chip(h.id, h.name, portrait(ref, h.id, "xs")))}</div></div>`)}
     </details>
   </fieldset>
@@ -293,7 +293,7 @@ export async function saveCoach(ctx) {
   if (!ctx.user.is_coach) throw new HttpError(404, "Not found");
   const f = await readForm(ctx.request);
   const ref = await ctx.ref();
-  const { errors, value } = checkCoachProfile(f, { tiers: ctx.gameModule?.ranks?.tiers ?? [], pickIds: [...ref.heroes.map((h) => h.id), ...ref.groups.filter((g) => g.kind !== "custom").map((g) => g.id)] });
+  const { errors, value } = checkCoachProfile(f, { tiers: ctx.gameModule?.ranks?.tiers ?? [], heroIds: ref.heroes.map((h) => h.id), roleIds: (ctx.gameModule?.roles ?? []).map((r) => ref.groups.find((g) => g.kind === "role" && g.name === r)?.id).filter(Boolean) });
   if (errors.length) return render(ctx, { errors, status: 400, coachV: value });
   await saveCoachProfile(ctx.db, ctx.user.id, value);
   return redirect("/settings?saved=coach_profile#coach-profile");

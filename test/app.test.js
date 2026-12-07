@@ -1718,26 +1718,33 @@ test("coaching: coach profile in Settings, on the profile and the invite page", 
 
   const form = new URLSearchParams({ bio: "Support main since 2019.", accepting_students: "1", rank_low: "master", rank_high: "gold", languages: "English, Spanish",
     link0: "twitch.tv/wrencoaches", how_title0: "Replay codes", how_detail0: "Send the code, not a recording." });
-  const speed = curatedGroupId("Speed supports"), tank = roleGroupId("Tank");
-  for (const id of [tank, speed, kiriko, ana]) form.append("pick", id);
+  const tank = roleGroupId("Tank"), support = roleGroupId("Support");
+  for (const id of [tank, support, kiriko, ana]) form.append("pick", id);
   r = await s.req("/settings/coach-profile", { method: "POST", form });
   assert.equal(r.location, "/settings?saved=coach_profile#coach-profile");
   const cp = s.db.prepare("SELECT * FROM coach_profiles").get();
   assert.equal(cp.rank_low, "gold", "a reversed range is put in order");
   assert.equal(cp.rank_high, "master");
   assert.equal(cp.links, "https://twitch.tv/wrencoaches");
-  assert.deepEqual(s.db.prepare("SELECT scope_ref FROM coach_profile_picks ORDER BY position").all().map((x) => x.scope_ref), [tank, speed, kiriko, ana]);
+  assert.deepEqual(s.db.prepare("SELECT scope_ref FROM coach_profile_picks ORDER BY position").all().map((x) => x.scope_ref), [tank, support, kiriko, ana]);
 
   r = await s.req("/profile/coaching");
   assert.match(r.text, /Support main since 2019\./);
   assert.match(r.text, /Gold to Master/);
-  assert.match(r.text, /Tank[\s\S]*Speed supports[\s\S]*Kiriko[\s\S]*Ana/);
+  assert.match(r.text, /<dt>Roles<\/dt>[\s\S]*Tank[\s\S]*Support[\s\S]*<dt>Specializes in<\/dt>[\s\S]*Kiriko[\s\S]*Ana/);
   assert.match(r.text, /href="https:\/\/twitch\.tv\/wrencoaches"/);
   assert.match(r.text, /Replay codes/);
   // The banner line shows on every tab, with the role from the heroes.
   r = await s.req("/profile");
   assert.match(r.text, /class="coachline"[\s\S]*Taking students[\s\S]*Tank[\s\S]*Support[\s\S]*Gold to Master[\s\S]*English, Spanish/);
   assert.match(r.text, /href="\/profile\/coaching"/);
+
+  // "All roles" picks every role and says so.
+  const all = new URLSearchParams(form);
+  all.set("all_roles", "1");
+  await s.req("/settings/coach-profile", { method: "POST", form: all });
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM coach_profile_picks").get().n, 5);
+  assert.match((await s.req("/profile/coaching")).text, /<dt>Roles<\/dt><dd>All roles<\/dd>/);
 
   // The invite page shows the bio and facts, not the links.
   await s.req("/coach/invites", { method: "POST" });
