@@ -1,7 +1,7 @@
 import { html, raw } from "../lib/html.js";
 import { htmlResponse } from "../lib/http.js";
 import { assetUrl } from "../assets.js";
-import { ROLE_ICONS } from "../icons.js";
+import { ROLE_ICONS, STATUS_ICONS } from "../icons.js";
 import { SITE } from "../site.js";
 import { fmtPlayed } from "../lib/time.js";
 import { fallbackUsername } from "../lib/textcheck.js";
@@ -216,3 +216,8 @@ function accountNav(ctx, path) {
     </details>
   </div>`;
 }
+
+// A game's status tag: icon and label. On phones the label is read out but
+// not shown, and short (a count or date) shows beside the icon instead.
+export const statusTag = (kind, cls, label, { short = null, title = label } = {}) =>
+  html`<span class="tag st${cls ? ` ${cls}` : ""}" title="${title}">${raw(STATUS_ICONS[kind])}<span class="st-l">${label}</span>${short ? html`<span class="st-s" aria-hidden="true">${short}</span>` : ""}</span>`;

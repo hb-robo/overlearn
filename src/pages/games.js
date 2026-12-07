@@ -5,7 +5,7 @@ import { deleteMatch, FILTERS, getMatch, listMatches } from "../data/matches.js"
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replayState } from "../data/patches.js";
 import { replayLine, replayTag, wipeNotice } from "./patches.js";
 import { cueSentence, gradeTag, lessonSummary } from "./cue-bits.js";
-import { heroFace, mapImage, meter, modeIcon, page, partTags } from "./layout.js";
+import { heroFace, mapImage, meter, modeIcon, page, partTags, statusTag } from "./layout.js";
 import { STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
 
@@ -31,9 +31,9 @@ export const gamesTable = (rows) => html`<table class="games">
 function statusTags(m, st = null, tz = "UTC") {
   const open = !m.reviewed_at || m.open_gaps > 0;
   return [
-    m.source === "owdb" && html`<span class="tag">imported</span>`,
-    m.reviewed_at && !(m.open_gaps > 0) ? html`<span class="tag good">reviewed</span>` : html`<span class="tag accent">to review</span>`,
-    m.open_gaps > 0 && html`<span class="tag bad">owes ${m.open_gaps} grade${m.open_gaps > 1 ? "s" : ""}</span>`,
+    m.source === "owdb" && statusTag("imported", "", "imported"),
+    m.reviewed_at && !(m.open_gaps > 0) ? statusTag("reviewed", "good", "reviewed") : statusTag("to_review", "accent", "to review"),
+    m.open_gaps > 0 && statusTag("owes", "bad", `owes ${m.open_gaps} grade${m.open_gaps > 1 ? "s" : ""}`, { short: String(m.open_gaps) }),
     open && replayTag(st, tz),
   ].filter(Boolean);
 }
