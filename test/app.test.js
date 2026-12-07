@@ -333,15 +333,15 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   const groupGoal = db.prepare("SELECT scope_kind, scope_ref FROM goals WHERE title = 'Call cooldowns'").get();
   assert.deepEqual({ ...groupGoal }, { scope_kind: "group", scope_ref: roleGroupId("Support") });
   r = await req(`/games/${gameId}`);
-  // Lessons sit with what they made: new and sharpened cues in the cue
-  // list, goals under Goals. No separate Lessons section.
-  assert.match(r.text, /class="lesson-mark">.*?New goal<\/span>/);
+  // Lessons sit in the cue list as new and sharpened cues. No separate
+  // Lessons section.
   assert.match(r.text, /<li class="cl-row cl-new"><span class="cl-mark">.*?New<\/span>/);
   assert.match(r.text, /Sharpened<\/span>|sharpened in review/);
-  assert.match(r.text, /Add success and failure criteria/);
   assert.doesNotMatch(r.text, /<h2>Lessons<\/h2>/);
   // With / Against are portraits only, named in a tooltip.
   assert.match(r.text, /<div class="facelist"><span class="face" title="[^"]+" role="img"/);
+  // Tanks, then damage, then supports: Orisa before Kiriko.
+  assert.match(r.text, /title="Orisa"[\s\S]*title="Kiriko"/);
 
   // Editing keeps goal counts with their hero.
   r = await req(`/games/${gameId}/edit`);
@@ -355,13 +355,15 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.match(r.text, /Held the left side\./);
   clearPatches(db);
   r = await req(`/games/${gameId}`);
-  assert.match(r.text, /Watchable until the next patch that wipes replays\./);
+  assert.doesNotMatch(r.text, /class="rp-warn/, "a replay with no wipe ahead needs no warning");
   db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) SELECT 'P9', game_id, '2099-01-05T19:00:00Z', '2099-01-05', 'Season 99', 1, 0 FROM matches WHERE id = ?").run(gameId);
   r = await req(`/games/${gameId}`);
-  assert.match(r.text, /Review by [^<]*5 Jan[^<]*, when Season 99 is expected to wipe replays\./);
+  // The game page keeps it short (reviewed, so it's not a to-do); the full
+  // sentence is the tooltip.
+  assert.match(r.text, /<span class="rp-warn muted" title="Review by [^"]*5 Jan[^"]*, when Season 99 is expected to wipe replays\.">.*?Wipes 5 Jan[^<]* \(expected\)<\/span>/);
   db.prepare("UPDATE game_patches SET released_at = '2026-12-04T19:00:00Z', version = '2026-12-04', confirmed = 1 WHERE id = 'P9'").run();
   r = await req(`/games/${gameId}`);
-  assert.match(r.text, /Wiped by Season 99 on 4 Dec( 2026)?\./);
+  assert.match(r.text, /<span class="rp-warn bad" title="Wiped by Season 99 on 4 Dec( 2026)?\.">.*?Wiped 4 Dec( 2026)?<\/span>/);
   r = await req("/profile/goals");
   assert.match(r.text, /7\/9/);
 

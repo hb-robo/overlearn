@@ -3,9 +3,9 @@ import { HttpError, redirect } from "../lib/http.js";
 import { fmtDateTime, fmtPlayed } from "../lib/time.js";
 import { deleteMatch, FILTERS, getMatch, listMatches } from "../data/matches.js";
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replayState } from "../data/patches.js";
-import { replayLine, replayTag, wipeNotice } from "./patches.js";
+import { replayTag, replayWarn, wipeNotice } from "./patches.js";
 import { cueLine, cueSentence } from "./cue-bits.js";
-import { heroFace, mapImage, meter, modeIcon, page, partTags, portrait, slotFace, statusTag } from "./layout.js";
+import { heroFace, mapImage, meter, modeIcon, page, partTags, portrait, statusTag } from "./layout.js";
 import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
 import { goalCount } from "./goal-bits.js";
@@ -151,12 +151,16 @@ export async function show(ctx) {
   const ref = await ctx.ref();
   const tz = ctx.user.tz;
   const st = replayState(ctx.game, await listPatches(ctx.db, ctx.game.id), m);
-  const line = replayLine(st, tz, { hasCode: !!m.replay_code, newer: st?.state === "wiped" ? 0 : await newerGames(ctx.db, m) });
+  const line = replayWarn(st, tz, { hasCode: !!m.replay_code, newer: st?.state === "wiped" ? 0 : await newerGames(ctx.db, m), reviewed: !!m.reviewed_at });
   m.open_gaps = m.gaps.filter((g) => !g.closed).length;
   const allies = m.others.filter((o) => o.side === "ally");
   const enemies = m.others.filter((o) => o.side === "enemy");
   // Portraits only; the name is the tooltip and the accessible label.
-  const side = (list) => (list.length ? html`<div class="facelist">${list.map((o) => html`<span class="face" title="${ref.name(o.hero_id) ?? "?"}" role="img" aria-label="${ref.name(o.hero_id) ?? "?"}">${portrait(ref, o.hero_id)}</span>`)}</div>` : html`<span class="faint">not logged</span>`);
+  // Tanks, then damage, then supports, each alphabetical.
+  const ROLE_RANK = { tank: 0, damage: 1, support: 2 };
+  const rank = (id) => ROLE_RANK[(ref.roleOf.get(id) ?? "").toLowerCase()] ?? 3;
+  const byRole = (list) => [...list].sort((a, b) => rank(a.hero_id) - rank(b.hero_id) || (ref.name(a.hero_id) ?? "").localeCompare(ref.name(b.hero_id) ?? ""));
+  const side = (others) => { const list = byRole(others); return list.length ? html`<div class="facelist">${list.map((o) => html`<span class="face" title="${ref.name(o.hero_id) ?? "?"}" role="img" aria-label="${ref.name(o.hero_id) ?? "?"}">${portrait(ref, o.hero_id)}</span>`)}</div>` : html`<span class="faint">not logged</span>`; };
   const body = html`
 <div class="narrow">
 <div class="map-banner">${mapImage(ref, m.map_id)}</div>
@@ -165,7 +169,7 @@ export async function show(ctx) {
   <section class="panel"><dl class="kv">
     ${ctx.user.track_results && m.result ? html`<dt>Result</dt><dd>${m.result}</dd>` : ""}
     ${m.stack_size && html`<dt>Group</dt><dd><span class="stack">${raw(STACK_ICONS[m.stack_size > 1 ? "group" : "solo"])}${stackName(m.stack_size)}</span></dd>`}
-    <dt>Replay</dt><dd>${m.replay_code ? html`<span class="mono">${m.replay_code}</span> <br>` : html`<span class="faint">no code saved</span><br>`}<span class="faint small">${line}</span></dd>
+    <dt>Replay</dt><dd class="rp-dd">${m.replay_code ? html`<span class="mono">${m.replay_code}</span>` : html`<span class="faint">no code</span>`}${line}</dd>
     ${m.reviewed_at && html`<dt>Reviewed</dt><dd>${fmtDateTime(m.reviewed_at, tz)}</dd>`}
   </dl></section>
   <section class="panel"><dl class="kv"><dt>With</dt><dd>${side(allies)}</dd><dt>Against</dt><dd>${side(enemies)}</dd></dl></section>
@@ -177,12 +181,6 @@ export async function show(ctx) {
       ${h.goal_id ? html`<a href="/goals/${h.goal_id}" style="font-size:16px;font-weight:600;color:var(--text)">${h.goal_title}</a>` : html`<span class="faint">no goal</span>`}
       ${h.note && html`<span class="note small">${h.note}</span>`}</div>
     <div style="min-width:140px">${h.goal_id ? meter(h.correct ?? 0, h.total ?? 0, h.target_pct) : ""}</div>
-  </div>`)}
-  ${m.lessons.filter((l) => l.kind === "goal").map((l) => html`<div class="goal-row new-goal">
-    <div class="what"><span class="small hero-line"><span class="lesson-mark">${raw(PLUS_ICON)}New goal</span>${slotFace(ref, l.goal_hero, "sm")}${ref.name(l.goal_hero) ?? "Any hero"}</span>
-      <a href="/goals/${l.goal_id}" style="font-size:16px;font-weight:600;color:var(--text)">${l.goal_title}</a>
-      <a class="small" href="/goals/${l.goal_id}/edit">Add success and failure criteria →</a></div>
-    <div class="small faint">${l.goal_status}</div>
   </div>`)}
 </section>
 <section class="panel">

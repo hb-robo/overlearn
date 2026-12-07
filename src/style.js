@@ -213,13 +213,16 @@ details > summary::-webkit-details-marker { display: none; }
 .cl-text:hover { text-decoration: underline; }
 .cl-row.gr-missed .cl-mark { color: var(--bad); } .cl-row.gr-late .cl-mark { color: var(--late); } .cl-row.gr-automatic .cl-mark { color: var(--good); }
 .cl-row.gr-not_seen .cl-mark, .cl-row.gr-not_seen .cl-text { color: var(--faint); }
-.cl-row.cl-new .cl-mark, .lesson-mark { color: var(--accent-2); }
+.cl-row.cl-new .cl-mark { color: var(--accent-2); }
 .cl-row.cl-owed .cl-mark { color: var(--bad); }
 .cl-main .lesson-note { display: inline-flex; align-items: center; gap: 4px; }
 .cl-main .lesson-note .gi { width: 12px; height: 12px; color: inherit; }
-.lesson-mark { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; margin-right: 6px; }
-.lesson-mark .gi { width: 13px; height: 13px; }
 @media (max-width: 640px) { .cl-row { grid-template-columns: 22px minmax(0, 1fr); gap: 8px; } .cl-mark { font-size: 0; gap: 0; } .cl-mark .gi { width: 16px; height: 16px; } .cl-row.cl-owed .cl-mark { font-size: 11px; } }
+/* Replay row on the game page: the code, then a short icon warning. */
+.rp-dd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.rp-warn { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; }
+.rp-warn .gi { width: 14px; height: 14px; }
+.rp-warn.late { color: var(--late); } .rp-warn.bad { color: var(--bad); } .rp-warn.muted { color: var(--muted); font-weight: 400; }
 /* With / Against on the game page: portraits only. */
 .facelist { display: flex; flex-wrap: wrap; gap: 6px; }
 .facelist .face { display: inline-flex; }
