@@ -118,3 +118,17 @@ export function lessonSummary(ref, l) {
   ${l.kind === "sharpen" && l.before_then ? html`<span class="was">${cueSentence({ if_text: l.before_if, then_text: l.before_then })}</span>` : ""}
 </div></div>`;
 }
+
+// A "hero or group" select's options, grouped: roles, then curated and
+// your own hero groups, then every hero. "" is the any/none option.
+const GROUP_KINDS = [["role", "Roles"], ["curated", "Hero groups"], ["custom", "Your groups"]];
+export function scopeSelectOptions(ref, anyLabel, selected) {
+  const opt = (value, label) => html`<option value="${value}"${String(value) === String(selected ?? "") ? raw(" selected") : ""}>${label}</option>`;
+  return html`${opt("", anyLabel)}${GROUP_KINDS.map(([kind, label]) => {
+    const gs = ref.groups.filter((g) => g.kind === kind);
+    return gs.length ? html`<optgroup label="${label}">${gs.map((g) => opt(g.id, g.name))}</optgroup>` : "";
+  })}<optgroup label="Heroes">${ref.heroes.map((h) => opt(h.id, h.name))}</optgroup>`;
+}
+
+// Is id a hero or a group the player can pick (or empty, for any)?
+export const isScopeRef = (ref, id) => !id || ref.heroes.some((h) => h.id === id) || ref.groups.some((g) => g.id === id);

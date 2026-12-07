@@ -314,8 +314,8 @@ export function reviewGaps(m, surfaced, grades, lesson) {
 //   goals:   [{ match_hero_id, goal_id, correct, total, note }]
 //   grades:  { cueId: grade | "" }
 //   lesson:  { kind: "new", cue: {...new cue fields} }
-//                 | { kind: "sharpen", cue_id, then_text }
-//                 | { kind: "goal", goal: { scope_ref, title, status } }
+//                 | { kind: "sharpen", cue_id, then_text, scope?: { if_text, me_ref, map_id, part_id, ally_ref, enemy_ref } }
+//                 | { kind: "goal", goal: { scope_kind?, scope_ref, title, status } }
 //                 | { kind: "keep" }
 export async function saveReview(db, { m, replay_code, goals = [], grades = {}, lesson = { kind: "keep" }, reviewed }) {
   const existing = new Map(m.grades.map((g) => [g.cue_id, g.grade]));
@@ -387,6 +387,15 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
         .bind(ulid(), m.id, lesson.cue_id),
       db.prepare("UPDATE cues SET then_text = ?, updated_at = ? WHERE id = ?").bind(lesson.then_text, now, lesson.cue_id),
     );
+    // A sharpened If replaces the scope too (the old one stays on the lesson).
+    const sc = lesson.scope;
+    if (sc) {
+      stmts.push(
+        db
+          .prepare("UPDATE cues SET if_text = ?, me_ref = ?, map_id = ?, part_id = ?, ally_ref = ?, enemy_ref = ? WHERE id = ?")
+          .bind(sc.if_text, sc.me_ref, sc.map_id, sc.part_id, sc.ally_ref, sc.enemy_ref, lesson.cue_id),
+      );
+    }
   } else if (lesson?.kind === "goal") {
     // A hero-only lesson becomes a hero goal at the back of the queue.
     const goalId = ulid();
@@ -395,10 +404,10 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
       db
         .prepare(
           `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos)
-           VALUES (?1, ?2, ?3, 'hero', ?4, ?5, 80, ?6,
+           VALUES (?1, ?2, ?3, ?7, ?4, ?5, 80, ?6,
              (SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3))`,
         )
-        .bind(goalId, m.user_id, m.game_id, g.scope_ref, g.title, g.status),
+        .bind(goalId, m.user_id, m.game_id, g.scope_ref, g.title, g.status, g.scope_kind ?? "hero"),
       db
         .prepare(
           "INSERT INTO lessons (id, match_id, goal_id, kind) VALUES (?, ?, ?, 'goal')",

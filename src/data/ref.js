@@ -73,12 +73,3 @@ export function refMatches(ref, scopeRef, heroIds, at) {
   if (heroIds.includes(scopeRef)) return true;
   return ref.members.some((m) => m.group_id === scopeRef && heroIds.includes(m.hero_id) && (!at || m.valid_from <= at));
 }
-
-// Options for a "hero or group" select: value is the id, "" = any.
-export function scopeOptions(ref, anyLabel) {
-  return [
-    { value: "", label: anyLabel },
-    ...ref.groups.map((g) => ({ value: g.id, label: `${g.name} (${g.kind === "role" ? "role" : "group"})` })),
-    ...ref.heroes.map((h) => ({ value: h.id, label: h.name })),
-  ];
-}

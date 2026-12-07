@@ -3,8 +3,7 @@ import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime } from "../lib/time.js";
 import { cueHistory, getCue, listCues, saveCue, STATES } from "../data/cues.js";
 import { owedAfterWidening } from "../data/matches.js";
-import { scopeOptions } from "../data/ref.js";
-import { cueScope, cueSentence, gradeBar, gradeTag, ifParts, scopePhrase, stateTag, streakDots } from "./cue-bits.js";
+import { cueScope, cueSentence, gradeBar, gradeTag, ifParts, isScopeRef, scopePhrase, scopeSelectOptions, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page, whenCell } from "./layout.js";
 
 // When a cue comes up next: learning cues come up every game in scope.
@@ -99,13 +98,13 @@ ${errorBox(errors)}
 <form class="stack panel" method="post" action="${action}" data-cue-form>
   <fieldset class="if-pick"><legend>If</legend>
   <div class="row">
-    <label>Playing<select name="me_ref">${options(scopeOptions(ref, "Any hero"), v.me_ref)}</select></label>
+    <label>Playing<select name="me_ref">${scopeSelectOptions(ref, "Any hero", v.me_ref)}</select></label>
     <label>Map<select name="map_id">${options(mapOpts, v.map_id)}</select></label>
     ${ref.parts.length ? html`<label>Part<select name="part_id">${partOpts}</select></label>` : html`<input type="hidden" name="part_id" value="">`}
   </div>
   <div class="row">
-    <label>With<select name="ally_ref">${options(scopeOptions(ref, "Anyone"), v.ally_ref)}</select></label>
-    <label>Against<select name="enemy_ref">${options(scopeOptions(ref, "Anyone"), v.enemy_ref)}</select></label>
+    <label>With<select name="ally_ref">${scopeSelectOptions(ref, "Anyone", v.ally_ref)}</select></label>
+    <label>Against<select name="enemy_ref">${scopeSelectOptions(ref, "Anyone", v.enemy_ref)}</select></label>
   </div>
   ${v.legacy_if ? html`<label>Older if text<textarea name="legacy_if">${v.legacy_if}</textarea><span class="faint">Written before the pickers. Clear it to use the picked scope only.</span></label>` : ""}
   </fieldset>
@@ -152,8 +151,7 @@ export async function save(ctx) {
   // Hero-only lessons are goals: nothing in the game triggers them.
   else if (!ctx.params.id && !context) errors.push("A hero alone isn't a trigger the game hands you. Add a map, ally or enemy, or make it a goal instead.");
   if (!v.then_text) errors.push("A cue needs a then.");
-  const isSlot = (id) => !id || ref.heroes.some((h) => h.id === id) || ref.groups.some((g) => g.id === id);
-  if (![v.me_ref, v.ally_ref, v.enemy_ref].every(isSlot)) errors.push("Unknown hero or group.");
+  if (![v.me_ref, v.ally_ref, v.enemy_ref].every((id) => isScopeRef(ref, id))) errors.push("Unknown hero or group.");
   if (v.map_id && !ref.maps.some((m) => m.id === v.map_id)) errors.push("Unknown map.");
   if (v.part_id && !ref.parts.some((p) => p.id === v.part_id && p.map_id === v.map_id)) errors.push("A part needs its map picked too.");
   if (!STATES.includes(v.state)) errors.push("Unknown state.");
