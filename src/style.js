@@ -572,8 +572,12 @@ fieldset.fields { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset.fields legend { padding: 0; margin-bottom: 8px; }
 .hero-pick { gap: 10px; }
 .hp-role { display: flex; flex-direction: column; gap: 6px; }
+.hp:has(.portrait) { padding-left: 4px; }
 .hp-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.hp { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border: 1px solid var(--line-2); border-radius: 6px; font-size: 13px; cursor: pointer; }
+.hp-heroes { display: flex; flex-direction: column; gap: 10px; }
+.hp-heroes summary { cursor: pointer; width: max-content; }
+.hp-heroes[open] summary { margin-bottom: 10px; }
+.hp { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; min-height: 30px; border: 1px solid var(--line-2); border-radius: 6px; font-size: 13px; cursor: pointer; }
 .hp input { position: absolute; opacity: 0; pointer-events: none; }
 .hp:has(input:checked) { background: var(--raise); color: var(--text); box-shadow: inset 0 -2px var(--accent); }
 .hp:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }

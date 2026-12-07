@@ -94,7 +94,7 @@ const codeOf = (ctx) => JOIN_RE.exec(ctx.url.pathname)?.[1] ?? "";
 
 // The coach as the invite shows them: name card, then their bio and
 // facts from the coach profile (src/pages/coach-bits.js).
-const coachAbout = (ref, cp) => (cp && (cp.bio || cp.heroes.length || cp.languages || cp.rank_low || cp.rank_high)
+const coachAbout = (ref, cp) => (cp && (cp.bio || cp.picks.length || cp.languages || cp.rank_low || cp.rank_high)
   ? html`<div class="coach-about">${coachBio(cp, "bio sm")}${coachFacts(ref, cp, { links: false })}</div>` : "");
 function coachCard(inv) {
   const p = who(inv);

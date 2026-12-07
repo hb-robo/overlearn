@@ -4,7 +4,7 @@
 import { html, raw } from "../lib/html.js";
 import { ROLE_ICONS } from "../icons.js";
 import { linkLabel } from "../data/coaching.js";
-import { portrait, tok } from "./layout.js";
+import { slotFace, tok } from "./layout.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -18,9 +18,15 @@ export function rankRange(cp) {
   return null;
 }
 
-// Roles of the coach's heroes, in the game's role order.
+// Roles the coach's picks cover, in the game's role order: a hero's role,
+// a role group itself, a curated group's members' roles.
 function roles(ref, cp, order) {
-  const have = new Set(cp.heroes.map((h) => ref.roleOf.get(h.id)).filter(Boolean));
+  const have = new Set();
+  for (const p of cp.picks) {
+    if (p.kind === "hero") have.add(ref.roleOf.get(p.id));
+    else if (p.kind === "role") have.add(p.name);
+    else for (const m of ref.members) if (m.group_id === p.id && !m.only_when) have.add(ref.roleOf.get(m.hero_id));
+  }
   return order.filter((r) => have.has(r));
 }
 const roleChip = (r) => html`<span class="role ${r.toLowerCase()}">${raw(ROLE_ICONS[r.toLowerCase()] ?? "")}${r}</span>`;
@@ -42,7 +48,7 @@ export function coachLine(ctx, ref, cp) {
 // which keeps people on the consent form.
 export function coachFacts(ref, cp, { links = true } = {}) {
   const rows = [
-    cp.heroes.length && ["Heroes", cp.heroes.map((h) => tok(portrait(ref, h.id, "xs"), h.name))],
+    cp.picks.length && ["Heroes", cp.picks.map((p) => tok(slotFace(ref, p.id, "xs"), p.name))],
     rankRange(cp) && ["Ranks", rankRange(cp)],
     cp.languages && ["Languages", cp.languages],
     links && cp.links.length && ["Links", cp.links.map((l) => html`<a href="${l}" rel="noopener nofollow">${linkLabel(l)}</a>`)],
@@ -55,7 +61,7 @@ export const coachBio = (cp, cls = "bio") => (cp.bio ? html`<p class="${cls}">${
 // The profile's Coaching tab. Only the coach sees their own profile, so
 // the side box with their students is always theirs.
 export function coachingTab(ref, cp) {
-  const empty = !cp.bio && !cp.heroes.length && !cp.how.length && !rankRange(cp) && !cp.languages && !cp.links.length;
+  const empty = !cp.bio && !cp.picks.length && !cp.how.length && !rankRange(cp) && !cp.languages && !cp.links.length;
   return html`<div class="ch-cols"><div class="ch-main">
   ${empty ? html`<p class="muted">Nothing here yet. <a href="/settings#coach-profile">Add a bio, heroes and ranks</a> so students know who they're accepting.</p>` : ""}
   ${coachBio(cp)}

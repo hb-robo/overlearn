@@ -32,7 +32,7 @@ export async function revokeCoach(db, userId) {
   await db.batch([
     db.prepare("UPDATE coach_students SET status = 'ended', ended_at = ? WHERE coach_id = ? AND status = 'active'").bind(now, userId),
     db.prepare("DELETE FROM coach_students WHERE coach_id = ? AND status = 'invited'").bind(userId),
-    db.prepare("DELETE FROM coach_profile_heroes WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM coach_profile_picks WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM coach_profiles WHERE user_id = ?").bind(userId),
   ]);
 }
@@ -110,7 +110,7 @@ export async function endLink(db, linkId, userId) {
 // --- The coach profile students see (Coaching tab, invite page) ---
 
 export const BIO_MAX = 600;
-export const HERO_MAX = 6;
+export const PICK_MAX = 6;
 export const LINK_MAX = 3;
 export const HOW_MAX = 3;
 export const LANG_MAX = 60;
@@ -125,13 +125,15 @@ const parseJson = (s, fallback) => {
   }
 };
 
-// The profile, its heroes (picked order) and active student count in
-// this game. Null if the user isn't a coach.
+// The profile, its picks (heroes and hero groups, picked order) and
+// active student count in this game. Null if the user isn't a coach.
+// picks: [{ id, name, kind }] with kind 'hero', 'role' or 'curated'.
 export async function coachProfile(db, userId, gameId) {
   const [p, heroes, n] = await db.batch([
     db.prepare("SELECT bio, accepting_students, rank_low, rank_high, languages, links, how_json FROM coach_profiles WHERE user_id = ?").bind(userId),
-    db.prepare(`SELECT h.id, h.slug, h.name FROM coach_profile_heroes ch JOIN heroes h ON h.id = ch.hero_id
-      WHERE ch.user_id = ? AND h.game_id = ? ORDER BY ch.position`).bind(userId, gameId),
+    db.prepare(`SELECT p.scope_ref AS id, COALESCE(h.name, g.name) AS name, COALESCE(g.kind, 'hero') AS kind
+      FROM coach_profile_picks p LEFT JOIN heroes h ON h.id = p.scope_ref LEFT JOIN hero_groups g ON g.id = p.scope_ref AND g.kind IN ('role', 'curated')
+      WHERE p.user_id = ? AND COALESCE(h.game_id, g.game_id) = ? ORDER BY p.position`).bind(userId, gameId),
     db.prepare("SELECT COUNT(*) AS n FROM coach_students WHERE coach_id = ? AND game_id = ? AND status = 'active'").bind(userId, gameId),
   ]);
   const row = p.results[0];
@@ -140,7 +142,7 @@ export async function coachProfile(db, userId, gameId) {
     ...row,
     links: (row.links ?? "").split("\n").filter(Boolean),
     how: parseJson(row.how_json, []),
-    heroes: heroes.results,
+    picks: heroes.results,
     students: n.results[0]?.n ?? 0,
   };
 }
@@ -160,9 +162,9 @@ export const linkLabel = (href) => {
 };
 
 // Checks a Settings form. tiers: the game's rank names, lowest first.
-// heroIds: the game's hero ids. Returns { errors, value } where value is
+// pickIds: the game's hero ids plus its role and curated group ids. Returns { errors, value } where value is
 // ready for saveCoachProfile.
-export function checkCoachProfile(f, { tiers, heroIds }) {
+export function checkCoachProfile(f, { tiers, pickIds }) {
   const errors = [];
   const str = (k) => String(f.get(k) ?? "").trim();
   const bio = str("bio");
@@ -173,9 +175,9 @@ export function checkCoachProfile(f, { tiers, heroIds }) {
   let rank_high = str("rank_high") || null;
   if ((rank_low && !tiers.includes(rank_low)) || (rank_high && !tiers.includes(rank_high))) errors.push("Unknown rank.");
   else if (rank_low && rank_high && tiers.indexOf(rank_low) > tiers.indexOf(rank_high)) [rank_low, rank_high] = [rank_high, rank_low];
-  const known = new Set(heroIds);
-  const heroes = [...new Set(f.getAll("hero"))].filter((id) => known.has(id));
-  if (heroes.length > HERO_MAX) errors.push(`Pick up to ${HERO_MAX} heroes.`);
+  const known = new Set(pickIds);
+  const picks = [...new Set(f.getAll("pick"))].filter((id) => known.has(id));
+  if (picks.length > PICK_MAX) errors.push(`Pick up to ${PICK_MAX} roles, groups or heroes in all.`);
   const links = [];
   for (let i = 0; i < LINK_MAX; i++) {
     const raw = str(`link${i}`);
@@ -194,7 +196,7 @@ export function checkCoachProfile(f, { tiers, heroIds }) {
   }
   return {
     errors,
-    value: { bio: bio || null, accepting_students: f.get("accepting_students") === "1" ? 1 : 0, rank_low, rank_high, languages: languages || null, links, how, heroes },
+    value: { bio: bio || null, accepting_students: f.get("accepting_students") === "1" ? 1 : 0, rank_low, rank_high, languages: languages || null, links, how, picks },
   };
 }
 
@@ -203,7 +205,7 @@ export async function saveCoachProfile(db, userId, v) {
     db.prepare(`UPDATE coach_profiles SET bio = ?, accepting_students = ?, rank_low = ?, rank_high = ?, languages = ?, links = ?, how_json = ?,
       updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE user_id = ?`)
       .bind(v.bio, v.accepting_students, v.rank_low, v.rank_high, v.languages, v.links.join("\n") || null, v.how.length ? JSON.stringify(v.how) : null, userId),
-    db.prepare("DELETE FROM coach_profile_heroes WHERE user_id = ?").bind(userId),
-    ...v.heroes.map((id, i) => db.prepare("INSERT INTO coach_profile_heroes (user_id, hero_id, position) VALUES (?, ?, ?)").bind(userId, id, i)),
+    db.prepare("DELETE FROM coach_profile_picks WHERE user_id = ?").bind(userId),
+    ...v.picks.map((id, i) => db.prepare("INSERT INTO coach_profile_picks (user_id, scope_ref, position) VALUES (?, ?, ?)").bind(userId, id, i)),
   ]);
 }

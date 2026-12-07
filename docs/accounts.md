@@ -73,7 +73,7 @@ Coaching is turned on per account by an admin: on `/admin/badges`, give the **Co
 ### Coach profile
 
 A coach fills in Settings > Coach profile (bio, taking students, up to 6
-heroes, rank range, languages, up to 3 https links, up to 3 "How I coach"
+picks among roles, curated hero groups and single heroes, rank range, languages, up to 3 https links, up to 3 "How I coach"
 items). It shows as a line under the coach's profile banner, a Coaching tab
 on their profile, and the bio/heroes/ranks/languages on their invite page
 (links are left off the invite page). All of it renders from

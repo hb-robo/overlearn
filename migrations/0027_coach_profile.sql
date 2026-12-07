@@ -11,11 +11,13 @@ ALTER TABLE coach_profiles ADD COLUMN languages TEXT;
 ALTER TABLE coach_profiles ADD COLUMN links TEXT;
 ALTER TABLE coach_profiles ADD COLUMN how_json TEXT;
 
--- Heroes the coach is known for, in the order they picked them (max 6,
--- checked in the app). Deleting the coach profile removes them.
-CREATE TABLE coach_profile_heroes (
+-- What the coach is known for, in the order they picked it (max 6,
+-- checked in the app): role groups, curated hero groups or single heroes.
+-- scope_ref is a heroes.id or a hero_groups.id, like goals.scope_ref.
+-- Deleting the coach profile removes them.
+CREATE TABLE coach_profile_picks (
   user_id TEXT NOT NULL REFERENCES coach_profiles (user_id) ON DELETE CASCADE,
-  hero_id TEXT NOT NULL REFERENCES heroes (id),
+  scope_ref TEXT NOT NULL,
   position INTEGER NOT NULL,
-  PRIMARY KEY (user_id, hero_id)
+  PRIMARY KEY (user_id, scope_ref)
 );
