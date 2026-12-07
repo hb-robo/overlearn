@@ -14,11 +14,12 @@ import * as checkins from "./checkins.js";
 import * as cues from "./cues.js";
 import * as games from "./games.js";
 import * as goals from "./goals.js";
+import * as progress from "./progress.js";
 import { page } from "./layout.js";
 import { example } from "./example.js";
 
-export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins" };
-const SECTIONS = { games, goals, cues, checkins };
+export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins" };
+const SECTIONS = { games, goals, cues, progress, checkins };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const join = (parts) => parts.filter(Boolean).join(" · ");
 
@@ -88,7 +89,7 @@ export const tabNav = (tabs, tab) =>
 function show(tab) {
   return async (ctx) => {
     // Signed out: a made-up example, never the owner's data.
-    if (!ctx.signedIn) return tab === "checkins" ? redirect(PATHS.games) : example(ctx, tab);
+    if (!ctx.signedIn) return tab === "checkins" || tab === "progress" ? redirect(PATHS.games) : example(ctx, tab);
     const withCheckins = !!ctx.user.track_checkins;
     if (tab === "checkins" && !withCheckins) return redirect(PATHS.games);
     const [counts, account, badges, sec] = await Promise.all([
@@ -106,6 +107,7 @@ function show(tab) {
       ["games", "Games", ctx.signedIn ? counts.toReview : 0, ctx.signedIn && counts.toReview ? `${plural(counts.toReview, "game")} to review or owing cue grades` : "", join([plural(counts.games, "game"), "newest first"])],
       ["goals", "Goals", 0, "", join([`${g.active ?? 0} active`, g.queued && `${g.queued} queued`, g.done && `${g.done} done`])],
       ["cues", "Cues", 0, "", join([plural(Object.values(c).reduce((a, b) => a + b, 0), "cue"), c.learning && `${c.learning} learning`, c.learned && `${c.learned} learned`, c.suggested && `${c.suggested} suggested`])],
+      ["progress", "Progress", 0, "", sec.stat ?? ""],
       ...(withCheckins ? [["checkins", "Check-ins", 0, "", join([plural(counts.checkins, "check-in"), "only you see these"])]] : []),
     ];
     const stat = tabs.find((t) => t[0] === tab)[4];
@@ -120,4 +122,5 @@ ${tabNav(tabs, tab)}
 export const gamesTab = show("games");
 export const goalsTab = show("goals");
 export const cuesTab = show("cues");
+export const progressTab = show("progress");
 export const checkinsTab = show("checkins");

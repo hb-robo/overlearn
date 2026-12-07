@@ -1,0 +1,157 @@
+// The Progress tab: the math in src/data/progress.js on plain arrays, then
+// the page end to end against migrated SQLite.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/index.js";
+import { startSession } from "../src/lib/auth.js";
+import { cueLadder, goalPace, narrow, gradeMix, learnedAt, rankSeries, reviewHabit, timeToAutomatic } from "../src/data/progress.js";
+import ow2 from "../src/games/ow2.js";
+import { d1, migratedDb } from "./helpers/d1.js";
+
+const TZ = "America/New_York";
+const day = (d, h = 20) => `2026-11-${String(d).padStart(2, "0")}T${String(h).padStart(2, "0")}:00:00Z`;
+const goal = { id: "G", target_pct: 80 };
+const rows = (pcts, days) => pcts.map((p, i) => ({ correct: p, total: 100, played_at: day(days ? days[i] : i + 1) }));
+
+test("goal pace: few games, completed, needs play days, on pace, flat", () => {
+  assert.equal(goalPace(goal, rows([90, 90, 90]), TZ).state, "few");
+  const done = goalPace(goal, rows(Array(10).fill(85)), TZ);
+  assert.equal(done.state, "complete");
+  // Ten games at target, all on two days: not completed yet.
+  const twoDays = goalPace(goal, rows(Array(10).fill(85), [1, 1, 1, 1, 1, 2, 2, 2, 2, 2]), TZ);
+  assert.equal(twoDays.state, "days");
+  assert.equal(twoDays.need, 1);
+  // Rising steadily toward the target: an estimate in games.
+  const rising = goalPace(goal, rows([40, 45, 50, 55, 60, 62, 65, 68, 70, 72]), TZ);
+  assert.equal(rising.state, "pace");
+  assert.ok(rising.eta >= 1 && rising.eta <= 40, `eta ${rising.eta}`);
+  const falling = goalPace(goal, rows([70, 68, 66, 64, 62, 60]), TZ);
+  assert.equal(falling.state, "flat");
+  assert.ok(falling.slope < 0);
+});
+
+test("learnedAt follows the scheduler: Automatic on 3 days, lapses on Missed", () => {
+  const g = (grade, d) => ({ grade, graded_at: day(d), played_at: day(d) });
+  assert.equal(learnedAt([g("automatic", 1), g("automatic", 2), g("automatic", 3)]), day(3));
+  assert.equal(learnedAt([g("automatic", 1), g("automatic", 2), g("automatic", 3), g("missed", 4)]), null);
+  assert.equal(learnedAt([g("automatic", 1), g("automatic", 1), g("automatic", 2)]), null);
+});
+
+test("grade mix groups games in order and leaves out Didn't come up", () => {
+  const grades = [];
+  for (let i = 1; i <= 20; i++) grades.push({ cue_id: "c", match_id: `m${i}`, grade: i > 10 ? "automatic" : "missed", played_at: day(i) }, { cue_id: "d", match_id: `m${i}`, grade: "not_seen", played_at: day(i) });
+  const mix = gradeMix(grades, "", 4);
+  assert.equal(mix.games, 20);
+  assert.equal(mix.groups.length, 4);
+  assert.deepEqual(mix.groups.map((b) => [b.missed, b.automatic, b.n]), [[5, 0, 5], [5, 0, 5], [0, 5, 5], [0, 5, 5]]);
+});
+
+test("time to automatic groups learned cues by their most specific slot", () => {
+  const cues = [
+    { id: "a", state: "learned", created_at: day(1), enemy_ref: "x", me_ref: "y" },
+    { id: "b", state: "learned", created_at: day(1), me_ref: "y" },
+    { id: "c", state: "learning", created_at: day(1) },
+  ];
+  const grades = ["a", "b"].flatMap((id) => [2, 4, 6].map((d) => ({ cue_id: id, grade: "automatic", graded_at: day(d), played_at: day(d), match_id: `${id}${d}` })));
+  const t = timeToAutomatic(cueLadder(cues, grades));
+  assert.equal(t.learned, 2);
+  assert.deepEqual(t.rows.map((r) => [r.kind, r.games, r.days]), [["me", 3, 5], ["enemy", 3, 5]]);
+});
+
+test("review habit: in time before a wipe, undecided games left out", () => {
+  const ms = [
+    { played_at: day(1), reviewed_at: day(2) }, // before the wipe
+    { played_at: day(1), reviewed_at: day(9) }, // after it
+    { played_at: day(1), reviewed_at: null }, // wiped, never reviewed
+    { played_at: day(8), reviewed_at: null }, // still live: undecided
+  ];
+  const h = reviewHabit(ms, (m) => (m.played_at < day(5) ? { state: "wiped", at: day(5) } : { state: "live", at: null }));
+  assert.deepEqual([h.reviewed, h.inTime, h.decided], [2, 1, 3]);
+});
+
+test("rank series: one per queue, ordered by tier and division, starting point carried in", () => {
+  const snaps = [
+    { queue: "support", rank_tier: "gold", rank_division: 1, taken_at: day(1) },
+    { queue: "support", rank_tier: "platinum", rank_division: 5, taken_at: day(10) },
+    { queue: "support", rank_tier: "platinum", rank_division: 3, taken_at: day(20) },
+    { queue: "tank", rank_tier: "gold", rank_division: 2, taken_at: day(20) },
+  ];
+  const s = rankSeries(snaps, ow2.ranks, day(5));
+  assert.equal(s.length, 1); // tank has one point
+  assert.deepEqual(s[0].points.map((p) => p.v), [14, 15, 17]);
+  assert.equal(s[0].points[0].at, day(5));
+});
+
+test("progress tab: signed in shows growth sections; signed out goes to the example", async () => {
+  const db = migratedDb();
+  const uid = "01JZERO0000000000000000000";
+  db.prepare("INSERT INTO users (id, email, display_name, tz, track_results, setup_at, start_seen_at, results_asked_at, log_hints_left, first_loop_at) VALUES (?, 'z@example.com', 'Zero', ?, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, '2026-01-01T00:00:00Z')").run(uid, TZ);
+  const game = db.prepare("SELECT id FROM games WHERE slug = 'ow2'").get().id;
+  const map = db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
+  const ana = db.prepare("SELECT id FROM heroes WHERE slug = 'ana'").get().id;
+  db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct) VALUES ('01JGOAL0000000000000000000', ?, ?, 'hero', ?, 'Sleep the dive', 80)").run(uid, game, ana);
+  db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, me_ref) VALUES ('01JCUE00000000000000000000', ?, ?, 'As Ana', 'hold sleep for the diver', ?)").run(uid, game, ana);
+  for (let i = 1; i <= 8; i++) {
+    const id = `01JMATCH00000000000000000${i}`;
+    db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, reviewed_at, result) VALUES (?, ?, ?, ?, ?, ?, ?, 'win')").run(id, uid, game, day(i), map.id, map.mode_id, day(i, 22));
+    db.prepare("INSERT INTO match_heroes (id, match_id, hero_id, goal_id) VALUES (?, ?, ?, '01JGOAL0000000000000000000')").run(`MH${i}`, id, ana);
+    db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES (?, ?, '01JGOAL0000000000000000000', ?, 10)").run(`R${i}`, `MH${i}`, 4 + Math.floor(i / 2));
+    db.prepare("INSERT INTO cue_grades (id, cue_id, match_id, grade, graded_at) VALUES (?, '01JCUE00000000000000000000', ?, ?, ?)").run(`CG${i}`, id, i > 4 ? "automatic" : "late", day(i, 22));
+  }
+  const env = { DB: d1(db) };
+  const get = (path, cookie = "") => worker.fetch(new Request("https://overlearn.test" + path, { headers: { cookie }, redirect: "manual" }), env);
+  const out = await get("/profile/progress");
+  assert.equal(out.status, 303);
+  const cookie = (await startSession(env, uid)).split(";")[0];
+  const res = await get("/profile/progress", cookie);
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  for (const part of ["Cues", "Time to automatic", "Goals", "Review habit", "Sleep the dive", "On pace", 'class="ladder"', "Last 20 games"]) assert.ok(text.includes(part), part);
+  // Ground rules: no results, no mood here.
+  assert.doesNotMatch(text, /\bwin\b|\bloss\b|Coming in|mood/i);
+  assert.match(text, />Progress</, "a Progress tab in the profile row");
+  assert.equal((await get("/profile/progress?p=all", cookie)).status, 200);
+  // Narrowed to a hero or group: the picker keeps the choice, links keep it too.
+  const support = db.prepare("SELECT id FROM hero_groups WHERE kind = 'role' AND name = 'Support'").get().id;
+  const narrowed = await (await get(`/profile/progress?h=${support}`, cookie)).text();
+  assert.match(narrowed, new RegExp(`value="${support}" selected`));
+  assert.match(narrowed, /8 games on Support/);
+  assert.match(narrowed, new RegExp(`href="/profile/progress\\?p=all&amp;h=${support}"`));
+  const tank = await (await get(`/profile/progress?h=${db.prepare("SELECT id FROM heroes WHERE slug = 'reinhardt'").get().id}`, cookie)).text();
+  assert.match(tank, /0 games on Reinhardt/);
+  assert.match(tank, /No active goal has counts on Reinhardt/);
+});
+
+test("cue ladder keeps to cues graded in the period, learning first, at most 10", async () => {
+  const { ladderRows } = await import("../src/pages/progress.js");
+  const mk = (i, last, learnedAt = null) => ({ cue: { id: `c${i}` }, last, learnedAt });
+  const ladder = [
+    ...Array.from({ length: 12 }, (_, i) => mk(i, day(10 + i))),
+    mk("old", day(1)), // not graded in the period
+    mk("long", day(20), day(2)), // learned before the period
+    mk("new", day(25), day(25)), // learned in it
+  ];
+  const { rows, more } = ladderRows(ladder, day(5));
+  assert.equal(rows.length, 10);
+  assert.equal(more, 3);
+  assert.ok(rows.every((r) => !r.learnedAt), "learning cues first");
+  assert.ok(!rows.some((r) => ["cold", "clong"].includes(r.cue.id)));
+  assert.equal(ladderRows(ladder, day(24)).rows.at(-1).cue.id, "cnew");
+});
+
+test("narrow: games on the hero or group, last 20 of those, goal counts by hero", () => {
+  const data = {
+    matches: Array.from({ length: 30 }, (_, i) => ({ id: `m${i}`, played_at: day(i % 28 + 1, i % 2 ? 20 : 21) })).sort((a, b) => (a.played_at < b.played_at ? -1 : 1)),
+    heroes: Array.from({ length: 30 }, (_, i) => ({ match_id: `m${i}`, hero_id: i % 3 ? "ana" : "rein" })),
+    grades: [{ cue_id: "c", match_id: "m0", grade: "late", played_at: day(1, 21) }, { cue_id: "c", match_id: "m1", grade: "late", played_at: day(2, 20) }],
+    results: [{ goal_id: "G", hero_id: "ana", played_at: day(2), correct: 1, total: 2 }, { goal_id: "H", hero_id: "rein", played_at: day(2), correct: 1, total: 2 }],
+    goals: [{ id: "G" }, { id: "H" }],
+  };
+  const fits = (s, ids) => ids.includes(s) || (s === "support" && ids.includes("ana"));
+  const n = narrow(data, { scope: "support", period: "20", fits });
+  assert.equal(n.matches.length, 20);
+  assert.ok(n.matches.every((m) => Number(m.id.slice(1)) % 3));
+  assert.deepEqual(n.shownGrades.map((g) => g.match_id), ["m1"]);
+  assert.deepEqual(n.goals.map((g) => g.id), ["G"]);
+  assert.equal(narrow(data, { period: "all", fits }).matches.length, 30);
+});

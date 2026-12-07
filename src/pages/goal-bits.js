@@ -9,7 +9,7 @@
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS, ROLE_ICONS } from "../icons.js";
 import { pickGoal } from "../data/matches.js";
-import { nowIso } from "../lib/time.js";
+import { fmtDate, nowIso } from "../lib/time.js";
 import { heroName, meter, slotFace, tok } from "./layout.js";
 
 // "Any hero": the three role icons in a portrait-sized square.
@@ -121,4 +121,59 @@ export function goalCount({ correct, total, target }) {
   const p = total ? Math.round((100 * correct) / total) : 0;
   const hit = target != null && p >= target;
   return html`<span class="gcount${hit ? " hit" : ""}" title="${correct} of ${total} (${p}%)${target != null ? ` · target ${target}%` : ""}"><span class="num">${hit ? raw(GRADE_ICONS.applied) : ""}${correct}/${total}</span><span class="gmeter"><i style="width:${p}%"></i>${target != null ? html`<b style="left:${target}%"></b>` : ""}</span></span>`;
+}
+
+// Progress tab: each active goal's rolling rate against its target, and
+// where it stands on the completion rule (src/data/progress.js goalPace).
+// rows: [{ goal, rows, pace }].
+export function goalPaceTable(ref, rows, { tz, rule }) {
+  return html`<table class="goals-table pace-table">
+<thead><tr><th>Goal</th><th>Scope</th><th style="width:150px">Last ${rule.window}</th><th style="width:220px">Rolling rate</th><th>Where it stands</th></tr></thead>
+<tbody>${rows.map(({ goal: g, rows: rs, pace: p }) => {
+    const w = rs.slice(-rule.window).reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
+    return html`<tr>
+  <td><a href="/goals/${g.id}">${g.title}</a></td>
+  <td>${goalScopeCell(ref, g)}</td>
+  <td>${w[1] ? meter(w[0], w[1], g.target_pct) : html`<span class="faint">no counts</span>`}</td>
+  <td>${paceChart(rs, p, tz)}</td>
+  <td><div class="pace-n">${paceNote(g, p, rule)}</div></td>
+</tr>`;
+  })}</tbody></table>`;
+}
+
+const games = (n) => `${n} more game${n === 1 ? "" : "s"}`;
+function paceNote(g, p, rule) {
+  switch (p.state) {
+    case "few":
+      return html`<span class="faint">Counted in ${p.games} of the ${p.games + p.need} games an estimate needs</span>`;
+    case "complete":
+      return html`<span class="pace-k done">${raw(GRADE_ICONS.automatic)}Completed</span><span class="small faint">Last ${rule.window} at target over ${p.days} days. <a href="/goals/${g.id}/edit">Mark done</a></span>`;
+    case "days":
+      return html`<span class="pace-k on">At target</span><span class="small faint">Needs ${p.need} more play day${p.need === 1 ? "" : "s"}${p.moreGames ? ` and ${games(p.moreGames)}` : ""}</span>`;
+    case "pace":
+      return html`<span class="pace-k on">On pace</span><span class="small faint">About ${games(p.eta)} at the current rate</span>`;
+    default:
+      return html`<span class="pace-k">Not on pace yet</span><span class="small faint">${p.slope > 0 ? "Rising too slowly to estimate" : p.slope < 0 ? "Rate is falling" : "Rate is flat"} over the last ${Math.min(p.games, 20)} games</span>`;
+  }
+}
+
+// Per-game rates as faint dots, the rolling rate as an amber line, the
+// target as a hairline. Native tooltips on the dots.
+function paceChart(rs, p, tz) {
+  if (rs.length < 2) return html`<span class="faint small">—</span>`;
+  const shown = rs.slice(-30);
+  const roll = p.rolling.slice(-30);
+  const W = 220, H = 56, pad = 4;
+  const x = (i) => pad + (i * (W - 2 * pad)) / Math.max(1, shown.length - 1);
+  // Zoom to the data and the target so a few points of change show.
+  const vals = [...shown.map((r) => (100 * r.correct) / r.total), ...roll, p.target];
+  const lo = Math.max(0, Math.min(...vals) - 5), hi = Math.min(100, Math.max(...vals) + 5);
+  const y = (v) => pad + ((hi - v) * (H - 2 * pad)) / Math.max(1, hi - lo);
+  const line = roll.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const label = `Rolling rate ${Math.round(roll.at(-1))}% against a ${p.target}% target, ${rs.length} games`;
+  return html`<svg class="pace-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
+<line class="pc-target" x1="${pad}" x2="${W - pad}" y1="${y(p.target)}" y2="${y(p.target)}"/>
+${shown.map((r, i) => html`<circle class="pc-dot" cx="${x(i).toFixed(1)}" cy="${y((100 * r.correct) / r.total).toFixed(1)}" r="2.5"><title>${fmtDate(r.played_at, tz)}: ${r.correct}/${r.total}</title></circle>`)}
+<path class="pc-line" d="${line}"/>
+</svg>`;
 }
