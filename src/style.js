@@ -585,7 +585,11 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
   table.games td { border: 0; padding: 0; }
   table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
   table.games .banner { width: 100%; height: 52px; }
-  table.games td:nth-child(5) { grid-column: 2; grid-row: 1; align-self: start; }
+  table.games td.goals { display: none; }
+  table.games .goal-inline { display: contents; }
+  table.games td:nth-child(6) { grid-column: 2; grid-row: 1; align-self: start; }
+  table.games .outcome { height: 52px; justify-content: center; align-items: flex-end; }
+  table.games .cstrip { max-width: 112px; flex-wrap: nowrap; justify-content: flex-end; }
   table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
   table.games .tag-stack { gap: 6px; flex-wrap: nowrap; }
   table.games .tag.st { height: 52px; min-width: 52px; padding: 0 6px; flex-direction: column; justify-content: center; gap: 3px; border-radius: 4px; line-height: 1.1; }
@@ -598,13 +602,31 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
   table.games td.queue { grid-column: 1 / -1; grid-row: 3; width: auto; }
   table.games td.queue b { display: inline; margin-right: 8px; }
   table.games td.queue > span { display: inline-flex; }
-  table.games td:nth-child(4) { grid-column: 1 / -1; grid-row: 4; }
+  table.games td.heroes { grid-column: 1 / -1; grid-row: 4; }
 }
 .hero-lines { display: flex; flex-direction: column; gap: 6px; }
 .hero-lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .hero-lines .hero-face { margin-right: 2px; }
 .hero-lines .num { margin-left: 2px; }
 .tag-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.goal-inline { display: none; }
+table.games td.goals, table.games th.goals { white-space: nowrap; width: 1%; }
+table.games .hero-lines > div { min-height: 32px; }
+table.games td.goals .gcount { margin-left: 0; }
+.gcount { display: inline-flex; flex-direction: column; gap: 3px; margin-left: 4px; font-size: 13px; color: var(--muted); }
+.gcount .num { display: inline-flex; align-items: center; gap: 3px; }
+.gcount.hit { color: var(--good); }
+.gcount .gi { width: 12px; height: 12px; }
+.gmeter { position: relative; display: block; width: 44px; height: 3px; background: var(--line); border-radius: 2px; }
+.gmeter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--muted); border-radius: 2px; }
+.gcount.hit .gmeter i { background: var(--good); }
+.gmeter b { position: absolute; top: -2px; width: 1px; height: 7px; background: var(--text); }
+.cstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 120px; padding-top: 2px; }
+.cstrip > span { display: block; line-height: 0; }
+.cstrip .gi { width: 14px; height: 14px; }
+.cg-missed { color: var(--bad); } .cg-late { color: var(--late); } .cg-applied { color: var(--muted); } .cg-automatic { color: var(--good); }
+.outcome { display: flex; flex-direction: column; gap: 6px; }
+.lesson-note { font-size: 12px; color: var(--accent-2); white-space: nowrap; }
 /* Cues table and grade bars: Missed, Late, Applied, Automatic. */
 table.cues td.then { color: var(--muted); }
 .if-extra { display: block; font-size: 13px; color: var(--faint); margin-top: 2px; }

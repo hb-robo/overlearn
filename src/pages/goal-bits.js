@@ -7,7 +7,7 @@
 // picture for the scope, an amber "Goal on <scope>" key, the title, the
 // meter, then one faint note line.
 import { html, raw } from "../lib/html.js";
-import { ROLE_ICONS } from "../icons.js";
+import { GRADE_ICONS, ROLE_ICONS } from "../icons.js";
 import { pickGoal } from "../data/matches.js";
 import { nowIso } from "../lib/time.js";
 import { heroName, meter, slotFace, tok } from "./layout.js";
@@ -112,4 +112,13 @@ export function goalsTable(ref, goals, { link = true } = {}) {
   <td class="r num">${g.games}</td>
   <td>${meter(g.correct, g.total, g.target_pct)}</td>
 </tr>`)}</tbody></table>`;
+}
+
+// A hero's goal count against the goal's target: green with a check when
+// the game reached it, plain when it didn't, and a thin meter with the
+// target tick under the numbers.
+export function goalCount({ correct, total, target }) {
+  const p = total ? Math.round((100 * correct) / total) : 0;
+  const hit = target != null && p >= target;
+  return html`<span class="gcount${hit ? " hit" : ""}" title="${correct} of ${total} (${p}%)${target != null ? ` · target ${target}%` : ""}"><span class="num">${hit ? raw(GRADE_ICONS.applied) : ""}${correct}/${total}</span><span class="gmeter"><i style="width:${p}%"></i>${target != null ? html`<b style="left:${target}%"></b>` : ""}</span></span>`;
 }

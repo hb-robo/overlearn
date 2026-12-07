@@ -257,6 +257,16 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.deepEqual({ ...sharp }, { kind: "sharpen", before_then: "Wait it out" });
   assert.equal(db.prepare("SELECT then_text FROM cues WHERE id = ?").get(cueId).then_text, "wait out javelin behind hard cover");
 
+  // The games list shows what the review found instead of a "reviewed"
+  // tag: the grade icons of cues that came up, the lessons, and the goal
+  // count against its target in its own column.
+  r = await req("/profile?f=reviewed");
+  assert.match(r.text, /<th class="goals">Goal counts<\/th>/);
+  assert.match(r.text, /<div class="cstrip" role="img" aria-label="Automatic: As Wuyang[^"]*"[^>]*><span class="cg-automatic"><svg class="gi"/);
+  assert.match(r.text, /<span class="lesson-note">\+1 cue · 1 sharpened<\/span>/);
+  assert.match(r.text, /<td class="goals"><div class="hero-lines"><div><span class="gcount[^"]*" title="7 of \d+/);
+  assert.doesNotMatch(r.text, /class="st-l">reviewed</);
+
   // The review shows quick picks plus a select of every hero and group,
   // and each sharpen pick carries its cue's If for the builder to load.
   r = await req(`/games/${gameId}/review`);

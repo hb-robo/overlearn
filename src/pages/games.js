@@ -6,8 +6,9 @@ import { listPatches, liveToReviewCount, newerGames, nextWipe, replayState } fro
 import { replayLine, replayTag, wipeNotice } from "./patches.js";
 import { cueSentence, gradeTag, lessonSummary } from "./cue-bits.js";
 import { heroFace, mapImage, meter, modeIcon, page, partTags, statusTag } from "./layout.js";
-import { STACK_ICONS } from "../icons.js";
+import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
+import { goalCount } from "./goal-bits.js";
 
 const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes cue grades", reviewed: "Reviewed", imported: "Imported" };
 
@@ -17,22 +18,47 @@ const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes c
 // game (/app.js); the date is the real link. Also used by the example
 // profile, whose rows have no href.
 export const gamesTable = (rows) => html`<table class="games">
-<thead><tr><th>Played</th><th>Map</th><th>Queue</th><th>Heroes · goal counts</th><th>Status</th></tr></thead>
+<thead><tr><th>Played</th><th>Map</th><th>Queue</th><th>Heroes</th><th class="goals">Goal counts</th><th>Status</th></tr></thead>
 <tbody>${rows.map((g) => html`<tr${g.href ? raw(' class="rowlink"') : ""}>
   <td class="when">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span></td>
   <td class="map"><div class="banner">${g.mapImg}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
   <td class="queue">${g.queue ? html`<b class="q-${g.queue.toLowerCase().replace(/\s+/g, "")}">${g.queue}</b>` : ""}<span>${g.format ?? ""}${g.stack ? html`<span class="stack">${raw(STACK_ICONS[g.stack.n > 1 ? "group" : "solo"])}${g.stack.label}</span>` : ""}</span></td>
-  <td><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${h.counts ? html`<span class="num muted small">${h.counts}</span>` : ""}</div>`)}</div></td>
-  <td><div class="tag-stack">${g.tags}</div></td>
+  <td class="heroes"><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}<span class="goal-inline">${heroGoal(h)}</span></div>`)}</div></td>
+  <td class="goals"><div class="hero-lines">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div></td>
+  <td><div class="tag-stack">${g.tags}${g.cues ? cueStrip(g.cues, g.lessons) : ""}</div></td>
 </tr>`)}</tbody></table>`;
+
+// Goal counts get their own column on desktop, one line per hero lined up
+// with the Heroes column; phones hide it and show the count inline instead.
+const heroGoal = (h) => (h.goal ? goalCount(h.goal) : h.counts ? html`<span class="num muted small">${h.counts}</span>` : "");
+
+// What the review found, in place of a "reviewed" tag: the review's grade
+// icon for each cue that came up, sorted and colored Missed..Automatic
+// (cues that didn't come up are left out), then the lessons it saved.
+const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic" };
+export function cueStrip(cues, lessons = null) {
+  const order = Object.keys(GRADE_LABEL);
+  const came = cues.filter((c) => GRADE_LABEL[c.grade]).sort((a, b) => order.indexOf(a.grade) - order.indexOf(b.grade));
+  const label = came.length ? came.map((c) => `${GRADE_LABEL[c.grade]}: ${c.text}`).join("\n") : "No cues came up";
+  const saved = lessons && [
+    lessons.added && `+${lessons.added} cue${lessons.added > 1 ? "s" : ""}`,
+    lessons.sharpened && `${lessons.sharpened} sharpened`,
+    lessons.goals && `+${lessons.goals} goal${lessons.goals > 1 ? "s" : ""}`,
+  ].filter(Boolean);
+  return html`<div class="outcome"><div class="cstrip" role="img" aria-label="${label}" title="${label}">${came.length
+    ? came.map((c) => html`<span class="cg-${c.grade}">${raw(GRADE_ICONS[c.grade])}</span>`)
+    : html`<span class="faint small">no cues</span>`}</div>${saved?.length ? html`<span class="lesson-note">${saved.join(" · ")}</span>` : ""}</div>`;
+}
 
 // st: the game's replay state (src/data/patches.js); its tag shows only
 // while the game still needs reviewing.
-function statusTags(m, st = null, tz = "UTC") {
+// In the games list a finished review shows its cue strip instead of a
+// "reviewed" tag (strip: true).
+function statusTags(m, st = null, tz = "UTC", { strip = false } = {}) {
   const open = !m.reviewed_at || m.open_gaps > 0;
   return [
     m.source === "owdb" && statusTag("imported", "", "imported", { short: "imported" }),
-    m.reviewed_at && !(m.open_gaps > 0) ? statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : statusTag("to_review", "accent", "to review", { short: "review" }),
+    m.reviewed_at && !(m.open_gaps > 0) ? !strip && statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : statusTag("to_review", "accent", "to review", { short: "review" }),
     m.open_gaps > 0 && statusTag("owes", "bad", `owes ${m.open_gaps} grade${m.open_gaps > 1 ? "s" : ""}`, { short: `owes ${m.open_gaps}` }),
     open && replayTag(st, tz),
   ].filter(Boolean);
@@ -78,8 +104,10 @@ ${rows.length ? html`${gamesTable(rows.map((m) => ({
     mode: ref.name(m.mode_id),
     modeIcon: modeIcon(ref, m.mode_id),
     ...queueCell(ref, m),
-    heroes: m.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts), counts: h.total != null ? `${h.correct}/${h.total}` : null })),
-    tags: statusTags(m, replayState(ctx.game, patches, m), tz),
+    heroes: m.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts), goal: h.total ? { correct: h.correct, total: h.total, target: h.target_pct } : null, counts: h.total != null ? `${h.correct}/${h.total}` : null })),
+    tags: statusTags(m, replayState(ctx.game, patches, m), tz, { strip: true }),
+    cues: m.reviewed_at ? m.grades.map((g) => ({ grade: g.grade, text: cueSentence(g) })) : null,
+    lessons: m.reviewed_at ? { added: m.lesson_counts.new, sharpened: m.lesson_counts.sharpen, goals: m.lesson_counts.goal } : null,
   })))}` : html`<div class="empty">No games here.</div>`}
 ${more && html`<a class="small" href="/profile?f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
   return { body, stat: "newest first" };
