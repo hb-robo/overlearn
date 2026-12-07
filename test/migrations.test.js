@@ -89,3 +89,31 @@ test("matches.ext must be a JSON object", () => {
   assert.throws(() => db.exec(`UPDATE matches SET ext = '[1]' WHERE id = 'x'`));
   assert.throws(() => db.exec(`UPDATE matches SET ext = 'not json' WHERE id = 'x'`));
 });
+
+test("0024 renames Antarctic Peninsula's Labs and Sublevel and keeps links", () => {
+  // A database that ran the old 0010 (Labs, Sublevel) before 0024.
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  for (const f of files.filter((f) => f < "0024")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const ap = mapId("Antarctic Peninsula");
+  db.exec(`
+    UPDATE map_parts SET slug = 'labs', label = 'Labs' WHERE slug = 'drilling-rig';
+    UPDATE map_parts SET slug = 'sublevel', label = 'Sublevel' WHERE slug = 'anomaly';
+    INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
+    INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id)
+      VALUES ('x', 'u', '${ow}', '2026-12-01T00:00:00Z', '${ap}', '${modeId("control")}');
+    INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('mh', 'x', '${heroId("Kiriko")}');
+    INSERT INTO match_hero_parts (match_hero_id, part_id)
+      SELECT 'mh', id FROM map_parts WHERE map_id = '${ap}' AND slug = 'labs';
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text, map_id, part_id)
+      SELECT 'c', 'u', '${ow}', 'On Antarctic Peninsula (Sublevel)', 'T', '${ap}', id FROM map_parts WHERE map_id = '${ap}' AND slug = 'sublevel';
+  `);
+  for (const f of files.filter((f) => f >= "0024")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const labels = db.prepare("SELECT label FROM map_parts WHERE map_id = ? AND slug NOT LIKE 'r_' ORDER BY ordinal").all(ap).map((r) => r.label);
+  assert.deepEqual(labels, ["Icebreaker", "Drilling Rig", "Anomaly"]);
+  const played = db.prepare("SELECT p.label FROM match_hero_parts hp JOIN map_parts p ON p.id = hp.part_id WHERE hp.match_hero_id = 'mh'").get();
+  assert.equal(played.label, "Drilling Rig");
+  const cue = db.prepare("SELECT c.if_text, p.label FROM cues c JOIN map_parts p ON p.id = c.part_id WHERE c.id = 'c'").get();
+  assert.deepEqual({ ...cue }, { if_text: "On Antarctic Peninsula (Anomaly)", label: "Anomaly" });
+});

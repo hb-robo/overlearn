@@ -42,7 +42,7 @@ export default {
       hybrid: ["Attack", "Defense", "OT"],
     },
     byMap: {
-      "Antarctic Peninsula": ["Icebreaker", "Labs", "Sublevel"],
+      "Antarctic Peninsula": ["Icebreaker", "Drilling Rig", "Anomaly"],
       Busan: ["Downtown", "Sanctuary", "MEKA Base"],
       Ilios: ["Lighthouse", "Well", "Ruins"],
       "Lijiang Tower": ["Night Market", "Garden", "Control Center"],
@@ -51,6 +51,12 @@ export default {
       Samoa: ["Downtown", "Beach", "Volcano"],
     },
     rounds: ["R1", "R2", "R3", "R4", "R5", "R6", "R7"],
+    // Parts Blizzard renamed after they were seeded. The id still comes from
+    // the old label, so games and cues that point at the part keep pointing
+    // at it (migration 0024 renames the rows that already exist).
+    formerly: {
+      "Antarctic Peninsula": { "Drilling Rig": "Labs", Anomaly: "Sublevel" },
+    },
   },
   // Largest party the game allows; the quick log caps stack_size with it.
   maxStack: 6,
