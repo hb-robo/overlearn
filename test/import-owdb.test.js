@@ -143,6 +143,28 @@ test("field mapping", () => {
   assert.equal(get("SELECT COUNT(*) AS n FROM matches WHERE legacy_note IS NOT NULL").n, 2);
 });
 
+// A game with its counts and a lesson is reviewed, as of when the lesson card
+// was written. Everything else stays in the review queue.
+test("complete imported games count as reviewed", () => {
+  const old = fixture();
+  const { sql } = buildImport(old, opts);
+  const db = migrate(new URL("../migrations/", import.meta.url));
+  db.exec(sql);
+  const reviewed = () => db.prepare("SELECT played_at, reviewed_at FROM matches WHERE reviewed_at IS NOT NULL").all().map((r) => ({ ...r }));
+  assert.deepEqual(reviewed(), [{ played_at: "2026-11-26T02:30:00Z", reviewed_at: "2026-11-26T02:31:00Z" }]);
+
+  // Migration 0022 does the same for games imported before the importer did.
+  const backfill = readFileSync(new URL("../migrations/0022_reviewed_imports.sql", import.meta.url), "utf8");
+  db.exec("UPDATE matches SET reviewed_at = NULL");
+  db.exec(backfill);
+  assert.deepEqual(reviewed(), [{ played_at: "2026-11-26T02:30:00Z", reviewed_at: "2026-11-26T02:31:00Z" }]);
+
+  // Without its goal counts, the same game still owes a review.
+  db.exec("UPDATE matches SET reviewed_at = NULL; DELETE FROM goal_results WHERE correct = 9");
+  db.exec(backfill);
+  assert.deepEqual(reviewed(), []);
+});
+
 test("unknown hero is an error, not a guess", () => {
   const old = fixture();
   old.exec("INSERT INTO heroes (name, role) VALUES ('Nobody', 'Tank')");

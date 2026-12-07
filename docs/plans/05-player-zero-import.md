@@ -127,7 +127,7 @@ Import order follows foreign keys: user, goals, cues, matches, match children, g
 | `seasons` | (none) | Dropped. `patch_id` stays null until `game_patches` is seeded |
 | `practice_items` | `goals` | title; hero_id to `scope_kind 'hero'`, role to `'group'` + the system role group, neither to `'all'`; success_def, failure_def to success_text, failure_text; goal_pct to target_pct; `status 'active'` |
 | `practice_items.direction`, `short_name` | (none) | Dropped. Direction is display-only in the old code and every "decrease" title already starts "Don't" |
-| `matches` | `matches` | played_on + created_at to `played_at` (below); `game_id` = ow2; `mode_id` from the map; W, L, D to win, loss, draw; `format_id` from format; competitive, stack_size copied; `reviewed_at` null |
+| `matches` | `matches` | played_on + created_at to `played_at` (below); `game_id` = ow2; `mode_id` from the map; W, L, D to win, loss, draw; `format_id` from format; competitive, stack_size copied; `reviewed_at` = when the lesson card was written if the game has a lesson and its goal counts, else null |
 | `matches.main_hero_id`, `focus_item_id` | `match_heroes` | One row, `ordinal 0`, `goal_id` = the mapped item |
 | `matches.focus_correct`, `focus_total`, `focus_note` | `goal_results` | Only when focus_total is set (new rows require counts). A chosen-but-uncounted focus keeps just `match_heroes.goal_id`, and its focus note goes into `legacy_note` |
 | `match_opponents` | `match_others` | `side 'enemy'` |
@@ -146,7 +146,7 @@ Missing stays missing: the import never invents a grade, a check-in or a lesson.
 
 | Gap | Handling |
 | --- | --- |
-| No review in the new sense | `reviewed_at` stays null. The review queue and completeness stats must skip `source = 'owdb'` matches |
+| No review in the new sense | Games with a lesson and goal counts come in reviewed (0022 backfilled earlier imports); the rest keep `reviewed_at` null and stay in the review queue, as do games with open `cue_grade_gaps` |
 | No affect | No `checkins` rows |
 | W/L | Copied; lists never show it |
 | No replay codes, ranks or patches | Left null |
@@ -171,7 +171,7 @@ D1 rejects `BEGIN`/`COMMIT` in a file, so a failed remote run can leave a partia
 - No cue grade gap already has a grade.
 - Per-goal `SUM(correct)` / `SUM(total)` equal the old per-item totals.
 - Games per play day, in your time zone.
-- No imported match is marked reviewed; `PRAGMA foreign_key_check` is clean.
+- Only imported matches with a lesson and goal counts are marked reviewed; `PRAGMA foreign_key_check` is clean.
 
 `test/import-owdb.test.js` runs the whole path on a fixture built from the real legacy migrations, including a second apply that must change no counts.
 
