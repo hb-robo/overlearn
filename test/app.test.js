@@ -1766,3 +1766,14 @@ test("coaching: coach profile in Settings, on the profile and the invite page", 
     assert.doesNotMatch(readFileSync(f, "utf8"), /class="(facts|coachline|how)"/, `${f} builds coach profile markup; use coach-bits.js`);
   }
 });
+
+test("log: Save and review now goes straight to the review; Enter keeps the review-later default first", async () => {
+  const { req } = await signedIn();
+  const page = (await req("/log")).text;
+  assert.ok(page.indexOf("Save, review later") < page.indexOf('name="next" value="review"'), "review later stays the default submit");
+  let r = await req("/log", { method: "POST", form: { ...logForm({ hero: "ana", played_at: "2026-12-03T21:15" }), next: "review" } });
+  assert.equal(r.status, 303);
+  assert.match(r.location, /^\/games\/\w+\/review$/);
+  r = await req("/log", { method: "POST", form: logForm({ hero: "ana", played_at: "2026-12-03T21:20" }) });
+  assert.match(r.location, /^\/log\?saved=/);
+});

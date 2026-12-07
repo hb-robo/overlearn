@@ -114,6 +114,8 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .btn.solid { border: 0; background: var(--accent); color: var(--bg); font-weight: 600; }
 .btn.big { justify-content: center; height: 44px; padding: 0 20px; border: 0; background: var(--accent); color: var(--bg); font: 600 15px var(--sans); }
 .btn.big:hover, .btn.solid:hover, button.primary:hover, .btn.primary:hover { color: var(--bg); filter: brightness(1.08); }
+.btn.big.ghost { border: 1px solid var(--line-2); background: transparent; color: var(--text); font-weight: 500; }
+.btn.big.ghost:hover { color: var(--text); border-color: var(--accent); filter: none; }
 .btn.big .k { font: 13px var(--mono); text-transform: none; opacity: .75; }
 .btn.danger { color: var(--bad); border-color: #6a4039; }
 .btn[disabled], .btn.big[disabled] { opacity: .45; cursor: not-allowed; }
@@ -781,7 +783,6 @@ table.cues td a.stretch { color: var(--text); }
 .lp-v { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .lp-v .side .hint { font-size: 12px; }
 .lp .field { height: 40px; background: var(--bg); }
-.now-d > summary { padding-top: 9px; }
 @media (max-width: 640px) { .lp-row { grid-template-columns: minmax(0, 1fr); } .lp-k { padding-top: 0; } }
 .q-list { display: flex; flex-direction: column; }
 .q-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--line); color: var(--text); text-decoration: none; }
@@ -797,8 +798,17 @@ table.cues td a.stretch { color: var(--text); }
 .q-d > summary::-webkit-details-marker, .ci-d > summary::-webkit-details-marker { display: none; }
 .q-d[open] > summary .btn { display: none; }
 .q-d[open] > summary { min-height: 0; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
-.ci-d + .ci-d { border-top: 1px solid var(--line); }
-.ci-k { width: 84px; font-size: 13px; color: var(--muted); }
+.ci-row { display: flex; flex-direction: column; }
+.ci-row > .ci-d ~ .ci-d { border-top: 1px solid var(--line); }
+/* Desktop: Coming in and Now on one line; an opened one takes the row. */
+@media (min-width: 900px) {
+  .ci-row { flex-direction: row; flex-wrap: wrap; gap: 0 32px; }
+  .ci-row > .ci-d { flex: 1 1 280px; min-width: 0; }
+  .ci-row > .ci-d ~ .ci-d { border-top: 0; }
+  .ci-row > .ci-d[open] { flex-basis: 100%; }
+  .ci-row > .ci-d[open] ~ .ci-d, .ci-row > .ci-d ~ .ci-d[open] { border-top: 1px solid var(--line); }
+}
+.ci-k { width: 76px; font-size: 13px; color: var(--muted); }
 .ci-v { font-weight: 600; }
 .ci-d[open] > summary .linkish { display: none; }
 .ci-body { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 4px 0 12px; }

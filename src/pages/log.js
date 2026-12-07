@@ -143,10 +143,10 @@ ${start && html`<input type="hidden" name="carried" value="${start.valence},${st
 </div>`));
   if (moods) {
     const now = v.now;
-    sections.push(panel("Check-in", html`optional · <a href="/settings#tracking">off in Settings</a>`, html`${comingIn}<details class="ci-d now-d"${now ? raw(" open") : ""}><summary><span class="ci-k">Now</span> <span class="ci-v" data-now-summary>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span><span class="linkish">Add</span></summary><div class="row" style="align-items:flex-start;gap:24px;margin-top:10px" data-now${start ? raw(` data-start="${start.valence},${start.arousal}"`) : ""}>
+    sections.push(panel("Check-in", html`optional · <a href="/settings#tracking">off in Settings</a>`, html`<div class="ci-row">${comingIn}<details class="ci-d now-d"${now ? raw(" open") : ""}><summary><span class="ci-k">Now</span> <span class="ci-v" data-now-summary>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span><span class="linkish">Add</span></summary><div class="row" style="align-items:flex-start;gap:24px;margin-top:10px" data-now${start ? raw(` data-start="${start.valence},${start.arousal}"`) : ""}>
   ${moodGrid({ name: "now", value: now, was: start, label: "How you feel now" })}
   <div style="flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:14px">
-    <div style="display:flex;flex-direction:column;gap:2px"><span class="tiny muted">After this game</span><span style="font-size:16px;font-weight:600" data-now-text>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span></div>
+    <span hidden data-now-text>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span>
     ${start && html`<div class="row tiny muted" style="gap:8px"><span style="width:14px;height:14px;border:2px solid var(--accent);border-radius:3px"></span>your state coming in</div>`}
     <div style="display:flex;flex-direction:column;gap:8px" data-spike${isSpike(start, now) ? "" : raw(" data-spike-hidden")}>
       <span class="small" id="ctrl-l">That's a big drop from how you came in. What pushed it?</span>
@@ -154,7 +154,7 @@ ${start && html`<input type="hidden" name="carried" value="${start.valence},${st
     </div>
     <span class="tiny faint">Tap a selected square again to clear it.</span>
   </div>
-</div></details>`));
+</div></details></div>`));
   }
   // The first log asks once whether to track win/loss; the answer becomes
   // the setting. Without JavaScript both seg rows show.
@@ -182,6 +182,7 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 </div>
 <div class="row" style="gap:14px">
   <button class="btn big">${editing ? "Save changes" : "Save, review later"}</button>
+  ${!editing && html`<button class="btn big ghost" name="next" value="review">Save and review now</button>`}
   ${editing && html`<a class="btn" href="${leave}">Cancel</a>`}
 </div>
 <p class="hint jsonly">↑ ↓ move · Enter or Tab picks · Esc closes. Shorthand, initials and loose spelling all match.</p>
@@ -338,6 +339,8 @@ export async function save(ctx) {
       .bind(ctx.user.track_results, answered ? nowIso() : null, ctx.user.id)
       .run();
   }
+  // Reviewing right away (replay open, game fresh) skips the log's landing.
+  if (f.get("next") === "review") return redirect(`/games/${id}/review`);
   return redirect(`/log?saved=${id}`);
 }
 
