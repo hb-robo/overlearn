@@ -10,7 +10,7 @@ import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, fromLocalInput, toLocalInput } from "../lib/time.js";
 import { confirmPatch, deletePatch, getPatch, listPatches, nextWipe, savePatch } from "../data/patches.js";
-import { errorBox, page, whenCell } from "./layout.js";
+import { errorBox, page, statusTag, whenCell } from "./layout.js";
 import { refTabs } from "./reference.js";
 
 const DAY = 86400000;
@@ -33,9 +33,10 @@ export function replayLine(st, tz, { hasCode = false, newer = 0 } = {}) {
 // A status tag for games still to review: wiped, or a wipe within a week.
 export function replayTag(st, tz, nowMs = Date.now()) {
   if (!st) return "";
-  if (st.state === "wiped") return html`<span class="tag" title="A patch wiped this replay">replay wiped</span>`;
+  if (st.state === "wiped") return statusTag("wiped", "", "replay wiped", { short: "wiped", title: "A patch wiped this replay" });
   if (st.state === "due" && Date.parse(st.at) - nowMs < 7 * DAY) {
-    return html`<span class="tag late" title="${replayLine(st, tz)}">review by ${fmtDate(st.at, tz).replace(/ \d{4}$/, "")}</span>`;
+    const day = fmtDate(st.at, tz).replace(/ \d{4}$/, "");
+    return statusTag("due", "late", `review by ${day}`, { short: `by ${day}`, title: replayLine(st, tz) });
   }
   return "";
 }

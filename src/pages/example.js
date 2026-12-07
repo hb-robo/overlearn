@@ -4,7 +4,7 @@
 import { html } from "../lib/html.js";
 import { cuesTable } from "./cues.js";
 import { gamesTable } from "./games.js";
-import { heroFace, mapImage, modeIcon, page } from "./layout.js";
+import { heroFace, mapImage, modeIcon, page, statusTag } from "./layout.js";
 import { stackName } from "./log.js";
 import { banner, tabNav } from "./profile.js";
 import { goalsTable } from "./goal-bits.js";
@@ -50,7 +50,7 @@ function games(ref) {
     mapImg: mapImage(ref, ref.maps.find((x) => x.name === map)?.id),
     mode,
     heroes: heroes.map(([h, parts, counts]) => ({ face: face(ref, h), parts: parts.map((p) => html` <span class="ptag">${p}</span>`), counts })),
-    tags: [status === "review" ? html`<span class="tag accent">to review</span>` : html`<span class="tag good">reviewed</span>`],
+    tags: [status === "review" ? statusTag("to_review", "accent", "to review", { short: "review" }) : statusTag("reviewed", "good", "reviewed", { short: "reviewed" })],
   })));
 }
 

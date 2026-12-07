@@ -89,7 +89,8 @@ export async function getMatch(db, userId, id) {
     db
       .prepare(
         `SELECT l.*, c.if_text, c.then_text, g.title AS goal_title, g.scope_ref AS goal_hero, g.status AS goal_status
-         FROM lessons l LEFT JOIN cues c ON c.id = l.cue_id LEFT JOIN goals g ON g.id = l.goal_id WHERE l.match_id = ?`,
+         FROM lessons l LEFT JOIN cues c ON c.id = l.cue_id LEFT JOIN goals g ON g.id = l.goal_id WHERE l.match_id = ?
+         ORDER BY l.created_at, l.id`,
       )
       .bind(id),
   ]);
@@ -98,7 +99,7 @@ export async function getMatch(db, userId, id) {
   m.others = others.results;
   m.grades = grades.results;
   m.gaps = gaps.results;
-  m.lesson = lesson.results[0] ?? null;
+  m.lessons = lesson.results;
   return m;
 }
 
@@ -194,7 +195,9 @@ export async function surfacedCues(db, ref, m) {
     .prepare("SELECT * FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'suggested' ORDER BY created_at")
     .bind(m.user_id, m.game_id)
     .all();
-  return results.filter((c) => (c.state === "learning" || !c.due_at || c.due_at <= m.played_at) && scopeMatches(ref, c, m));
+  // A cue this game's review wrote isn't graded on the game it came from.
+  const made = new Set((m.lessons ?? []).filter((l) => l.kind === "new").map((l) => l.cue_id));
+  return results.filter((c) => !made.has(c.id) && (c.state === "learning" || !c.due_at || c.due_at <= m.played_at) && scopeMatches(ref, c, m));
 }
 
 // Does a cue's scope (me / ally / enemy / map / part) fit a match? m needs
@@ -306,11 +309,11 @@ export function reviewGaps(m, surfaced, grades, lesson) {
 }
 
 // Save a self VOD review in one batch: replay code, goal counts, cue grades,
-// the lesson (an existing cue, a new cue, or a sharpened one) and
-// reviewed_at. Then replay the schedule of every cue whose grades changed.
+// a lesson to add (a new cue, a sharpened one, or a hero goal; a review
+// can add several, one save at a time) and reviewed_at. Then replay the schedule of every cue whose grades changed.
 //   goals:   [{ match_hero_id, goal_id, correct, total, note }]
 //   grades:  { cueId: grade | "" }
-//   lesson:  null | { kind: "new", cue: {...new cue fields} }
+//   lesson:  { kind: "new", cue: {...new cue fields} }
 //                 | { kind: "sharpen", cue_id, then_text }
 //                 | { kind: "goal", goal: { scope_ref, title, status } }
 //                 | { kind: "keep" }
@@ -367,20 +370,19 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
         .bind(lessonCueId, m.user_id, m.user_id, m.game_id, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref),
       db
         .prepare(
-          `INSERT INTO lessons (id, match_id, cue_id, kind) VALUES (?, ?, ?, 'new')
-           ON CONFLICT (match_id) DO UPDATE SET cue_id = excluded.cue_id, goal_id = NULL, kind = 'new', before_if = NULL, before_then = NULL`,
+          "INSERT INTO lessons (id, match_id, cue_id, kind) VALUES (?, ?, ?, 'new')",
         )
         .bind(ulid(), m.id, lessonCueId),
     );
   } else if (lesson?.kind === "sharpen") {
-    // Keep the old wording on the lesson, then rewrite the cue.
+    // Keep the old wording on the lesson, then rewrite the cue. A cue that
+    // is already this game's lesson (made or sharpened here) keeps its row.
     stmts.push(
       db
         .prepare(
           `INSERT INTO lessons (id, match_id, cue_id, kind, before_if, before_then)
            SELECT ?1, ?2, c.id, 'sharpen', c.if_text, c.then_text FROM cues c WHERE c.id = ?3
-           ON CONFLICT (match_id) DO UPDATE SET cue_id = excluded.cue_id, goal_id = NULL, kind = 'sharpen',
-             before_if = excluded.before_if, before_then = excluded.before_then`,
+           ON CONFLICT (match_id, cue_id) DO NOTHING`,
         )
         .bind(ulid(), m.id, lesson.cue_id),
       db.prepare("UPDATE cues SET then_text = ?, updated_at = ? WHERE id = ?").bind(lesson.then_text, now, lesson.cue_id),
@@ -399,13 +401,10 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
         .bind(goalId, m.user_id, m.game_id, g.scope_ref, g.title, g.status),
       db
         .prepare(
-          `INSERT INTO lessons (id, match_id, goal_id, kind) VALUES (?, ?, ?, 'goal')
-           ON CONFLICT (match_id) DO UPDATE SET goal_id = excluded.goal_id, cue_id = NULL, kind = 'goal', before_if = NULL, before_then = NULL`,
+          "INSERT INTO lessons (id, match_id, goal_id, kind) VALUES (?, ?, ?, 'goal')",
         )
         .bind(ulid(), m.id, goalId),
     );
-  } else if (lesson === null) {
-    stmts.push(db.prepare("DELETE FROM lessons WHERE match_id = ?").bind(m.id));
   }
   stmts.push(
     db
@@ -484,7 +483,7 @@ export async function reviewQueue(db, ref, userId, gameId, limit = 12) {
       m,
       goalsDone: m.heroes.every((h) => !h.goal_id || h.total > 0),
       cuesDone: surfaced.every((c) => graded.has(c.id)) && m.gaps.every((g) => g.closed),
-      lessonDone: !!m.lesson,
+      lessonDone: m.lessons.length > 0,
     });
   }
   return { items, total: count[0]?.n ?? 0 };

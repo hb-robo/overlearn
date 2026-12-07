@@ -196,6 +196,24 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.match(r.text, /to review/);
   assert.doesNotMatch(r.text, /\b(win|loss)\b/i);
 
+  // Edit game from the review: it saves what's typed so far, opens the
+  // edit form, and saving or cancelling there comes back to the review.
+  r = await req(`/games/${gameId}/review`);
+  assert.match(r.text, /<button class="btn" form="rv-form" name="action" value="edit">Edit game<\/button>/);
+  r = await req(`/games/${gameId}/review`, { method: "POST", form: { action: "edit", replay_code: "ab12cd" } });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(r.location, `/games/${gameId}/edit?back=review`);
+  assert.equal(db.prepare("SELECT replay_code FROM matches WHERE id = ?").get(gameId).replay_code, "AB12CD", "the review's typing is kept");
+  r = await req(`/games/${gameId}/edit?back=review`);
+  assert.match(r.text, new RegExp(`action="/games/${gameId}/edit\\?back=review"`));
+  assert.match(r.text, new RegExp(`<a class="btn" href="/games/${gameId}/review">Cancel</a>`));
+  r = await req(`/games/${gameId}/edit?back=review`, { method: "POST", form: logForm() });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(r.location, `/games/${gameId}/review?edited=1`);
+  r = await req(`/games/${gameId}/review?edited=1`);
+  assert.match(r.text, /Game updated\./);
+  db.prepare("UPDATE matches SET replay_code = NULL WHERE id = ?").run(gameId);
+
   // Review: the Wuyang-vs-Orisa cue surfaces, the tilt shows, nothing is done yet.
   r = await req(`/games/${gameId}/review`);
   assert.match(r.text, /As Wuyang, vs\. Orisa, Wait it out\./);
@@ -228,29 +246,47 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   const cue = db.prepare("SELECT * FROM cues WHERE id = ?").get(cueId);
   assert.equal(cue.automatic_streak, 1);
 
-  // Sharpen the graded cue instead: the old wording stays on the lesson.
+  // A second lesson: sharpen the graded cue. The old wording stays on the
+  // lesson, and the first lesson is kept.
   r = await req(`/games/${gameId}/review`, {
     method: "POST",
     form: { ...base, [`g_${cueId}`]: "automatic", lesson_mode: "sharpen", sharpen_cue: cueId, sharpen_then: "wait out javelin behind hard cover", action: "finish" },
   });
   assert.equal(r.status, 303);
-  const sharp = db.prepare("SELECT kind, before_then FROM lessons").get();
+  const sharp = db.prepare("SELECT kind, before_then FROM lessons WHERE kind = 'sharpen'").get();
   assert.deepEqual({ ...sharp }, { kind: "sharpen", before_then: "Wait it out" });
   assert.equal(db.prepare("SELECT then_text FROM cues WHERE id = ?").get(cueId).then_text, "wait out javelin behind hard cover");
 
-  // The Kiriko cue from the first lesson now surfaces here too.
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM lessons WHERE match_id = ?").get(gameId).n, 2);
+
+  // The Kiriko cue this review wrote isn't asked for a grade on its own game.
   const kiriCue = db.prepare("SELECT id FROM cues WHERE enemy_ref = ?").get(heroId("Kiriko")).id;
-  // A hero-only lesson has no trigger, so it becomes a goal for that hero,
-  // queued behind the all-heroes goal Wuyang plays under now.
+  r = await req(`/games/${gameId}/review`);
+  assert.doesNotMatch(r.text, new RegExp(`name="g_${kiriCue}"`));
+  assert.match(r.text, /Add another lesson/);
+
+  // Save lesson with nothing written says so; a third lesson, a hero-only
+  // one, has no trigger, so it becomes a goal for that hero, has no trigger, so it becomes a goal for that hero,
+  // queued behind the all-heroes goal Wuyang plays under now. "Save lesson"
+  // comes back to the review with the builder open for another.
+  r = await req(`/games/${gameId}/review`, { method: "POST", form: { ...base, [`g_${cueId}`]: "automatic", action: "lesson" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /Write the lesson&#39;s then first/);
   r = await req(`/games/${gameId}/review`, {
     method: "POST",
-    form: { ...base, [`g_${cueId}`]: "automatic", [`g_${kiriCue}`]: "not_seen", if_me: heroId("Wuyang"), then: "roll to cover, never into open ground.", action: "finish" },
+    form: { ...base, [`g_${cueId}`]: "automatic", if_me: heroId("Wuyang"), then: "roll to cover, never into open ground.", action: "lesson" },
   });
-  assert.equal(r.location, `/profile?f=to_review&reviewed=${gameId}`);
+  assert.equal(r.location, `/games/${gameId}/review?lesson=1#lessons`);
+  r = await req(`/games/${gameId}/review?lesson=1`);
+  assert.match(r.text, /<section class="rv-sec" id="lessons">/);
+  assert.match(r.text, /<details open/);
+  assert.equal((r.text.match(/class="lesson-now"/g) ?? []).length, 3);
   const asGoal = db.prepare("SELECT l.kind, l.cue_id, g.scope_kind, g.scope_ref, g.title, g.status FROM lessons l JOIN goals g ON g.id = l.goal_id").get();
   assert.deepEqual({ ...asGoal }, { kind: "goal", cue_id: null, scope_kind: "hero", scope_ref: heroId("Wuyang"), title: "Roll to cover, never into open ground", status: "queued" });
   r = await req(`/games/${gameId}`);
   assert.match(r.text, /new goal · queued/);
+  assert.match(r.text, /new cue/);
+  assert.match(r.text, /sharpened cue/);
   assert.match(r.text, /Add success and failure criteria/);
 
   // Editing keeps goal counts with their hero.
@@ -489,7 +525,7 @@ test("imported games follow the same review rules", async () => {
   const map = db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
   db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
   let r = await req("/profile?f=to_review");
-  assert.match(r.text, /<div class="tag-stack"><span class="tag">imported<\/span><span class="tag accent">to review<\/span><span class="tag" title="A patch wiped this replay">replay wiped<\/span><\/div>/, "seeded patches wiped its replay long ago");
+  assert.match(r.text, /<div class="tag-stack"><span class="tag st" title="imported"><svg[^>]*>.*?<\/svg><span class="st-l">imported<\/span><span class="st-s" aria-hidden="true">imported<\/span><\/span><span class="tag st accent" title="to review"><svg[^>]*>.*?<\/svg><span class="st-l">to review<\/span><span class="st-s" aria-hidden="true">review<\/span><\/span><span class="tag st" title="A patch wiped this replay"><svg[^>]*>.*?<\/svg><span class="st-l">replay wiped<\/span><span class="st-s" aria-hidden="true">wiped<\/span><\/span><\/div>/, "seeded patches wiped its replay long ago");
   r = await req("/log");
   assert.match(r.text, /<b>Busan<\/b>[\s\S]*?· imported/, "incomplete imported games sit in the review queue too");
 });
@@ -922,7 +958,7 @@ test("a coming wipe shows over the review queue and on games to review", async (
   assert.doesNotMatch(r.text, /review by /, "queue rows tag only wiped replays; the notice gives the date once");
   r = await req("/profile?f=to_review");
   assert.match(r.text, /1 game to review is still watchable/);
-  assert.match(r.text, /<span class="tag late" title="[^"]+">review by /, "the games list tags each live game");
+  assert.match(r.text, /<span class="tag st late" title="[^"]+"><svg[^>]*>.*?<\/svg><span class="st-l">review by \d+ \w+<\/span><span class="st-s" aria-hidden="true">by \d+ \w+<\/span>/, "the games list tags each live game");
   r = await req(`/games/${fresh}/review`);
   assert.match(r.text, /Review by [^<]+, when Season 6 is expected to wipe replays\./);
   r = await req(`/games/${old}/review`);
@@ -987,9 +1023,9 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   // named on hover; the log form's map tile and hero row portrait.
   s.db.prepare("INSERT INTO match_others (id, match_id, side, hero_id) VALUES ('MO1', '01JIMPORTED000000000000000', 'enemy', (SELECT id FROM heroes WHERE slug = 'winston'))").run();
   r = await s.req("/games/01JIMPORTED000000000000000/review");
-  assert.match(r.text, /<h1 class="sm rv-map"><span class="mapthumb lg" aria-hidden="true"><img src="\/media\/maps\/busan"/);
+  assert.match(r.text, /<h1><span class="rv-map"><span class="mapthumb lg" aria-hidden="true"><img src="\/media\/maps\/busan"/);
   assert.match(r.text, /<span class="tok"><span class="portrait sm" data-i="A"[^>]*><img src="\/media\/heroes\/ana"[^>]*><\/span>Ana<\/span>/);
-  assert.match(r.text, /Against <span class="faces"><span title="Winston" role="img" aria-label="Winston"><span class="portrait sm" data-i="W"/);
+  assert.match(r.text, /<dt>Against<\/dt><dd class="rv-line"><span class="faces"><span title="Winston" role="img" aria-label="Winston"><span class="portrait sm" data-i="W"/);
   assert.match(r.text, /<input type="radio" name="if_enemy" value="[^"]+"[^>]*><span class="portrait xs" data-i="W"/);
   r = await s.req("/games/01JIMPORTED000000000000000/edit");
   assert.match(r.text, /<span class="pic-slot" data-map-thumb><span class="mapthumb lg" aria-hidden="true"><img src="\/media\/maps\/busan"/);

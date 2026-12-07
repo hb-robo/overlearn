@@ -18,6 +18,17 @@ export const GRADE_ICONS = {
   not_seen: gi('<path d="M4 8h8"/>'),
 };
 
+// Status tags on games (games list, game page): icon plus label; phones
+// show the icon (and a short value where there is one).
+export const STATUS_ICONS = {
+  imported: gi('<path d="M8 2.2v7.2M5 6.6l3 3 3-3"/><path d="M2.6 10.4v3h10.8v-3"/>'),
+  to_review: gi('<circle cx="8" cy="8" r="6"/><path d="M6.8 5.8v4.4L10.2 8Z" fill="currentColor"/>'),
+  reviewed: GRADE_ICONS.applied,
+  owes: gi('<path d="M8 2.4 14.2 13H1.8Z"/><path d="M8 6.6v2.8M8 11.1v.1"/>'),
+  due: GRADE_ICONS.late,
+  wiped: gi('<circle cx="8" cy="8" r="6"/><path d="M3.8 12.2l8.4-8.4"/>'),
+};
+
 // Group size: one figure for solo, two overlapping for a group (the count
 // sits beside it). Drawn for Overlearn; the game has no public asset.
 export const STACK_ICONS = {

@@ -5,7 +5,7 @@ import { deleteMatch, FILTERS, getMatch, listMatches } from "../data/matches.js"
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replayState } from "../data/patches.js";
 import { replayLine, replayTag, wipeNotice } from "./patches.js";
 import { cueSentence, gradeTag, lessonSummary } from "./cue-bits.js";
-import { heroFace, mapImage, meter, modeIcon, page, partTags } from "./layout.js";
+import { heroFace, mapImage, meter, modeIcon, page, partTags, statusTag } from "./layout.js";
 import { STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
 
@@ -31,9 +31,9 @@ export const gamesTable = (rows) => html`<table class="games">
 function statusTags(m, st = null, tz = "UTC") {
   const open = !m.reviewed_at || m.open_gaps > 0;
   return [
-    m.source === "owdb" && html`<span class="tag">imported</span>`,
-    m.reviewed_at && !(m.open_gaps > 0) ? html`<span class="tag good">reviewed</span>` : html`<span class="tag accent">to review</span>`,
-    m.open_gaps > 0 && html`<span class="tag bad">owes ${m.open_gaps} grade${m.open_gaps > 1 ? "s" : ""}</span>`,
+    m.source === "owdb" && statusTag("imported", "", "imported", { short: "imported" }),
+    m.reviewed_at && !(m.open_gaps > 0) ? statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : statusTag("to_review", "accent", "to review", { short: "review" }),
+    m.open_gaps > 0 && statusTag("owes", "bad", `owes ${m.open_gaps} grade${m.open_gaps > 1 ? "s" : ""}`, { short: `owes ${m.open_gaps}` }),
     open && replayTag(st, tz),
   ].filter(Boolean);
 }
@@ -46,7 +46,7 @@ export const queueCell = (ref, m) => ({
   stack: m.stack_size ? { n: m.stack_size, label: stackName(m.stack_size) } : null,
 });
 
-const queueLine = (ref, m) => {
+export const queueLine = (ref, m) => {
   const q = queueCell(ref, m).queue;
   const rest = [m.format_id ? ref.name(m.format_id) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ");
   return q ? html`<b class="q-${q.toLowerCase().replace(/\s+/g, "")}">${q}</b>${rest ? ` · ${rest}` : ""}` : rest;
@@ -129,8 +129,8 @@ export async function show(ctx) {
   ${m.gaps.filter((g) => !g.closed).map((g) => html`<div class="cue-row"><span class="cue-text">${cueSentence(g)}</span><div><span class="tag bad">owed</span></div></div>`)}` : html`<span class="small faint">No cues graded.</span>`}
 </section>
 <section class="panel">
-  <div class="panel-h"><span class="num-tag">C</span><h2>Lesson</h2></div>
-  ${m.lesson ? lessonSummary(ref, m.lesson) : html`<span class="small faint">None yet.</span>`}
+  <div class="panel-h"><span class="num-tag">C</span><h2>Lessons</h2></div>
+  ${m.lessons.length ? html`<div class="lessons">${m.lessons.map((l) => lessonSummary(ref, l))}</div>` : html`<span class="small faint">None yet.</span>`}
 </section>
 ${m.legacy_note && html`<section class="panel"><h2>Old tracker note</h2><div class="note">${m.legacy_note}</div></section>`}
 ${ctx.signedIn && html`<form method="post" action="/games/${m.id}/delete" class="row"><button class="btn danger">Delete this game</button>

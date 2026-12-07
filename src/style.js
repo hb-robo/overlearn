@@ -147,6 +147,9 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .tag.bad { color: var(--bad); background: rgba(229,138,123,.12); }
 .tag.late { color: var(--late); background: rgba(201,165,138,.12); }
 .tag.info { color: var(--accent-2); background: var(--accent-2-soft); }
+.tag.st { display: inline-flex; align-items: center; gap: 5px; }
+.tag.st .gi { width: 13px; height: 13px; }
+.tag.st .st-s { display: none; }
 
 /* mood grid */
 .mood { display: grid; grid-template-columns: auto auto; column-gap: 8px; row-gap: 6px; align-items: center; }
@@ -198,6 +201,9 @@ details > summary::-webkit-details-marker { display: none; }
 .chipsel input { position: absolute; opacity: 0; pointer-events: none; }
 .chipsel label:has(input:checked) { background: var(--accent-2-soft); border-color: var(--accent-2); color: var(--text); }
 .builder { display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--panel); border-radius: 6px; }
+.lessons { display: flex; flex-direction: column; background: var(--panel); border-radius: 8px; }
+.lessons > .lesson-now { background: none; border-radius: 0; }
+.lessons > .lesson-now + .lesson-now { border-top: 1px solid var(--line); }
 .lesson-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; background: var(--panel); border-radius: 6px; }
 .was { font-size: 13px; color: var(--muted); text-decoration: line-through; }
 .pick { display: flex; flex-direction: column; gap: 6px; }
@@ -512,6 +518,7 @@ table.games td { padding-top: 12px; padding-bottom: 12px; line-height: 1.35; }
 /* goal page: games at or above the target read green, with a check */
 table.goal-games tr.met .num { color: var(--good); }
 table.goal-games tr.met .meter i { background: var(--good); }
+table.goal-games td.gcount { white-space: nowrap; min-width: 150px; }
 .met-k { color: var(--good); margin-right: 6px; vertical-align: -2px; }
 .met-k .gi { width: 14px; height: 14px; }
 /* dates in every table: day over weekday + time (whenCell, gamesTable) */
@@ -569,20 +576,29 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
 .lobby > span { display: inline-flex; align-items: center; gap: 8px; }
 .hero-face { display: inline-flex; align-items: center; gap: 8px; }
 .hero-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+/* Phones: rows of information. The banner keeps its desktop width with
+   the status icons beside it; date, queue and heroes each get a row. */
 @media (max-width: 600px) {
   table.games thead { display: none; }
   table.games tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
   table.games tr:last-child { border-bottom: 0; }
   table.games td { border: 0; padding: 0; }
-  table.games td.map { grid-column: 1 / -1; grid-row: 1; width: auto; padding: 0; }
-  table.games .banner { width: 100%; }
-  table.games td.when { grid-column: 1; grid-row: 2; display: flex; gap: 8px; align-items: baseline; }
+  table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
+  table.games .banner { width: 100%; height: 52px; }
+  table.games td:nth-child(5) { grid-column: 2; grid-row: 1; align-self: start; }
+  table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+  table.games .tag-stack { gap: 6px; flex-wrap: nowrap; }
+  table.games .tag.st { height: 52px; min-width: 52px; padding: 0 6px; flex-direction: column; justify-content: center; gap: 3px; border-radius: 4px; line-height: 1.1; }
+  table.games .tag.st .gi { width: 20px; height: 20px; }
+  table.games .tag.st .st-s { font-size: 11px; }
+  table.games .tag.st .st-s { display: inline; }
+  table.games .tag.st .st-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  table.games td.when { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 8px; align-items: baseline; }
   table.games td.when span { margin-top: 0; }
-  table.games td.queue { grid-column: 1; grid-row: 3; width: auto; }
+  table.games td.queue { grid-column: 1 / -1; grid-row: 3; width: auto; }
   table.games td.queue b { display: inline; margin-right: 8px; }
   table.games td.queue > span { display: inline-flex; }
-  table.games td:nth-child(4) { grid-column: 1; grid-row: 4; }
-  table.games td:nth-child(5) { grid-column: 2; grid-row: 2 / span 3; }
+  table.games td:nth-child(4) { grid-column: 1 / -1; grid-row: 4; }
 }
 .hero-lines { display: flex; flex-direction: column; gap: 6px; }
 .hero-lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
@@ -657,10 +673,12 @@ table.cues td a.stretch { color: var(--text); }
 .q-sub .todo .box::before { width: 9px; height: 9px; }
 /* review as rows (mockup C) */
 form.review { display: flex; flex-direction: column; gap: 18px; }
-.rv-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
-.rv-code { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
-.rv-code input { width: 130px; height: 38px; }
-.rv-codebox { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 360px; text-align: right; }
+/* Review header facts: one label column, values on a line each. */
+dl.rv-facts { grid-template-columns: 64px minmax(0, 1fr); gap: 10px 16px; align-items: start; }
+dl.rv-facts dt { line-height: 28px; }
+dl.rv-facts dt.rv-tall { padding-top: 4px; }
+dl.rv-facts .rv-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 28px; }
+dl.rv-facts input { width: 130px; height: 36px; }
 .rv-due { color: var(--late); }
 .rv-cols { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
 .rv-main { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }

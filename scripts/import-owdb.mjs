@@ -145,8 +145,9 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
     }, null);
   }
 
-  // A card written from a game is that game's lesson. lessons allows one per
-  // match, so the first map or matchup card wins (general ones never counted).
+  // A card written from a game is that game's lesson. The old tracker had
+  // one per match, so the first map or matchup card wins (general ones never
+  // counted).
   const lessonFor = new Map();
   for (const c of cards) {
     if (c.source_match_id === null || c.kind === "general" || lessonFor.has(c.source_match_id)) continue;
