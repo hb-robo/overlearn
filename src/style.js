@@ -610,7 +610,7 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
 .hero-lines .num { margin-left: 2px; }
 .tag-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .goal-inline { display: none; }
-table.games td.goals { white-space: nowrap; width: 1%; }
+table.games td.goals, table.games th.goals { white-space: nowrap; width: 1%; }
 table.games .hero-lines > div { min-height: 32px; }
 table.games td.goals .gcount { margin-left: 0; }
 .gcount { display: inline-flex; flex-direction: column; gap: 3px; margin-left: 4px; font-size: 13px; color: var(--muted); }

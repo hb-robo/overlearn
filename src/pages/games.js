@@ -6,8 +6,9 @@ import { listPatches, liveToReviewCount, newerGames, nextWipe, replayState } fro
 import { replayLine, replayTag, wipeNotice } from "./patches.js";
 import { cueSentence, gradeTag, lessonSummary } from "./cue-bits.js";
 import { heroFace, mapImage, meter, modeIcon, page, partTags, statusTag } from "./layout.js";
-import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
+import { STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
+import { goalCount } from "./goal-bits.js";
 
 const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes cue grades", reviewed: "Reviewed", imported: "Imported" };
 
@@ -17,7 +18,7 @@ const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes c
 // game (/app.js); the date is the real link. Also used by the example
 // profile, whose rows have no href.
 export const gamesTable = (rows) => html`<table class="games">
-<thead><tr><th>Played</th><th>Map</th><th>Queue</th><th>Heroes</th><th>Goal</th><th>Status</th></tr></thead>
+<thead><tr><th>Played</th><th>Map</th><th>Queue</th><th>Heroes</th><th class="goals">Goal counts</th><th>Status</th></tr></thead>
 <tbody>${rows.map((g) => html`<tr${g.href ? raw(' class="rowlink"') : ""}>
   <td class="when">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span></td>
   <td class="map"><div class="banner">${g.mapImg}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
@@ -30,15 +31,6 @@ export const gamesTable = (rows) => html`<table class="games">
 // Goal counts get their own column on desktop, one line per hero lined up
 // with the Heroes column; phones hide it and show the count inline instead.
 const heroGoal = (h) => (h.goal ? goalCount(h.goal) : h.counts ? html`<span class="num muted small">${h.counts}</span>` : "");
-
-// A hero's goal count against the goal's target: green with a check when
-// the game reached it, plain when it didn't, and a thin meter with the
-// target tick under the numbers.
-export function goalCount({ correct, total, target }) {
-  const p = total ? Math.round((100 * correct) / total) : 0;
-  const hit = target != null && p >= target;
-  return html`<span class="gcount${hit ? " hit" : ""}" title="${correct} of ${total} (${p}%)${target != null ? ` · target ${target}%` : ""}"><span class="num">${hit ? raw(GRADE_ICONS.applied) : ""}${correct}/${total}</span><span class="gmeter"><i style="width:${p}%"></i>${target != null ? html`<b style="left:${target}%"></b>` : ""}</span></span>`;
-}
 
 // What the review found, in place of a "reviewed" tag: one square per cue
 // that came up, sorted and colored Missed..Automatic; cues that
