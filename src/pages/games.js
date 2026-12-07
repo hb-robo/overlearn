@@ -129,8 +129,8 @@ export async function show(ctx) {
   ${m.gaps.filter((g) => !g.closed).map((g) => html`<div class="cue-row"><span class="cue-text">${cueSentence(g)}</span><div><span class="tag bad">owed</span></div></div>`)}` : html`<span class="small faint">No cues graded.</span>`}
 </section>
 <section class="panel">
-  <div class="panel-h"><span class="num-tag">C</span><h2>Lesson</h2></div>
-  ${m.lesson ? lessonSummary(ref, m.lesson) : html`<span class="small faint">None yet.</span>`}
+  <div class="panel-h"><span class="num-tag">C</span><h2>Lessons</h2></div>
+  ${m.lessons.length ? html`<div class="lessons">${m.lessons.map((l) => lessonSummary(ref, l))}</div>` : html`<span class="small faint">None yet.</span>`}
 </section>
 ${m.legacy_note && html`<section class="panel"><h2>Old tracker note</h2><div class="note">${m.legacy_note}</div></section>`}
 ${ctx.signedIn && html`<form method="post" action="/games/${m.id}/delete" class="row"><button class="btn danger">Delete this game</button>

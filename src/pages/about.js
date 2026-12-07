@@ -105,7 +105,7 @@ const refList = (keys) => html`<ol class="refs">${keys.map((k) => {
 const STEPS = [
   ["Before you queue", "Pick one thing to practice", "Something you'd be able to spot in a replay, like getting to cover before you reload. Not “win” or “play better”, just one thing you can count."],
   ["After the game", "Jot it down", "Map, heroes, who you played with and against, and how you're feeling if you want to note it. Results stay optional and off unless you turn them on."],
-  ["Watching the replay", "Count it, keep one lesson", "See how often you did the thing. Then save one lesson as a small if-then reminder for the next time that moment comes up."],
+  ["Watching the replay", "Count it, keep a lesson", "See how often you did the thing. Then save a lesson as a small if-then reminder for the next time that moment comes up."],
 ];
 
 const TOPICS = [
@@ -281,7 +281,7 @@ const SECTIONS = [
 <h3>In Overlearn</h3>
 <p>Every lesson from a review becomes a cue with an <b>if</b> and a <b>then</b>. The if is scoped to the context that makes it true (you, a map, a part of a map, an ally, an enemy), so the cue only comes up for grading in games where that context was present. If a lesson has no trigger the game hands you (for example, "on this hero, track the enemy's cooldown"), it is saved as a goal instead, because there is nothing to react to.</p>
 <h3>Limits</h3>
-<p>Most of this research uses simple, one-off goals. A fast game has many triggers at once, so the method relies on keeping the active list short (one lesson per game) and on narrowing a cue when it fires in the wrong places.</p>`,
+<p>Most of this research uses simple, one-off goals. A fast game has many triggers at once, so the method relies on keeping the active list short (a lesson or two per game, not a list of everything that went wrong) and on narrowing a cue when it fires in the wrong places.</p>`,
     refs: ["gollwitzer1999", "gollwitzer2006", "achtziger2008"],
   },
   {
@@ -327,7 +327,7 @@ const SECTIONS = [
 <p>After-action reviews come from military and aviation training. A meta-analysis of debriefs across settings found that teams and individuals who debriefed improved by about 20 to 25 percent on average over those who didn't, and that debriefs with a clear structure and focus worked better than open-ended ones (${cite("tannenbaum2013", "Tannenbaum & Cerasoli, 2013")}).</p>
 <p>Order matters in self-assessment. When people see a number before making a judgment, the number pulls the judgment toward it, even when it is irrelevant (${cite("tversky1974", "Tversky & Kahneman, 1974")}).</p>
 <h3>In Overlearn</h3>
-<p>Review has a fixed structure. Every goal gets counts. Every cue whose trigger came up gets a grade. Each game ends with exactly one lesson, either a new cue or a sharper version of an old one, so a review produces something to practice instead of a list of complaints. Reviews are done from replay codes where the game supports them, which give a free camera, and the log tracks when a patch is about to make replays unplayable.</p>
+<p>Review has a fixed structure. Every goal gets counts. Every cue whose trigger came up gets a grade. Each game ends with at least one lesson, a new cue or a sharper version of an old one, so a review produces something to practice instead of a list of complaints. Reviews are done from replay codes where the game supports them, which give a free camera, and the log tracks when a patch is about to make replays unplayable.</p>
 <p>Stats are never shown before or beside a self-report, so your grade and your mood ratings are your own read, not an echo of the numbers.</p>
 <h3>Limits</h3>
 <p>The debrief research mostly studies facilitated debriefs, often with a team. Solo review is the same structure with no second reader, which is where a coach fits.</p>`,
@@ -354,7 +354,7 @@ const ORDER = [
   ["process-goals", "01 · Take a goal in"],
   ["affect", "02 · Log the game"],
   ["self-review", "03 · Review it"],
-  ["if-then-cues", "04 · Keep one lesson"],
+  ["if-then-cues", "04 · Keep a lesson"],
   ["overlearning", "05 · Repeat"],
   ["automaticity", "05 · Repeat"],
   ["spacing", "05 · Repeat"],

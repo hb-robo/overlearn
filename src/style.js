@@ -198,6 +198,9 @@ details > summary::-webkit-details-marker { display: none; }
 .chipsel input { position: absolute; opacity: 0; pointer-events: none; }
 .chipsel label:has(input:checked) { background: var(--accent-2-soft); border-color: var(--accent-2); color: var(--text); }
 .builder { display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--panel); border-radius: 6px; }
+.lessons { display: flex; flex-direction: column; background: var(--panel); border-radius: 8px; }
+.lessons > .lesson-now { background: none; border-radius: 0; }
+.lessons > .lesson-now + .lesson-now { border-top: 1px solid var(--line); }
 .lesson-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; background: var(--panel); border-radius: 6px; }
 .was { font-size: 13px; color: var(--muted); text-decoration: line-through; }
 .pick { display: flex; flex-direction: column; gap: 6px; }

@@ -27,8 +27,8 @@ const GRADE_HINT = {
 
 const GRADE_ORDER = { missed: 0, late: 1, not_seen: 2, applied: 3, automatic: 4 };
 
-function panel(title, aside, body) {
-  return html`<section class="rv-sec">
+function panel(title, aside, body, id = null) {
+  return html`<section class="rv-sec"${id ? raw(` id="${id}"`) : ""}>
   <div class="rv-h"><h2>${title}</h2>${aside ? html`<span class="aside">${aside}</span>` : ""}</div>
   ${body}
 </section>`;
@@ -121,11 +121,11 @@ const isNarrow = (r, grade) => {
   return shown >= NARROW.min && (r?.cameUp ?? 0) / shown <= NARROW.rate;
 };
 
-function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null, values = null, hints = { notes: {}, rates: {} } }) {
+function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null, justSaved = false, values = null, hints = { notes: {}, rates: {} } }) {
   const tz = ctx.user.tz;
   const current = values?.grades ?? Object.fromEntries(m.grades.map((g) => [g.cue_id, g.grade]));
-  const missing = reviewGaps(m, surfaced, current, m.lesson);
-  const done = { goals: !missing.some((x) => x.startsWith("goal")), cues: !missing.some((x) => x.includes("ungraded")), lesson: !!m.lesson };
+  const missing = reviewGaps(m, surfaced, current, m.lessons.length > 0);
+  const done = { goals: !missing.some((x) => x.startsWith("goal")), cues: !missing.some((x) => x.includes("ungraded")), lesson: m.lessons.length > 0 };
   const allies = m.others.filter((o) => o.side === "ally").map((o) => o.hero_id);
   const enemies = m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id);
   // Allies and enemies as faces, named on hover.
@@ -213,12 +213,16 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   <label class="lbl cue-k" for="rv-sharpen">Then, sharpened</label>
   <input class="field" id="rv-sharpen" name="sharpen_then" value="${values?.sharpenThen ?? ""}" placeholder="the sharper version" autocomplete="off">
 </div>`;
+  // Lessons so far, then the builder for one more. "Save lesson" keeps the
+  // rest of the review and brings the builder back empty for the next one.
+  const has = m.lessons.length > 0;
   const lessonBody = html`<div class="lesson" style="display:flex;flex-direction:column;gap:12px">
-  ${m.lesson && lessonSummary(ref, m.lesson)}
-  <details${m.lesson && !values ? "" : raw(" open")} style="display:flex;flex-direction:column;gap:12px">
-    ${m.lesson ? html`<summary class="btn sm" style="margin-bottom:12px">Change</summary>` : html`<summary hidden></summary>`}
+  ${has && html`<div class="lessons">${m.lessons.map((l) => lessonSummary(ref, l))}</div>`}
+  <details${has && !values && !justSaved ? "" : raw(" open")} style="display:flex;flex-direction:column;gap:12px">
+    ${has ? html`<summary class="btn sm" style="margin-bottom:12px">Add another lesson</summary>` : html`<summary hidden></summary>`}
     <div class="seg" role="radiogroup" aria-label="Lesson type" style="margin-bottom:12px">${chip("lesson_mode", "new", "New cue", lessonMode === "new", { toggle: false })}${chip("lesson_mode", "sharpen", "Sharpen a cue", lessonMode === "sharpen", { toggle: false })}</div>
     ${builder}${sharpen}
+    <div class="row" style="margin-top:12px"><button class="btn" name="action" value="lesson">Save lesson</button><span class="small muted">Keeps the rest of the review and clears this for another.</span></div>
   </details>
 </div>`;
 
@@ -240,7 +244,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   ${m.tilt && html`<div class="dashed"><span style="font-weight:600;color:var(--accent)">Tilt game</span><span class="small">${m.tilt}</span><span class="tiny muted">Flagged automatically from your check-ins. Only shown here.</span></div>`}
   ${panel("Goals", null, html`<div class="rv-rows">${goalRows}</div>`)}
   ${panel("Cues that came up", null, cueRows.length ? html`<div class="rv-rows">${cueRows}</div>` : ctx.user.first_loop_at ? html`<span class="small muted">No cues match this game's heroes, map, allies or enemies yet.</span>` : html`<span class="small muted">None yet, which is expected. The lesson below becomes your first cue, and later reviews ask you to grade it whenever its situation shows up.</span>`)}
-  ${panel("Lesson", "required: one new or sharpened cue, or a goal", lessonBody)}
+  ${panel("Lessons", "at least one: a new or sharpened cue, or a goal", lessonBody, "lessons")}
   <div class="finish">
     <button class="btn big" name="action" value="finish" data-finish>Mark reviewed</button>
     <button class="btn" name="action" value="save">Save for later</button>
@@ -293,8 +297,10 @@ export async function form(ctx) {
   m.tilt = await tiltLine(ctx, m);
   const { surfaced, rows } = await cuesFor(ctx, ref, m);
   const goals = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);
-  const notice = ctx.url.searchParams.has("saved") ? "Saved. Not marked reviewed yet." : ctx.url.searchParams.has("edited") ? "Game updated." : null;
-  return render(ctx, { ref, m, surfaced, cues: rows, goals, notice, hints: await hintData(ctx, m, rows) });
+  const sp = ctx.url.searchParams;
+  const justSaved = sp.has("lesson");
+  const notice = sp.has("saved") ? "Saved. Not marked reviewed yet." : sp.has("edited") ? "Game updated." : null;
+  return render(ctx, { ref, m, surfaced, cues: rows, goals, notice, justSaved, hints: await hintData(ctx, m, rows) });
 }
 
 const lc = (s) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -368,14 +374,16 @@ export async function save(ctx) {
     else lesson = { kind: "sharpen", cue_id: values.sharpenCue, then_text: values.sharpenThen.replace(/[.\s]+$/, "") };
   }
 
+  if (f.get("action") === "lesson" && lesson.kind === "keep" && !errors.length) errors.push(mode === "sharpen" ? "Pick a cue to sharpen and write the sharper then." : "Write the lesson's then first.");
   if (errors.length) {
     m.tilt = await tiltLine(ctx, m);
     return render(ctx, { ref, m, surfaced, cues: rows, goals: goalsList, errors: [...new Set(errors)], values, hints: await hintData(ctx, m, rows) });
   }
-  const hasLesson = lesson.kind !== "keep" || !!m.lesson;
+  const hasLesson = lesson.kind !== "keep" || m.lessons.length > 0;
   const missing = reviewGaps(m, surfaced, grades, hasLesson);
   const finish = f.get("action") === "finish";
   await saveReview(ctx.db, { m, replay_code: values.replay || null, goals, grades, lesson, reviewed: finish && !missing.length ? true : finish ? false : !!m.reviewed_at && !missing.length });
+  if (f.get("action") === "lesson") return redirect(`/games/${m.id}/review?lesson=1#lessons`);
   if (f.get("action") === "edit") return redirect(`/games/${m.id}/edit?back=review`);
   if (finish && !missing.length) return redirect(ctx.user.first_loop_at ? `/profile?f=to_review&reviewed=${m.id}` : "/start/done");
   return redirect(`/games/${m.id}/review?saved=1`);
