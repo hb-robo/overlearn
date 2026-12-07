@@ -59,3 +59,13 @@ existed before. **When Overlearn formally launches on overlearn.gg, set
 `PILOT_SIGNUPS = "0"` in every env.** A test fails if an env's
 `APP_ORIGIN` is on overlearn.gg while it is still `"1"`. Badges already
 given stay.
+
+## Coaching (pilot)
+
+Coaching is turned on per account by an admin: on `/admin/badges`, give the **Coach** badge to a username. That creates the account's coach profile, and the account gets a **Students** link in the header (`/coach`). Removing the Coach badge ends that coach's links and cancels their unused invites.
+
+- A coach makes an invite link on `/coach`. Each link works once and expires after 7 days.
+- The student opens `/join/<code>`, signs in or signs up, sees what the coach will see, and accepts. Check-in and win/loss summaries are off unless the student ticks them.
+- Students see their coaches in Settings → Coaching, where they change sharing or end coaching. Coaches end it from `/coach`. Ended links are kept (status `ended`) and grant nothing.
+- A student can have more than one coach in a game.
+- Coaching is free during the pilot; `/coach` says it becomes a paid plan later.

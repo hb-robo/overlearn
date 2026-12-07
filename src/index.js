@@ -17,6 +17,7 @@ import { shownAccount } from "./data/accounts.js";
 import { page } from "./pages/layout.js";
 import * as admin from "./pages/admin.js";
 import * as checkins from "./pages/checkins.js";
+import * as coach from "./pages/coach.js";
 import * as cues from "./pages/cues.js";
 import * as games from "./pages/games.js";
 import * as goals from "./pages/goals.js";
@@ -51,6 +52,13 @@ const ROUTES = [
   ["GET", "/admin/badges", admin.badges, "admin"],
   ["POST", "/admin/badges", admin.grant, "admin"],
   ["POST", "/admin/badges/revoke", admin.revoke, "admin"],
+  ["GET", "/coach", coach.students, "user"],
+  ["POST", "/coach/invites", coach.newInvite, "user"],
+  ["POST", `/coach/invites/${ID}/cancel`, coach.cancel, "user"],
+  ["POST", `/coaching/${ID}/end`, coach.end, "user"],
+  ["POST", `/settings/coaching/${ID}`, settings.saveSharing, "user"],
+  ["GET", coach.JOIN_PATH, coach.join, "public"],
+  ["POST", coach.JOIN_PATH, coach.accept, "user"],
   ["GET", "/login", login.form, "public"],
   ["POST", "/login", login.submit, "public"],
   ["GET", "/login/code", login.codeForm, "public"],

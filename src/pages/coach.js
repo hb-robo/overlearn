@@ -1,0 +1,175 @@
+// Coaching, first slice: a coach's Students page (invite links, who they
+// coach), the /join/:code consent page a student opens from an invite, and
+// ending a link from either side. What a coach can see of a student comes
+// in later pages; this only makes and ends the links.
+import { html } from "../lib/html.js";
+import { HttpError, readForm, redirect } from "../lib/http.js";
+import { fmtDate } from "../lib/time.js";
+import { fallbackUsername } from "../lib/textcheck.js";
+import { acceptInvite, activeLink, cancelInvite, createInvite, endLink, findInvite, INVITE_DAYS, listInvites, listStudents } from "../data/coaching.js";
+import { badgeRow } from "./profile.js";
+import { page } from "./layout.js";
+
+// A person as coaching pages show them: the shown BattleTag when there is
+// one, else the display name; the @handle underneath.
+export function who(r) {
+  const [name, number] = r.battletag ? r.battletag.split("#") : [r.display_name, null];
+  return { name, number, handle: r.username ?? fallbackUsername(r) };
+}
+const nameLine = (p) => html`${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}`;
+export const initialPic = (name, cls = "pic sm") => html`<div class="${cls}"><span>${(name || "?").slice(0, 1).toUpperCase()}</span></div>`;
+
+const inviteUrl = (ctx, code) => `${ctx.env.APP_ORIGIN || ctx.url.origin}/join/${code}`;
+
+const SAVED = { invite: "New invite link made.", cancelled: "Invite link cancelled.", ended: "Coaching ended." };
+
+const requireCoach = (ctx) => {
+  if (!ctx.user.is_coach) throw new HttpError(404, "Not found");
+};
+
+export async function students(ctx) {
+  requireCoach(ctx);
+  const tz = ctx.user.tz;
+  const [invites, rows] = await Promise.all([listInvites(ctx.db, ctx.user.id, ctx.game.id), listStudents(ctx.db, ctx.user.id, ctx.game.id)]);
+  const saved = SAVED[ctx.url.searchParams.get("saved")];
+  const latest = invites[0];
+  const body = html`
+${saved && html`<div class="notice ok" role="status">${saved}</div>`}
+<p class="notice">Coaching is free during the pilot. It will become a paid plan after the pilot, and you'll hear about prices well before anything is charged.</p>
+<section class="panel">
+  <div class="panel-h"><h2>Invite a student</h2><span class="aside">One link per student. It works once and expires in ${INVITE_DAYS} days.</span></div>
+  ${latest
+    ? html`<div class="inv-link"><input class="inp mono" value="${inviteUrl(ctx, latest.invite_code)}" readonly aria-label="Invite link" data-copy-src>
+    <button class="btn jsonly" type="button" data-copy>Copy link</button>
+    <form method="post" action="/coach/invites"><button class="btn">New link</button></form></div>`
+    : html`<form method="post" action="/coach/invites"><button class="btn accent">Make an invite link</button></form>`}
+  <p class="small faint">The student signs in or makes an account, sees what you'll be able to see, and accepts. ${ctx.game.name} only for now.</p>
+</section>
+${invites.length ? html`<section class="panel">
+  <div class="panel-h"><h2>Waiting on</h2><span class="aside">Links you've made that nobody has used yet.</span></div>
+  <table><thead><tr><th>Link</th><th>Made</th><th>Expires</th><th></th></tr></thead><tbody>
+  ${invites.map((i) => html`<tr><td class="mono">${i.invite_code}</td><td class="num muted">${fmtDate(i.created_at, tz)}</td><td class="num muted">${fmtDate(i.expires_at, tz)}</td>
+    <td class="r"><form method="post" action="/coach/invites/${i.id}/cancel"><button class="btn sm">Cancel</button></form></td></tr>`)}
+  </tbody></table>
+</section>` : ""}
+<section class="panel">
+  <div class="panel-h"><h2>Students</h2><span class="aside">${rows.length} student${rows.length === 1 ? "" : "s"}</span></div>
+  ${rows.length
+    ? rows.map((r) => {
+        const p = who(r);
+        return html`<div class="coach-row">${initialPic(p.name)}<div class="grow"><b>${nameLine(p)}</b><span class="small muted">@${p.handle} · since ${fmtDate(r.started_at, tz)}</span></div>
+      <form method="post" action="/coaching/${r.id}/end"><button class="btn sm danger">End coaching</button></form></div>`;
+      })
+    : html`<p class="small muted">Nobody yet. Send a student the link above.</p>`}
+</section>`;
+  return page(ctx, { title: "Students", eyebrow: "Coaching", heading: "Students", body });
+}
+
+export async function newInvite(ctx) {
+  requireCoach(ctx);
+  await createInvite(ctx.db, ctx.user.id, ctx.game.id);
+  return redirect("/coach?saved=invite");
+}
+
+export async function cancel(ctx) {
+  requireCoach(ctx);
+  await cancelInvite(ctx.db, ctx.user.id, ctx.params.id);
+  return redirect("/coach?saved=cancelled");
+}
+
+// Either side ends a link: the coach from Students, the student from
+// Settings. Each goes back where they came from.
+export async function end(ctx) {
+  const link = await ctx.db.prepare("SELECT coach_id, student_id FROM coach_students WHERE id = ?").bind(ctx.params.id).first();
+  if (!link || ![link.coach_id, link.student_id].includes(ctx.user.id)) throw new HttpError(404, "Not found");
+  await endLink(ctx.db, ctx.params.id, ctx.user.id);
+  return redirect(link.coach_id === ctx.user.id ? "/coach?saved=ended" : "/settings?saved=coach_ended#coaching");
+}
+
+// --- The student's side: /join/:code ---
+
+const JOIN_RE = /^\/join\/([0-9A-Za-z-]{8,9})$/;
+const codeOf = (ctx) => JOIN_RE.exec(ctx.url.pathname)?.[1] ?? "";
+
+function coachCard(inv) {
+  const p = who(inv);
+  return html`<div class="coach-card">${initialPic(p.name, "pic")}<div class="who"><span class="eyebrow">Coach</span>
+    <b>${p.name}${p.number ? html`<span class="tagno">#${p.number}</span>` : ""}</b>
+    <span class="handle">@${p.handle} · ${inv.students} student${inv.students === 1 ? "" : "s"}</span>${badgeRow(["coach"])}</div></div>`;
+}
+
+function joinShell(ctx, { title, lead, aside, form, status = 200, card = "" }) {
+  const body = html`<div class="signin">
+  <div class="signin-text">${card}<h1>${title}</h1>${lead}${aside && html`<div class="signin-aside">${aside}</div>`}</div>
+  ${form && html`<div class="signin-form panel box">${form}</div>`}
+</div>`;
+  return page(ctx, { title, body, status, share: { title: "A coaching invite on Overlearn", description: "Someone wants to coach you on Overlearn. Open the link to see what they'd be able to see." } });
+}
+
+const dead = (ctx) =>
+  joinShell(ctx, {
+    title: "This invite doesn't work",
+    status: 404,
+    lead: html`<p class="sub lg">It was already used, cancelled, or it expired. Invite links work once, for ${INVITE_DAYS} days. Ask your coach for a new one.</p>`,
+  });
+
+export async function join(ctx) {
+  const inv = await findInvite(ctx.db, codeOf(ctx));
+  if (!inv) return dead(ctx);
+  const coach = who(inv).name;
+  const card = coachCard(inv);
+  if (!ctx.signedIn) {
+    const next = ctx.url.pathname;
+    return joinShell(ctx, {
+      title: `${coach} wants to coach you`,
+      card,
+      lead: html`<p class="sub lg">Overlearn tracks the habits you practice in each game. ${coach} will be able to assign goals and cues and review your games.</p>`,
+      form: html`<form class="signin-fields" method="post" action="/login">
+  <input type="hidden" name="next" value="${next}">
+  <label class="lbl">Email<input class="field" type="email" name="email" autocomplete="email" required maxlength="254"></label>
+  ${ctx.env.TURNSTILE_SITE_KEY && html`<div class="cf-turnstile" data-sitekey="${ctx.env.TURNSTILE_SITE_KEY}" data-theme="dark" data-size="flexible"></div><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>`}
+  <button class="btn big">Email me a sign-in code</button>
+  <p class="small faint">New here? The same code makes your account. You'll see exactly what ${coach} can see before you accept.</p>
+</form>`,
+    });
+  }
+  // A new account picks its handle first; the coach sees it.
+  if (!ctx.user.setup_at) return redirect(`/welcome?next=${encodeURIComponent(ctx.url.pathname)}`);
+  if (inv.coach_id === ctx.user.id) {
+    return joinShell(ctx, { title: "This is your own invite", card, lead: html`<p class="sub lg">Send it to the student you want to coach. It works once.</p>`, aside: html`<p><a href="/coach">Back to Students</a></p>` });
+  }
+  if (await activeLink(ctx.db, inv.coach_id, ctx.user.id, inv.game_id)) {
+    return joinShell(ctx, { title: `${coach} already coaches you`, card, lead: html`<p class="sub lg">Nothing to accept. You can see your coaches in <a href="/settings#coaching">Settings</a>.</p>` });
+  }
+  return joinShell(ctx, {
+    title: `${coach} wants to coach you`,
+    card,
+    lead: html`<p class="sub lg">${coach} will be able to assign you goals and cues, review your games, and see whether the practice is sticking.</p>`,
+    aside: html`<p>You can end this any time in Settings, and so can ${coach}. Your games and history stay yours either way.</p>`,
+    form: html`<form method="post" action="${ctx.url.pathname}" class="join-form">
+  <p class="lbl-h">${coach} will see</p>
+  <ul class="sees">
+    <li><span class="k" aria-hidden="true">✓</span><span>Your ${ctx.game.name} games, with heroes, maps and replay codes</span></li>
+    <li><span class="k" aria-hidden="true">✓</span><span>Your goals, cues, grades and reviews, game by game</span></li>
+    <li><span class="k" aria-hidden="true">✓</span><span>Your lessons and notes</span></li>
+  </ul>
+  <p class="lbl-h">Only if you turn it on</p>
+  <label class="opt inset"><input type="checkbox" name="share_checkins" value="1"><span><b>Check-in summary</b><span class="small muted">How your mood tends to run, never single check-ins.</span></span></label>
+  <label class="opt inset"><input type="checkbox" name="share_results" value="1"><span><b>Win/loss summary</b><span class="small muted">Totals only. Results never show in game lists.</span></span></label>
+  <div class="row"><button class="btn big">Accept coaching</button><a class="btn" href="/">Not now</a></div>
+</form>`,
+  });
+}
+
+export async function accept(ctx) {
+  const inv = await findInvite(ctx.db, codeOf(ctx));
+  if (!inv) return dead(ctx);
+  if (inv.coach_id === ctx.user.id) throw new HttpError(400, "You can't accept your own invite.");
+  if (await activeLink(ctx.db, inv.coach_id, ctx.user.id, inv.game_id)) return redirect("/settings#coaching");
+  const f = await readForm(ctx.request);
+  const ok = await acceptInvite(ctx.db, inv, ctx.user.id, { checkins: f.get("share_checkins") === "1", results: f.get("share_results") === "1" });
+  if (!ok) return dead(ctx);
+  return redirect("/settings?saved=coach_added#coaching");
+}
+
+export const JOIN_PATH = "/join/[0-9A-Za-z-]{8,9}";

@@ -3,11 +3,13 @@
 import { standaloneIcon } from "../lib/svg-icon.js";
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { fmtDateTime, nowIso } from "../lib/time.js";
+import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
 import { addAccount, getAccount, listAccounts, parseBattleTag, pickProfile, refreshAccount, removeAccount, showAccount } from "../data/accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
 import { errorBox, page } from "./layout.js";
 import { canDelete, deleteAccount, exportAccount } from "../data/account.js";
+import { listCoaches, setSharing } from "../data/coaching.js";
+import { initialPic, who } from "./coach.js";
 import { endSession } from "../lib/auth.js";
 
 const SAVED = {
@@ -18,6 +20,9 @@ const SAVED = {
   removed: "BattleTag removed.",
   refreshed: "Fetched again.",
   picked: "Profile picked.",
+  coach_added: "Coaching accepted.",
+  coach_ended: "Coaching ended.",
+  sharing: "Sharing saved.",
 };
 const STATUS = {
   ok: "Icon, namecard and ranks from the public career profile",
@@ -31,7 +36,7 @@ const IDEAS = ["Go pro", "Prove it to myself", "Be the best I can be", "Climb ev
 
 async function render(ctx, { errors = [], v = {}, status = 200 } = {}) {
   const u = ctx.user;
-  const accounts = await listAccounts(ctx.db, u.id, ctx.game.id);
+  const [accounts, coaches] = await Promise.all([listAccounts(ctx.db, u.id, ctx.game.id), listCoaches(ctx.db, u.id, ctx.game.id)]);
   const saved = SAVED[ctx.url.searchParams.get("saved")];
   const val = (k) => v[k] ?? u[k] ?? "";
   const roles = (ctx.gameModule?.roles ?? []).map((r) => r.toLowerCase());
@@ -42,7 +47,7 @@ async function render(ctx, { errors = [], v = {}, status = 200 } = {}) {
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 ${errorBox(errors)}
 <div class="set">
-<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a><a href="#profile">Profile</a><a href="#tracking">Tracking</a><a href="#account">Account</a></nav>
+<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a>${coaches.length ? html`<a href="#coaching">Coaching</a>` : ""}<a href="#profile">Profile</a><a href="#tracking">Tracking</a><a href="#account">Account</a></nav>
 <div class="set-main">
 <section class="panel" id="accounts">
   <div class="panel-h"><h2>BattleTags</h2><span class="aside">The one you show becomes your profile name, with its player icon and namecard as your avatar and banner.</span></div>
@@ -61,6 +66,20 @@ ${errorBox(errors)}
   </form>
   <p class="small faint">Not verified yet: Battle.net sign-in comes later. Icon, namecard and ranks come from your Overwatch career profile, which has to be public.</p>
 </section>
+
+${coaches.length ? html`<section class="panel" id="coaching">
+  <div class="panel-h"><h2>Coaching</h2><span class="aside">Coaches see your ${ctx.game.name} games, goals, cues, reviews, lessons and notes.</span></div>
+  ${coaches.map((c) => {
+    const p = who(c);
+    const box = (name, on, label) => html`<label class="opt inset"><input type="checkbox" name="${name}" value="1"${on ? raw(" checked") : ""}><span><b>${label}</b></span></label>`;
+    return html`<div class="coach-row">${initialPic(p.name)}<form class="grow" method="post" action="/settings/coaching/${c.id}"><b>${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}</b>
+    <span class="small muted">@${p.handle} · coaching you since ${fmtDate(c.started_at, u.tz)}</span>
+    ${box("share_checkins", c.share_checkins, "Share check-in summary")}${box("share_results", c.share_results, "Share win/loss summary")}
+    <div><button class="btn sm">Save sharing</button></div></form>
+    <form method="post" action="/coaching/${c.id}/end"><button class="btn sm danger">End coaching</button></form></div>`;
+  })}
+  <p class="small faint">Ending coaching stops that coach's access right away.</p>
+</section>` : ""}
 
 <form class="panel" id="profile" method="post" action="/settings/profile">
   <div class="panel-h"><h2>Profile</h2></div>
@@ -216,4 +235,10 @@ export async function media(ctx) {
     return new Response(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" } });
   }
   return new Response(res.body, { headers: { "content-type": type, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
+}
+
+export async function saveSharing(ctx) {
+  const f = await readForm(ctx.request);
+  await setSharing(ctx.db, ctx.params.id, ctx.user.id, { checkins: f.get("share_checkins") === "1", results: f.get("share_results") === "1" });
+  return redirect("/settings?saved=sharing#coaching");
 }
