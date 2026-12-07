@@ -175,7 +175,7 @@ export async function show(ctx) {
   const side = (others) => { const list = byRole(others); return list.length ? html`<div class="facelist">${list.map((o) => html`<span class="face" title="${ref.name(o.hero_id) ?? "?"}" role="img" aria-label="${ref.name(o.hero_id) ?? "?"}">${portrait(ref, o.hero_id)}</span>`)}</div>` : html`<span class="faint">not logged</span>`; };
   const body = html`
 <div class="narrow">
-<div class="map-banner">${mapImage(ref, m.map_id)}</div>
+<div class="map-banner">${mapImage(ref, m.map_id)}<div class="mb-title"><h1>${ref.name(m.map_id)}</h1>${m.mode_id ? html`<span class="mb-mode">${modeIcon(ref, m.mode_id)}${ref.name(m.mode_id)}</span>` : ""}</div></div>
 <div class="row small muted"><span><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${queueMeta(ref, m)}</span> ${statusTags(m, st, tz)}</div>
 <div class="grid2">
   <section class="panel"><dl class="kv">
@@ -204,7 +204,9 @@ ${ctx.signedIn && html`<form method="post" action="/games/${m.id}/delete" class=
 </div>`;
   return page(ctx, {
     title: ref.name(m.map_id),
-    heading: html`${ref.name(m.map_id)}${m.mode_id ? html` <span class="h1-mode">${modeIcon(ref, m.mode_id)}${ref.name(m.mode_id)}</span>` : ""}`,
+    // The map name and mode sit on the banner art (body), not over it.
+    heading: ref.name(m.map_id),
+    headingInBody: true,
     crumb: [["/profile", "Profile"], ["/profile", "Games"]],
     actions: ctx.signedIn && html`<a class="btn" href="/games/${m.id}/edit">Edit</a><a class="btn solid" href="/games/${m.id}/review">Review</a>`,
     body,

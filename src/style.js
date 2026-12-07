@@ -45,6 +45,7 @@ button:focus-visible, .seg label:has(input:focus-visible), .chipsel label:has(in
 .topnav button:hover { color: var(--text); }
 .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .head > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.head:not(:has(h1)) { align-items: center; }
 .eyebrow { font: 600 13px var(--sans); color: var(--muted); }
 .crumb { font: 500 14px var(--sans); color: var(--muted); }
 h1 { margin: 0; font: 600 40px/1.1 var(--display); letter-spacing: -.01em; }
@@ -219,8 +220,13 @@ details > summary::-webkit-details-marker { display: none; }
 .cl-main .lesson-note .gi { width: 12px; height: 12px; color: inherit; }
 @media (max-width: 640px) { .cl-row { grid-template-columns: 22px minmax(0, 1fr); gap: 8px; } .cl-mark { font-size: 0; gap: 0; } .cl-mark .gi { width: 16px; height: 16px; } .cl-row.cl-owed .cl-mark { font-size: 11px; } }
 .row > span > .stack { vertical-align: bottom; }
-/* The map's mode beside the game page title. */
-.h1-mode { font: 500 15px var(--sans); color: var(--muted); margin-left: 10px; white-space: nowrap; vertical-align: middle; }
+/* Game page: the map name and mode on the banner art, bottom left, over
+   a shade so they read on any map. */
+.map-banner { position: relative; }
+.map-banner .mb-title { position: absolute; inset: auto 0 0 0; display: flex; align-items: baseline; gap: 12px; padding: 40px 18px 12px; background: linear-gradient(to top, rgba(10, 13, 18, 0.85), rgba(10, 13, 18, 0)); }
+.map-banner h1 { margin: 0; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+.mb-mode { font: 500 15px var(--sans); color: rgba(255, 255, 255, 0.82); white-space: nowrap; }
+@media (max-width: 640px) { .map-banner h1 { font-size: 30px; } .map-banner .mb-title { padding: 28px 14px 10px; } }
 /* Replay row on the game page: the code, then a short icon warning. */
 .rp-dd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .rp-warn { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; }
