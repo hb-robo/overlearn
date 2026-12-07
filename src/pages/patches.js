@@ -40,7 +40,7 @@ export function replayWarn(st, tz, { hasCode = false, newer = 0, reviewed = fals
   if (st.state === "wiped") return w("bad", "wiped", `Wiped ${fmtDate(st.at, tz)}`);
   const full50 = !hasCode && newer >= 40 ? html`<span class="rp-warn bad" title="${full}">${raw(STATUS_ICONS.owes)}${newer} games since, save the code</span>` : "";
   if (st.state === "live") return full50;
-  const when = `${fmtDateTime(st.at, tz)}${st.patch && !st.patch.confirmed ? " (expected)" : ""}`;
+  const when = fmtDateTime(st.at, tz);
   return html`${w(reviewed ? "muted" : "late", "due", reviewed ? `Wipes ${when}` : `Review by ${when}`)}${full50}`;
 }
 

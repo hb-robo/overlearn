@@ -1,5 +1,5 @@
 import { html, raw } from "../lib/html.js";
-import { mapThumb, slotFace, tok } from "./layout.js";
+import { modeIcon, slotFace, tok } from "./layout.js";
 
 // "as Ana · on Busan (ATT) · with Zarya · vs Orisa"; "any" slots are left out.
 export function cueScope(ref, c) {
@@ -27,13 +27,20 @@ export function scopePhrase(ref, c) {
   return s[0].toUpperCase() + s.slice(1);
 }
 
+// A map inline in a cue: its mode's icon (Escort, Control...) in the same
+// small square a hero portrait uses.
+const mapFace = (ref, id) => {
+  const mode = ref.byId.get(id)?.mode_id;
+  return mode ? html`<span class="portrait xxs mode-sq" aria-hidden="true">${modeIcon(ref, mode)}</span>` : "";
+};
+
 // The same If with small pictures: "As [Ana] Ana, vs. [Winston] Winston".
 // Words stay text; the pictures are decoration. null when any game.
 export function scopeArt(ref, c) {
   const face = (id) => slotFace(ref, id, "xxs");
   const bits = [
     c.me_ref && ["as", tok(face(c.me_ref), ref.name(c.me_ref) ?? "?")],
-    c.map_id && ["on", tok(mapThumb(ref, c.map_id, "xs"), `${ref.name(c.map_id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`)],
+    c.map_id && ["on", tok(mapFace(ref, c.map_id), `${ref.name(c.map_id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`)],
     c.ally_ref && ["with", tok(face(c.ally_ref), ref.name(c.ally_ref) ?? "?")],
     c.enemy_ref && ["vs.", tok(face(c.enemy_ref), ref.name(c.enemy_ref) ?? "?")],
   ].filter(Boolean);
@@ -45,8 +52,21 @@ export function scopeArt(ref, c) {
 // scope; hand-typed Ifs read as plain text.
 export function cueLine(ref, c) {
   const art = scopeArt(ref, c);
-  if (!art || String(c.if_text ?? "").trim() !== scopePhrase(ref, c)) return cueSentence(c);
+  if (!art || !ifIsScope(ref, c)) return cueSentence(c);
   return html`${art}, ${String(c.then_text).trim().replace(/[.\s]+$/, "")}.`;
+}
+
+// Does the cue's typed If say nothing beyond its picked scope? True for
+// the builder's wording (current and older) and for the old tracker's
+// imported "On Busan" / "Vs Orisa" / "Playing Ana", which name one slot
+// of a scope that may hold more (the imported hero). Those cues then read
+// from the scope, with pictures, like every other cue.
+function ifIsScope(ref, c) {
+  const typed = String(c.if_text ?? "").trim();
+  if (!typed || typed === scopePhrase(ref, c) || typed === oldPhrase(ref, c)) return true;
+  const m = /^(On|Vs|Playing) (.+)$/.exec(typed);
+  const slot = m && { On: c.map_id, Vs: c.enemy_ref, Playing: c.me_ref }[m[1]];
+  return !!slot && ref.name(slot) === m[2];
 }
 
 // The builder's older wording ("I'm Ana on Busan vs Winston"), so cues it

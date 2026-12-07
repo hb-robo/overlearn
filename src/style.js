@@ -592,6 +592,8 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
 .portrait.xxs { width: 18px; height: 18px; border-radius: 3px; font-size: 10px; }
 .portrait.role-sq::before { content: none; }
 .portrait.role-sq .ri { width: 70%; height: 70%; }
+.portrait.mode-sq::before { content: none; }
+.portrait.mode-sq .mi { width: 70%; height: 70%; margin: 0; color: var(--muted); }
 /* Map tile: the map's art cropped to a small strip. */
 .mapthumb { position: relative; width: 40px; height: 22px; flex: none; border-radius: 3px; overflow: hidden; background: var(--raise); display: inline-block; }
 .mapthumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }

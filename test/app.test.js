@@ -340,6 +340,12 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.doesNotMatch(r.text, /<h2>Lessons<\/h2>/);
   // With / Against are portraits only, named in a tooltip.
   assert.match(r.text, /<div class="facelist"><span class="face" title="[^"]+" role="img"/);
+  // A cue in the old tracker's wording ("Vs Tank", its enemy slot now the
+  // Tank role) reads from its scope,
+  // with pictures, like the builder's cues.
+  db.prepare("UPDATE cues SET if_text = 'Vs Tank' WHERE id = ?").run(cueId);
+  r = await req(`/games/${gameId}`);
+  assert.match(r.text, new RegExp(`href="/cues/${cueId}">As <span class="tok"><span class="portrait xxs"`));
   // Tanks, then damage, then supports: Orisa before Kiriko.
   assert.match(r.text, /title="Orisa"[\s\S]*title="Kiriko"/);
 
@@ -360,7 +366,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   r = await req(`/games/${gameId}`);
   // The game page keeps it short (reviewed, so it's not a to-do); the full
   // sentence is the tooltip.
-  assert.match(r.text, /<span class="rp-warn muted" title="Review by [^"]*5 Jan[^"]*, when Season 99 is expected to wipe replays\.">.*?Wipes 5 Jan[^<]* \(expected\)<\/span>/);
+  assert.match(r.text, /<span class="rp-warn muted" title="Review by [^"]*5 Jan[^"]*, when Season 99 is expected to wipe replays\.">.*?Wipes 5 Jan[^<(]*<\/span>/);
   db.prepare("UPDATE game_patches SET released_at = '2026-12-04T19:00:00Z', version = '2026-12-04', confirmed = 1 WHERE id = 'P9'").run();
   r = await req(`/games/${gameId}`);
   assert.match(r.text, /<span class="rp-warn bad" title="Wiped by Season 99 on 4 Dec( 2026)?\.">.*?Wiped 4 Dec( 2026)?<\/span>/);
