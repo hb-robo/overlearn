@@ -12,6 +12,7 @@ import { fmtDate, fmtDateTime, fromLocalInput, toLocalInput } from "../lib/time.
 import { confirmPatch, deletePatch, getPatch, listPatches, nextWipe, savePatch } from "../data/patches.js";
 import { errorBox, page, statusTag, whenCell } from "./layout.js";
 import { refTabs } from "./reference.js";
+import { STATUS_ICONS } from "../icons.js";
 
 const DAY = 86400000;
 // "Season 6" stays a name; "Hotfix" reads as "the hotfix".
@@ -28,6 +29,19 @@ export function replayLine(st, tz, { hasCode = false, newer = 0 } = {}) {
   const list = !hasCode && newer >= 40 ? ` You've logged ${newer} games since; the in-game replay list keeps about 50, so save the code soon.` : "";
   if (st.state === "live") return `Watchable until the next patch that wipes replays.${list}`;
   return `Review by ${fmtDateTime(st.at, tz)}${st.patch ? `, when ${patchName(st.patch)}${st.patch.confirmed ? "" : " is expected to"} wipe${st.patch.confirmed ? "s" : ""} replays` : ""}.${list}`;
+}
+
+// The game page's short form: one icon line, colored as a warning until
+// the game is reviewed. The full sentence (replayLine) is its tooltip.
+export function replayWarn(st, tz, { hasCode = false, newer = 0, reviewed = false } = {}) {
+  if (!st) return "";
+  const full = replayLine(st, tz, { hasCode, newer });
+  const w = (cls, icon, text) => html`<span class="rp-warn ${cls}" title="${full}">${raw(STATUS_ICONS[icon])}${text}</span>`;
+  if (st.state === "wiped") return w("bad", "wiped", `Wiped ${fmtDate(st.at, tz)}`);
+  const full50 = !hasCode && newer >= 40 ? html`<span class="rp-warn bad" title="${full}">${raw(STATUS_ICONS.owes)}${newer} games since, save the code</span>` : "";
+  if (st.state === "live") return full50;
+  const when = `${fmtDateTime(st.at, tz)}${st.patch && !st.patch.confirmed ? " (expected)" : ""}`;
+  return html`${w(reviewed ? "muted" : "late", "due", reviewed ? `Wipes ${when}` : `Review by ${when}`)}${full50}`;
 }
 
 // A status tag for games still to review: wiped, or a wipe within a week.

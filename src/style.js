@@ -45,6 +45,7 @@ button:focus-visible, .seg label:has(input:focus-visible), .chipsel label:has(in
 .topnav button:hover { color: var(--text); }
 .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .head > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.head:not(:has(h1)) { align-items: center; }
 .eyebrow { font: 600 13px var(--sans); color: var(--muted); }
 .crumb { font: 500 14px var(--sans); color: var(--muted); }
 h1 { margin: 0; font: 600 40px/1.1 var(--display); letter-spacing: -.01em; }
@@ -201,6 +202,39 @@ details > summary::-webkit-details-marker { display: none; }
 .chipsel input { position: absolute; opacity: 0; pointer-events: none; }
 .chipsel label:has(input:checked) { background: var(--accent-2-soft); border-color: var(--accent-2); color: var(--text); }
 .builder { display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--panel); border-radius: 6px; }
+/* Game page cue list: one line per cue, the grade mark in a fixed
+   column on the left. Lessons share the list, marked in cue blue. */
+.cue-list { list-style: none; margin: 0; padding: 0; }
+.cl-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--line); }
+.panel-h + .cue-list > .cl-row:first-child { border-top: 0; }
+.cl-mark { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.cl-mark .gi { width: 14px; height: 14px; position: relative; top: 2px; }
+.cl-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cl-text { font-size: 15px; color: var(--text); text-decoration: none; }
+.cl-text:hover { text-decoration: underline; }
+.cl-row.gr-missed .cl-mark { color: var(--bad); } .cl-row.gr-late .cl-mark { color: var(--late); } .cl-row.gr-automatic .cl-mark { color: var(--good); }
+.cl-row.gr-not_seen .cl-mark, .cl-row.gr-not_seen .cl-text { color: var(--faint); }
+.cl-row.cl-new .cl-mark { color: var(--accent-2); }
+.cl-row.cl-owed .cl-mark { color: var(--bad); }
+.cl-main .lesson-note { display: inline-flex; align-items: center; gap: 4px; }
+.cl-main .lesson-note .gi { width: 12px; height: 12px; color: inherit; }
+@media (max-width: 640px) { .cl-row { grid-template-columns: 22px minmax(0, 1fr); gap: 8px; } .cl-mark { font-size: 0; gap: 0; } .cl-mark .gi { width: 16px; height: 16px; } .cl-row.cl-owed .cl-mark { font-size: 11px; } }
+.row > span > .stack { vertical-align: bottom; }
+/* Game page: the map name and mode on the banner art, bottom left, over
+   a shade so they read on any map. */
+.map-banner { position: relative; }
+.map-banner .mb-title { position: absolute; inset: auto 0 0 0; display: flex; align-items: baseline; gap: 12px; padding: 40px 18px 12px; background: linear-gradient(to top, rgba(10, 13, 18, 0.85), rgba(10, 13, 18, 0)); }
+.map-banner h1 { margin: 0; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+.mb-mode { font: 500 15px var(--sans); color: rgba(255, 255, 255, 0.82); white-space: nowrap; }
+@media (max-width: 640px) { .map-banner h1 { font-size: 30px; } .map-banner .mb-title { padding: 28px 14px 10px; } }
+/* Replay row on the game page: the code, then a short icon warning. */
+.rp-dd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.rp-warn { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; }
+.rp-warn .gi { width: 14px; height: 14px; }
+.rp-warn.late { color: var(--late); } .rp-warn.bad { color: var(--bad); } .rp-warn.muted { color: var(--muted); font-weight: 400; }
+/* With / Against on the game page: portraits only. */
+.facelist { display: flex; flex-wrap: wrap; gap: 6px; }
+.facelist .face { display: inline-flex; }
 .lessons { display: flex; flex-direction: column; background: var(--panel); border-radius: 8px; }
 .lessons > .lesson-now { background: none; border-radius: 0; }
 .lessons > .lesson-now + .lesson-now { border-top: 1px solid var(--line); }

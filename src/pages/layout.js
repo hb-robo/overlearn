@@ -41,7 +41,7 @@ const FONTS = "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&
 // `share` sets the link preview: { title, description, image } where image
 // is a key of OG_IMAGES. Anything left out falls back to the page title,
 // the site description and the home image.
-export function page(ctx, { title, eyebrow, crumb, heading, actions, body, status = 200, headers, bare = false, share = {} }) {
+export function page(ctx, { title, eyebrow, crumb, heading, headingInBody = false, actions, body, status = 200, headers, bare = false, share = {} }) {
   const path = ctx.url.pathname;
   const owner = ctx.signedIn;
   const nav = NAV;
@@ -69,7 +69,7 @@ ${headTags(ctx, title, share, status)}
 ${heading && html`<header class="head">
   <div>${crumb
     ? html`<nav class="crumb" aria-label="Back to">${crumb.map(([href, label], i) => html`${i ? " / " : ""}<a href="${href}">${label}</a>`)}</nav>`
-    : eyebrow && html`<span class="eyebrow">${eyebrow}</span>`}<h1>${heading}</h1></div>
+    : eyebrow && html`<span class="eyebrow">${eyebrow}</span>`}${headingInBody ? "" : html`<h1>${heading}</h1>`}</div>
   ${actions && html`<div class="row">${actions}</div>`}
 </header>`}
 ${body}

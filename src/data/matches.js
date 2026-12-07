@@ -71,7 +71,7 @@ export async function getMatch(db, userId, id) {
   const [heroes, parts, others, grades, gaps, lesson] = await db.batch([
     db
       .prepare(
-        `SELECT mh.*, hz.name AS hero_name, gr.id AS result_id, gr.correct, gr.total, gr.note, g.title AS goal_title
+        `SELECT mh.*, hz.name AS hero_name, gr.id AS result_id, gr.correct, gr.total, gr.note, g.title AS goal_title, g.target_pct
          FROM match_heroes mh JOIN heroes hz ON hz.id = mh.hero_id
          LEFT JOIN goal_results gr ON gr.match_hero_id = mh.id
          LEFT JOIN goals g ON g.id = mh.goal_id
@@ -88,20 +88,20 @@ export async function getMatch(db, userId, id) {
     db.prepare("SELECT * FROM match_others WHERE match_id = ? ORDER BY side, created_at").bind(id),
     db
       .prepare(
-        `SELECT cg.*, c.if_text, c.then_text FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
+        `SELECT cg.*, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
          WHERE cg.match_id = ? ORDER BY cg.graded_at`,
       )
       .bind(id),
     db
       .prepare(
-        `SELECT g.*, c.if_text, c.then_text,
+        `SELECT g.*, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref,
            EXISTS (SELECT 1 FROM cue_grades x WHERE x.cue_id = g.cue_id AND x.match_id = g.match_id) AS closed
          FROM cue_grade_gaps g JOIN cues c ON c.id = g.cue_id WHERE g.match_id = ?`,
       )
       .bind(id),
     db
       .prepare(
-        `SELECT l.*, c.if_text, c.then_text, g.title AS goal_title, g.scope_ref AS goal_hero, g.status AS goal_status
+        `SELECT l.*, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref, g.title AS goal_title, g.scope_ref AS goal_hero, g.status AS goal_status
          FROM lessons l LEFT JOIN cues c ON c.id = l.cue_id LEFT JOIN goals g ON g.id = l.goal_id WHERE l.match_id = ?
          ORDER BY l.created_at, l.id`,
       )
