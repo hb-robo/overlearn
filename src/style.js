@@ -529,6 +529,63 @@ html:not(.js) .jsonly { display: none !important; }
 .statline { font: 13px var(--sans); color: var(--faint); }
 .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
 
+/* Coaching: invite links, the consent page, coach rows in Settings. */
+.inv-link { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.inv-link .inp { flex: 0 1 520px; min-width: 0; }
+.coach-card { display: flex; gap: 14px; align-items: center; }
+.coach-card .who { display: flex; flex-direction: column; gap: 3px; }
+.coach-card b { font: 600 20px var(--display); }
+.sees { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sees li { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.sees li:first-child { border-top: 0; }
+.sees .k { width: 18px; flex: none; color: var(--good); font-weight: 600; }
+.lbl-h { font: 600 13px var(--sans); color: var(--muted); margin: 6px 0 0; }
+.coach-row { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.panel-h + .coach-row { border-top: 0; }
+.coach-row .grow { display: flex; flex-direction: column; gap: 4px; }
+.opt.inset { padding: 8px 0; border-top: 0; }
+.join-form { display: flex; flex-direction: column; gap: 10px; }
+.join-form .row { margin-top: 8px; }
+/* The coach profile (src/pages/coach-bits.js): banner line, Coaching tab,
+   invite page, and its Settings form. */
+.coachline { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 12px 20px 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); position: relative; }
+.coachline b { color: var(--text); font-weight: 600; }
+.coachline .open { color: var(--good); }
+.coachline .sep { width: 1px; height: 16px; background: var(--line-2); }
+.ch-cols { display: flex; flex-wrap: wrap; gap: 28px 40px; align-items: flex-start; }
+.ch-main { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.ch-side { flex: 1 1 260px; display: flex; flex-direction: column; gap: 10px; }
+.bio { font-size: 16px; line-height: 1.6; margin: 0; max-width: 640px; white-space: pre-line; }
+.bio.sm { font-size: 15px; color: var(--muted); }
+.facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px 16px; margin: 0; font-size: 14px; }
+.facts dt { color: var(--muted); font-weight: 600; font-size: 13px; padding-top: 2px; }
+.facts dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.coach-about { display: flex; flex-direction: column; gap: 14px; margin: 18px 0; }
+.how { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.how li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; display: flex; flex-direction: column; gap: 2px; }
+.how li:first-child { border-top: 0; }
+.how b { font-weight: 600; }
+.how span { color: var(--muted); }
+.side-box { background: var(--panel); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.side-box .big { font: 600 28px var(--display); }
+fieldset.fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.fields legend { padding: 0; margin-bottom: 8px; }
+.hero-pick { gap: 10px; }
+.hp-role { display: flex; flex-direction: column; gap: 6px; }
+.hp:has(.portrait) { padding-left: 4px; }
+.hp-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.hp-heroes { display: flex; flex-direction: column; gap: 10px; }
+.hp-heroes summary { cursor: pointer; width: max-content; }
+.hp-heroes[open] summary { margin-bottom: 10px; }
+.hp { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; min-height: 30px; border: 1px solid var(--line-2); border-radius: 6px; font-size: 13px; cursor: pointer; }
+.hp input { position: absolute; opacity: 0; pointer-events: none; }
+.hp:has(input:checked) { background: var(--raise); color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.hp:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.how-row { width: 100%; max-width: 760px; flex-wrap: nowrap; }
+.how-row .inp:first-child { flex: 0 0 200px; min-width: 0; }
+.how-row .inp:last-child { flex: 1 1 auto; min-width: 0; max-width: none; }
+.coach-form textarea { width: 100%; max-width: 640px; }
+
 /* Settings */
 .set { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; }
 .set > nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 16px; }

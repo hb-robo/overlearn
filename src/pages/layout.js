@@ -44,7 +44,8 @@ const FONTS = "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&
 export function page(ctx, { title, eyebrow, crumb, heading, headingInBody = false, actions, body, status = 200, headers, bare = false, share = {} }) {
   const path = ctx.url.pathname;
   const owner = ctx.signedIn;
-  const nav = NAV;
+  // Coaches get their students page in the bar.
+  const nav = ctx.user?.is_coach ? [...NAV, ["/coach", "Students"]] : NAV;
   const game = ctx.game?.name ?? "";
   const doc = html`<!doctype html>
 <html lang="en">

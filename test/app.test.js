@@ -1577,3 +1577,185 @@ test("dates are formatted only by src/lib/time.js", async () => {
     }
   }
 });
+
+test("coaching: admin grants coach, invite link, consent, settings, ending", async () => {
+  const s = await signedIn();
+  s.db.prepare("UPDATE users SET username = 'zero' WHERE id = ?").run("01JZERO0000000000000000000");
+  const other = await asOther(s);
+  s.db.prepare("UPDATE users SET username = 'kes' WHERE id = ?").run("01JOTHER000000000000000000");
+
+  // Not a coach yet: no Students page, no nav link.
+  let r = await s.req("/coach");
+  assert.equal(r.status, 404);
+  assert.doesNotMatch((await s.req("/settings")).text, /href="\/coach"/);
+
+  // Admin turns coaching on from the badges page.
+  r = await s.req("/admin/badges", { method: "POST", form: { username: "zero", badge: "coach", note: "" } });
+  assert.equal(r.status, 303);
+  r = await s.req("/coach");
+  assert.equal(r.status, 200);
+  assert.match(r.text, /href="\/coach"[^>]*>Students<\/a>/);
+  assert.match(r.text, /free during the pilot/);
+  assert.match(r.text, /Make an invite link/);
+
+  // A non-admin can't grant coaching.
+  r = await other("/admin/badges", { method: "POST", form: { username: "kes", badge: "coach", note: "" } });
+  assert.equal(r.status, 404);
+  assert.equal((await other("/coach")).status, 404);
+
+  r = await s.req("/coach/invites", { method: "POST" });
+  assert.equal(r.location, "/coach?saved=invite");
+  const code = s.db.prepare("SELECT invite_code FROM coach_students WHERE status = 'invited'").get().invite_code;
+  assert.match(code, /^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
+  r = await s.req("/coach");
+  assert.match(r.text, new RegExp(`/join/${code}`));
+
+  // Signed out, the link shows who's asking and a sign-in form that comes back here.
+  r = await worker.fetch(new Request(`${ORIGIN}/join/${code}`), s.env);
+  let text = await r.text();
+  assert.equal(r.status, 200);
+  assert.match(text, /Zero wants to coach you/);
+  assert.match(text, new RegExp(`name="next" value="/join/${code}"`));
+
+  // The coach's own link says so instead of offering to accept.
+  assert.match((await s.req(`/join/${code}`)).text, /This is your own invite/);
+
+  // The student sees what the coach will see, then accepts with check-ins shared.
+  r = await other(`/join/${code.toLowerCase()}`);
+  assert.match(r.text, /Zero will see/);
+  assert.match(r.text, /Check-in summary/);
+  r = await other(`/join/${code}`, { method: "POST", form: { share_checkins: "1" } });
+  assert.equal(r.location, "/settings?saved=coach_added#coaching");
+  const link = s.db.prepare("SELECT * FROM coach_students WHERE status = 'active'").get();
+  assert.equal(link.student_id, "01JOTHER000000000000000000");
+  assert.equal(link.share_checkins, 1);
+  assert.equal(link.share_results, 0);
+  assert.equal(link.invite_code, null, "the code is used up");
+
+  // The code is used up.
+  r = await other(`/join/${code}`);
+  assert.equal(r.status, 404);
+  assert.match(r.text, /doesn&#39;t work|doesn't work/);
+
+  // Both sides see the link.
+  assert.match((await s.req("/coach")).text, /@kes · since/);
+  r = await other("/settings");
+  assert.match(r.text, /id="coaching"/);
+  assert.match(r.text, /@zero · coaching you since/);
+
+  // A second invite to the same student: already coached.
+  await s.req("/coach/invites", { method: "POST" });
+  const code2 = s.db.prepare("SELECT invite_code FROM coach_students WHERE status = 'invited'").get().invite_code;
+  assert.match((await other(`/join/${code2}`)).text, /already coaches you/);
+  r = await other(`/join/${code2}`, { method: "POST", form: {} });
+  assert.equal(r.location, "/settings#coaching");
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM coach_students WHERE status = 'active'").get().n, 1);
+
+  // Cancel an invite; expired invites stop working.
+  const inv2 = s.db.prepare("SELECT id FROM coach_students WHERE status = 'invited'").get().id;
+  r = await s.req(`/coach/invites/${inv2}/cancel`, { method: "POST" });
+  assert.equal(r.location, "/coach?saved=cancelled");
+  await s.req("/coach/invites", { method: "POST" });
+  s.db.prepare("UPDATE coach_students SET expires_at = '2020-01-01T00:00:00Z' WHERE status = 'invited'").run();
+  const code3 = s.db.prepare("SELECT invite_code FROM coach_students WHERE status = 'invited'").get().invite_code;
+  assert.equal((await other(`/join/${code3}`)).status, 404);
+
+  // Sharing is the student's to change; the coach can't flip it.
+  r = await s.req(`/settings/coaching/${link.id}`, { method: "POST", form: { share_results: "1" } });
+  assert.equal(s.db.prepare("SELECT share_results FROM coach_students WHERE id = ?").get(link.id).share_results, 0);
+  r = await other(`/settings/coaching/${link.id}`, { method: "POST", form: { share_results: "1" } });
+  assert.equal(r.location, "/settings?saved=sharing#coaching");
+  assert.deepEqual({ ...s.db.prepare("SELECT share_checkins, share_results FROM coach_students WHERE id = ?").get(link.id) }, { share_checkins: 0, share_results: 1 });
+
+  // The student ends it; the row is kept as ended.
+  r = await other(`/coaching/${link.id}/end`, { method: "POST", form: {} });
+  assert.equal(r.location, "/settings?saved=coach_ended#coaching");
+  assert.equal(s.db.prepare("SELECT status FROM coach_students WHERE id = ?").get(link.id).status, "ended");
+  assert.doesNotMatch((await other("/settings")).text, /id="coaching"/);
+  assert.doesNotMatch((await s.req("/coach")).text, /@kes · since/);
+
+  // Removing the Coach badge takes coaching away and voids invites.
+  r = await s.req("/admin/badges/revoke", { method: "POST", form: { user_id: "01JZERO0000000000000000000", badge: "coach" } });
+  assert.equal((await s.req("/coach")).status, 404);
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM coach_students WHERE status = 'invited'").get().n, 0);
+});
+
+test("coaching: a stranger can't end someone else's link", async () => {
+  const s = await signedIn();
+  s.db.prepare("INSERT INTO users (id, email, display_name, tz) VALUES ('01JTHIRD000000000000000000', 't@example.com', 'T', 'UTC')").run();
+  s.db.prepare("INSERT INTO coach_profiles (id, user_id) VALUES ('01JCP00000000000000000000A', '01JTHIRD000000000000000000')").run();
+  const other = await asOther(s);
+  s.db.prepare("INSERT INTO coach_students (id, coach_id, student_id, game_id, status, started_at) SELECT '01JLINK0000000000000000000', '01JTHIRD000000000000000000', '01JOTHER000000000000000000', id, 'active', '2026-12-01T00:00:00Z' FROM games LIMIT 1").run();
+  const r = await s.req("/coaching/01JLINK0000000000000000000/end", { method: "POST" });
+  assert.equal(r.status, 404);
+  assert.equal(s.db.prepare("SELECT status FROM coach_students").get().status, "active");
+  assert.ok(other);
+});
+
+test("coaching: coach profile in Settings, on the profile and the invite page", async () => {
+  const s = await signedIn();
+  s.db.prepare("UPDATE users SET username = 'zero' WHERE id = ?").run("01JZERO0000000000000000000");
+  const other = await asOther(s);
+
+  // Not a coach: no Coaching tab, no Settings form, saving is refused.
+  assert.equal((await s.req("/profile/coaching")).location, "/profile");
+  assert.doesNotMatch((await s.req("/settings")).text, /id="coach-profile"/);
+  assert.equal((await s.req("/settings/coach-profile", { method: "POST", form: { bio: "x" } })).status, 404);
+
+  await s.req("/admin/badges", { method: "POST", form: { username: "zero", badge: "coach", note: "" } });
+  let r = await s.req("/profile/coaching");
+  assert.equal(r.status, 200);
+  assert.match(r.text, /Nothing here yet/);
+  assert.match(r.text, /class="coachline"/);
+  assert.match((await s.req("/settings")).text, /id="coach-profile"/);
+
+  // A bad link is refused and the form keeps what was typed.
+  const ana = heroId("Ana"), kiriko = heroId("Kiriko");
+  r = await s.req("/settings/coach-profile", { method: "POST", form: { bio: "Support main.", link0: "not a link at all" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /isn(&#39;|')t a link/);
+  assert.match(r.text, /Support main\./);
+
+  const form = new URLSearchParams({ bio: "Support main since 2019.", accepting_students: "1", rank_low: "master", rank_high: "gold", languages: "English, Spanish",
+    link0: "twitch.tv/wrencoaches", how_title0: "Replay codes", how_detail0: "Send the code, not a recording." });
+  const tank = roleGroupId("Tank"), support = roleGroupId("Support");
+  for (const id of [tank, support, kiriko, ana]) form.append("pick", id);
+  r = await s.req("/settings/coach-profile", { method: "POST", form });
+  assert.equal(r.location, "/settings?saved=coach_profile#coach-profile");
+  const cp = s.db.prepare("SELECT * FROM coach_profiles").get();
+  assert.equal(cp.rank_low, "gold", "a reversed range is put in order");
+  assert.equal(cp.rank_high, "master");
+  assert.equal(cp.links, "https://twitch.tv/wrencoaches");
+  assert.deepEqual(s.db.prepare("SELECT scope_ref FROM coach_profile_picks ORDER BY position").all().map((x) => x.scope_ref), [tank, support, kiriko, ana]);
+
+  r = await s.req("/profile/coaching");
+  assert.match(r.text, /Support main since 2019\./);
+  assert.match(r.text, /Gold to Master/);
+  assert.match(r.text, /<dt>Roles<\/dt>[\s\S]*Tank[\s\S]*Support[\s\S]*<dt>Specializes in<\/dt>[\s\S]*Kiriko[\s\S]*Ana/);
+  assert.match(r.text, /href="https:\/\/twitch\.tv\/wrencoaches"/);
+  assert.match(r.text, /Replay codes/);
+  // The banner line shows on every tab, with the role from the heroes.
+  r = await s.req("/profile");
+  assert.match(r.text, /class="coachline"[\s\S]*Taking students[\s\S]*Tank[\s\S]*Support[\s\S]*Gold to Master[\s\S]*English, Spanish/);
+  assert.match(r.text, /href="\/profile\/coaching"/);
+
+  // "All roles" picks every role and says so.
+  const all = new URLSearchParams(form);
+  all.set("all_roles", "1");
+  await s.req("/settings/coach-profile", { method: "POST", form: all });
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM coach_profile_picks").get().n, 5);
+  assert.match((await s.req("/profile/coaching")).text, /<dt>Roles<\/dt><dd>All roles<\/dd>/);
+
+  // The invite page shows the bio and facts, not the links.
+  await s.req("/coach/invites", { method: "POST" });
+  const code = s.db.prepare("SELECT invite_code FROM coach_students WHERE status = 'invited'").get().invite_code;
+  r = await other(`/join/${code}`);
+  assert.match(r.text, /Support main since 2019\./);
+  assert.match(r.text, /Gold to Master/);
+  assert.doesNotMatch(r.text, /twitch\.tv\/wrencoaches/);
+
+  // One renderer: pages don't build the coach facts themselves.
+  for (const f of ["src/pages/profile.js", "src/pages/coach.js", "src/pages/settings.js"]) {
+    assert.doesNotMatch(readFileSync(f, "utf8"), /class="(facts|coachline|how)"/, `${f} builds coach profile markup; use coach-bits.js`);
+  }
+});

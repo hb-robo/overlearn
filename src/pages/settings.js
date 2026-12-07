@@ -3,11 +3,13 @@
 import { standaloneIcon } from "../lib/svg-icon.js";
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { fmtDateTime, nowIso } from "../lib/time.js";
+import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
 import { addAccount, getAccount, listAccounts, parseBattleTag, pickProfile, refreshAccount, removeAccount, showAccount } from "../data/accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
-import { errorBox, page } from "./layout.js";
+import { errorBox, page, portrait, slotFace } from "./layout.js";
 import { canDelete, deleteAccount, exportAccount } from "../data/account.js";
+import { BIO_MAX, checkCoachProfile, coachProfile, HOW_MAX, PICK_MAX, LANG_MAX, LINK_MAX, listCoaches, saveCoachProfile, setSharing } from "../data/coaching.js";
+import { initialPic, who } from "./coach.js";
 import { endSession } from "../lib/auth.js";
 
 const SAVED = {
@@ -18,6 +20,10 @@ const SAVED = {
   removed: "BattleTag removed.",
   refreshed: "Fetched again.",
   picked: "Profile picked.",
+  coach_added: "Coaching accepted.",
+  coach_ended: "Coaching ended.",
+  sharing: "Sharing saved.",
+  coach_profile: "Coach profile saved.",
 };
 const STATUS = {
   ok: "Icon, namecard and ranks from the public career profile",
@@ -29,9 +35,53 @@ const STATUS = {
 const RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Master", "Grandmaster", "Champion", "Top 500"];
 const IDEAS = ["Go pro", "Prove it to myself", "Be the best I can be", "Climb every season", "Make the playoffs with my team"];
 
-async function render(ctx, { errors = [], v = {}, status = 200 } = {}) {
+// The coach's own profile: what students see on the invite page and the
+// profile's Coaching tab. cp: the saved profile, or the rejected form.
+function coachForm(ctx, ref, cp) {
+  const tiers = ctx.gameModule?.ranks?.tiers ?? [];
+  const cap = (t) => t[0].toUpperCase() + t.slice(1);
+  const picked = new Set(cp.picks.map((p) => p.id ?? p));
+  const roles = ctx.gameModule?.roles ?? [];
+  const byRole = [...roles, ""].map((r) => [r, ref.heroes.filter((h) => (ref.roleOf.get(h.id) ?? "") === r)]).filter(([, hs]) => hs.length);
+  const roleGroups = roles.map((r) => ref.groups.find((g) => g.kind === "role" && g.name === r)).filter(Boolean);
+  const all = roleGroups.length > 1 && roleGroups.every((g) => picked.has(g.id));
+  const chip = (id, label, face = "", on = picked.has(id), name = "pick") => html`<label class="hp"><input type="checkbox" name="${name}" value="${id}"${on ? raw(" checked") : ""}>${face}<span>${label}</span></label>`;
+  const anyHero = ref.heroes.some((h) => picked.has(h.id));
+  const rankSel = (name, label, cur) => html`<label class="fields">${label}<select class="inp" name="${name}"><option value="">Any</option>${tiers.map((t) => html`<option value="${t}"${t === cur ? raw(" selected") : ""}>${cap(t)}</option>`)}</select></label>`;
+  return html`<form class="panel coach-form" id="coach-profile" method="post" action="/settings/coach-profile">
+  <div class="panel-h"><h2>Coach profile</h2><span class="aside">Students see this on your invite link and your profile's <a href="/profile/coaching">Coaching</a> tab.</span></div>
+  <label class="opt"><input type="checkbox" name="accepting_students" value="1"${cp.accepting_students ? raw(" checked") : ""}><span><b>Taking students</b><span class="small muted">Shown on your profile. Your invite links work either way.</span></span></label>
+  <label class="fields">Bio<textarea class="inp" name="bio" rows="4" maxlength="${BIO_MAX}" placeholder="What you play, how long you've coached, what you focus on.">${cp.bio ?? ""}</textarea>
+    <span class="small faint">Up to ${BIO_MAX} characters.</span></label>
+  <fieldset class="fields hero-pick"><legend>Roles</legend>
+    <div class="hp-list">${roleGroups.length > 1 ? chip("1", "All roles", "", all, "all_roles") : ""}${roleGroups.map((g) => chip(g.id, g.name, slotFace(ref, g.id, "xs"), picked.has(g.id) && !all))}</div>
+    <span class="small faint">"All roles" wins over single roles.</span>
+  </fieldset>
+  <fieldset class="fields hero-pick"><legend>Hero specializations <span class="small faint">optional, up to ${PICK_MAX}</span></legend>
+    <details class="hp-heroes"${anyHero ? raw(" open") : ""}><summary class="small muted">Pick heroes</summary>
+    ${byRole.map(([r, hs]) => html`<div class="hp-role"><span class="small muted">${r || "Other"}</span><div class="hp-list">${hs.map((h) => chip(h.id, h.name, portrait(ref, h.id, "xs")))}</div></div>`)}
+    </details>
+  </fieldset>
+  <div class="row">${rankSel("rank_low", "Ranks from", cp.rank_low)}${rankSel("rank_high", "to", cp.rank_high)}</div>
+  <label class="fields">Languages<input class="inp" style="max-width:320px" name="languages" value="${cp.languages ?? ""}" maxlength="${LANG_MAX}" placeholder="English, Spanish"></label>
+  <fieldset class="fields"><legend>Links</legend>
+    ${Array.from({ length: LINK_MAX }, (_, i) => html`<input class="inp mono" style="max-width:420px" name="link${i}" value="${cp.links[i] ?? ""}" placeholder="https://" autocomplete="off" spellcheck="false" aria-label="Link ${i + 1}">`)}
+  </fieldset>
+  <fieldset class="fields"><legend>How I coach <span class="small faint">up to ${HOW_MAX}, e.g. "Replay codes" / "Send the code, not a recording."</span></legend>
+    ${Array.from({ length: HOW_MAX }, (_, i) => html`<div class="row how-row"><input class="inp" name="how_title${i}" value="${cp.how[i]?.title ?? ""}" maxlength="40" placeholder="Title" aria-label="Item ${i + 1} title"><input class="inp grow" name="how_detail${i}" value="${cp.how[i]?.detail ?? ""}" maxlength="160" placeholder="One line on what it means" aria-label="Item ${i + 1} detail"></div>`)}
+  </fieldset>
+  <div><button class="primary">Save coach profile</button></div>
+</form>`;
+}
+
+async function render(ctx, { errors = [], v = {}, status = 200, coachV = null } = {}) {
   const u = ctx.user;
-  const accounts = await listAccounts(ctx.db, u.id, ctx.game.id);
+  const [accounts, coaches, cp, ref] = await Promise.all([
+    listAccounts(ctx.db, u.id, ctx.game.id),
+    listCoaches(ctx.db, u.id, ctx.game.id),
+    u.is_coach && !coachV ? coachProfile(ctx.db, u.id, ctx.game.id) : coachV,
+    u.is_coach ? ctx.ref() : null,
+  ]);
   const saved = SAVED[ctx.url.searchParams.get("saved")];
   const val = (k) => v[k] ?? u[k] ?? "";
   const roles = (ctx.gameModule?.roles ?? []).map((r) => r.toLowerCase());
@@ -42,7 +92,7 @@ async function render(ctx, { errors = [], v = {}, status = 200 } = {}) {
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 ${errorBox(errors)}
 <div class="set">
-<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a><a href="#profile">Profile</a><a href="#tracking">Tracking</a><a href="#account">Account</a></nav>
+<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a>${coaches.length ? html`<a href="#coaching">Coaching</a>` : ""}<a href="#profile">Profile</a>${cp ? html`<a href="#coach-profile">Coach profile</a>` : ""}<a href="#tracking">Tracking</a><a href="#account">Account</a></nav>
 <div class="set-main">
 <section class="panel" id="accounts">
   <div class="panel-h"><h2>BattleTags</h2><span class="aside">The one you show becomes your profile name, with its player icon and namecard as your avatar and banner.</span></div>
@@ -62,6 +112,20 @@ ${errorBox(errors)}
   <p class="small faint">Not verified yet: Battle.net sign-in comes later. Icon, namecard and ranks come from your Overwatch career profile, which has to be public.</p>
 </section>
 
+${coaches.length ? html`<section class="panel" id="coaching">
+  <div class="panel-h"><h2>Coaching</h2><span class="aside">Coaches see your ${ctx.game.name} games, goals, cues, reviews, lessons and notes.</span></div>
+  ${coaches.map((c) => {
+    const p = who(c);
+    const box = (name, on, label) => html`<label class="opt inset"><input type="checkbox" name="${name}" value="1"${on ? raw(" checked") : ""}><span><b>${label}</b></span></label>`;
+    return html`<div class="coach-row">${initialPic(p.name)}<form class="grow" method="post" action="/settings/coaching/${c.id}"><b>${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}</b>
+    <span class="small muted">@${p.handle} · coaching you since ${fmtDate(c.started_at, u.tz)}</span>
+    ${box("share_checkins", c.share_checkins, "Share check-in summary")}${box("share_results", c.share_results, "Share win/loss summary")}
+    <div><button class="btn sm">Save sharing</button></div></form>
+    <form method="post" action="/coaching/${c.id}/end"><button class="btn sm danger">End coaching</button></form></div>`;
+  })}
+  <p class="small faint">Ending coaching stops that coach's access right away.</p>
+</section>` : ""}
+
 <form class="panel" id="profile" method="post" action="/settings/profile">
   <div class="panel-h"><h2>Profile</h2></div>
   <label class="fields">Username<span class="row"><span class="mono muted">@</span><input class="inp mono" name="username" value="${val("username")}" placeholder="${fallbackUsername(u)}" maxlength="20" autocomplete="off" spellcheck="false"></span>
@@ -73,6 +137,7 @@ ${errorBox(errors)}
     <span class="small faint">Optional. A link under your name. Not verified.</span></label>
   <div><button class="primary">Save profile</button></div>
 </form>
+${cp ? coachForm(ctx, ref, cp) : ""}
 
 <form class="panel" id="tracking" method="post" action="/settings/tracking">
   <div class="panel-h"><h2>Tracking</h2><span class="aside">What the log asks for.</span></div>
@@ -216,4 +281,20 @@ export async function media(ctx) {
     return new Response(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" } });
   }
   return new Response(res.body, { headers: { "content-type": type, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
+}
+
+export async function saveSharing(ctx) {
+  const f = await readForm(ctx.request);
+  await setSharing(ctx.db, ctx.params.id, ctx.user.id, { checkins: f.get("share_checkins") === "1", results: f.get("share_results") === "1" });
+  return redirect("/settings?saved=sharing#coaching");
+}
+
+export async function saveCoach(ctx) {
+  if (!ctx.user.is_coach) throw new HttpError(404, "Not found");
+  const f = await readForm(ctx.request);
+  const ref = await ctx.ref();
+  const { errors, value } = checkCoachProfile(f, { tiers: ctx.gameModule?.ranks?.tiers ?? [], heroIds: ref.heroes.map((h) => h.id), roleIds: (ctx.gameModule?.roles ?? []).map((r) => ref.groups.find((g) => g.kind === "role" && g.name === r)?.id).filter(Boolean) });
+  if (errors.length) return render(ctx, { errors, status: 400, coachV: value });
+  await saveCoachProfile(ctx.db, ctx.user.id, value);
+  return redirect("/settings?saved=coach_profile#coach-profile");
 }

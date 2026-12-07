@@ -44,7 +44,7 @@ export async function currentUser(request, env) {
   const token = cookieValue(request, COOKIE);
   if (!token) return null;
   return env.DB.prepare(
-    "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
+    "SELECT u.*, EXISTS (SELECT 1 FROM coach_profiles c WHERE c.user_id = u.id) AS is_coach FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
   )
     .bind(await sha256(token), nowIso())
     .first();

@@ -57,6 +57,19 @@ export function client() {
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && gear.open) { gear.open = false; gear.querySelector("summary").focus(); } });
   });
 
+  // Copy buttons: [data-copy] copies the nearest [data-copy-src] field.
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-copy]");
+    if (!b) return;
+    const src = b.parentElement.querySelector("[data-copy-src]");
+    if (!src || !navigator.clipboard) return;
+    navigator.clipboard.writeText(src.value).then(() => {
+      const label = b.textContent;
+      b.textContent = "Copied";
+      setTimeout(() => (b.textContent = label), 1500);
+    });
+  });
+
   // Table rows marked rowlink open their a.stretch link on a click
   // anywhere in the row, except on another link, button or form control,
   // or when text is being selected. Ctrl/Cmd/middle click opens a tab.
