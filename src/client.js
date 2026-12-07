@@ -393,6 +393,8 @@ export function client() {
         const skip = form.querySelector("[data-start-skip]");
         const s = parseMood(picked ? picked.value : skip && skip.checked ? "" : now.dataset.start);
         text.textContent = n ? `${VAL[n.v + 2]}, ${ARO[n.a + 2]}` : "Not recorded";
+        const sum = form.querySelector("[data-now-summary]");
+        if (sum) sum.textContent = text.textContent;
         const on = !!(n && s && s.v - n.v >= 2 && n.a >= s.a);
         spike.hidden = !on;
         if (!on) for (const r of spike.querySelectorAll("input")) r.checked = false;
@@ -402,6 +404,16 @@ export function client() {
       });
       update();
     }
+
+    // The folded queue line follows the picks.
+    const queueText = form.querySelector("[data-queue-text]");
+    if (queueText) form.addEventListener("change", (e) => {
+      if (!["queue", "format_id", "stack_size"].includes(e.target.name)) return;
+      queueText.textContent = ["queue", "format_id", "stack_size"].map((n) => {
+        const r = form.querySelector(`input[name=${n}]:checked`);
+        return r ? r.closest("label").textContent.trim() : "";
+      }).filter(Boolean).join(" · ");
+    });
 
     // Stadium is always 5v5 role queue.
     const fmt = [...form.querySelectorAll("input[name=format_id]")];
@@ -648,7 +660,7 @@ export function client() {
     update();
   }
 
-  // Pre-queue panel on /log: the Playing picker narrows the goals to the
+  // Pre-queue panel on the Next up home: the Playing picker narrows the goals to the
   // one the log would attach for that hero; Hide folds the panel until the
   // browser session ends. Both are remembered in sessionStorage.
   function setupPreQueue(panel) {
@@ -672,6 +684,7 @@ export function client() {
     if (start) { start.checked = true; show(start.value); }
     for (const r of radios) r.addEventListener("change", () => { store.set("pq-hero", r.value); show(r.value); });
     const hide = panel.querySelector("[data-pq-hide]");
+    if (!hide) return;
     function fold(closed) {
       panel.classList.toggle("closed", closed);
       hide.textContent = closed ? "Show" : "Hide for this session";

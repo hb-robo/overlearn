@@ -1,0 +1,24 @@
+// Next up: the signed-in home once the first loop is done. Two moments in
+// order: the goals to take into the next game, then the games waiting for
+// a review. The pitch stays on the signed-out home and /methods.
+import { html } from "../lib/html.js";
+import { preQueue } from "../data/goals.js";
+import { page } from "./layout.js";
+import { goalPanel } from "./goal-bits.js";
+import { queueFor, reviewList } from "./review-queue.js";
+
+export async function nextUp(ctx) {
+  const ref = await ctx.ref();
+  const [prequeue, queue] = await Promise.all([preQueue(ctx.db, ctx.user.id, ctx.game.id), queueFor(ctx, ref)]);
+  const body = html`<div class="cols next-up">
+  <div class="main">
+    ${goalPanel(ref, prequeue, { hideable: false })}
+    <div class="nu-after">
+      <div><b>After the game</b><span class="small muted">Log the map and heroes now. Goal counts and cues wait for the replay.</span></div>
+      <a class="btn" href="/log">Log a game</a>
+    </div>
+  </div>
+  <aside>${reviewList(ref, queue, ctx.user.tz)}</aside>
+</div>`;
+  return page(ctx, { title: "Next up", heading: "Next up", body });
+}

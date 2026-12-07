@@ -169,10 +169,6 @@ details > summary { list-style: none; cursor: pointer; }
 details > summary::-webkit-details-marker { display: none; }
 
 /* to-review queue */
-.todo { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; color: var(--muted); }
-.todo .box { display: inline-flex; align-items: center; gap: 6px; }
-.todo .box::before { content: ""; width: 12px; height: 12px; border: 1px solid var(--faint); border-radius: 2px; }
-.todo .done { color: var(--accent); } .todo .done::before { content: "✓"; border: 0; width: auto; height: auto; font-size: 12px; }
 .herolist { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 14px; }
 .herolist .arrow { color: var(--faint); margin-right: 4px; }
 
@@ -793,8 +789,22 @@ table.cues td a.stretch { color: var(--text); }
 .q-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
 .q-sub { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: 13px; grid-column: 1; }
 .q-go { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 13px; font-weight: 600; color: var(--muted); }
-.q-sub .todo { font-size: 12px; gap: 4px 8px; }
-.q-sub .todo .box::before { width: 9px; height: 9px; }
+.q-state { font-size: 12px; color: var(--faint); }
+.q-state.started { color: var(--accent); }
+.rq { display: flex; flex-direction: column; gap: 12px; }
+/* Folded rows on the log: queue carried from the last game, check-ins. */
+.q-d > summary, .ci-d > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 40px; cursor: pointer; list-style: none; }
+.q-d > summary::-webkit-details-marker, .ci-d > summary::-webkit-details-marker { display: none; }
+.q-d[open] > summary .btn { display: none; }
+.q-d[open] > summary { min-height: 0; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
+.ci-d + .ci-d { border-top: 1px solid var(--line); }
+.ci-k { width: 84px; font-size: 13px; color: var(--muted); }
+.ci-v { font-weight: 600; }
+.ci-d[open] > summary .linkish { display: none; }
+.ci-body { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 4px 0 12px; }
+/* Next up home */
+.nu-after { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px 20px; border-radius: 8px; border: 1px solid var(--line); }
+.nu-after > div { display: flex; flex-direction: column; gap: 2px; }
 /* review as rows (mockup C) */
 form.review { display: flex; flex-direction: column; gap: 18px; }
 /* Review header facts: one label column, values on a line each. */
