@@ -37,17 +37,30 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
     const marks = rows.map(() => "?").join(",");
     const { results: heroes } = await db
       .prepare(
-        `SELECT mh.match_id, mh.hero_id, gr.correct, gr.total,
+        `SELECT mh.match_id, mh.hero_id, gr.correct, gr.total, g.target_pct,
            (SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM match_hero_parts hp JOIN map_parts p ON p.id = hp.part_id
               WHERE hp.match_hero_id = mh.id ORDER BY p.ordinal)) AS parts
          FROM match_heroes mh
          LEFT JOIN goal_results gr ON gr.match_hero_id = mh.id
+         LEFT JOIN goals g ON g.id = mh.goal_id
          WHERE mh.match_id IN (${marks}) ORDER BY mh.ordinal`,
       )
       .bind(...rows.map((r) => r.id))
       .all();
     for (const h of heroes) h.parts = JSON.parse(h.parts ?? "[]");
-    for (const r of rows) r.heroes = heroes.filter((h) => h.match_id === r.id);
+    // What each review found, for the row's outcome strip: the grades of
+    // cues that came up, and how many lessons of each kind it saved.
+    const ids = rows.map((r) => r.id);
+    const [{ results: grades }, { results: lessons }] = await Promise.all([
+      db.prepare(`SELECT cg.match_id, cg.grade, c.if_text, c.then_text FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
+           WHERE cg.match_id IN (${marks}) AND cg.grade <> 'not_seen' ORDER BY cg.graded_at`).bind(...ids).all(),
+      db.prepare(`SELECT match_id, kind, COUNT(*) AS n FROM lessons WHERE match_id IN (${marks}) GROUP BY match_id, kind`).bind(...ids).all(),
+    ]);
+    for (const r of rows) {
+      r.heroes = heroes.filter((h) => h.match_id === r.id);
+      r.grades = grades.filter((g) => g.match_id === r.id);
+      r.lesson_counts = Object.fromEntries(lessons.filter((l) => l.match_id === r.id).map((l) => [l.kind, l.n]));
+    }
   }
   return { rows, more: results.length > PAGE ? rows[rows.length - 1].played_at : null };
 }

@@ -32,29 +32,33 @@ export const gamesTable = (rows) => html`<table class="games">
 // with the Heroes column; phones hide it and show the count inline instead.
 const heroGoal = (h) => (h.goal ? goalCount(h.goal) : h.counts ? html`<span class="num muted small">${h.counts}</span>` : "");
 
-// What the review found, in place of a "reviewed" tag: one grade icon (the review's) per cue
-// that came up, sorted and colored Missed..Automatic; cues that
-// didn't come up are left out. Lessons the review saved sit under it.
+// What the review found, in place of a "reviewed" tag: the review's grade
+// icon for each cue that came up, sorted and colored Missed..Automatic
+// (cues that didn't come up are left out), then the lessons it saved.
 const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic" };
 export function cueStrip(cues, lessons = null) {
   const order = Object.keys(GRADE_LABEL);
   const came = cues.filter((c) => GRADE_LABEL[c.grade]).sort((a, b) => order.indexOf(a.grade) - order.indexOf(b.grade));
   const label = came.length ? came.map((c) => `${GRADE_LABEL[c.grade]}: ${c.text}`).join("\n") : "No cues came up";
+  const saved = lessons && [
+    lessons.added && `+${lessons.added} cue${lessons.added > 1 ? "s" : ""}`,
+    lessons.sharpened && `${lessons.sharpened} sharpened`,
+    lessons.goals && `+${lessons.goals} goal${lessons.goals > 1 ? "s" : ""}`,
+  ].filter(Boolean);
   return html`<div class="outcome"><div class="cstrip" role="img" aria-label="${label}" title="${label}">${came.length
     ? came.map((c) => html`<span class="cg-${c.grade}">${raw(GRADE_ICONS[c.grade])}</span>`)
-    : html`<span class="faint small">no cues</span>`}</div>${lessons && (lessons.added || lessons.sharpened) ? html`<span class="lesson-note">${[
-      lessons.added && `+${lessons.added} cue${lessons.added > 1 ? "s" : ""}`,
-      lessons.sharpened && `${lessons.sharpened} sharpened`,
-    ].filter(Boolean).join(" · ")}</span>` : ""}</div>`;
+    : html`<span class="faint small">no cues</span>`}</div>${saved?.length ? html`<span class="lesson-note">${saved.join(" · ")}</span>` : ""}</div>`;
 }
 
 // st: the game's replay state (src/data/patches.js); its tag shows only
 // while the game still needs reviewing.
-function statusTags(m, st = null, tz = "UTC") {
+// In the games list a finished review shows its cue strip instead of a
+// "reviewed" tag (strip: true).
+function statusTags(m, st = null, tz = "UTC", { strip = false } = {}) {
   const open = !m.reviewed_at || m.open_gaps > 0;
   return [
     m.source === "owdb" && statusTag("imported", "", "imported", { short: "imported" }),
-    m.reviewed_at && !(m.open_gaps > 0) ? statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : statusTag("to_review", "accent", "to review", { short: "review" }),
+    m.reviewed_at && !(m.open_gaps > 0) ? !strip && statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : statusTag("to_review", "accent", "to review", { short: "review" }),
     m.open_gaps > 0 && statusTag("owes", "bad", `owes ${m.open_gaps} grade${m.open_gaps > 1 ? "s" : ""}`, { short: `owes ${m.open_gaps}` }),
     open && replayTag(st, tz),
   ].filter(Boolean);
@@ -100,8 +104,10 @@ ${rows.length ? html`${gamesTable(rows.map((m) => ({
     mode: ref.name(m.mode_id),
     modeIcon: modeIcon(ref, m.mode_id),
     ...queueCell(ref, m),
-    heroes: m.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts), counts: h.total != null ? `${h.correct}/${h.total}` : null })),
-    tags: statusTags(m, replayState(ctx.game, patches, m), tz),
+    heroes: m.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts), goal: h.total ? { correct: h.correct, total: h.total, target: h.target_pct } : null, counts: h.total != null ? `${h.correct}/${h.total}` : null })),
+    tags: statusTags(m, replayState(ctx.game, patches, m), tz, { strip: true }),
+    cues: m.reviewed_at ? m.grades.map((g) => ({ grade: g.grade, text: cueSentence(g) })) : null,
+    lessons: m.reviewed_at ? { added: m.lesson_counts.new, sharpened: m.lesson_counts.sharpen, goals: m.lesson_counts.goal } : null,
   })))}` : html`<div class="empty">No games here.</div>`}
 ${more && html`<a class="small" href="/profile?f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
   return { body, stat: "newest first" };
