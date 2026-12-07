@@ -9,7 +9,7 @@ import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replaySchedule } from "../src/data/schedule.js";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
+import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
 const ORIGIN = "https://overlearn.test";
 
@@ -1177,6 +1177,46 @@ test("only admins edit the patch list; custom hero groups stay with their owner"
   s.db.prepare("INSERT INTO hero_groups (id, owner_id, game_id, kind, name) VALUES (?, ?, ?, 'custom', ?)").run("01JGROUP000000000000000000", "01JZERO0000000000000000000", gameId, "Zero's dive picks");
   assert.match((await s.req("/goals/new")).text, /Zero&#39;s dive picks/);
   assert.doesNotMatch((await other("/goals/new")).text, /Zero&#39;s dive picks/);
+});
+
+test("curated hero groups: listed on the reference page; partial members surface cues but never look narrow or pick a group goal", async () => {
+  const { req, db, env } = await signedIn();
+  let r = await req("/reference/heroes");
+  assert.match(r.text, /<th scope="row">Speed supports<\/th>/);
+  assert.match(r.text, /Kiriko <span class="muted">\(ult\)<\/span>/);
+  assert.match((await req("/cues/new")).text, /<optgroup label="Hero groups">[^]*Speed supports/);
+
+  const speed = curatedGroupId("Speed supports");
+  r = await req("/cues/new", { method: "POST", form: { then_text: "fight while it's up", me_ref: "", ally_ref: speed, enemy_ref: "", map_id: "", part_id: "", state: "learning" } });
+  const cueId = r.location.split("/").pop();
+  // Five games with an ally Kiriko: the cue comes up each time, marked as
+  // only counting if she ulted. Four "Didn't come up" don't make it narrow.
+  const games = [];
+  for (let i = 0; i < 5; i++) {
+    r = await req("/log", { method: "POST", form: logForm({ map: "kr", hero: "tracer", allies: "kiriko", enemies: "", played_at: `2026-11-2${i + 1}T20:00` }) });
+    games.push(r.location.split("saved=")[1]);
+  }
+  for (let i = 0; i < 4; i++) {
+    r = await req(`/games/${games[i]}/review`, { method: "POST", form: { [`g_${cueId}`]: "not_seen", action: "save" } });
+    assert.equal(r.status, 303, r.text);
+  }
+  r = await req(`/games/${games[4]}/review`);
+  assert.match(r.text, /data-cue="[^"]+" data-shown="0" data-came-up="0" data-partial>/, "partial-only games don't count toward the rate");
+  assert.match(r.text, /<span class="why"[^>]*>only if Kiriko \(ult\)<\/span>/);
+  assert.match(r.text, /<div class="dashed" data-narrow hidden>/);
+  // With Lúcio the group fits in full: no hint, and the rate counts.
+  r = await req("/log", { method: "POST", form: logForm({ map: "kr", hero: "tracer", allies: "lucio, kiriko", enemies: "", played_at: "2026-11-27T20:00" }) });
+  r = await req(`/games/${r.location.split("saved=")[1]}/review`);
+  assert.doesNotMatch(r.text, /only if/);
+  assert.doesNotMatch(r.text, /data-partial/);
+
+  // A group goal is for its full members only.
+  const { loadRef } = await import("../src/data/ref.js");
+  const { pickGoal } = await import("../src/data/matches.js");
+  const ref = await loadRef(env.DB, db.prepare("SELECT id FROM games LIMIT 1").get().id);
+  const goals = [{ status: "active", scope_kind: "group", scope_ref: speed }];
+  assert.equal(pickGoal(goals, ref, heroId("Lucio"), "2026-12-01T00:00:00Z"), goals[0]);
+  assert.equal(pickGoal(goals, ref, heroId("Kiriko"), "2026-12-01T00:00:00Z"), null);
 });
 
 // A stand-in for the Email Service binding that keeps what was sent.

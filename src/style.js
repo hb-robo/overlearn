@@ -612,6 +612,15 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
 .lobby > span { display: inline-flex; align-items: center; gap: 8px; }
 .hero-face { display: inline-flex; align-items: center; gap: 8px; }
 .hero-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+/* Reference: curated hero groups, a name column and wrapped members. */
+table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; vertical-align: top; padding-top: 12px; font-weight: 600; }
+.group-members { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.group-members .hero-face { gap: 6px; white-space: nowrap; }
+.group-members .hero-face.partial .portrait { opacity: .6; }
+@media (max-width: 600px) {
+  table.groups tr { display: block; padding: 10px 12px; }
+  table.groups th[scope=row], table.groups td { display: block; width: auto; border: 0; padding: 0 0 6px; }
+}
 /* Phones: rows of information. The banner keeps its desktop width with
    the status icons beside it; date, queue and heroes each get a row. */
 @media (max-width: 600px) {

@@ -70,6 +70,50 @@ export default {
     { scope: { group: "Support" }, title: "Healbot during first peeks and power spikes", success: "you were healing when the first peek or an enemy power spike hit", failure: "you were shooting, moving or out of sight when it hit" },
     { scope: { hero: "cassidy" }, title: "Dodge roll towards cover, not to advance", success: "the roll ended in or towards cover", failure: "the roll took you forward into the open" },
   ],
+  // Curated hero groups (hero_groups kind 'curated'), by hero slug. A
+  // partial member counts only in part of a game (an ult, one ability, a
+  // perk): the note says when, and the hero still matches a cue's scope
+  // (graded "Didn't come up" if it never happened) but never counts toward
+  // the narrow-cue rate or picks a group goal. Written by
+  // scripts/gen-reference-seed.mjs --groups into migration 0025; later
+  // changes go in a new migration.
+  groups: [
+    { name: "Projectile eaters", heroes: ["dva", "genji", "roadhog", "sigma"], partial: { mizuki: "ult" } },
+    { name: "Backliner tanks", heroes: ["doomfist", "wrecking-ball", "hazard", "winston", "dva"] },
+    { name: "One-shotters", heroes: ["widowmaker", "hanzo"] },
+    { name: "Tank traders", heroes: ["junker-queen", "mauga", "roadhog", "zarya"] },
+    { name: "Front-to-back tanks", heroes: ["reinhardt", "ramattra", "sigma", "domina", "orisa", "d-mon"] },
+    { name: "Speed supports", heroes: ["lucio", "juno"], partial: { kiriko: "ult", "jetpack-cat": "Lifeline", mizuki: "Quickstep perk" } },
+    { name: "Lifesavers", heroes: ["baptiste", "kiriko", "lifeweaver", "zarya"] },
+    { name: "Fliers", heroes: ["jetpack-cat", "echo", "pharah", "juno", "mercy"], partial: { freja: "Updraft", doctrine: "Infused dash" } },
+    {
+      name: "Hitscan damage",
+      heroes: ["ashe", "bastion", "cassidy", "soldier-76", "emre", "shion", "tracer", "reaper", "widowmaker", "doctrine", "illari", "junker-queen", "roadhog", "wrecking-ball", "dva", "mauga", "sombra", "d-mon"],
+      partial: { ana: "scoped", sojourn: "railgun", winston: "secondary fire" },
+    },
+    {
+      name: "Projectile damage",
+      heroes: ["anran", "doomfist", "echo", "freja", "genji", "hanzo", "hazard", "jetpack-cat", "junkrat", "juno", "kiriko", "lifeweaver", "lucio", "mei", "mercy", "mizuki", "orisa", "pharah", "ramattra", "sierra", "sigma", "sojourn", "symmetra", "torbjorn", "venture", "wuyang", "zarya", "zenyatta"],
+      partial: { ana: "unscoped", dva: "out of mech", reinhardt: "Fire Strike", vendetta: "Projected Edge" },
+    },
+    { name: "Beam damage", heroes: ["zarya", "symmetra", "winston", "domina", "moira", "mei", "anran"], partial: { ramattra: "ult", echo: "Focusing Beam" } },
+    {
+      name: "Melee damage",
+      heroes: ["brigitte", "d-mon", "ramattra", "reinhardt", "vendetta", "torbjorn", "venture"],
+      partial: { "junker-queen": "Carnage", doomfist: "Rocket Punch", hazard: "Violent Leap", winston: "ult", genji: "Swift Strike, ult" },
+    },
+    {
+      name: "Splash damage",
+      heroes: ["junkrat", "pharah", "zarya", "sigma", "freja", "soldier-76", "wuyang"],
+      partial: { dva: "Micro Missiles", echo: "Sticky Bombs", "wrecking-ball": "Piledriver, Minefield", emre: "Cyber Frag", ana: "Biotic Grenade", sierra: "Tremor Charge", bastion: "grenade", ashe: "Dynamite" },
+    },
+    { name: "Damage over time", heroes: ["junker-queen", "mauga", "anran", "ana", "moira"], partial: { reinhardt: "burn perk", ashe: "Dynamite", widowmaker: "Venom Mine", illari: "Sunburn perk" } },
+    { name: "Area denial", heroes: ["junkrat", "mei", "symmetra", "torbjorn", "hazard", "bastion"] },
+    { name: "Main supports", heroes: ["lucio", "brigitte", "mercy", "lifeweaver", "juno", "mizuki", "jetpack-cat"] },
+    { name: "Flex supports", heroes: ["ana", "baptiste", "kiriko", "zenyatta", "moira", "illari", "sombra", "doctrine", "wuyang"] },
+    { name: "Main DPS", heroes: ["ashe", "cassidy", "widowmaker", "soldier-76", "sojourn", "bastion", "hanzo", "freja", "emre", "sierra"] },
+    { name: "Flex DPS", heroes: ["tracer", "genji", "echo", "pharah", "mei", "reaper", "symmetra", "torbjorn", "junkrat", "venture", "vendetta", "anran", "shion"] },
+  ],
   // Shorthand the quick log accepts, by slug, on top of names, initials and
   // loose spelling (src/lib/match.js). Display-only, so no seed needed.
   aliases: {

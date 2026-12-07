@@ -10,12 +10,13 @@ import { goalsForPicking } from "../data/goals.js";
 import { listPatches, newerGames, replayState } from "../data/patches.js";
 import { replayLine } from "./patches.js";
 import { queueLine } from "./games.js";
-import { cueRates, getMatch, owedAfterWidening, pickGoal, recentGoalNotes, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
+import { cueRates, getMatch, owedAfterWidening, partialOnly, pickGoal, recentGoalNotes, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
 import { mentions } from "../lib/match.js";
 import { cueLine, cueScope, cueSentence, cueSource, isScopeRef, lessonSummary, scopePhrase, scopeSelectOptions } from "./cue-bits.js";
 import { errorBox, heroName, mapThumb, page, partTags, portrait, tok } from "./layout.js";
 import { moodText } from "./mood.js";
 import { GRADE_ICONS } from "../icons.js";
+import { partialLabel } from "../data/ref.js";
 
 const GRADE_HINT = {
   missed: "only saw it in the VOD",
@@ -74,7 +75,7 @@ async function hintData(ctx, m, cues) {
     const goalId = h.goal_id;
     if (goalId && !notes[goalId]) notes[goalId] = await recentGoalNotes(ctx.db, goalId, m.id);
   }
-  return { notes, rates: await cueRates(ctx.db, cues.map((c) => c.id), m.id) };
+  return { notes, rates: await cueRates(ctx.db, cues.map((c) => c.id), m.id, { ref: await ctx.ref(), cues }) };
 }
 
 // Things in this game a goal note can name, each with the words that count
@@ -115,8 +116,10 @@ function splitHints(ref, m, h, note, past, tz) {
 const gradeColor = (g) => (g === "missed" || g === "late" ? "var(--bad)" : g === "not_seen" ? "var(--muted)" : "var(--good)");
 
 const NARROW = { min: 5, rate: 0.25 };
-const isNarrow = (r, grade) => {
-  if (grade !== "not_seen") return false;
+// A game the cue fits only through partial group members (Kiriko in Speed
+// supports) can't make it look narrow: the ult may just not have happened.
+const isNarrow = (r, grade, partial = false) => {
+  if (grade !== "not_seen" || partial) return false;
   const shown = (r?.shown ?? 0) + 1;
   return shown >= NARROW.min && (r?.cameUp ?? 0) / shown <= NARROW.rate;
 };
@@ -167,13 +170,14 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
     const gap = m.gaps.find((g) => g.cue_id === c.id && !g.closed);
     const owed = !!gap;
     const r = hints.rates[c.id];
-    return html`<div class="cue-row" data-cue-row data-cue="${c.id}" data-shown="${r?.shown ?? 0}" data-came-up="${r?.cameUp ?? 0}">
+    const partial = partialOnly(ref, c, m);
+    return html`<div class="cue-row" data-cue-row data-cue="${c.id}" data-shown="${r?.shown ?? 0}" data-came-up="${r?.cameUp ?? 0}"${partial.length ? raw(" data-partial") : ""}>
   <div class="cr-main">
     <span class="cue-text">${cueLine(ref, c)}</span>
-    <div class="row" style="gap:6px">${why.map((w) => html`<span class="why">${w}</span>`)}<span class="tiny muted">${cueSource(c)}</span>${owed ? html`<span class="tag bad">${gap.reason === "widened" ? "owed: scope widened" : "owed from the old tracker"}</span>` : ""}${surfaced.some((s) => s.id === c.id) ? "" : html`<span class="tag">out of scope now</span>`}</div>
+    <div class="row" style="gap:6px">${why.map((w) => html`<span class="why">${w}</span>`)}${partial.length ? html`<span class="why" title="These heroes count for the group only some of the time. If it never happened, grade Didn't come up.">only if ${partial.map((x) => partialLabel(ref, x)).join(" or ")}</span>` : ""}<span class="tiny muted">${cueSource(c)}</span>${owed ? html`<span class="tag bad">${gap.reason === "widened" ? "owed: scope widened" : "owed from the old tracker"}</span>` : ""}${surfaced.some((s) => s.id === c.id) ? "" : html`<span class="tag">out of scope now</span>`}</div>
   </div>
   <div class="seg grades-seg" role="radiogroup" aria-label="Grade this cue">${GRADES.map((g) => gradeChip(`g_${c.id}`, g, current[c.id] === g.value))}</div>
-  <div class="dashed" data-narrow${isNarrow(r, current[c.id]) ? "" : raw(" hidden")}>
+  <div class="dashed" data-narrow${isNarrow(r, current[c.id], partial.length > 0) ? "" : raw(" hidden")}>
     <span class="small"><b>May be too narrow.</b> Counting this game, its situation came up in <span data-narrow-text>${r?.cameUp ?? 0} of ${(r?.shown ?? 0) + 1}</span> games where the cue was in play. If the moment happens but looks different from how the cue describes it, rewrite the then so you'd recognize it.</span>
     <button type="button" class="btn sm jsonly" style="align-self:flex-start" data-sharpen="${c.id}">Sharpen it</button>
   </div>
