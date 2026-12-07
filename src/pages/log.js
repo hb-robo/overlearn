@@ -105,17 +105,6 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
   // Check-ins are skipped when editing (they have their own page) and when
   // the player has turned them off.
   const moods = !editing && !!ctx.user.track_checkins;
-  // Coming in and Now share one folded row at the end: both optional, and
-  // neither is what the log is for.
-  const comingIn = moods && html`<details class="ci-d"${v.start ? raw(" open") : ""}>
-  <summary><span class="ci-k">Coming in</span> <span class="ci-v" data-start-text>${start && !v.startSkip ? moodText(start.valence, start.arousal) : "Not recorded"}</span><span class="linkish">${carried ? "Adjust" : "Add"}</span></summary>
-  <div class="ci-body">
-    <span class="small muted">${v.start ? "Set by you for this game." : carried ? `Carried over from your last ${carried.phase === "now" ? "game" : "check-in"} (${ago(carried.created_at)}), within the 30-minute window.` : "How you felt before this game. Tap a square; tap it again to clear."}</span>
-    ${carried && html`<label class="check small"><input type="checkbox" name="start_skip" value="1" data-start-skip${v.startSkip ? raw(" checked") : ""}>Leave blank for this game</label>`}
-    ${moodGrid({ name: "start", value: v.start, label: "How you felt coming in" })}
-  </div>
-</details>
-${start && html`<input type="hidden" name="carried" value="${start.valence},${start.arousal}">`}`;
   // The queue usually stays the same all session, so once there's a last
   // game it shows as one line with Change, like Played below.
   const queueText = [QUEUES.find((q) => q.value === v.queue)?.label, formats.find((f) => f.value === v.format_id)?.label, stackName(Number(v.stack_size) || 1)].filter(Boolean).join(" · ");
@@ -141,20 +130,40 @@ ${start && html`<input type="hidden" name="carried" value="${start.valence},${st
   ${sideBlock("allies", "Played with", v.allies, "allies your cues care about; add their swaps too")}
   ${sideBlock("enemies", "Played against", v.enemies, "every enemy hero seen, swaps included")}
 </div>`));
+  // Coming in and Now are one folded row at the end: both optional, and
+  // neither is what the log is for. The folded line shows both states and
+  // says when Coming in was carried over from the last game.
   if (moods) {
     const now = v.now;
-    sections.push(panel("Check-in", html`optional · <a href="/settings#tracking">off in Settings</a>`, html`<div class="ci-row">${comingIn}<details class="ci-d now-d"${now ? raw(" open") : ""}><summary><span class="ci-k">Now</span> <span class="ci-v" data-now-summary>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span><span class="linkish">Add</span></summary><div class="row" style="align-items:flex-start;gap:24px;margin-top:10px" data-now${start ? raw(` data-start="${start.valence},${start.arousal}"`) : ""}>
-  ${moodGrid({ name: "now", value: now, was: start, label: "How you feel now" })}
-  <div style="flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:14px">
-    <span hidden data-now-text>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span>
-    ${start && html`<div class="row tiny muted" style="gap:8px"><span style="width:14px;height:14px;border:2px solid var(--accent);border-radius:3px"></span>your state coming in</div>`}
-    <div style="display:flex;flex-direction:column;gap:8px" data-spike${isSpike(start, now) ? "" : raw(" data-spike-hidden")}>
-      <span class="small" id="ctrl-l">That's a big drop from how you came in. What pushed it?</span>
-      ${seg("ctrl", CONTROL.map((c) => ({ ...c, toggle: true })), v.ctrl, { label: "Was the cause in your control" })}
+    const startShown = start && !v.startSkip;
+    const carriedNote = carried && !v.start && !v.startSkip && `carried over · ${ago(carried.created_at)}`;
+    sections.push(panel("Check-in", html`optional · <a href="/settings#tracking">off in Settings</a>`, html`<details class="ci-d"${v.start || now ? raw(" open") : ""}>
+  <summary>
+    <span class="ci-pair"><span class="ci-k">Coming in</span><span class="ci-v" data-start-text>${startShown ? moodText(start.valence, start.arousal) : "Not recorded"}</span>${carriedNote && html`<span class="ci-note" data-carried-note>${carriedNote}</span>`}</span>
+    <span class="ci-pair"><span class="ci-k">Now</span><span class="ci-v" data-now-summary>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span></span>
+    <span class="linkish">${startShown || now ? "Edit" : "Add"}</span>
+  </summary>
+  <div class="ci-grids">
+    <div class="ci-col">
+      <h3 class="ci-h">Coming in</h3>
+      <span class="small muted">${v.start ? "Set by you for this game." : carried ? `Carried over from your last ${carried.phase === "now" ? "game" : "check-in"} (${ago(carried.created_at)}), within the 30-minute window (outlined). Tap a square to change it.` : "How you felt before this game."}</span>
+      ${carried && html`<label class="check small"><input type="checkbox" name="start_skip" value="1" data-start-skip${v.startSkip ? raw(" checked") : ""}>Leave blank for this game</label>`}
+      ${moodGrid({ name: "start", value: v.start, was: !v.start && carried ? { valence: carried.valence, arousal: carried.arousal } : null, label: "How you felt coming in" })}
     </div>
-    <span class="tiny faint">Tap a selected square again to clear it.</span>
+    <div class="ci-col" data-now${start ? raw(` data-start="${start.valence},${start.arousal}"`) : ""}>
+      <h3 class="ci-h">Now</h3>
+      <span class="small muted">How you feel after this game.${start ? " The outlined square is how you came in." : ""}</span>
+      ${moodGrid({ name: "now", value: now, was: start, label: "How you feel now" })}
+      <span hidden data-now-text>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span>
+      <div style="display:flex;flex-direction:column;gap:8px" data-spike${isSpike(start, now) ? "" : raw(" data-spike-hidden")}>
+        <span class="small" id="ctrl-l">That's a big drop from how you came in. What pushed it?</span>
+        ${seg("ctrl", CONTROL.map((c) => ({ ...c, toggle: true })), v.ctrl, { label: "Was the cause in your control" })}
+      </div>
+    </div>
   </div>
-</div></details></div>`));
+  <span class="tiny faint">Tap a selected square again to clear it.</span>
+</details>
+${start && html`<input type="hidden" name="carried" value="${start.valence},${start.arousal}">`}`));
   }
   // The first log asks once whether to track win/loss; the answer becomes
   // the setting. Without JavaScript both seg rows show.

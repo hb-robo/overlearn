@@ -379,6 +379,8 @@ export function client() {
       if (e.target.name === "start" && e.target.checked && skipBox) skipBox.checked = false;
       if (e.target.name === "start_skip" && e.target.checked) for (const r of form.querySelectorAll("input[name=start]")) r.checked = false;
       const picked = parseMood((form.querySelector("input[name=start]:checked") || {}).value);
+      const note = form.querySelector("[data-carried-note]");
+      if (note) note.hidden = !!picked || !!(skipBox && skipBox.checked);
       startText.textContent = picked ? `${VAL[picked.v + 2]}, ${ARO[picked.a + 2]}` : skipBox && skipBox.checked ? "Not recorded" : carriedText;
     });
 
