@@ -46,7 +46,7 @@ export const queueCell = (ref, m) => ({
   stack: m.stack_size ? { n: m.stack_size, label: stackName(m.stack_size) } : null,
 });
 
-const queueLine = (ref, m) => {
+export const queueLine = (ref, m) => {
   const q = queueCell(ref, m).queue;
   const rest = [m.format_id ? ref.name(m.format_id) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ");
   return q ? html`<b class="q-${q.toLowerCase().replace(/\s+/g, "")}">${q}</b>${rest ? ` · ${rest}` : ""}` : rest;

@@ -89,7 +89,7 @@ function sideBlock(id, title, value, hint) {
 
 // One form for logging a new game and editing an existing one. Editing
 // leaves out the check-in panels: check-ins are edited on their own page.
-export function logForm(ctx, { ref, v, errors = [], editing = null, carried = null, queue = null, saved = null, prequeue = null }) {
+export function logForm(ctx, { ref, v, errors = [], editing = null, back = null, carried = null, queue = null, saved = null, prequeue = null }) {
   const tz = ctx.user.tz;
   const start = v.start ?? (carried ? { valence: carried.valence, arousal: carried.arousal } : null);
   const formats = ref.formats.map((f) => ({ value: f.id, label: shortFormat(f.name), stadiumOk: /5v5/.test(f.name) }));
@@ -97,7 +97,10 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, carried = nu
   const map = v.map ? ref.findMap(v.map) : null;
   const available = map ? ref.partsFor(map.id, v.queue === "stadium") : [];
   const spares = Math.max(1, 4 - heroes.length);
-  const action = editing ? `/games/${editing.id}/edit` : "/log";
+  // back=review: the edit was opened from the review page, so saving or
+  // cancelling returns there instead of the game page.
+  const action = editing ? `/games/${editing.id}/edit${back === "review" ? "?back=review" : ""}` : "/log";
+  const leave = editing && (back === "review" ? `/games/${editing.id}/review` : `/games/${editing.id}`);
   const sections = [];
   // Check-ins are skipped when editing (they have their own page) and when
   // the player has turned them off.
@@ -176,7 +179,7 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 </div>
 <div class="row" style="gap:14px">
   <button class="btn big">${editing ? "Save changes" : "Save, review later"}</button>
-  ${editing && html`<a class="btn" href="/games/${editing.id}">Cancel</a>`}
+  ${editing && html`<a class="btn" href="${leave}">Cancel</a>`}
 </div>
 <p class="hint jsonly">↑ ↓ move · Enter or Tab picks · Esc closes. Shorthand, initials and loose spelling all match.</p>
 <p class="hint nojs">Shorthand works: kr, gib, nqs for maps; rein, jpc, cass for heroes.</p>
@@ -367,7 +370,7 @@ export async function editForm(ctx) {
     format_id: m.format_id ?? "", stack_size: m.stack_size ?? "", map: ref.name(m.map_id), heroes: m.heroes.map((h) => ({ text: h.hero_name, parts: h.parts.map((id) => ref.byId.get(id)?.slug).filter(Boolean) })),
     allies: names("ally"), enemies: names("enemy"), result: m.result ?? "", played_at: toLocalInput(m.played_at, ctx.user.tz),
   };
-  return logForm(ctx, { ref, v, editing: m });
+  return logForm(ctx, { ref, v, editing: m, back: ctx.url.searchParams.get("back") });
 }
 
 export async function editSave(ctx) {
@@ -383,7 +386,8 @@ export async function editSave(ctx) {
   match.replay_code = m.replay_code;
   match.stack_size = m.stack_size;
   if (!ctx.user.track_results) match.result = m.result;
-  if (errors.length) return logForm(ctx, { ref, v, errors: [...new Set(errors)], editing: m });
+  const back = ctx.url.searchParams.get("back");
+  if (errors.length) return logForm(ctx, { ref, v, errors: [...new Set(errors)], editing: m, back });
   const goals = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);
   const pool = [...m.heroes];
   const rows = heroes.map((h) => {
@@ -393,5 +397,5 @@ export async function editSave(ctx) {
     return { hero_id: h.id, parts: h.parts, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null };
   });
   await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: m.id, match, heroes: rows, others });
-  return redirect(`/games/${m.id}`);
+  return redirect(back === "review" ? `/games/${m.id}/review?edited=1` : `/games/${m.id}`);
 }

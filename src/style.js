@@ -657,10 +657,12 @@ table.cues td a.stretch { color: var(--text); }
 .q-sub .todo .box::before { width: 9px; height: 9px; }
 /* review as rows (mockup C) */
 form.review { display: flex; flex-direction: column; gap: 18px; }
-.rv-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
-.rv-code { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
-.rv-code input { width: 130px; height: 38px; }
-.rv-codebox { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 360px; text-align: right; }
+/* Review header facts: one label column, values on a line each. */
+dl.rv-facts { grid-template-columns: 64px minmax(0, 1fr); gap: 10px 16px; align-items: start; }
+dl.rv-facts dt { line-height: 28px; }
+dl.rv-facts dt.rv-tall { padding-top: 4px; }
+dl.rv-facts .rv-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 28px; }
+dl.rv-facts input { width: 130px; height: 36px; }
 .rv-due { color: var(--late); }
 .rv-cols { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
 .rv-main { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }

@@ -196,6 +196,24 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.match(r.text, /to review/);
   assert.doesNotMatch(r.text, /\b(win|loss)\b/i);
 
+  // Edit game from the review: it saves what's typed so far, opens the
+  // edit form, and saving or cancelling there comes back to the review.
+  r = await req(`/games/${gameId}/review`);
+  assert.match(r.text, /<button class="btn" form="rv-form" name="action" value="edit">Edit game<\/button>/);
+  r = await req(`/games/${gameId}/review`, { method: "POST", form: { action: "edit", replay_code: "ab12cd" } });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(r.location, `/games/${gameId}/edit?back=review`);
+  assert.equal(db.prepare("SELECT replay_code FROM matches WHERE id = ?").get(gameId).replay_code, "AB12CD", "the review's typing is kept");
+  r = await req(`/games/${gameId}/edit?back=review`);
+  assert.match(r.text, new RegExp(`action="/games/${gameId}/edit\\?back=review"`));
+  assert.match(r.text, new RegExp(`<a class="btn" href="/games/${gameId}/review">Cancel</a>`));
+  r = await req(`/games/${gameId}/edit?back=review`, { method: "POST", form: logForm() });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(r.location, `/games/${gameId}/review?edited=1`);
+  r = await req(`/games/${gameId}/review?edited=1`);
+  assert.match(r.text, /Game updated\./);
+  db.prepare("UPDATE matches SET replay_code = NULL WHERE id = ?").run(gameId);
+
   // Review: the Wuyang-vs-Orisa cue surfaces, the tilt shows, nothing is done yet.
   r = await req(`/games/${gameId}/review`);
   assert.match(r.text, /As Wuyang, vs\. Orisa, Wait it out\./);
@@ -987,9 +1005,9 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   // named on hover; the log form's map tile and hero row portrait.
   s.db.prepare("INSERT INTO match_others (id, match_id, side, hero_id) VALUES ('MO1', '01JIMPORTED000000000000000', 'enemy', (SELECT id FROM heroes WHERE slug = 'winston'))").run();
   r = await s.req("/games/01JIMPORTED000000000000000/review");
-  assert.match(r.text, /<h1 class="sm rv-map"><span class="mapthumb lg" aria-hidden="true"><img src="\/media\/maps\/busan"/);
+  assert.match(r.text, /<h1><span class="rv-map"><span class="mapthumb lg" aria-hidden="true"><img src="\/media\/maps\/busan"/);
   assert.match(r.text, /<span class="tok"><span class="portrait sm" data-i="A"[^>]*><img src="\/media\/heroes\/ana"[^>]*><\/span>Ana<\/span>/);
-  assert.match(r.text, /Against <span class="faces"><span title="Winston" role="img" aria-label="Winston"><span class="portrait sm" data-i="W"/);
+  assert.match(r.text, /<dt>Against<\/dt><dd class="rv-line"><span class="faces"><span title="Winston" role="img" aria-label="Winston"><span class="portrait sm" data-i="W"/);
   assert.match(r.text, /<input type="radio" name="if_enemy" value="[^"]+"[^>]*><span class="portrait xs" data-i="W"/);
   r = await s.req("/games/01JIMPORTED000000000000000/edit");
   assert.match(r.text, /<span class="pic-slot" data-map-thumb><span class="mapthumb lg" aria-hidden="true"><img src="\/media\/maps\/busan"/);

@@ -9,6 +9,7 @@ import { GRADES } from "../data/cues.js";
 import { goalsForPicking } from "../data/goals.js";
 import { listPatches, newerGames, replayState } from "../data/patches.js";
 import { replayLine } from "./patches.js";
+import { queueLine } from "./games.js";
 import { cueRates, getMatch, pickGoal, recentGoalNotes, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
 import { mentions } from "../lib/match.js";
 import { cueLine, cueScope, cueSentence, cueSource, lessonSummary, scopePhrase } from "./cue-bits.js";
@@ -127,10 +128,8 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   const done = { goals: !missing.some((x) => x.startsWith("goal")), cues: !missing.some((x) => x.includes("ungraded")), lesson: !!m.lesson };
   const allies = m.others.filter((o) => o.side === "ally").map((o) => o.hero_id);
   const enemies = m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id);
-  const mode = [m.competitive == null ? null : m.competitive ? "Competitive" : "Quick Play", m.format_id ? ref.name(m.format_id) : null, ref.name(m.mode_id)].filter(Boolean).join(" · ");
-  // Your heroes by name; allies and enemies as faces, named on hover.
+  // Allies and enemies as faces, named on hover.
   const faces = (ids) => html`<span class="faces">${ids.map((id) => html`<span title="${ref.name(id)}" role="img" aria-label="${ref.name(id)}">${portrait(ref, id, "sm")}</span>`)}</span>`;
-  const lobby = html`<span class="lobby"><span>${m.heroes.map((h, i) => html`${i ? html`<span class="faint">→</span>` : ""}${tok(portrait(ref, h.hero_id, "sm"), h.hero_name)}`)}</span>${allies.length ? html`<span>With ${faces(allies)}</span>` : ""}${enemies.length ? html`<span>Against ${faces(enemies)}</span>` : ""}</span>`;
   const goalOpts = [{ value: "", label: "No goal" }, ...goals.filter((g) => !g.archived_at).map((g) => ({ value: g.id, label: g.status === "active" ? g.title : `${g.title} (${g.status})` }))];
 
   // A. goals
@@ -225,17 +224,15 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
 
   const mark = (ok, label) => html`<span class="${ok ? "ok" : ""}">${ok ? "✓" : "○"} ${label}</span>`;
   const legend = html`<ul class="glegend-list">${GRADES.map((g) => html`<li class="gr-${g.value}">${raw(GRADE_ICONS[g.value])}<span><b>${g.label}</b> ${GRADE_HINT[g.value]}</span></li>`)}</ul>`;
-  const body = html`<form class="review" method="post" action="/games/${m.id}/review" data-review>
-  <div class="rv-head">
-    <div style="display:flex;flex-direction:column;gap:4px">
-      <nav class="crumb" aria-label="Back to"><a href="/log">Log</a> / Self VOD review</nav>
-      <h1 class="sm rv-map">${mapThumb(ref, m.map_id, "lg")}${ref.name(m.map_id)}</h1>
-      <span class="small muted"><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${mode}</span>
-      <span class="small muted">${lobby}</span>
-    </div>
-    <div class="rv-codebox"><label class="rv-code">Replay code<input class="field mono" name="replay_code" value="${values?.replay ?? m.replay_code ?? ""}" placeholder="ABC123" autocomplete="off" style="text-transform:uppercase"></label>
-    ${m.replay && html`<span class="tiny ${m.replay.state === "live" ? "muted" : "rv-due"}">${replayLine(m.replay, tz, { hasCode: !!m.replay_code, newer: m.newer })}</span>`}</div>
-  </div>
+  const body = html`<form class="review" id="rv-form" method="post" action="/games/${m.id}/review" data-review>
+  <dl class="kv rv-facts">
+    <dt>Played</dt><dd class="rv-line"><span class="num">${fmtDateTime(m.played_at, tz)}</span><span class="muted">${queueLine(ref, m)}</span></dd>
+    <dt>As</dt><dd class="rv-line">${m.heroes.map((h, i) => html`${i ? html`<span class="faint">→</span>` : ""}${tok(portrait(ref, h.hero_id, "sm"), h.hero_name)}`)}</dd>
+    <dt>With</dt><dd class="rv-line">${allies.length ? faces(allies) : html`<span class="faint">not logged</span>`}</dd>
+    <dt>Against</dt><dd class="rv-line">${enemies.length ? faces(enemies) : html`<span class="faint">not logged</span>`}</dd>
+    <dt class="rv-tall"><label for="rv-code">Replay</label></dt><dd class="rv-line"><input class="field mono" id="rv-code" name="replay_code" value="${values?.replay ?? m.replay_code ?? ""}" placeholder="ABC123" autocomplete="off" style="text-transform:uppercase">
+    ${m.replay && html`<span class="small ${m.replay.state === "live" ? "muted" : "rv-due"}">${replayLine(m.replay, tz, { hasCode: !!m.replay_code, newer: m.newer })}</span>`}</dd>
+  </dl>
   <div class="rv-cols">
   <div class="rv-main">
   ${errorBox(errors)}
@@ -265,7 +262,16 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   </aside>
   </div>
 </form>`;
-  return page(ctx, { title: `Review ${ref.name(m.map_id)}`, body, status: errors.length ? 400 : 200 });
+  // Edit game saves what's typed so far (like Save for later), then opens
+  // the game's edit form, which comes back here.
+  return page(ctx, {
+    title: `Review ${ref.name(m.map_id)}`,
+    crumb: [["/profile", "Profile"], ["/profile?f=to_review", "To review"]],
+    heading: html`<span class="rv-map">${mapThumb(ref, m.map_id, "lg")}${ref.name(m.map_id)}</span>`,
+    actions: html`<button class="btn" form="rv-form" name="action" value="edit">Edit game</button>`,
+    body,
+    status: errors.length ? 400 : 200,
+  });
 }
 
 async function tiltLine(ctx, m) {
@@ -287,7 +293,7 @@ export async function form(ctx) {
   m.tilt = await tiltLine(ctx, m);
   const { surfaced, rows } = await cuesFor(ctx, ref, m);
   const goals = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);
-  const notice = ctx.url.searchParams.has("saved") ? "Saved. Not marked reviewed yet." : null;
+  const notice = ctx.url.searchParams.has("saved") ? "Saved. Not marked reviewed yet." : ctx.url.searchParams.has("edited") ? "Game updated." : null;
   return render(ctx, { ref, m, surfaced, cues: rows, goals, notice, hints: await hintData(ctx, m, rows) });
 }
 
@@ -370,6 +376,7 @@ export async function save(ctx) {
   const missing = reviewGaps(m, surfaced, grades, hasLesson);
   const finish = f.get("action") === "finish";
   await saveReview(ctx.db, { m, replay_code: values.replay || null, goals, grades, lesson, reviewed: finish && !missing.length ? true : finish ? false : !!m.reviewed_at && !missing.length });
+  if (f.get("action") === "edit") return redirect(`/games/${m.id}/edit?back=review`);
   if (finish && !missing.length) return redirect(ctx.user.first_loop_at ? `/profile?f=to_review&reviewed=${m.id}` : "/start/done");
   return redirect(`/games/${m.id}/review?saved=1`);
 }
