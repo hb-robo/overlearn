@@ -34,20 +34,12 @@ const median = (xs) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
-// The ISO instant the period starts at ("" = everything).
-export async function periodStart(db, userId, gameId, period, nowMs = Date.now()) {
-  if (period === "all") return "";
-  if (period === "30d") return new Date(nowMs - 30 * 86400000).toISOString().replace(/\.\d{3}Z$/, "Z");
-  const row = await db
-    .prepare("SELECT played_at FROM matches WHERE user_id = ? AND game_id = ? ORDER BY played_at DESC LIMIT 1 OFFSET 19")
-    .bind(userId, gameId)
-    .first();
-  return row?.played_at ?? "";
-}
-
-export async function loadProgress(db, userId, gameId, since) {
-  const [matches, grades, cues, goals, results, ranks] = await db.batch([
-    db.prepare("SELECT id, played_at, reviewed_at FROM matches WHERE user_id = ? AND game_id = ? AND played_at >= ? ORDER BY played_at").bind(userId, gameId, since),
+// Everything the tab needs for one player and game, all time; the page
+// narrows it to a period and a hero or group with narrow().
+export async function loadProgress(db, userId, gameId) {
+  const [matches, heroes, grades, cues, goals, results, ranks] = await db.batch([
+    db.prepare("SELECT id, played_at, reviewed_at FROM matches WHERE user_id = ? AND game_id = ? ORDER BY played_at").bind(userId, gameId),
+    db.prepare("SELECT mh.match_id, mh.hero_id FROM match_heroes mh JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ? AND m.game_id = ?").bind(userId, gameId),
     db
       .prepare(
         `SELECT g.cue_id, g.grade, g.graded_at, g.match_id, m.played_at FROM cue_grades g
@@ -59,7 +51,7 @@ export async function loadProgress(db, userId, gameId, since) {
     db.prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status = 'active' ORDER BY queue_pos, created_at").bind(userId, gameId),
     db
       .prepare(
-        `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at FROM goal_results r
+        `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM goal_results r
          JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
          WHERE g.user_id = ? AND g.game_id = ? AND g.archived_at IS NULL AND g.status = 'active' AND r.total > 0
          ORDER BY m.played_at`,
@@ -67,7 +59,36 @@ export async function loadProgress(db, userId, gameId, since) {
       .bind(userId, gameId),
     db.prepare("SELECT queue, rank_tier, rank_division, taken_at FROM rank_snapshots WHERE user_id = ? AND game_id = ? ORDER BY taken_at").bind(userId, gameId),
   ]);
-  return { matches: matches.results, grades: grades.results, cues: cues.results, goals: goals.results, results: results.results, ranks: ranks.results };
+  return {
+    matches: matches.results, heroes: heroes.results, grades: grades.results, cues: cues.results,
+    goals: goals.results, results: results.results, ranks: ranks.results,
+  };
+}
+
+// Narrow to a hero or hero group (games where the player was on it; a
+// goal's counts only from those heroes) and a period. "Last 20 games"
+// means the last 20 on that hero or group. Cue learned dates still come
+// from every grade: a cue is learned or not, whatever was played.
+//   fits(scopeRef, heroIds, at): src/data/ref.js refMatches bound to ref.
+export function narrow(data, { scope = "", period = "20", fits, nowMs = Date.now() }) {
+  const heroesOf = new Map();
+  for (const h of data.heroes) {
+    if (!heroesOf.has(h.match_id)) heroesOf.set(h.match_id, []);
+    heroesOf.get(h.match_id).push(h.hero_id);
+  }
+  const matches = scope ? data.matches.filter((m) => fits(scope, heroesOf.get(m.id) ?? [], m.played_at)) : data.matches;
+  const keep = new Set(matches.map((m) => m.id));
+  const since =
+    period === "all" ? "" : period === "30d" ? new Date(nowMs - 30 * 86400000).toISOString().replace(/\.\d{3}Z$/, "Z") : (matches.at(-20)?.played_at ?? "");
+  const results = scope ? data.results.filter((r) => fits(scope, [r.hero_id], r.played_at)) : data.results;
+  const shownGrades = scope ? data.grades.filter((g) => keep.has(g.match_id)) : data.grades;
+  return {
+    since,
+    matches: matches.filter((m) => m.played_at >= since),
+    shownGrades,
+    results,
+    goals: scope ? data.goals.filter((g) => results.some((r) => r.goal_id === g.id)) : data.goals,
+  };
 }
 
 // ---- Cues ----
@@ -135,10 +156,14 @@ export function gradeMix(grades, since, bars = 10) {
 
 // Per cue: its learned date, recent grades (oldest first) and the games it
 // took to learn. The ladder table and time to automatic both read this.
-export function cueLadder(cues, grades) {
+// shown: the grades to list (narrowed to a hero or group); learned dates
+// use every grade.
+export function cueLadder(cues, grades, shown = grades) {
   const per = byCue(grades);
+  const perShown = shown === grades ? per : byCue(shown);
   return cues.map((c) => {
     const gs = per.get(c.id) ?? [];
+    const vis = (perShown.get(c.id) ?? []).filter((g) => SEEN.includes(g.grade));
     const seen = gs.filter((g) => SEEN.includes(g.grade));
     const at = c.state === "learned" ? learnedAt(gs) : null;
     const gamesToLearn = at ? seen.filter((g) => (g.played_at ?? g.graded_at) <= at).length : null;
@@ -151,9 +176,9 @@ export function cueLadder(cues, grades) {
       learnedAt: at,
       gamesToLearn,
       daysToLearn: at ? Math.max(0, Math.round((Date.parse(at) - Date.parse(start)) / 86400000)) : null,
-      recent: seen.slice(-10).map((g) => ({ grade: g.grade, played_at: g.played_at, match_id: g.match_id })),
-      seen: seen.length,
-      last: gs.at(-1)?.played_at ?? null,
+      recent: vis.slice(-10).map((g) => ({ grade: g.grade, played_at: g.played_at, match_id: g.match_id })),
+      seen: vis.length,
+      last: vis.at(-1)?.played_at ?? null,
     };
   });
 }

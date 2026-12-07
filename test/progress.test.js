@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { startSession } from "../src/lib/auth.js";
-import { cueLadder, goalPace, gradeMix, learnedAt, rankSeries, reviewHabit, timeToAutomatic } from "../src/data/progress.js";
+import { cueLadder, goalPace, narrow, gradeMix, learnedAt, rankSeries, reviewHabit, timeToAutomatic } from "../src/data/progress.js";
 import ow2 from "../src/games/ow2.js";
 import { d1, migratedDb } from "./helpers/d1.js";
 
@@ -111,6 +111,15 @@ test("progress tab: signed in shows growth sections; signed out goes to the exam
   assert.doesNotMatch(text, /\bwin\b|\bloss\b|Coming in|mood/i);
   assert.match(text, />Progress</, "a Progress tab in the profile row");
   assert.equal((await get("/profile/progress?p=all", cookie)).status, 200);
+  // Narrowed to a hero or group: the picker keeps the choice, links keep it too.
+  const support = db.prepare("SELECT id FROM hero_groups WHERE kind = 'role' AND name = 'Support'").get().id;
+  const narrowed = await (await get(`/profile/progress?h=${support}`, cookie)).text();
+  assert.match(narrowed, new RegExp(`value="${support}" selected`));
+  assert.match(narrowed, /8 games on Support/);
+  assert.match(narrowed, new RegExp(`href="/profile/progress\\?p=all&amp;h=${support}"`));
+  const tank = await (await get(`/profile/progress?h=${db.prepare("SELECT id FROM heroes WHERE slug = 'reinhardt'").get().id}`, cookie)).text();
+  assert.match(tank, /0 games on Reinhardt/);
+  assert.match(tank, /No active goal has counts on Reinhardt/);
 });
 
 test("cue ladder keeps to cues graded in the period, learning first, at most 10", async () => {
@@ -128,4 +137,21 @@ test("cue ladder keeps to cues graded in the period, learning first, at most 10"
   assert.ok(rows.every((r) => !r.learnedAt), "learning cues first");
   assert.ok(!rows.some((r) => ["cold", "clong"].includes(r.cue.id)));
   assert.equal(ladderRows(ladder, day(24)).rows.at(-1).cue.id, "cnew");
+});
+
+test("narrow: games on the hero or group, last 20 of those, goal counts by hero", () => {
+  const data = {
+    matches: Array.from({ length: 30 }, (_, i) => ({ id: `m${i}`, played_at: day(i % 28 + 1, i % 2 ? 20 : 21) })).sort((a, b) => (a.played_at < b.played_at ? -1 : 1)),
+    heroes: Array.from({ length: 30 }, (_, i) => ({ match_id: `m${i}`, hero_id: i % 3 ? "ana" : "rein" })),
+    grades: [{ cue_id: "c", match_id: "m0", grade: "late", played_at: day(1, 21) }, { cue_id: "c", match_id: "m1", grade: "late", played_at: day(2, 20) }],
+    results: [{ goal_id: "G", hero_id: "ana", played_at: day(2), correct: 1, total: 2 }, { goal_id: "H", hero_id: "rein", played_at: day(2), correct: 1, total: 2 }],
+    goals: [{ id: "G" }, { id: "H" }],
+  };
+  const fits = (s, ids) => ids.includes(s) || (s === "support" && ids.includes("ana"));
+  const n = narrow(data, { scope: "support", period: "20", fits });
+  assert.equal(n.matches.length, 20);
+  assert.ok(n.matches.every((m) => Number(m.id.slice(1)) % 3));
+  assert.deepEqual(n.shownGrades.map((g) => g.match_id), ["m1"]);
+  assert.deepEqual(n.goals.map((g) => g.id), ["G"]);
+  assert.equal(narrow(data, { period: "all", fits }).matches.length, 30);
 });

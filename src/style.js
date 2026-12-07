@@ -804,6 +804,10 @@ dl.rv-facts input { width: 130px; height: 36px; }
 .streak i.on { background: var(--accent-2); border-color: var(--accent-2); }
 /* Progress tab: sections split by space and a hairline; stats as plain
    numbers, charts as thin marks on the page surface (no boxes). */
+.pfilter { margin-right: auto; }
+.pfilter select { height: 42px; min-width: 180px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--bg); color: var(--text); color-scheme: dark; font: 600 13px var(--sans); cursor: pointer; }
+.pfilter select:has(option:checked:not([value=""])) { box-shadow: inset 0 -2px 0 var(--accent); background: var(--hover); }
+.pfilter option, .pfilter optgroup { color: var(--text); background: var(--panel); }
 .pgroup { display: flex; flex-direction: column; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
 .pstats { display: flex; flex-wrap: wrap; gap: 14px 40px; }
 .pstat { display: flex; flex-direction: column; gap: 2px; min-width: 120px; }

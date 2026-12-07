@@ -7,10 +7,11 @@ import { fmtDate } from "../lib/time.js";
 import { listPatches, replayState } from "../data/patches.js";
 import {
   GOAL_DAYS, GOAL_WINDOW, MIN_GAMES, MIN_LEARNED, PERIODS,
-  cueLadder, goalProgress, gradeMix, loadProgress, periodStart, rankSeries, reviewHabit, timeToAutomatic,
+  cueLadder, goalProgress, gradeMix, loadProgress, narrow, rankSeries, reviewHabit, timeToAutomatic,
 } from "../data/progress.js";
 import { LEARNED_STREAK } from "../data/schedule.js";
-import { cueLine, streakDots } from "./cue-bits.js";
+import { cueLine, isScopeRef, scopeSelectOptions, streakDots } from "./cue-bits.js";
+import { refMatches } from "../data/ref.js";
 import { goalPaceTable } from "./goal-bits.js";
 
 const GRADES = [["automatic", "Automatic"], ["applied", "Applied"], ["late", "Late"], ["missed", "Missed"]];
@@ -21,25 +22,43 @@ const stat = (value, label, note) => html`<div class="pstat"><span class="pstat-
 
 export async function section(ctx) {
   const tz = ctx.user.tz;
-  const period = PERIODS.some(([k]) => k === ctx.url.searchParams.get("p")) ? ctx.url.searchParams.get("p") : PERIODS[0][0];
-  const since = await periodStart(ctx.db, ctx.user.id, ctx.game.id, period);
-  const [ref, data, patches] = await Promise.all([ctx.ref(), loadProgress(ctx.db, ctx.user.id, ctx.game.id, since), listPatches(ctx.db, ctx.game.id)]);
-  const ladder = cueLadder(data.cues, data.grades);
-  const mix = gradeMix(data.grades, since);
+  const q = ctx.url.searchParams;
+  const period = PERIODS.some(([k]) => k === q.get("p")) ? q.get("p") : PERIODS[0][0];
+  const [ref, all, patches] = await Promise.all([ctx.ref(), loadProgress(ctx.db, ctx.user.id, ctx.game.id), listPatches(ctx.db, ctx.game.id)]);
+  // h: a hero or hero group (roles, curated, own) to narrow the tab to.
+  const scope = q.get("h") && isScopeRef(ref, q.get("h")) ? q.get("h") : "";
+  const data = narrow(all, { scope, period, fits: (s, heroIds, at) => refMatches(ref, s, heroIds, at) });
+  const { since } = data;
+  const everyCue = cueLadder(all.cues, all.grades, data.shownGrades);
+  // Narrowed, cues count when they came up in a game on that hero or group.
+  const ladder = scope ? everyCue.filter((r) => r.seen) : everyCue;
+  const mix = gradeMix(data.shownGrades, since);
   const tta = timeToAutomatic(ladder);
   const goals = goalProgress(data.goals, data.results, tz);
   const habit = reviewHabit(data.matches, (m) => replayState(ctx.game, patches, m));
-  const ranks = rankSeries(data.ranks, ctx.gameModule?.ranks, since);
+  // Rank is per role queue: shown unnarrowed, or for the matching role.
+  const group = scope && ref.groups.find((g) => g.id === scope);
+  const queues = !scope ? null : group?.kind === "role" ? [group.name.toLowerCase()] : [];
+  const ranks = rankSeries(queues ? all.ranks.filter((r) => queues.includes(r.queue)) : all.ranks, ctx.gameModule?.ranks, since);
+  const link = (p, h) => {
+    const u = new URLSearchParams();
+    if (p !== PERIODS[0][0]) u.set("p", p);
+    if (h) u.set("h", h);
+    return `/profile/progress${u.size ? `?${u}` : ""}`;
+  };
+  const scopeName = scope ? ref.name(scope) : null;
 
+  const periodName = PERIODS.find(([k]) => k === period)[1].toLowerCase();
   const learnedNow = ladder.filter((r) => r.learnedAt).length;
   const learnedHere = ladder.filter((r) => r.learnedAt && r.learnedAt >= since).length;
   const seen = mix.groups.reduce((a, g) => a + g.n, 0);
   const auto = mix.groups.reduce((a, g) => a + g.automatic, 0);
-  const periodName = PERIODS.find(([k]) => k === period)[1].toLowerCase();
-
+  
   const body = html`
-<div class="bar"><div class="tabs">${PERIODS.map(([k, label]) => html`<a href="/profile/progress${k === PERIODS[0][0] ? "" : `?p=${k}`}"${k === period ? raw(' class="on" aria-current="true"') : ""}>${label}</a>`)}</div>
-<span class="small faint">${plural(data.matches.length, "game")} in ${periodName}</span></div>
+<div class="bar"><div class="tabs">${PERIODS.map(([k, label]) => html`<a href="${link(k, scope)}"${k === period ? raw(' class="on" aria-current="true"') : ""}>${label}</a>`)}</div>
+<form class="pfilter" method="get" action="/profile/progress">${period !== PERIODS[0][0] ? html`<input type="hidden" name="p" value="${period}">` : ""}
+<label><span class="vh">Hero or group</span><select name="h" data-autosubmit>${scopeSelectOptions(ref, "All heroes", scope)}</select></label><noscript><button>Show</button></noscript></form>
+<span class="small faint">${plural(data.matches.length, "game")}${scopeName ? ` on ${scopeName}` : ""} in ${periodName}</span></div>
 
 <section class="pgroup" aria-labelledby="pg-cues">
 <h2 id="pg-cues">Cues <span class="aside">Learned = Automatic on ${LEARNED_STREAK} separate days</span></h2>
@@ -59,7 +78,7 @@ ${tta.learned >= MIN_LEARNED ? ttaTable(tta) : few(`Shows once ${MIN_LEARNED} cu
 
 <section class="pgroup" aria-labelledby="pg-goals">
 <h2 id="pg-goals">Goals <span class="aside">Completed = last ${GOAL_WINDOW} counted games at target, over ${GOAL_DAYS}+ play days</span></h2>
-${goals.length ? goalPaceTable(ref, goals, { tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS } }) : few(html`No active goals. <a href="/profile/goals">Goals</a>`)}
+${goals.length ? goalPaceTable(ref, goals, { tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS } }) : few(scope ? `No active goal has counts on ${scopeName}.` : html`No active goals. <a href="/profile/goals">Goals</a>`)}
 </section>
 
 <section class="pgroup" aria-labelledby="pg-review">
