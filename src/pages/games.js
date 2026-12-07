@@ -17,14 +17,19 @@ const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes c
 // game (/app.js); the date is the real link. Also used by the example
 // profile, whose rows have no href.
 export const gamesTable = (rows) => html`<table class="games">
-<thead><tr><th>Played</th><th>Map</th><th>Queue</th><th>Heroes · goal counts</th><th>Status</th></tr></thead>
+<thead><tr><th>Played</th><th>Map</th><th>Queue</th><th>Heroes</th><th>Goal</th><th>Status</th></tr></thead>
 <tbody>${rows.map((g) => html`<tr${g.href ? raw(' class="rowlink"') : ""}>
   <td class="when">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span></td>
   <td class="map"><div class="banner">${g.mapImg}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
   <td class="queue">${g.queue ? html`<b class="q-${g.queue.toLowerCase().replace(/\s+/g, "")}">${g.queue}</b>` : ""}<span>${g.format ?? ""}${g.stack ? html`<span class="stack">${raw(STACK_ICONS[g.stack.n > 1 ? "group" : "solo"])}${g.stack.label}</span>` : ""}</span></td>
-  <td><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${h.goal ? goalCount(h.goal) : h.counts ? html`<span class="num muted small">${h.counts}</span>` : ""}</div>`)}</div></td>
+  <td class="heroes"><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}<span class="goal-inline">${heroGoal(h)}</span></div>`)}</div></td>
+  <td class="goals"><div class="hero-lines">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div></td>
   <td><div class="tag-stack">${g.tags}${g.cues ? cueStrip(g.cues, g.lessons) : ""}</div></td>
 </tr>`)}</tbody></table>`;
+
+// Goal counts get their own column on desktop, one line per hero lined up
+// with the Heroes column; phones hide it and show the count inline instead.
+const heroGoal = (h) => (h.goal ? goalCount(h.goal) : h.counts ? html`<span class="num muted small">${h.counts}</span>` : "");
 
 // A hero's goal count against the goal's target: green with a check when
 // the game reached it, plain when it didn't, and a thin meter with the
@@ -36,11 +41,12 @@ export function goalCount({ correct, total, target }) {
 }
 
 // What the review found, in place of a "reviewed" tag: one square per cue
-// that came up, in the order graded, colored Missed..Automatic; cues that
+// that came up, sorted and colored Missed..Automatic; cues that
 // didn't come up are left out. Lessons the review saved sit under it.
 const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic" };
 export function cueStrip(cues, lessons = null) {
-  const came = cues.filter((c) => GRADE_LABEL[c.grade]);
+  const order = Object.keys(GRADE_LABEL);
+  const came = cues.filter((c) => GRADE_LABEL[c.grade]).sort((a, b) => order.indexOf(a.grade) - order.indexOf(b.grade));
   const label = came.length ? came.map((c) => `${GRADE_LABEL[c.grade]}: ${c.text}`).join("\n") : "No cues came up";
   return html`<div class="outcome"><div class="cstrip" role="img" aria-label="${label}" title="${label}">${came.length
     ? came.map((c) => html`<i class="g-${c.grade}"></i>`)

@@ -585,7 +585,9 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
   table.games td { border: 0; padding: 0; }
   table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
   table.games .banner { width: 100%; height: 52px; }
-  table.games td:nth-child(5) { grid-column: 2; grid-row: 1; align-self: start; }
+  table.games td.goals { display: none; }
+  table.games .goal-inline { display: contents; }
+  table.games td:nth-child(6) { grid-column: 2; grid-row: 1; align-self: start; }
   table.games .outcome { height: 52px; justify-content: center; align-items: flex-end; }
   table.games .cstrip { max-width: 92px; flex-wrap: nowrap; justify-content: flex-end; }
   table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
@@ -600,13 +602,17 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
   table.games td.queue { grid-column: 1 / -1; grid-row: 3; width: auto; }
   table.games td.queue b { display: inline; margin-right: 8px; }
   table.games td.queue > span { display: inline-flex; }
-  table.games td:nth-child(4) { grid-column: 1 / -1; grid-row: 4; }
+  table.games td.heroes { grid-column: 1 / -1; grid-row: 4; }
 }
 .hero-lines { display: flex; flex-direction: column; gap: 6px; }
 .hero-lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .hero-lines .hero-face { margin-right: 2px; }
 .hero-lines .num { margin-left: 2px; }
 .tag-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.goal-inline { display: none; }
+table.games td.goals { white-space: nowrap; width: 1%; }
+table.games .hero-lines > div { min-height: 32px; }
+table.games td.goals .gcount { margin-left: 0; }
 .gcount { display: inline-flex; flex-direction: column; gap: 3px; margin-left: 4px; font-size: 13px; color: var(--muted); }
 .gcount .num { display: inline-flex; align-items: center; gap: 3px; }
 .gcount.hit { color: var(--good); }
