@@ -78,6 +78,18 @@ export const queueLine = (ref, m) => {
   return q ? html`<b class="q-${q.toLowerCase().replace(/\s+/g, "")}">${q}</b>${rest ? ` · ${rest}` : ""}` : rest;
 };
 
+// The game page's line under the banner: queue, format and group size,
+// as the Queue column shows them. The map's mode sits by the title.
+export const queueMeta = (ref, m) => {
+  const { queue, format, stack } = queueCell(ref, m);
+  const bits = [
+    queue && html`<b class="q-${queue.toLowerCase().replace(/\s+/g, "")}">${queue}</b>`,
+    format,
+    stack && html`<span class="stack">${raw(STACK_ICONS[stack.n > 1 ? "group" : "solo"])}${stack.label}</span>`,
+  ].filter(Boolean);
+  return html`${bits.map((b, i) => html`${i ? " · " : ""}${b}`)}`;
+};
+
 // The Games tab of the profile.
 export async function section(ctx) {
   const filter = FILTERS[ctx.url.searchParams.get("f")] ? ctx.url.searchParams.get("f") : "all";
@@ -164,11 +176,10 @@ export async function show(ctx) {
   const body = html`
 <div class="narrow">
 <div class="map-banner">${mapImage(ref, m.map_id)}</div>
-<div class="row small muted"><span><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${queueLine(ref, m)}</span> ${statusTags(m, st, tz)}</div>
+<div class="row small muted"><span><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${queueMeta(ref, m)}</span> ${statusTags(m, st, tz)}</div>
 <div class="grid2">
   <section class="panel"><dl class="kv">
     ${ctx.user.track_results && m.result ? html`<dt>Result</dt><dd>${m.result}</dd>` : ""}
-    ${m.stack_size && html`<dt>Group</dt><dd><span class="stack">${raw(STACK_ICONS[m.stack_size > 1 ? "group" : "solo"])}${stackName(m.stack_size)}</span></dd>`}
     <dt>Replay</dt><dd class="rp-dd">${m.replay_code ? html`<span class="mono">${m.replay_code}</span>` : html`<span class="faint">no code</span>`}${line}</dd>
     ${m.reviewed_at && html`<dt>Reviewed</dt><dd>${fmtDateTime(m.reviewed_at, tz)}</dd>`}
   </dl></section>
@@ -193,7 +204,7 @@ ${ctx.signedIn && html`<form method="post" action="/games/${m.id}/delete" class=
 </div>`;
   return page(ctx, {
     title: ref.name(m.map_id),
-    heading: ref.name(m.map_id),
+    heading: html`${ref.name(m.map_id)}${m.mode_id ? html` <span class="h1-mode">${modeIcon(ref, m.mode_id)}${ref.name(m.mode_id)}</span>` : ""}`,
     crumb: [["/profile", "Profile"], ["/profile", "Games"]],
     actions: ctx.signedIn && html`<a class="btn" href="/games/${m.id}/edit">Edit</a><a class="btn solid" href="/games/${m.id}/review">Review</a>`,
     body,

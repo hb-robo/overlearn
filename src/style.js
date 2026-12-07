@@ -218,6 +218,9 @@ details > summary::-webkit-details-marker { display: none; }
 .cl-main .lesson-note { display: inline-flex; align-items: center; gap: 4px; }
 .cl-main .lesson-note .gi { width: 12px; height: 12px; color: inherit; }
 @media (max-width: 640px) { .cl-row { grid-template-columns: 22px minmax(0, 1fr); gap: 8px; } .cl-mark { font-size: 0; gap: 0; } .cl-mark .gi { width: 16px; height: 16px; } .cl-row.cl-owed .cl-mark { font-size: 11px; } }
+.row > span > .stack { vertical-align: bottom; }
+/* The map's mode beside the game page title. */
+.h1-mode { font: 500 15px var(--sans); color: var(--muted); margin-left: 10px; white-space: nowrap; vertical-align: middle; }
 /* Replay row on the game page: the code, then a short icon warning. */
 .rp-dd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .rp-warn { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; }
