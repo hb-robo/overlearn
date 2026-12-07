@@ -589,7 +589,8 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
   table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
   table.games .tag-stack { gap: 6px; }
   table.games .tag.st { height: 52px; min-width: 52px; padding: 0 6px; flex-direction: column; justify-content: center; gap: 3px; border-radius: 4px; line-height: 1.1; }
-  table.games .tag.st .gi { width: 22px; height: 22px; }
+  table.games .tag.st .gi { width: 20px; height: 20px; }
+  table.games .tag.st .st-s { font-size: 11px; }
   table.games .tag.st .st-s { display: inline; }
   table.games .tag.st .st-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   table.games td.when { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 8px; align-items: baseline; }

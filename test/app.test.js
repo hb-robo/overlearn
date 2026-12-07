@@ -525,7 +525,7 @@ test("imported games follow the same review rules", async () => {
   const map = db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
   db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
   let r = await req("/profile?f=to_review");
-  assert.match(r.text, /<div class="tag-stack"><span class="tag st" title="imported"><svg[^>]*>.*?<\/svg><span class="st-l">imported<\/span><\/span><span class="tag st accent" title="to review"><svg[^>]*>.*?<\/svg><span class="st-l">to review<\/span><\/span><span class="tag st" title="A patch wiped this replay"><svg[^>]*>.*?<\/svg><span class="st-l">replay wiped<\/span><\/span><\/div>/, "seeded patches wiped its replay long ago");
+  assert.match(r.text, /<div class="tag-stack"><span class="tag st" title="imported"><svg[^>]*>.*?<\/svg><span class="st-l">imported<\/span><span class="st-s" aria-hidden="true">imported<\/span><\/span><span class="tag st accent" title="to review"><svg[^>]*>.*?<\/svg><span class="st-l">to review<\/span><span class="st-s" aria-hidden="true">review<\/span><\/span><span class="tag st" title="A patch wiped this replay"><svg[^>]*>.*?<\/svg><span class="st-l">replay wiped<\/span><span class="st-s" aria-hidden="true">wiped<\/span><\/span><\/div>/, "seeded patches wiped its replay long ago");
   r = await req("/log");
   assert.match(r.text, /<b>Busan<\/b>[\s\S]*?· imported/, "incomplete imported games sit in the review queue too");
 });
@@ -958,7 +958,7 @@ test("a coming wipe shows over the review queue and on games to review", async (
   assert.doesNotMatch(r.text, /review by /, "queue rows tag only wiped replays; the notice gives the date once");
   r = await req("/profile?f=to_review");
   assert.match(r.text, /1 game to review is still watchable/);
-  assert.match(r.text, /<span class="tag st late" title="[^"]+"><svg[^>]*>.*?<\/svg><span class="st-l">review by \d+ \w+<\/span><span class="st-s" aria-hidden="true">\d+ \w+<\/span>/, "the games list tags each live game");
+  assert.match(r.text, /<span class="tag st late" title="[^"]+"><svg[^>]*>.*?<\/svg><span class="st-l">review by \d+ \w+<\/span><span class="st-s" aria-hidden="true">by \d+ \w+<\/span>/, "the games list tags each live game");
   r = await req(`/games/${fresh}/review`);
   assert.match(r.text, /Review by [^<]+, when Season 6 is expected to wipe replays\./);
   r = await req(`/games/${old}/review`);

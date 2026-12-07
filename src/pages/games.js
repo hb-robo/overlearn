@@ -31,9 +31,9 @@ export const gamesTable = (rows) => html`<table class="games">
 function statusTags(m, st = null, tz = "UTC") {
   const open = !m.reviewed_at || m.open_gaps > 0;
   return [
-    m.source === "owdb" && statusTag("imported", "", "imported"),
-    m.reviewed_at && !(m.open_gaps > 0) ? statusTag("reviewed", "good", "reviewed") : statusTag("to_review", "accent", "to review"),
-    m.open_gaps > 0 && statusTag("owes", "bad", `owes ${m.open_gaps} grade${m.open_gaps > 1 ? "s" : ""}`, { short: String(m.open_gaps) }),
+    m.source === "owdb" && statusTag("imported", "", "imported", { short: "imported" }),
+    m.reviewed_at && !(m.open_gaps > 0) ? statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : statusTag("to_review", "accent", "to review", { short: "review" }),
+    m.open_gaps > 0 && statusTag("owes", "bad", `owes ${m.open_gaps} grade${m.open_gaps > 1 ? "s" : ""}`, { short: `owes ${m.open_gaps}` }),
     open && replayTag(st, tz),
   ].filter(Boolean);
 }

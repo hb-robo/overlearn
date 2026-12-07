@@ -33,10 +33,10 @@ export function replayLine(st, tz, { hasCode = false, newer = 0 } = {}) {
 // A status tag for games still to review: wiped, or a wipe within a week.
 export function replayTag(st, tz, nowMs = Date.now()) {
   if (!st) return "";
-  if (st.state === "wiped") return statusTag("wiped", "", "replay wiped", { title: "A patch wiped this replay" });
+  if (st.state === "wiped") return statusTag("wiped", "", "replay wiped", { short: "wiped", title: "A patch wiped this replay" });
   if (st.state === "due" && Date.parse(st.at) - nowMs < 7 * DAY) {
     const day = fmtDate(st.at, tz).replace(/ \d{4}$/, "");
-    return statusTag("due", "late", `review by ${day}`, { short: day, title: replayLine(st, tz) });
+    return statusTag("due", "late", `review by ${day}`, { short: `by ${day}`, title: replayLine(st, tz) });
   }
   return "";
 }
