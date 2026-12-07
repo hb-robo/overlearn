@@ -638,7 +638,7 @@ table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: cen
 .q-competitive { color: #F0883E; }
 .q-quickplay { color: #5FB4F0; }
 .q-stadium { color: #B48CF0; }
-.stack { display: inline-flex; align-items: center; gap: 4px; }
+span.stack { display: inline-flex; align-items: center; gap: 4px; }
 .si { width: 14px; height: 14px; flex: none; color: var(--muted); }
 /* Hero portrait: the image sits over the hero's initial. */
 .portrait { position: relative; width: 32px; height: 32px; flex: none; border-radius: 4px; overflow: hidden; background: var(--raise); display: inline-grid; place-items: center; font: 600 14px var(--sans); color: var(--faint); }
