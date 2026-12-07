@@ -19,7 +19,7 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
     q("SELECT id, slug, name FROM game_modes WHERE game_id = ? ORDER BY name"),
     q("SELECT id, slug, name FROM game_formats WHERE game_id = ? ORDER BY name"),
     q("SELECT id, kind, name, owner_id FROM hero_groups WHERE game_id = ? AND archived_at IS NULL ORDER BY kind, name"),
-    q(`SELECT m.group_id, m.hero_id, m.valid_from FROM hero_group_members m
+    q(`SELECT m.group_id, m.hero_id, m.valid_from, m.only_when FROM hero_group_members m
        JOIN hero_groups g ON g.id = m.group_id WHERE g.game_id = ?`),
     q(`SELECT p.id, p.map_id, p.slug, p.label FROM map_parts p JOIN maps m ON m.id = p.map_id
        WHERE m.game_id = ? ORDER BY m.name, p.ordinal, p.label`),
@@ -68,8 +68,19 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
 
 // A scope ref (hero id or group id) matches a set of hero ids. Group
 // membership counts from valid_from, so old games keep their old groups.
-export function refMatches(ref, scopeRef, heroIds, at) {
+// full: only members that always count, not partial ones (only_when set:
+// Kiriko is a speed support only during her ult).
+export function refMatches(ref, scopeRef, heroIds, at, { full = false } = {}) {
   if (!scopeRef) return true;
   if (heroIds.includes(scopeRef)) return true;
-  return ref.members.some((m) => m.group_id === scopeRef && heroIds.includes(m.hero_id) && (!at || m.valid_from <= at));
+  return ref.members.some((m) => m.group_id === scopeRef && heroIds.includes(m.hero_id) && (!at || m.valid_from <= at) && !(full && m.only_when));
 }
+
+// The partial members of a group among heroIds, as { hero_id, only_when }.
+export function partialMembers(ref, scopeRef, heroIds, at) {
+  if (!scopeRef) return [];
+  return ref.members.filter((m) => m.group_id === scopeRef && m.only_when && heroIds.includes(m.hero_id) && (!at || m.valid_from <= at));
+}
+
+// "Kiriko (ult)": a partial member as the pages show it.
+export const partialLabel = (ref, m) => `${ref.name(m.hero_id)} (${m.only_when})`;

@@ -1,7 +1,7 @@
 // Matches ("games" in the UI) and everything hanging off them.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { refMatches } from "./ref.js";
+import { partialMembers, refMatches } from "./ref.js";
 import { replaySchedule } from "./schedule.js";
 
 export const PAGE = 50;
@@ -214,18 +214,34 @@ export async function surfacedCues(db, ref, m) {
 }
 
 // Does a cue's scope (me / ally / enemy / map / part) fit a match? m needs
-// heroes (with parts), others, map_id and played_at.
-export function scopeMatches(ref, c, m) {
-  const mine = m.heroes.map((h) => h.hero_id);
-  const allies = m.others.filter((o) => o.side === "ally").map((o) => o.hero_id);
-  const enemies = m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id);
+// heroes (with parts), others, map_id and played_at. full: hero groups
+// count only their always-on members (see refMatches).
+const sides = (m) => ({
+  me: m.heroes.map((h) => h.hero_id),
+  ally: m.others.filter((o) => o.side === "ally").map((o) => o.hero_id),
+  enemy: m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id),
+});
+export function scopeMatches(ref, c, m, opts = {}) {
+  const s = sides(m);
   const parts = [...m.heroes.flatMap((h) => h.parts ?? []), ...m.others.map((o) => o.part_id).filter(Boolean)];
   return (
-    refMatches(ref, c.me_ref, mine, m.played_at) &&
-    refMatches(ref, c.ally_ref, allies, m.played_at) &&
-    refMatches(ref, c.enemy_ref, enemies, m.played_at) &&
+    refMatches(ref, c.me_ref, s.me, m.played_at, opts) &&
+    refMatches(ref, c.ally_ref, s.ally, m.played_at, opts) &&
+    refMatches(ref, c.enemy_ref, s.enemy, m.played_at, opts) &&
     (!c.map_id || c.map_id === m.map_id) &&
     (!c.part_id || parts.includes(c.part_id))
+  );
+}
+
+// A cue that fits a match only through partial group members (Kiriko in
+// Speed supports): the moment may never have happened, so "Didn't come
+// up" there says nothing about the cue. Returns those members, or [] when
+// the cue fits in full (or not at all).
+export function partialOnly(ref, c, m) {
+  if (!scopeMatches(ref, c, m) || scopeMatches(ref, c, m, { full: true })) return [];
+  const s = sides(m);
+  return ["me", "ally", "enemy"].flatMap((k) =>
+    refMatches(ref, c[`${k}_ref`], s[k], m.played_at, { full: true }) ? [] : partialMembers(ref, c[`${k}_ref`], s[k], m.played_at),
   );
 }
 
@@ -244,7 +260,12 @@ export async function liveReplayMatches(db, game, userId) {
     .prepare(`SELECT m.id, m.user_id, m.game_id, m.map_id, m.played_at FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.replay_code IS NOT NULL ${live}`)
     .bind(userId, game.id)
     .all();
-  if (!ms.length) return [];
+  return withScopeBits(db, ms);
+}
+
+// Load what scopeMatches needs (heroes with parts, others) onto matches.
+async function withScopeBits(db, ms) {
+  if (!ms.length) return ms;
   const marks = ms.map(() => "?").join(",");
   const ids = ms.map((m) => m.id);
   const [heroes, parts, others] = await db.batch([
@@ -295,17 +316,37 @@ export async function recentGoalNotes(db, goalId, matchId, limit = 5) {
 }
 
 // Narrow-cue check: in how many graded games (other than this one) the
-// cue's situation came up. Ungraded games don't count.
-export async function cueRates(db, cueIds, matchId) {
+// cue's situation came up. Ungraded games don't count, and neither does a
+// "Didn't come up" from a game the cue fit only through partial group
+// members (pass ref and the cue rows to check that).
+export async function cueRates(db, cueIds, matchId, { ref = null, cues = [] } = {}) {
   if (!cueIds.length) return {};
+  const marks = cueIds.map(() => "?").join(",");
   const { results } = await db
     .prepare(
       `SELECT cue_id, COUNT(*) AS shown, SUM(grade != 'not_seen') AS came_up FROM cue_grades
-       WHERE cue_id IN (${cueIds.map(() => "?").join(",")}) AND match_id != ? GROUP BY cue_id`,
+       WHERE cue_id IN (${marks}) AND match_id != ? GROUP BY cue_id`,
     )
     .bind(...cueIds, matchId)
     .all();
-  return Object.fromEntries(results.map((r) => [r.cue_id, { shown: r.shown, cameUp: r.came_up ?? 0 }]));
+  const out = Object.fromEntries(results.map((r) => [r.cue_id, { shown: r.shown, cameUp: r.came_up ?? 0 }]));
+  const hasPartial = (id) => id && ref?.members.some((x) => x.group_id === id && x.only_when);
+  const touchy = cues.filter((c) => cueIds.includes(c.id) && out[c.id] && [c.me_ref, c.ally_ref, c.enemy_ref].some(hasPartial));
+  if (!touchy.length) return out;
+  const { results: unseen } = await db
+    .prepare(
+      `SELECT g.cue_id, m.id, m.map_id, m.played_at FROM cue_grades g JOIN matches m ON m.id = g.match_id
+       WHERE g.grade = 'not_seen' AND g.cue_id IN (${touchy.map(() => "?").join(",")}) AND g.match_id != ?`,
+    )
+    .bind(...touchy.map((c) => c.id), matchId)
+    .all();
+  const ms = new Map(unseen.map((u) => [u.id, { id: u.id, map_id: u.map_id, played_at: u.played_at }]));
+  await withScopeBits(db, [...ms.values()]);
+  for (const u of unseen) {
+    const c = touchy.find((x) => x.id === u.cue_id);
+    if (partialOnly(ref, c, ms.get(u.id)).length) out[c.id].shown -= 1;
+  }
+  return out;
 }
 
 // What still stops a match from counting as reviewed.
@@ -517,7 +558,9 @@ export function pickGoal(goals, ref, heroId, at) {
   const active = goals.filter((g) => g.status === "active" && !g.archived_at);
   return (
     active.find((g) => g.scope_kind === "hero" && g.scope_ref === heroId) ??
-    active.find((g) => g.scope_kind === "group" && refMatches(ref, g.scope_ref, [heroId], at)) ??
+    // A partial member (Kiriko in Speed supports) isn't in the group for a
+    // whole game, so a group goal never picks one.
+    active.find((g) => g.scope_kind === "group" && refMatches(ref, g.scope_ref, [heroId], at, { full: true })) ??
     active.find((g) => g.scope_kind === "all") ??
     null
   );

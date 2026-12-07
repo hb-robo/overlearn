@@ -30,3 +30,4 @@ export const mapId = (name, game) => refId("map", slugify(name), game);
 // Parts are keyed by map and part: Busan's "Downtown" and Samoa's differ.
 export const partId = (mapName, label, game) => refId("part", `${slugify(mapName)}:${slugify(label)}`, game);
 export const roleGroupId = (role, game) => refId("group", `role-${String(role).toLowerCase()}`, game);
+export const curatedGroupId = (name, game) => refId("group", `curated-${slugify(name)}`, game);

@@ -573,7 +573,7 @@ export function client() {
       const cameUp = Number(row.dataset.cameUp);
       const strip = row.querySelector("[data-narrow]");
       if (strip) {
-        strip.hidden = !(g === "not_seen" && shown >= 5 && cameUp / shown <= 0.25);
+        strip.hidden = !(g === "not_seen" && !("partial" in row.dataset) && shown >= 5 && cameUp / shown <= 0.25);
         strip.querySelector("[data-narrow-text]").textContent = `${cameUp} of ${shown}`;
       }
       const pick = form.querySelector(`[data-sharpen-pick="${id}"]`);
