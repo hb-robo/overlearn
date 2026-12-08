@@ -24,7 +24,7 @@ export function goalFace(ref, g, cls = "") {
   const face = slotFace(ref, g.scope_ref, cls);
   return face || html`<span class="${cls ? `portrait ${cls}` : "portrait"}" data-i="${goalScopeName(ref, g).slice(0, 1)}" aria-hidden="true"></span>`;
 }
-export const goalKey = (ref, g) => (g.scope_kind === "all" ? "Goal on any hero" : `Goal on ${goalScopeName(ref, g)}`);
+export const goalKey = (ref, g) => (g.scope_kind === "all" ? "Current goal on any hero" : `Current goal on ${goalScopeName(ref, g)}`);
 // For tables and sentences: picture, then the scope's name.
 export const goalScopeCell = (ref, g) => tok(goalFace(ref, g, "sm"), goalScopeName(ref, g));
 
@@ -36,7 +36,7 @@ export function goalItem(ref, g, { note, href, forValues } = {}) {
   <div>
     <span class="gi-k">${goalKey(ref, g)}</span>
     ${href ? html`<a class="gi-t" href="${href}">${g.title}</a>` : html`<span class="gi-t">${g.title}</span>`}
-    <div class="small">${g.total ? meter(g.correct, g.total, g.target_pct) : ""}</div>
+    <div class="small">${g.total ? meter(g.correct, g.total, g.target_pct, { after: g.games ? html` <span class="muted">over ${g.games} game${g.games === 1 ? "" : "s"}</span>` : "" }) : ""}</div>
     ${note && html`<span class="tiny faint">${note}</span>`}
   </div>
 </div>`;
@@ -72,9 +72,9 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
   const forValues = (g) => ["any", ...heroes.filter((h) => picked.get(h)?.id === g.id)].join(" ");
   const covers = (g) => (g.scope_kind === "group" ? heroes.filter((h) => picked.get(h)?.id === g.id).map((h) => ref.name(h)) : []);
   const note = (g) => {
-    const bits = [g.games ? `last ${g.games} game${g.games === 1 ? "" : "s"}` : "not counted yet"];
+    const bits = g.games ? [] : ["not counted yet"];
     if (covers(g).length) bits.push(`covers ${list(covers(g))}`);
-    if (g.scope_kind !== "all" && general) bits.push(`used instead of your Any hero goal when you play ${g.scope_kind === "hero" ? goalScopeName(ref, g) : `a ${goalScopeName(ref, g)} hero`}`);
+    if (g.scope_kind !== "all" && general) bits.push(`prioritized when you play ${g.scope_kind === "hero" ? goalScopeName(ref, g) : `a ${goalScopeName(ref, g)} hero`}`);
     return bits.join(" · ");
   };
   const role = (h) => ref.groups.find((g) => g.kind === "role" && g.name === ref.roleOf.get(h));

@@ -135,10 +135,11 @@ export function pct(correct, total) {
 }
 
 // Correct/total with a thin bar and the target as a tick.
-export function meter(correct, total, target) {
+// after: shown after the percentage, before the bar (e.g. "over 5 games").
+export function meter(correct, total, target, { after = "" } = {}) {
   const p = pct(correct, total);
   if (p == null) return html`<span class="faint">no counts</span>`;
-  return html`<span class="num">${correct}/${total}</span> <span class="num ${target && p >= target ? "" : "muted"}">${p}%</span>
+  return html`<span class="num">${correct}/${total}</span> <span class="num ${target && p >= target ? "" : "muted"}">${p}%</span>${after}
 <div class="meter"><i style="width:${p}%"></i>${target ? html`<b style="left:${target}%"></b>` : ""}</div>`;
 }
 

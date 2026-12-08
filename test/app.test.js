@@ -1538,14 +1538,15 @@ test("the signed-out home's goal example is the Next up panel, item for item", a
     assert.ok(at >= 0, "a goal item is shown");
     return text.slice(at, text.indexOf("</div>\n</div>", at));
   };
-  // Tags and classes in order, minus the meter (its numbers differ) and
-  // the attributes that only make sense live (links, the picker's data-for).
-  const skeleton = (h) => [...h.replace(/<div class="small">[^]*?<\/div>\s*<\/div>|<div class="small">\s*<\/div>/, "").matchAll(/<(\w+)(?: class="([^"]*)")?/g)].map((m) => `${m[1] === "a" ? "span" : m[1]}.${m[2] ?? ""}`).join(" ");
+  // Tags and classes in order, minus the meter and the note (both depend
+  // on counts) and the attributes that only make sense live (links, the
+  // picker's data-for).
+  const skeleton = (h) => [...h.replace(/<div class="small">[^]*?<\/div>\s*<\/div>|<div class="small">\s*<\/div>/, "").replace(/<span class="tiny faint">[^<]*<\/span>/, "").matchAll(/<(\w+)(?: class="([^"]*)")?/g)].map((m) => `${m[1] === "a" ? "span" : m[1]}.${m[2] ?? ""}`).join(" ");
   const live = await req("/");
   const home = await setup().req("/");
   const panel = (t) => t.slice(t.indexOf('<section class="goal-panel"'));
   assert.equal(skeleton(item(panel(home.text))), skeleton(item(panel(live.text))));
-  for (const part of ['class="gp-h"', 'class="gp-goals"', 'class="gp-foot"', "Before you queue", "Goal on any hero"]) {
+  for (const part of ['class="gp-h"', 'class="gp-goals"', 'class="gp-foot"', "Before you queue", "Current goal on any hero"]) {
     assert.ok(home.text.includes(part) && live.text.includes(part), `${part} on both`);
   }
   const table = (await req("/profile/goals")).text;
@@ -1899,6 +1900,26 @@ test("cue pages say Automatic days, not streak", async () => {
   const page = (await req(r.location)).text;
   assert.match(page, /<dt>Automatic days<\/dt>/);
   assert.doesNotMatch(page, /[Ss]treak</);
+});
+
+test("Next up shows one goal per scope, the one furthest along, and the log counts that one", async () => {
+  const { req, db } = await signedIn();
+  const mk = async (title) => (await req("/goals/new", { method: "POST", form: { title, scope: heroId("Kiriko"), target_pct: "50", status: "active" } })).location.split("/").pop();
+  const a = await mk("Suzu the Dragonblade");
+  const b = await mk("Rush with the tank");
+  const g1 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T20:15" }) })).location.split("saved=")[1];
+  const g2 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1];
+  const mh = (id) => db.prepare("SELECT id, goal_id FROM match_heroes WHERE match_id = ?").get(id);
+  assert.equal(mh(g1).goal_id, a, "both uncounted: queue order");
+  db.prepare("UPDATE match_heroes SET goal_id = ? WHERE id = ?").run(b, mh(g2).id);
+  db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('r1', ?, ?, 1, 5), ('r2', ?, ?, 4, 5)").run(mh(g1).id, a, mh(g2).id, b);
+  const home = (await req("/")).text;
+  assert.match(home, /Rush with the tank/);
+  assert.doesNotMatch(home, /Suzu the Dragonblade/, "only the goal furthest along for Kiriko");
+  assert.match(home, /Current goal on Kiriko/);
+  assert.match(home, /4\/5<\/span> <span class="num ">80%<\/span> <span class="muted">over 1 game<\/span>/);
+  const g3 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T22:15" }) })).location.split("saved=")[1];
+  assert.equal(mh(g3).goal_id, b, "the next game counts the goal Next up showed");
 });
 
 // ---------- done goals: spot checks (Hayden, 2026-12-08) ----------
