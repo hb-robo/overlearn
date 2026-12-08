@@ -11,6 +11,7 @@ import { goalsForPicking } from "../data/goals.js";
 import { carriedCheckin, fillComingIn, getMatch, lastLogged, pickGoal, saveMatch } from "../data/matches.js";
 import { queueFor, reviewList } from "./review-queue.js";
 import { errorBox, heroName, mapThumb, page, partTag, partTags, portrait } from "./layout.js";
+import { formRow as panel, seg } from "./form-bits.js";
 import { CONTROL, isSpike, moodGrid, moodText, parseMood } from "./mood.js";
 
 const QUEUES = [
@@ -34,17 +35,6 @@ export function carriedNote(carried, atMs = Date.now()) {
 // 30 minutes before it. Used on load, on save, and when Played changes.
 async function carriedAt(ctx, atMs) {
   return carriedCheckin(ctx.db, ctx.user.id, ctx.game.id, Number.isFinite(atMs) ? atMs : Date.now());
-}
-
-const panel = (title, aside, body) => html`<section class="lp-row">
-  <div class="lp-k"><h2>${title}</h2>${aside ? html`<span class="aside">${aside}</span>` : ""}</div>
-  <div class="lp-v">${body}</div>
-</section>`;
-
-function seg(name, items, value, { sub = false, label } = {}) {
-  return html`<div class="seg${sub ? " sub-seg" : ""}" role="radiogroup" aria-label="${label ?? name}">${items.map(
-    (o) => html`<label><input type="radio" name="${name}" value="${o.value}"${String(o.value) === String(value ?? "") ? raw(" checked") : ""}${o.disabled ? raw(" disabled") : ""}${o.toggle ? raw(" data-toggleable") : ""}>${o.label}</label>`,
-  )}</div>`;
 }
 
 // Hero and map lists for the browser's suggestions, in the page as JSON.

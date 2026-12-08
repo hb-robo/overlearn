@@ -3,8 +3,9 @@ import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime } from "../lib/time.js";
 import { cueHistory, getCue, listCues, saveCue, STATES } from "../data/cues.js";
 import { owedAfterWidening } from "../data/matches.js";
-import { cueScope, cueSentence, gradeBar, gradeTag, ifParts, isScopeRef, scopePhrase, scopeSelectOptions, stateTag, streakDots } from "./cue-bits.js";
+import { cueScope, gradeBar, gradeTag, ifParts, isScopeRef, scopeArt, scopePhrase, scopeSelectOptions, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page, whenCell } from "./layout.js";
+import { facePick, faceTemplate, formActions, formRow, seg } from "./form-bits.js";
 
 // When a cue comes up next: learning cues come up every game in scope.
 export const nextLabel = (c, tz) =>
@@ -84,36 +85,44 @@ ${h.lessons.length ? html`<h2>Lessons</h2><table><tbody>${h.lessons.map((l) => h
   return page(ctx, { title: "Cue", heading: "Cue", crumb: [["/profile", "Profile"], ["/profile/cues", "Cues"]], actions: ctx.signedIn && html`<a class="btn" href="/cues/${c.id}/edit">Edit</a>`, body });
 }
 
+// New and edit cue: the same one-panel layout as /log. The If is five
+// pickers, each with its picture; the cue reads back below the Then with
+// the same pictures cues show everywhere else.
 function cueForm(ctx, { ref, v, errors, action, title }) {
+  const editing = !!ctx.params.id;
   const mapOpts = [{ value: "", label: "Any map" }, ...ref.maps.map((m) => ({ value: m.id, label: m.name }))];
-  // Parts grouped by map; Stadium rounds last within each map.
+  // Parts grouped by map; Stadium rounds last within each map. The browser
+  // offers only the picked map's parts.
   const partOpts = html`${options([{ value: "", label: "Whole map" }], v.part_id)}${ref.maps.filter((m) => ref.parts.some((p) => p.map_id === m.id)).map(
-    (m) => html`<optgroup label="${m.name}">${options(
+    (m) => html`<optgroup label="${m.name}" data-map="${m.id}">${options(
       [...ref.partsFor(m.id, false), ...ref.partsFor(m.id, true)].map((p) => ({ value: p.id, label: `${m.name}: ${p.label}` })),
       v.part_id,
     )}</optgroup>`,
   )}`;
+  const pick = (label, name, anyLabel) => facePick(ref, { label, name, value: v[name], select: html`<select class="field" name="${name}">${scopeSelectOptions(ref, anyLabel, v[name])}</select>` });
+  const art = scopeArt(ref, v);
+  const then = String(v.then_text ?? "").trim().replace(/[.\s]+$/, "");
   const body = html`
+<form class="form-page" method="post" action="${action}" data-cue-form data-pick-faces>
 ${errorBox(errors)}
-<form class="stack panel" method="post" action="${action}" data-cue-form>
-  <fieldset class="if-pick"><legend>If</legend>
-  <div class="row">
-    <label>Playing<select name="me_ref">${scopeSelectOptions(ref, "Any hero", v.me_ref)}</select></label>
-    <label>Map<select name="map_id">${options(mapOpts, v.map_id)}</select></label>
-    ${ref.parts.length ? html`<label>Part<select name="part_id">${partOpts}</select></label>` : html`<input type="hidden" name="part_id" value="">`}
+<div class="lp">
+  ${formRow("If", "the context that triggers it", html`<div class="if-grid">
+    ${pick("Playing", "me_ref", "Any hero")}
+    <div class="if-map">
+      ${facePick(ref, { label: "Map", name: "map_id", value: v.map_id, any: "map", select: html`<select class="field" name="map_id">${options(mapOpts, v.map_id)}</select>` })}
+      ${ref.parts.length ? html`<label class="fpick"><span class="fpick-k">Part</span><select class="field" name="part_id">${partOpts}</select></label>` : html`<input type="hidden" name="part_id" value="">`}
+    </div>
+    ${pick("With", "ally_ref", "Anyone")}
+    ${pick("Against", "enemy_ref", "Anyone")}
   </div>
-  <div class="row">
-    <label>With<select name="ally_ref">${scopeSelectOptions(ref, "Anyone", v.ally_ref)}</select></label>
-    <label>Against<select name="enemy_ref">${scopeSelectOptions(ref, "Anyone", v.enemy_ref)}</select></label>
-  </div>
-  ${v.legacy_if ? html`<label>Older if text<textarea name="legacy_if">${v.legacy_if}</textarea><span class="faint">Written before the pickers. Clear it to use the picked scope only.</span></label>` : ""}
-  </fieldset>
-  <label>Then<textarea name="then_text" required placeholder="hold sleep until he commits bubble when he jumps the backline">${v.then_text}</textarea></label>
-  <p class="cue-preview"><span class="eyebrow">Reads</span> <span data-cue-preview>${v.if_preview ?? "…"}</span></p>
-  <label>State<select name="state">${options(STATES.map((s) => ({ value: s, label: s })), v.state)}</select></label>
-  <label class="check"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}> Archived</label>
-  <p class="faint">State changes from grades on the next review; set it here only to correct it.</p>
-  <div><button class="primary">Save</button> <a class="btn" href="${ctx.params.id ? `/cues/${ctx.params.id}` : "/profile/cues"}">Cancel</a></div>
+  ${v.legacy_if ? html`<label class="fpick"><span class="fpick-k">Older if text</span><textarea class="field" name="legacy_if">${v.legacy_if}</textarea><span class="tiny faint">Written before the pickers. Clear it to use the picked context only.</span></label>` : ""}`, { cue: true })}
+  ${formRow(html`<label for="c-then">Then</label>`, "what to do when it comes up", html`<textarea class="field" id="c-then" name="then_text" required placeholder="hold sleep until he commits bubble when he jumps the backline">${v.then_text}</textarea>
+  <p class="cue-reads" data-cue-preview>${v.legacy_if ? `If ${v.legacy_if}, then ${then || "…"}.` : art ? html`${art}, ${then || "…"}.` : "Pick a map, ally or enemy above."}</p>`, { cue: true })}
+  ${formRow("State", "grades set this", html`<div class="row" style="gap:10px 20px">${seg("state", STATES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })), v.state, { label: "State" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
+  <span class="tiny faint">State changes from grades on the next review; set it here only to correct it.</span>`)}
+</div>
+${formActions(editing ? "Save changes" : "Save cue", editing ? `/cues/${ctx.params.id}` : "/profile/cues")}
+${faceTemplate(ref, { maps: true })}
 </form>`;
   return page(ctx, { title, heading: title, crumb: [["/profile", "Profile"], ["/profile/cues", "Cues"]], body, status: errors?.length ? 400 : 200 });
 }
@@ -127,7 +136,6 @@ export async function form(ctx) {
     const v = Object.fromEntries(FIELDS.map((k) => [k, c[k] ?? ""]));
     v.archived = !!c.archived_at;
     v.legacy_if = ifParts(ref, c).extra ?? (scopePhrase(ref, c) ? "" : c.if_text ?? "");
-    v.if_preview = cueSentence(c);
     return cueForm(ctx, { ref, v, action: `/cues/${c.id}/edit`, title: "Edit cue" });
   }
   const v = Object.fromEntries(FIELDS.map((k) => [k, ""]));

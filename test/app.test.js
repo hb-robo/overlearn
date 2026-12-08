@@ -803,7 +803,9 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   const { req, db } = await signedIn();
   let r = await req("/cues/new");
   assert.doesNotMatch(r.text, /name="if_text"/);
-  assert.match(r.text, /<fieldset class="if-pick"><legend>If<\/legend>/);
+  assert.match(r.text, /<h2 class="cue-k">If<\/h2>/);
+  for (const n of ["me_ref", "map_id", "ally_ref", "enemy_ref"]) assert.match(r.text, new RegExp(`data-face-for="${n}"`), `${n} picker shows its picture`);
+  assert.match(r.text, /<template data-faces>/);
   const base = { then_text: "hold sleep", me_ref: "", map_id: "", part_id: "", ally_ref: "", enemy_ref: "", state: "learning" };
   r = await req("/cues/new", { method: "POST", form: { ...base, me_ref: heroId("Ana") } });
   assert.equal(r.status, 400);
@@ -815,7 +817,7 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id).if_text, "As Ana, vs. Winston");
   db.prepare("UPDATE cues SET if_text = 'Winston jumps the backline' WHERE id = ?").run(id);
   r = await req(`/cues/${id}/edit`);
-  assert.match(r.text, /<textarea name="legacy_if">Winston jumps the backline<\/textarea>/);
+  assert.match(r.text, /<textarea class="field" name="legacy_if">Winston jumps the backline<\/textarea>/);
   await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), legacy_if: "Winston jumps the backline" } });
   assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id).if_text, "Winston jumps the backline");
   await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), legacy_if: "" } });
@@ -874,6 +876,11 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   const { goalId } = await makeGoalAndCue(req);
   r = await req("/goals/new", { method: "POST", form: { title: "Sleep only a dive", scope: heroId("Ana"), target_pct: "70", status: "active" } });
   assert.equal(r.status, 303, r.text);
+  {
+    const edit = (await req(`${r.location}/edit`)).text;
+    assert.match(edit, /<span class="fpick-face" data-face-for="scope" data-any="goal"><span class="portrait" data-i="A"/, "goal form shows the picked hero beside For");
+    assert.match(edit, /<input type="radio" name="status" value="active" checked>Active/, "status is a segmented choice");
+  }
   await req("/goals/new", { method: "POST", form: { title: "Shoot from cover", scope: roleGroupId("Damage"), target_pct: "70", status: "active" } });
   await req("/goals/new", { method: "POST", form: { title: "Queued for later", scope: "", target_pct: "70", status: "queued" } });
 
