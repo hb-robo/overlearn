@@ -11,12 +11,18 @@ export const PAGE = 50;
 const OPEN_GAPS = `(SELECT COUNT(*) FROM cue_grade_gaps g WHERE g.match_id = m.id
   AND NOT EXISTS (SELECT 1 FROM cue_grades c WHERE c.cue_id = g.cue_id AND c.match_id = g.match_id))`;
 
+// Reviews are expected of Competitive games (and Stadium, or a queue not
+// logged) but optional for Quick Play (Hayden): an unreviewed Quick Play
+// game never counts as owing a review, a cue grade or a replay deadline.
+export const REVIEW_EXPECTED = "COALESCE(m.competitive, 1) = 1";
+export const reviewExpected = (m) => m.competitive !== 0;
+
 export const FILTERS = {
   all: "1 = 1",
   // Imported games follow the same rules: not reviewed, or owing a cue
   // grade, means still to review.
-  to_review: `(m.reviewed_at IS NULL OR ${OPEN_GAPS} > 0)`,
-  owes_grades: `${OPEN_GAPS} > 0`,
+  to_review: `(${REVIEW_EXPECTED} AND (m.reviewed_at IS NULL OR ${OPEN_GAPS} > 0))`,
+  owes_grades: `(${REVIEW_EXPECTED} AND ${OPEN_GAPS} > 0)`,
   reviewed: `m.reviewed_at IS NOT NULL AND ${OPEN_GAPS} = 0`,
   imported: "m.source = 'owdb'",
 };
@@ -257,7 +263,7 @@ export async function liveReplayMatches(db, game, userId) {
         ? "AND NOT EXISTS (SELECT 1 FROM game_patches p WHERE p.game_id = m.game_id AND p.wipes_replays = 1 AND p.released_at > m.played_at AND p.released_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))"
         : "AND 0";
   const { results: ms } = await db
-    .prepare(`SELECT m.id, m.user_id, m.game_id, m.map_id, m.played_at FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.replay_code IS NOT NULL ${live}`)
+    .prepare(`SELECT m.id, m.user_id, m.game_id, m.map_id, m.played_at, m.competitive FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.replay_code IS NOT NULL ${live}`)
     .bind(userId, game.id)
     .all();
   return withScopeBits(db, ms);
@@ -285,7 +291,7 @@ async function withScopeBits(db, ms) {
 // scope but not the old one, and have no grade for it, now owe one.
 export async function owedAfterWidening(db, ref, game, before, after) {
   const ms = await liveReplayMatches(db, game, after.user_id);
-  const owe = ms.filter((m) => scopeMatches(ref, after, m) && !scopeMatches(ref, before, m));
+  const owe = ms.filter((m) => reviewExpected(m) && scopeMatches(ref, after, m) && !scopeMatches(ref, before, m));
   if (!owe.length) return 0;
   const status = after.state === "learning" ? "learning" : "scheduled";
   const res = await db.batch(

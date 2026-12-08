@@ -84,7 +84,7 @@ ${goals.length ? goalPaceTable(ref, goals, { tz, rule: { window: GOAL_WINDOW, da
 <section class="pgroup" aria-labelledby="pg-review">
 <h2 id="pg-review">Review habit</h2>
 ${habit.games >= MIN_GAMES ? html`<div class="pstats">
-  ${stat(`${pctOf(habit.reviewed, habit.games)}%`, "of games reviewed", `${habit.reviewed} of ${habit.games}`)}
+  ${stat(`${pctOf(habit.reviewed, habit.games)}%`, "of games reviewed", `${habit.reviewed} of ${habit.games}${habit.optional ? ` (${plural(habit.optional, "unreviewed Quick Play game")} left out: optional)` : ""}`)}
   ${habit.decided ? stat(`${pctOf(habit.inTime, habit.decided)}%`, "reviewed before the replay was gone", `${habit.inTime} of ${habit.decided} whose replay is reviewed or gone`) : ""}
   ${habit.lagDays != null ? stat(fmtLag(habit.lagDays), "typical wait from playing to reviewing", "median") : ""}
 </div>` : few(`Shows once this view has ${MIN_GAMES} games (${habit.games} so far).`)}

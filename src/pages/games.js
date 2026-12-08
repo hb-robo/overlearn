@@ -1,7 +1,7 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, redirect } from "../lib/http.js";
 import { fmtDateTime, fmtPlayed } from "../lib/time.js";
-import { deleteMatch, FILTERS, getMatch, listMatches } from "../data/matches.js";
+import { deleteMatch, FILTERS, getMatch, listMatches, reviewExpected } from "../data/matches.js";
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replayState } from "../data/patches.js";
 import { replayTag, replayWarn, wipeNotice } from "./patches.js";
 import { cueLine, cueSentence } from "./cue-bits.js";
@@ -54,7 +54,15 @@ export function cueStrip(cues, lessons = null) {
 // while the game still needs reviewing.
 // In the games list a finished review shows its cue strip instead of a
 // "reviewed" tag (strip: true).
+// Quick Play reviews are optional: an unreviewed one gets a quiet tag and
+// no deadline, and its cue gaps aren't owed.
 function statusTags(m, st = null, tz = "UTC", { strip = false } = {}) {
+  if (!reviewExpected(m)) {
+    return [
+      m.source === "owdb" && statusTag("imported", "", "imported", { short: "imported" }),
+      m.reviewed_at ? !strip && statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : statusTag("to_review", "", "review optional", { short: "optional", title: "Quick Play: reviewing is optional" }),
+    ].filter(Boolean);
+  }
   const open = !m.reviewed_at || m.open_gaps > 0;
   return [
     m.source === "owdb" && statusTag("imported", "", "imported", { short: "imported" }),

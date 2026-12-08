@@ -1841,3 +1841,34 @@ test("migration 0028 backfills an empty Coming in from the check-in before each 
   assert.deepEqual(rows(far), [], "nothing within 30 minutes");
   assert.deepEqual(rows(had), [{ valence: 0, arousal: 0, created_at: "2026-12-04T02:20:00Z" }], "an existing Coming in is kept");
 });
+
+test("Quick Play reviews are optional: never counted as owing a review, still reviewable", async () => {
+  const { req, db } = await signedIn();
+  const qp = (await req("/log", { method: "POST", form: logForm({ queue: "quickplay", played_at: "2026-12-03T20:15" }) })).location.split("saved=")[1];
+  const comp = (await req("/log", { method: "POST", form: logForm({ played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1];
+  const list = (await req("/profile?f=to_review")).text;
+  assert.match(list, new RegExp(`/games/${comp}`));
+  assert.doesNotMatch(list, new RegExp(`/games/${qp}`), "Quick Play isn't in To review");
+  assert.match(list, /1 game to review or owing cue grades/);
+  const all = (await req("/profile?f=all")).text;
+  assert.match(all, /review optional/);
+  const nextUp = (await req("/")).text;
+  assert.match(nextUp, new RegExp(`/games/${comp}/review`));
+  assert.doesNotMatch(nextUp, new RegExp(`/games/${qp}/review`), "not in the review queue");
+  assert.equal((await req(`/games/${qp}/review`)).status, 200, "still reviewable");
+  db.prepare("UPDATE matches SET reviewed_at = '2026-12-04T03:00:00Z' WHERE id = ?").run(qp);
+  assert.match((await req("/profile?f=reviewed")).text, new RegExp(`/games/${qp}`));
+});
+
+test("review habit leaves out unreviewed Quick Play games", async () => {
+  const { reviewHabit } = await import("../src/data/progress.js");
+  const h = reviewHabit(
+    [
+      { played_at: "2026-12-01T00:00:00Z", reviewed_at: null, competitive: 0 },
+      { played_at: "2026-12-01T00:00:00Z", reviewed_at: "2026-12-02T00:00:00Z", competitive: 0 },
+      { played_at: "2026-12-01T00:00:00Z", reviewed_at: null, competitive: 1 },
+    ],
+    () => null,
+  );
+  assert.deepEqual([h.games, h.reviewed, h.optional], [2, 1, 1]);
+});
