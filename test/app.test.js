@@ -859,7 +859,7 @@ test("BattleTag Blizzard can't find by number: pick the profile from the name se
   assert.match(r.text, /Diamond (<\/span>)?3/);
 });
 
-test("pre-queue panel on Next up: goals only; every recent hero in Playing; heroes without a hero or group goal are flagged", async () => {
+test("pre-queue panel on Next up: goals for the last heroes played, groups first; heroes without a goal are named", async () => {
   const { req, db } = await signedIn();
   let r = await req("/");
   assert.match(r.text, /<h1[^>]*>Next up<\/h1>/, "signed in after the first loop, home is Next up");
@@ -887,22 +887,27 @@ test("pre-queue panel on Next up: goals only; every recent hero in Playing; hero
   assert.match(r.text, /Not started/);
   r = await req("/");
   assert.match(r.text, /Not started/, "Next up lists the games to review");
-  const panel = r.text.slice(r.text.indexOf("data-pq"), r.text.indexOf("</section>", r.text.indexOf("data-pq")));
+  const panelOf = (t) => t.slice(t.indexOf('class="goal-panel"'), t.indexOf("</section>", t.indexOf('class="goal-panel"')));
+  let panel = panelOf(r.text);
   assert.match(panel, /Path to high ground/);
   assert.doesNotMatch(panel, /Queued for later/, "only active goals");
   assert.doesNotMatch(panel, /Wait it out/, "cues are never shown before a game");
-  assert.doesNotMatch(panel, /Reinhardt/, "heroes outside the recent window stay out of Playing");
-  assert.match(panel, new RegExp(`data-for="any ${heroId("Sojourn")}"[^]*?Shoot from cover`), "a group goal covers its members");
+  assert.doesNotMatch(panel, /Sleep only a dive/, "Ana wasn't played lately, so her goal stays out");
+  assert.doesNotMatch(panel, /pq_hero|data-for/, "no per-hero picker");
+  assert.match(panel, /Path to high ground[^]*Shoot from cover/, "Any hero, then groups");
   assert.match(panel, /covers Sojourn/);
-  assert.match(panel, new RegExp(`data-gap="${heroId("Kiriko")}"`), "a support with only the Any hero goal is flagged");
-  assert.match(panel, new RegExp(`href="/goals/new\\?scope=${heroId("Kiriko")}"`));
-  assert.match(panel, new RegExp(`href="/goals/new\\?scope=${roleGroupId("Support")}"`));
-  assert.doesNotMatch(panel, new RegExp(`data-gap="${heroId("Sojourn")}"`));
+  assert.match(panel, /your last 3 heroes played/);
+  assert.match(panel, new RegExp(`No goal of their own yet: [^]*href="/goals/new\\?scope=${heroId("Kiriko")}"`), "recent heroes without a goal are named with a link");
+  assert.doesNotMatch(panel, new RegExp(`scope=${heroId("Sojourn")}"`));
   assert.match(panel, /7\/10/);
 
-  for (const hero of ["ana", "lucio", "zen"]) await req("/log", { method: "POST", form: logForm({ hero, played_at: recent }) });
-  const playing = (await req("/")).text.match(/name="pq_hero" value="(\w+)"/g).slice(1);
-  assert.equal(playing.length, 5, "Playing shows the last five heroes, not every recent one");
+  // Played after the first batch, one hour apart: Sojourn last of all.
+  for (const [i, hero] of ["ana", "lucio", "zen", "soj"].entries()) {
+    await req("/log", { method: "POST", form: logForm({ hero, played_at: new Date(Date.now() - 86400000 + i * 3600000).toISOString().slice(0, 16) }) });
+  }
+  panel = panelOf((await req("/")).text);
+  assert.match(panel, /your last 5 heroes played/, "the last five heroes, not every recent one");
+  assert.match(panel, /Path to high ground[^]*Shoot from cover[^]*Sleep only a dive/, "Any hero, then groups, then heroes");
 
   r = await req(`/goals/new?scope=${heroId("Kiriko")}`);
   assert.match(r.text, new RegExp(`value="${heroId("Kiriko")}" selected`), "the new-goal form takes the hero from the link");

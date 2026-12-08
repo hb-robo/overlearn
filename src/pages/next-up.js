@@ -12,7 +12,7 @@ export async function nextUp(ctx) {
   const [prequeue, queue] = await Promise.all([preQueue(ctx.db, ctx.user.id, ctx.game.id), queueFor(ctx, ref)]);
   const body = html`<div class="cols next-up">
   <div class="main">
-    ${goalPanel(ref, prequeue, { hideable: false })}
+    ${goalPanel(ref, prequeue)}
     <div class="nu-after">
       <div><b>After the game</b><span class="small muted">Log the map and heroes now. Goal counts and cues wait for the replay.</span></div>
       <a class="btn" href="/log">Log a game</a>
