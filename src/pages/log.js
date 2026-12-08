@@ -137,7 +137,7 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
     const now = v.now;
     const startShown = start && !v.startSkip;
     const carriedNote = carried && !v.start && !v.startSkip && `carried over · ${ago(carried.created_at)}`;
-    sections.push(panel("Check-in", html`optional · <a href="/settings#tracking">off in Settings</a>`, html`<details class="ci-d"${v.start || now ? raw(" open") : ""}>
+    sections.push(panel("Check-in", html`optional · <a href="/settings#tracking">off in Settings</a>`, html`<details class="ci-d" open>
   <summary>
     <span class="ci-pair"><span class="ci-k">Coming in</span><span class="ci-v" data-start-text>${startShown ? moodText(start.valence, start.arousal) : "Not recorded"}</span>${carriedNote && html`<span class="ci-note" data-carried-note>${carriedNote}</span>`}</span>
     <span class="ci-pair"><span class="ci-k">Now</span><span class="ci-v" data-now-summary>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span></span>
@@ -146,14 +146,14 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
   <div class="ci-grids">
     <div class="ci-col">
       <h3 class="ci-h">Coming in</h3>
-      <span class="small muted">${v.start ? "Set by you for this game." : carried ? `Carried over from your last ${carried.phase === "now" ? "game" : "check-in"} (${ago(carried.created_at)}), within the 30-minute window (outlined). Tap a square to change it.` : "How you felt before this game."}</span>
-      ${carried && html`<label class="check small"><input type="checkbox" name="start_skip" value="1" data-start-skip${v.startSkip ? raw(" checked") : ""}>Leave blank for this game</label>`}
       ${moodGrid({ name: "start", value: v.start, was: !v.start && carried ? { valence: carried.valence, arousal: carried.arousal } : null, label: "How you felt coming in" })}
+      <span class="small muted">${v.start ? "Set by you for this game." : carried ? `Carried over from your last ${carried.phase === "now" ? "game" : "check-in"} (${ago(carried.created_at)}), outlined. Tap a square to change it.` : "How you felt before this game."}</span>
+      ${carried && html`<label class="check small"><input type="checkbox" name="start_skip" value="1" data-start-skip${v.startSkip ? raw(" checked") : ""}>Leave blank for this game</label>`}
     </div>
     <div class="ci-col" data-now${start ? raw(` data-start="${start.valence},${start.arousal}"`) : ""}>
       <h3 class="ci-h">Now</h3>
-      <span class="small muted">How you feel after this game.${start ? " The outlined square is how you came in." : ""}</span>
       ${moodGrid({ name: "now", value: now, was: start, label: "How you feel now" })}
+      <span class="small muted">How you feel after this game.${start ? " Outlined: how you came in." : ""}</span>
       <span hidden data-now-text>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span>
       <div style="display:flex;flex-direction:column;gap:8px" data-spike${isSpike(start, now) ? "" : raw(" data-spike-hidden")}>
         <span class="small" id="ctrl-l">That's a big drop from how you came in. What pushed it?</span>

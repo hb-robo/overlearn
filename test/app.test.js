@@ -1777,3 +1777,11 @@ test("log: Save and review now goes straight to the review; Enter keeps the revi
   r = await req("/log", { method: "POST", form: logForm({ hero: "ana", played_at: "2026-12-03T21:20" }) });
   assert.match(r.location, /^\/log\?saved=/);
 });
+
+test("log: check-ins off in Settings hides the Check-in row entirely", async () => {
+  const { req, db } = await signedIn();
+  assert.match((await req("/log")).text, /<h2>Check-in<\/h2>/);
+  db.prepare("UPDATE users SET track_checkins = 0").run();
+  const page = (await req("/log")).text;
+  assert.doesNotMatch(page, /Check-in|name="start"|name="now"|Coming in/);
+});
