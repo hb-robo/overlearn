@@ -897,7 +897,31 @@ dl.rv-facts input { width: 130px; height: 36px; }
 .rv-sec { display: flex; flex-direction: column; gap: 8px; }
 .rv-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .rv-note { margin: 0 0 10px; max-width: 640px; }
-.counts.off { opacity: .35; pointer-events: none; }
+/* Review goal card: who + goal picker, then the title and its two criteria
+   (each beside its +1 button), the count against the target on the right. */
+.rg { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
+.rg-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.rg-who { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+.rg-who .muted { font-size: 13px; }
+.rg-change { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.rg-change select { max-width: min(340px, 100%); }
+.rg-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; align-items: start; }
+.rg-what { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rg .gr-title { font-weight: 600; font-size: 16px; }
+.rg-crit { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; color: var(--muted); }
+.rg-crit > span { padding-top: 7px; line-height: 1.4; }
+.rg-crit .tally { flex: none; width: 58px; justify-content: center; }
+.rg-crit .ok-t { color: var(--good); font-weight: 600; } .rg-crit .fail-t { color: var(--bad); font-weight: 600; }
+.rg-score { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 132px; }
+.rg-pct { font: 15px var(--mono); color: var(--text); }
+.rg-pct .rg-tgt { margin-left: 6px; font: 13px var(--sans); color: var(--faint); }
+.rg-pct.hit [data-ratio] { color: var(--good); }
+.gmeter.rg-meter { width: 120px; }
+.rg-pct.hit + .rg-meter i { background: var(--good); }
+.rg-note { display: flex; flex-direction: column; gap: 4px; }
+.rg-note-k { font: 600 13px var(--sans); color: var(--muted); }
+.rg-note textarea { min-height: 56px; resize: vertical; font: 14px/1.4 var(--sans); }
+.rg.off .rg-score, .rg.off .tally { opacity: .35; pointer-events: none; }
 .rv-rows { background: var(--panel); border-radius: 8px; }
 .rv-rows > * + * { border-top: 1px solid var(--line); }
 .rv-rows .goal-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto 56px; gap: 6px 14px; align-items: center; padding: 10px 14px; border-top: 0; }
@@ -946,7 +970,7 @@ dl.rv-facts input { width: 130px; height: 36px; }
 .ifgroups select.more { height: 34px; max-width: 150px; padding: 0 8px; border: 1px dashed var(--line-2); border-radius: 3px; background: var(--bg); color: var(--muted); font: 600 13px var(--sans); cursor: pointer; }
 .ifgroups select.more:has(option:checked:not([value=""])) { border-style: solid; border-color: var(--accent-2); background: var(--accent-2-soft); color: var(--text); }
 .ifgroups select.more option, .ifgroups select.more optgroup { color: var(--text); background: var(--panel); }
-@media (max-width: 640px) { .rv-rows .goal-row { grid-template-columns: minmax(0, 1fr) auto; } .rv-rows .goal-row .what { grid-column: 1 / -1; } }
+@media (max-width: 640px) { .rg-body { grid-template-columns: minmax(0, 1fr); } .rg-score { flex-direction: row; flex-wrap: wrap; align-items: center; min-width: 0; gap: 8px 12px; } .rg-change { align-items: stretch; width: 100%; min-width: 0; } .rg-change summary { align-self: flex-start; } .rg-change select { width: 100%; max-width: 100%; min-width: 0; } .rv-rows .goal-row { grid-template-columns: minmax(0, 1fr) auto; } .rv-rows .goal-row .what { grid-column: 1 / -1; } }
 .lesson > details > summary.btn { align-self: flex-start; }
 /* The first row under a section heading doesn't need its own rule. */
 .panel-h + .goal-row, .panel-h + .cue-row, .panel-h + .opt, .panel-h + .card { border-top: 0; }
