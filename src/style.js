@@ -822,7 +822,7 @@ a.ck-cell:hover { background: var(--hover); }
 .mini { display: grid; grid-template-columns: repeat(5, 8px); grid-template-rows: repeat(5, 8px); gap: 2px; flex: none; }
 .mini i { background: var(--raise); border-radius: 1px; }
 .mini i.on { background: var(--accent); }
-@media (max-width: 640px) { .ck-row { grid-template-columns: 1fr 1fr; align-items: start; } .ck-body { flex-direction: column; align-items: flex-start; gap: 8px; } .ck-game { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; } }
+@media (max-width: 640px) { .ck-row { grid-template-columns: 1fr 1fr; align-items: start; } .ck-body { flex-direction: column; align-items: flex-start; gap: 8px; } .ck-game { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; } .ck-tilt { flex: 0 0 100%; } }
 /* quick log as one panel (mockup A) */
 /* pre-queue panel on /log: goals only, never cues (see pages/prequeue.js) */
 .pq-gapline { margin: 0; }
