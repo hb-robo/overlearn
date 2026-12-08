@@ -8,7 +8,7 @@ import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
 import { goalsForPicking } from "../data/goals.js";
-import { carriedCheckin, getMatch, lastLogged, pickGoal, saveMatch } from "../data/matches.js";
+import { carriedCheckin, fillComingIn, getMatch, lastLogged, pickGoal, saveMatch } from "../data/matches.js";
 import { queueFor, reviewList } from "./review-queue.js";
 import { errorBox, heroName, mapThumb, page, partTag, partTags, portrait } from "./layout.js";
 import { CONTROL, isSpike, moodGrid, moodText, parseMood } from "./mood.js";
@@ -357,6 +357,8 @@ export async function save(ctx) {
   if (!ctx.user.track_checkins) v.now = null;
   const checkins = [];
   if (start) checkins.push({ phase: "coming_in", ...start, created_at: match.played_at });
+  // Kept so an edited Played time never fills a Coming in left blank on purpose.
+  match.coming_in_skipped = ctx.user.track_checkins && !v.start && v.startSkip;
   if (v.now) {
     const tilt = isSpike(start, v.now);
     checkins.push({ phase: "now", ...v.now, in_control: CONTROL.some((c) => c.value === v.ctrl) ? v.ctrl : null, tilt_flag: tilt, created_at: nowIso() });
@@ -413,5 +415,7 @@ export async function editSave(ctx) {
     return { hero_id: h.id, parts: h.parts, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null };
   });
   await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: m.id, match, heroes: rows, others });
+  // An empty Coming in (not left blank) takes the carry-over at the new time.
+  await fillComingIn(ctx.db, ctx.user.id, ctx.game.id, m.id);
   return redirect(back === "review" ? `/games/${m.id}/review?edited=1` : `/games/${m.id}`);
 }

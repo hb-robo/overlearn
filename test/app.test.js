@@ -1807,3 +1807,37 @@ test("log: Coming in carries over from the check-in before the Played time, not 
   id = (await req("/log", { method: "POST", form: logForm({ hero: "ana", played_at: "2026-12-01T21:15" }) })).location.split("saved=")[1];
   assert.equal(comingIn(id), undefined, "no check-in near that time");
 });
+
+test("saved games: an empty Coming in takes the carry-over when the Played time is edited, unless left blank", async () => {
+  const { req, db } = await signedIn();
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const comingIn = (id) => db.prepare("SELECT valence, arousal, created_at FROM checkins WHERE match_id = ? AND phase = 'coming_in'").get(id);
+  const log = async (form) => (await req("/log", { method: "POST", form: { ...logForm({ hero: "ana", played_at: "2026-12-03T21:15" }), ...form } })).location.split("saved=")[1];
+  const blank = await log({});
+  const skipped = await log({ start_skip: "1" });
+  assert.equal(comingIn(blank), undefined);
+  assert.equal(db.prepare("SELECT coming_in_skipped FROM matches WHERE id = ?").get(skipped).coming_in_skipped, 1);
+  // Both games' own After check-ins are at the same time; they must not count.
+  db.prepare("INSERT INTO checkins (id, user_id, match_id, game_id, phase, valence, arousal, created_at) VALUES ('own', '01JZERO0000000000000000000', ?, ?, 'now', 2, 2, '2026-12-04T05:14:00Z')").run(blank, game);
+  db.prepare("INSERT INTO checkins (id, user_id, game_id, phase, valence, arousal, created_at) VALUES ('c1', '01JZERO0000000000000000000', ?, 'now', -1, 1, '2026-12-04T05:00:00Z')").run(game);
+  for (const id of [blank, skipped]) await req(`/games/${id}/edit`, { method: "POST", form: logForm({ hero: "ana", played_at: "2026-12-04T00:15" }) });
+  assert.deepEqual({ ...comingIn(blank) }, { valence: -1, arousal: 1, created_at: "2026-12-04T05:15:00Z" }, "filled from the check-in before the new time");
+  assert.equal(comingIn(skipped), undefined, "left blank stays blank");
+});
+
+test("migration 0028 backfills an empty Coming in from the check-in before each saved game", async () => {
+  const { req, db } = await signedIn();
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const log = async (at) => (await req("/log", { method: "POST", form: logForm({ hero: "ana", played_at: at }) })).location.split("saved=")[1];
+  const near = await log("2026-12-03T21:15");
+  const far = await log("2026-12-01T21:15");
+  const had = await log("2026-12-03T21:20");
+  db.prepare("INSERT INTO checkins (id, user_id, match_id, game_id, phase, valence, arousal, created_at) VALUES ('x', '01JZERO0000000000000000000', ?, ?, 'coming_in', 0, 0, '2026-12-04T02:20:00Z')").run(had, game);
+  db.prepare("INSERT INTO checkins (id, user_id, game_id, phase, valence, arousal, created_at) VALUES ('c1', '01JZERO0000000000000000000', ?, 'now', -1, 1, '2026-12-04T02:00:00Z')").run(game);
+  const sql = readFileSync(new URL("../migrations/0028_coming_in_backfill.sql", import.meta.url), "utf8");
+  db.exec(sql.slice(sql.indexOf("INSERT INTO checkins")));
+  const rows = (id) => db.prepare("SELECT valence, arousal, created_at FROM checkins WHERE match_id = ? AND phase = 'coming_in'").all(id).map((r) => ({ ...r }));
+  assert.deepEqual(rows(near), [{ valence: -1, arousal: 1, created_at: "2026-12-04T02:15:00Z" }]);
+  assert.deepEqual(rows(far), [], "nothing within 30 minutes");
+  assert.deepEqual(rows(had), [{ valence: 0, arousal: 0, created_at: "2026-12-04T02:20:00Z" }], "an existing Coming in is kept");
+});
