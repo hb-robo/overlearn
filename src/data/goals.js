@@ -1,3 +1,4 @@
+import { refsOverlap } from "./ref.js";
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { onePerScope } from "./matches.js";
@@ -39,9 +40,7 @@ export async function goalCounts(db, userId, gameId, { archived = false } = {}) 
 // "any hero" goal overlaps everything.
 export function goalOverlaps(ref, goal, scope) {
   if (!scope || goal.scope_kind === "all" || !goal.scope_ref) return true;
-  const heroes = (id) => (ref.heroes.some((h) => h.id === id) ? [id] : ref.members.filter((m) => m.group_id === id).map((m) => m.hero_id));
-  const want = new Set(heroes(scope));
-  return heroes(goal.scope_ref).some((h) => want.has(h));
+  return refsOverlap(ref, scope, goal.scope_ref);
 }
 
 export async function getGoal(db, userId, id) {
