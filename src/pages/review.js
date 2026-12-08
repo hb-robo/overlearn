@@ -181,9 +181,9 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
     </div>
     ${score("", h.id, c, t, g.target_pct)}
   </div>` : html`<span class="small faint">No goal for this hero. Pick one to count it this game.</span>${score("", h.id, c, t, null)}`}
-  <details class="gr-note"${note ? raw(" open") : ""}><summary class="linkish small">Add a note</summary>
-    <input class="field" name="note_${h.id}" value="${note}" placeholder="What made the misses misses?" aria-label="Note on this goal" data-note>
-  </details>
+  <label class="rg-note"><span class="rg-note-k">Note</span>
+    <textarea class="field" name="note_${h.id}" rows="2" placeholder="What did the misses have in common? What made the hits work?" aria-label="Note on this goal" data-note>${note}</textarea>
+  </label>
   ${g && splitHints(ref, m, h, note, hints.notes[g.id], tz)}
 </div>`;
   });

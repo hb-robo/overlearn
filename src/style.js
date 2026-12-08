@@ -918,7 +918,9 @@ dl.rv-facts input { width: 130px; height: 36px; }
 .rg-pct.hit [data-ratio] { color: var(--good); }
 .gmeter.rg-meter { width: 120px; }
 .rg-pct.hit + .rg-meter i { background: var(--good); }
-.rg .gr-note[open] summary { margin-bottom: 6px; }
+.rg-note { display: flex; flex-direction: column; gap: 4px; }
+.rg-note-k { font: 600 13px var(--sans); color: var(--muted); }
+.rg-note textarea { min-height: 56px; resize: vertical; font: 14px/1.4 var(--sans); }
 .rg.off .rg-score, .rg.off .tally { opacity: .35; pointer-events: none; }
 .rv-rows { background: var(--panel); border-radius: 8px; }
 .rv-rows > * + * { border-top: 1px solid var(--line); }
