@@ -197,7 +197,7 @@ export function timeToAutomatic(ladder) {
 
 // ---- Cues to look at ----
 
-// Cues that need a decision, not more games: two kinds, most urgent first.
+// Cues that need a decision, not more games: three kinds, most urgent first.
 // Only the games where a cue came up count: a cue tests the player when its
 // context happens, so a cue whose context didn't happen isn't behind.
 //   slipped: learned, then a Missed in the period put it back to learning
@@ -205,9 +205,14 @@ export function timeToAutomatic(ladder) {
 //     SLIP_PATCH_DAYS before the slip: a balance change can move a cue.
 //   stuck: learning, came up STUCK_SEEN+ times, and no Automatic in the
 //     last STUCK_RECENT times it came up.
+//   rare: its context happened (the review asked for a grade) RARE_ASKED+
+//     times and the player answered Didn't come up in at least RARE_SHARE
+//     of them: the situation in its Then rarely happens within its If.
 // ladder: cueLadder rows; grades: every grade (for slips).
 export const STUCK_SEEN = 10;
 export const STUCK_RECENT = 5;
+export const RARE_ASKED = 10;
+export const RARE_SHARE = 0.8;
 export const SLIP_PATCH_DAYS = 7;
 const DAY_MS = 86400000;
 export function cueFlags(ladder, grades, { since = "", patches = [] } = {}) {
@@ -237,9 +242,16 @@ export function cueFlags(ladder, grades, { since = "", patches = [] } = {}) {
     }
     // Stuck: judged only on the times it came up.
     const recent = seen.slice(-STUCK_RECENT);
-    if (seen.length >= STUCK_SEEN && !recent.some((g) => g.grade === "automatic")) out.push({ kind: "stuck", row: r, seen: seen.length });
+    if (seen.length >= STUCK_SEEN && !recent.some((g) => g.grade === "automatic")) {
+      out.push({ kind: "stuck", row: r, seen: seen.length });
+      continue;
+    }
+    // Rarely comes up: only answers of Didn't come up count against it.
+    const asked = gs.filter((g) => g.played_at >= since);
+    const didnt = asked.filter((g) => g.grade === "not_seen").length;
+    if (asked.length >= RARE_ASKED && didnt / asked.length >= RARE_SHARE) out.push({ kind: "rare", row: r, didnt, asked: asked.length });
   }
-  const order = { slipped: 0, stuck: 1 };
+  const order = { slipped: 0, stuck: 1, rare: 2 };
   return out.sort((a, b) => order[a.kind] - order[b.kind]);
 }
 
