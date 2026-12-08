@@ -115,15 +115,16 @@ export async function section(ctx) {
   ${STATES.filter((s) => s !== "suggested" || nSuggested || state === "suggested").map((s) => tab(href({ state: s }), s === "suggested" && nSuggested ? html`Suggested${dot(nSuggested, "good")}` : s[0].toUpperCase() + s.slice(1), state === s && !archived && !review))}
   ${nReview || review ? tab(href({ review: "1" }), html`Needs review${nReview ? dot(nReview, "bad") : ""}`, review) : ""}
   ${tab(href({ archived: "1" }), "Archived", archived)}
-</div>${ctx.signedIn && html`<a class="btn solid sm" href="/cues/new">+ New cue</a>`}</div>
-<details class="cfilter"${nActive ? raw(" open") : ""}>
-  <summary>Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</summary>
-  <form method="get" action="/profile/cues">
+</div></div>
+<div class="cfilter">
+  <input type="checkbox" id="cf-toggle" class="vh"${nActive ? raw(" checked") : ""}>
+  <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</label>${ctx.signedIn && html`<a class="btn solid sm" href="/cues/new">+ New cue</a>`}</div>
+  <form method="get" action="/profile/cues" class="cf-panel">
     ${review && html`<input type="hidden" name="review" value="1">`}${state && html`<input type="hidden" name="state" value="${state}">`}${archived && html`<input type="hidden" name="archived" value="1">`}
     <div class="cf-grid">${FILTERS.map(field)}</div>
     <div class="cf-foot"><button class="btn">Apply</button>${nActive ? html`<a class="small" href="${clear}">Clear filters</a>` : ""}<span class="small faint">${cues.length} of ${all.length} cue${all.length === 1 ? "" : "s"}</span></div>
   </form>
-</details>
+</div>
 <p class="sub">If-then checks that come up by hero, map and matchup.</p>
 ${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: `/cues/${c.id}`, needs_review: needsReview(c) }))) : html`<div class="empty">${all.length ? "No cues match these filters." : "No cues here."}</div>`}`;
   return { body };

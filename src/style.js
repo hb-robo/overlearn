@@ -276,12 +276,15 @@ tr.rowlink:hover a.stretch { color: var(--accent); }
 .tab-dot.good { background: var(--good); } .tab-dot.bad { background: var(--bad); }
 /* Cue filters: a quiet "Filters" line until opened. */
 .cfilter { margin: 10px 0 4px; }
-.cfilter summary { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 4px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; list-style: none; }
-.cfilter summary::-webkit-details-marker { display: none; }
-.cfilter summary::after { content: "▾"; font-size: 11px; }
-.cfilter[open] summary::after { content: "▴"; }
+.cf-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cf-btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 4px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.cf-btn::after { content: "▾"; font-size: 11px; }
+#cf-toggle:checked ~ .cf-row .cf-btn::after { content: "▴"; }
+#cf-toggle:focus-visible ~ .cf-row .cf-btn { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cf-panel { display: none; }
+#cf-toggle:checked ~ .cf-panel { display: block; }
 .cfilter .cf-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--bg); font-size: 11px; line-height: 18px; text-align: center; }
-.cfilter form { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.cfilter .cf-panel { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
 .cf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; align-items: end; }
 .cf-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .cf-grid label.check { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; height: 38px; }

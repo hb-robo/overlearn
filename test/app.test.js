@@ -2060,10 +2060,10 @@ test("Cues tab filters: collapsed until used, by slot, map, wording and owed gra
   await mk("hold sleep for the dive", heroId("Ana"), heroId("Winston"));
   await mk("shield the flank", heroId("Mercy"), heroId("Genji"));
   let t = (await req("/profile/cues")).text;
-  assert.match(t, /<details class="cfilter">/, "closed with no filter");
+  assert.match(t, /id="cf-toggle" class="vh">/, "closed with no filter");
   assert.match(t, /hold sleep/); assert.match(t, /shield the flank/);
   t = (await req(`/profile/cues?me=${heroId("Ana")}`)).text;
-  assert.match(t, /<details class="cfilter" open>/, "open once a filter is on");
+  assert.match(t, /id="cf-toggle" class="vh" checked>/, "open once a filter is on");
   assert.match(t, /hold sleep/); assert.doesNotMatch(t, /shield the flank/);
   t = (await req(`/profile/cues?vs=${heroId("Genji")}`)).text;
   assert.match(t, /shield the flank/); assert.doesNotMatch(t, /hold sleep/);
