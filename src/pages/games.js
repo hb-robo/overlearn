@@ -10,7 +10,7 @@ import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
 import { goalCount } from "./goal-bits.js";
 
-const FILTER_LABELS = { all: "All", to_review: "To review", owes_grades: "Owes cue grades", reviewed: "Reviewed", imported: "Imported" };
+const FILTER_LABELS = { all: "All", to_review: "Needs review", optional: "Optional review", reviewed: "Reviewed" };
 
 // One game per row, laid out like the in-game match history: day over
 // time, the map's banner with its name and mode on it, one hero per line
@@ -106,7 +106,7 @@ export async function section(ctx) {
   const { rows, more } = await listMatches(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, filter, before });
   const patches = await listPatches(ctx.db, ctx.game.id);
   const next = nextWipe(patches);
-  const live = next && (filter === "all" || filter === "to_review" || filter === "owes_grades") && !before
+  const live = next && (filter === "all" || filter === "to_review" || filter === "optional") && !before
     ? await liveToReviewCount(ctx.db, ctx.game, ctx.user.id, patches, FILTERS.to_review) : 0;
   const tz = ctx.user.tz;
   // After a review the player lands here, on what's left to review.
@@ -115,7 +115,7 @@ export async function section(ctx) {
   const body = html`
 ${done && html`<div class="notice ok" role="status">Review saved for ${ref.name(done.map_id)}.${filter === "to_review" && !rows.length ? " Nothing else to review." : ""}</div>`}
 ${wipeNotice(next, live, tz)}
-<div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "owes_grades")).map(([k, label]) => html`<a href="/profile?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>
+<div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => html`<a href="/profile?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>
 ${rows.length ? html`${gamesTable(rows.map((m) => ({
     href: `/games/${m.id}`,
     played: fmtPlayed(m.played_at, tz),

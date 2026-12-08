@@ -23,9 +23,9 @@ export const FILTERS = {
   // Imported games follow the same rules: not reviewed, or owing a cue
   // grade, means still to review.
   to_review: `(${REVIEW_EXPECTED} AND (m.reviewed_at IS NULL OR ${OPEN_GAPS} > 0))`,
-  owes_grades: `(${REVIEW_EXPECTED} AND ${OPEN_GAPS} > 0)`,
+  // Quick Play games nobody has reviewed: worth doing, never owed.
+  optional: `(NOT ${REVIEW_EXPECTED} AND m.reviewed_at IS NULL)`,
   reviewed: `m.reviewed_at IS NOT NULL AND ${OPEN_GAPS} = 0`,
-  imported: "m.source = 'owdb'",
 };
 
 // List rows never carry the result: win/loss stays out of game lists.
