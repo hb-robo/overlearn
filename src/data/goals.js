@@ -20,6 +20,30 @@ export async function listGoals(db, userId, gameId, { archived = false } = {}) {
   return results;
 }
 
+// Every counted game of the player's goals (current or archived), oldest
+// first, for the Goals tab's trend charts. Same shape as loadProgress results.
+export async function goalCounts(db, userId, gameId, { archived = false } = {}) {
+  const { results } = await db
+    .prepare(
+      `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM goal_results r
+       JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
+       WHERE g.user_id = ? AND g.game_id = ? AND (g.archived_at IS NULL) = ? AND r.total > 0
+       ORDER BY m.played_at`,
+    )
+    .bind(userId, gameId, archived ? 0 : 1)
+    .all();
+  return results;
+}
+
+// Does the goal's scope share a hero with a hero or group filter? An
+// "any hero" goal overlaps everything.
+export function goalOverlaps(ref, goal, scope) {
+  if (!scope || goal.scope_kind === "all" || !goal.scope_ref) return true;
+  const heroes = (id) => (ref.heroes.some((h) => h.id === id) ? [id] : ref.members.filter((m) => m.group_id === id).map((m) => m.hero_id));
+  const want = new Set(heroes(scope));
+  return heroes(goal.scope_ref).some((h) => want.has(h));
+}
+
 export async function getGoal(db, userId, id) {
   return db.prepare("SELECT * FROM goals WHERE id = ? AND user_id = ?").bind(id, userId).first();
 }

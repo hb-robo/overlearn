@@ -1,25 +1,43 @@
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { getGoal, goalCheckHistory, goalResults, listGoals, markDone, saveGoal } from "../data/goals.js";
-import { GOAL_DAYS, GOAL_WINDOW, goalPace } from "../data/progress.js";
+import { getGoal, goalCheckHistory, goalCounts, goalOverlaps, goalResults, listGoals, markDone, saveGoal } from "../data/goals.js";
+import { GOAL_DAYS, GOAL_WINDOW, goalPace, goalProgress, isCompleted, sortByProjection } from "../data/progress.js";
 import { fmtDate } from "../lib/time.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
-import { goalScopeCell, goalsTable, markDoneButton } from "./goal-bits.js";
-import { scopeSelectOptions } from "./cue-bits.js";
+import { goalOverview, goalScopeCell, markDoneButton } from "./goal-bits.js";
+import { isScopeRef, scopeSelectOptions } from "./cue-bits.js";
 import { facePick, faceTemplate, formActions, formRow, seg } from "./form-bits.js";
 const STATUS = [{ value: "active", label: "Active" }, { value: "queued", label: "Queued" }, { value: "done", label: "Done" }];
 
 // The Goals tab of the profile.
 export async function section(ctx) {
   const ref = await ctx.ref();
-  const archived = ctx.url.searchParams.get("archived") === "1";
-  const goals = await listGoals(ctx.db, ctx.user.id, ctx.game.id, { archived });
+  const q = ctx.url.searchParams;
+  const archived = q.get("archived") === "1";
+  // h: hero or group filter; hc: hide completed goals.
+  const scope = q.get("h") && isScopeRef(ref, q.get("h")) ? q.get("h") : "";
+  const hide = q.get("hc") === "1";
+  const [goals, counts] = await Promise.all([listGoals(ctx.db, ctx.user.id, ctx.game.id, { archived }), goalCounts(ctx.db, ctx.user.id, ctx.game.id, { archived })]);
+  const all = goalProgress(goals.filter((g) => goalOverlaps(ref, g, scope)), counts, ctx.user.tz);
+  const items = sortByProjection(all).filter((it) => !(hide && isCompleted(it)));
+  const link = (arch) => {
+    const u = new URLSearchParams();
+    if (arch) u.set("archived", "1");
+    if (scope) u.set("h", scope);
+    if (hide) u.set("hc", "1");
+    return `/profile/goals${u.size ? `?${u}` : ""}`;
+  };
   const body = html`
-<div class="bar"><div class="tabs"><a href="/profile/goals"${archived ? "" : raw(' class="on"')}>Current</a><a href="/profile/goals?archived=1"${archived ? raw(' class="on"') : ""}>Archived</a></div>${ctx.signedIn && html`<a class="btn" href="/goals/new">New goal</a>`}</div>
-<p class="sub">Process goals, counted correct out of total each game.</p>
-${goals.length ? goalsTable(ref, goals) : html`<div class="empty">No goals here.</div>`}`;
+<div class="bar"><div class="tabs"><a href="${link(false)}"${archived ? "" : raw(' class="on"')}>Current</a><a href="${link(true)}"${archived ? raw(' class="on"') : ""}>Archived</a></div>${ctx.signedIn && html`<a class="btn" href="/goals/new">New goal</a>`}</div>
+<form class="pfilter goal-filter" method="get" action="/profile/goals">
+${archived && html`<input type="hidden" name="archived" value="1">`}
+<label><span class="vh">Hero or group</span><select name="h" data-autosubmit>${scopeSelectOptions(ref, "All heroes", scope)}</select></label>
+<label class="check"><input type="checkbox" name="hc" value="1" data-autosubmit${hide ? raw(" checked") : ""}> Hide completed goals</label><noscript><button>Show</button></noscript>
+</form>
+<p class="sub">Process goals, counted correct out of total each game. Soonest to complete first, then completed, then goals with no counts. Completed = last ${GOAL_WINDOW} counted games at target, over ${GOAL_DAYS}+ play days.</p>
+${items.length ? goalOverview(ref, items, { tz: ctx.user.tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS } }) : html`<div class="empty">${goals.length ? "No goals match." : "No goals here."}</div>`}`;
   return { body };
 }
 

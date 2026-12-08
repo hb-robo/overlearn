@@ -272,6 +272,7 @@ tr.rowlink:hover a.stretch { color: var(--accent); }
 .tabs a { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 3px; font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; }
 .tabs a.on { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .tabs a:hover { color: var(--text); }
+@media (max-width: 600px) { .tabs.fit { flex-wrap: nowrap; } .tabs.fit a { padding: 0 8px; font-size: 12.5px; } }
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
 dl.kv dt { font: 600 13px var(--sans); color: var(--faint); }
 dl.kv dd { margin: 0; }
@@ -751,6 +752,9 @@ table.cues td a.stretch { color: var(--text); }
 .gbar-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 110px; }
 .gbar { display: flex; height: 8px; border-radius: 2px; overflow: hidden; background: var(--line); gap: 1px; }
 .gbar i { display: block; min-width: 3px; }
+.gbar.ic { height: 20px; gap: 2px; }
+.gbar.ic i { display: flex; align-items: center; justify-content: center; color: var(--bg); }
+.gbar.ic .gi { width: 14px; height: 14px; }
 .g-missed { background: var(--bad); } .g-late { background: var(--late); } .g-applied { background: var(--muted); } .g-automatic { background: var(--good); } .g-not_seen { background: var(--line-2); }
 .glegend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); margin-top: 4px; }
 .glegend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -766,8 +770,11 @@ table.cues td a.stretch { color: var(--text); }
   table.cues td:nth-child(1), table.cues td:nth-child(2) { grid-column: 1 / -1; }
   table.cues td:nth-child(1)::before { content: "If "; color: var(--faint); }
   table.cues td.then::before { content: "Then "; color: var(--faint); }
-  table.cues td:nth-child(3) { margin-top: 6px; }
-  table.cues td:nth-child(4) { margin-top: 6px; text-align: right; }
+  table.cues td:nth-child(3) { grid-column: 1; grid-row: 4; }
+  table.cues td:nth-child(6) { grid-column: 2; grid-row: 4; text-align: right; }
+  table.cues td:nth-child(6):not(:empty)::after { content: " seen"; }
+  table.cues td:nth-child(5) { grid-column: 1; grid-row: 3; margin-top: 6px; }
+  table.cues td:nth-child(4) { grid-column: 2; grid-row: 3; margin-top: 6px; text-align: right; }
 }
 /* quick log as one panel (mockup A) */
 /* pre-queue panel on /log: goals only, never cues (see pages/prequeue.js) */
@@ -931,6 +938,11 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
 .pc-target { stroke: var(--text); stroke-width: 1; opacity: .5; }
 .pc-dot { fill: var(--off); }
 .pc-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.pbar { white-space: nowrap; }
+.pbar + .pbar { margin-top: 10px; }
+.pbar .pb-l { display: inline-block; width: 58px; font-size: 12px; color: var(--muted); }
+.goal-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 12px 0 4px; }
+.goal-filter .check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
 .pace-n { display: flex; flex-direction: column; gap: 2px; }
 .pace-k { font-weight: 600; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
 .pace-k.on { color: var(--accent); } .pace-k.done { color: var(--good); }
@@ -943,7 +955,12 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
 .rk-pt { fill: var(--faint); stroke: var(--bg); stroke-width: 2; }
 .rk-key { display: inline-block; width: 2px; height: 10px; background: var(--accent-2); margin-right: 8px; vertical-align: -1px; }
 .rk-cue { stroke: var(--accent-2); stroke-width: 2; stroke-linecap: round; }
-@media (max-width: 640px) { .pace-table th:nth-child(2), .pace-table td:nth-child(2), .pace-table th:nth-child(4), .pace-table td:nth-child(4) { display: none; } .pstat-v { font-size: 22px; }
+@media (max-width: 640px) { .overview thead, .overview th:nth-child(4), .overview td:nth-child(4) { display: none; }
+  .overview, .overview tbody { display: block; }
+  .overview tr { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 14px 12px; border-top: 1px solid var(--line); }
+  .overview tr:first-child { border-top: 0; }
+  .overview td { display: block; padding: 0; border: 0; }
+  .overview td:nth-child(5) .pace-n { flex-direction: row; flex-wrap: wrap; gap: 2px 10px; } .pace-table:not(.overview) th:nth-child(2), .pace-table:not(.overview) td:nth-child(2), .pace-table:not(.overview) th:nth-child(4), .pace-table:not(.overview) td:nth-child(4) { display: none; } .pstat-v { font-size: 22px; }
   table.ladder thead { display: none; }
   table.ladder tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 10px 12px; border-top: 1px solid var(--line); }
   table.ladder td { padding: 0; border: 0; }

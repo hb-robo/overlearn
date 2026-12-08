@@ -1,4 +1,5 @@
 import { html, raw } from "../lib/html.js";
+import { GRADE_ICONS } from "../icons.js";
 import { modeIcon, slotFace, tok } from "./layout.js";
 
 // "as Ana · on Busan (ATT) · with Zarya · vs Orisa"; "any" slots are left out.
@@ -128,14 +129,15 @@ const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automa
 // How a cue has gone when it came up: one bar split Missed, Late, Applied,
 // Automatic (left to right, worst to best). Didn't come up is left out.
 const BAR = [["missed", "Missed"], ["late", "Late"], ["applied", "Applied"], ["automatic", "Automatic"]];
-export function gradeBar(c, { legend = false } = {}) {
+// icons: the grade icon inside each section wide enough to hold one (the Cues table).
+export function gradeBar(c, { legend = false, icons = false, count = true } = {}) {
   const seen = BAR.reduce((n, [k]) => n + (c[k] ?? 0), 0);
   if (!seen) return html`<span class="faint small">not seen yet</span>`;
   const title = BAR.filter(([k]) => c[k]).map(([k, l]) => `${l} ${c[k]}`).join(" · ");
-  return html`<div class="gbar-wrap"><div class="gbar" role="img" aria-label="${title}" title="${title}">${BAR.filter(([k]) => c[k]).map(([k]) => html`<i class="g-${k}" style="flex-grow:${c[k]}"></i>`)}</div>${
+  return html`<div class="gbar-wrap"><div class="gbar${icons ? " ic" : ""}" role="img" aria-label="${title}" title="${title}">${BAR.filter(([k]) => c[k]).map(([k]) => html`<i class="g-${k}" style="flex-grow:${c[k]}">${icons && c[k] / seen >= 0.15 ? raw(GRADE_ICONS[k]) : ""}</i>`)}</div>${
     legend
       ? html`<div class="glegend">${BAR.map(([k, l]) => html`<span><i class="g-${k}"></i>${l} <b class="num">${c[k] ?? 0}</b></span>`)}</div>`
-      : html`<span class="num faint small">${seen} seen</span>`
+      : count ? html`<span class="num faint small">${seen} seen</span>` : ""
   }</div>`;
 }
 

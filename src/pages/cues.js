@@ -2,26 +2,36 @@ import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime } from "../lib/time.js";
 import { cueHistory, getCue, listCues, saveCue, STATES } from "../data/cues.js";
+import { LEARNED_STREAK } from "../data/schedule.js";
 import { owedAfterWidening } from "../data/matches.js";
 import { cueScope, gradeBar, gradeTag, ifParts, isScopeRef, scopeArt, scopePhrase, scopeSelectOptions, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page, whenCell } from "./layout.js";
 import { facePick, faceTemplate, formActions, formRow, seg } from "./form-bits.js";
 
-// When a cue comes up next: learning cues come up every game in scope.
-export const nextLabel = (c, tz) =>
-  c.state === "suggested" ? html`<span class="tag info">suggested</span>` : c.state === "learning" ? "every game" : c.due_at ? fmtDate(c.due_at, tz) : "—";
-
 // If and Then as their own columns, the grade split as one bar, and when
 // it comes up next. Scope, state and full history are on the cue's page.
 // Also used by the example profile, whose rows have no href.
 export const cuesTable = (cues) => html`<table class="cues">
-<thead><tr><th>If</th><th>Then</th><th style="width:150px">Grades</th><th>Next</th></tr></thead>
+<thead><tr><th>If</th><th>Then</th><th>Status</th><th>Automatic days</th><th style="width:150px">Grades</th><th class="r">Seen</th></tr></thead>
 <tbody>${cues.map((c) => html`<tr${c.href ? raw(' class="rowlink"') : ""}>
   <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if.icons ?? c.if.scope}</a>` : c.if.icons ?? c.if.scope}${c.if.extra ? html`<span class="if-extra">${c.if.extra}</span>` : ""}</td>
   <td class="then">${c.then_text}</td>
-  <td>${gradeBar(c)}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
-  <td class="num muted nowrap">${c.next}</td>
+  <td>${stateTag(c.state)}</td>
+  <td>${streakDots(Math.min(LEARNED_STREAK, c.automatic_streak))}<span class="vh">${c.automatic_streak} of ${LEARNED_STREAK} days</span></td>
+  <td>${gradeBar(c, { icons: true, count: false })}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
+  <td class="r num muted">${["missed", "late", "applied", "automatic"].reduce((n, k) => n + (c[k] ?? 0), 0) || ""}</td>
 </tr>`)}</tbody></table>`;
+
+// Learning cues first, closest to learned on top (most Automatic days, then
+// most Automatic grades, then most seen); then learned ones; cues that
+// haven't come up at all (suggested ones too) last.
+export function sortByProgress(cues) {
+  const rank = (c) => (!c.seen ? 2 : c.state === "learned" ? 1 : 0);
+  return cues
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => rank(a.c) - rank(b.c) || (rank(a.c) === 0 ? b.c.automatic_streak - a.c.automatic_streak || b.c.automatic - a.c.automatic || b.c.seen - a.c.seen : 0) || a.i - b.i)
+    .map(({ c }) => c);
+}
 
 // The Cues tab of the profile.
 export async function section(ctx) {
@@ -29,16 +39,16 @@ export async function section(ctx) {
   const q = ctx.url.searchParams;
   const archived = q.get("archived") === "1";
   const state = STATES.includes(q.get("state")) ? q.get("state") : null;
-  const cues = await listCues(ctx.db, ctx.user.id, ctx.game.id, { state, archived });
+  const cues = sortByProgress(await listCues(ctx.db, ctx.user.id, ctx.game.id, { state, archived }));
   const tab = (href, label, on) => html`<a href="${href}"${on ? raw(' class="on"') : ""}>${label}</a>`;
   const body = html`
-<div class="bar"><div class="tabs">
+<div class="bar"><div class="tabs fit">
   ${tab("/profile/cues", "All", !state && !archived)}
   ${STATES.map((s) => tab(`/profile/cues?state=${s}`, s[0].toUpperCase() + s.slice(1), state === s && !archived))}
   ${tab("/profile/cues?archived=1", "Archived", archived)}
 </div>${ctx.signedIn && html`<a class="btn" href="/cues/new">New cue</a>`}</div>
 <p class="sub">If-then checks that come up by hero, map and matchup.</p>
-${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: `/cues/${c.id}`, next: nextLabel(c, ctx.user.tz) }))) : html`<div class="empty">No cues here.</div>`}`;
+${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: `/cues/${c.id}` }))) : html`<div class="empty">No cues here.</div>`}`;
   return { body };
 }
 

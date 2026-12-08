@@ -780,14 +780,14 @@ test("games and cues tables: heroes one per line, no Review link; If and Then co
   grade("G1", "late");
   db.prepare("UPDATE cues SET if_text = 'Orisa has javelin up' WHERE id = ?").run(cueId);
   r = await req("/profile/cues");
-  assert.match(r.text, /<th>If<\/th><th>Then<\/th><th[^>]*>Grades<\/th><th>Next<\/th>/);
+  assert.match(r.text, /<th>If<\/th><th>Then<\/th><th>Status<\/th><th>Automatic days<\/th><th[^>]*>Grades<\/th><th class="r">Seen<\/th>/);
   assert.match(r.text, /<a class="stretch" href="\/cues\/[0-9A-Z]{26}"><span class="if-icons"><span class="if-pic" title="Wuyang"><span class="portrait sm" data-i="W" aria-hidden="true"><img src="\/media\/heroes\/wuyang"[^>]*><\/span><span class="vh">Wuyang<\/span><\/span><span class="if-w">vs\.<\/span><span class="if-pic" title="Orisa">.*?<\/span><\/span><\/a><span class="if-extra">Orisa has javelin up<\/span><\/td>\s*<td class="then">Wait it out<\/td>/, "If is pictures: hero vs. hero; hand-typed if text shows under it");
   db.prepare("UPDATE cues SET if_text = 'Vs Orisa' WHERE id = ?").run(cueId);
   r = await req("/profile/cues");
   assert.doesNotMatch(r.text, /class="if-extra"/, "the old tracker's imported 'Vs Orisa' isn't repeated under the pictures");
   db.prepare("UPDATE cues SET if_text = 'Orisa has javelin up' WHERE id = ?").run(cueId);
-  assert.match(r.text, /<div class="gbar" role="img" aria-label="Late 1"/);
-  assert.match(r.text, /1 seen/);
+  assert.match(r.text, /<div class="gbar ic" role="img" aria-label="Late 1"/);
+  assert.match(r.text, /<td class="r num muted">1<\/td>/);
   r = await req(`/cues/${cueId}`);
   assert.match(r.text, /<h2>When it came up<\/h2>/);
   assert.match(r.text, /Late <b class="num">1<\/b>/);
@@ -1566,7 +1566,7 @@ test("the signed-out home's goal example is the Next up panel, item for item", a
     assert.ok(home.text.includes(part) && live.text.includes(part), `${part} on both`);
   }
   const table = (await req("/profile/goals")).text;
-  assert.match(table, /class="goals-table"/);
+  assert.match(table, /class="goals-table pace-table overview"/);
   assert.match(table, /portrait any-sq sm[^]*?Any hero/, "the table names and pictures the scope the same way");
 });
 
@@ -2012,4 +2012,44 @@ test("didn't come up answers a spot check without moving it", async () => {
   assert.match(r.location, /reviewed=/);
   assert.deepEqual({ ...db.prepare("SELECT status, check_due_at FROM goals WHERE id = ?").get(cover) }, { status: "done", check_due_at: "2026-11-04T00:00:00Z" });
   assert.equal(db.prepare("SELECT total FROM goal_checks WHERE goal_id = ?").get(cover).total, 0);
+});
+
+test("Goals tab: hero filter, hide completed, soonest-to-complete first, done last", async () => {
+  const { req, db } = await signedIn();
+  const mk = async (title, scope, status = "active") => {
+    await req("/goals/new", { method: "POST", form: { title, scope, target_pct: "70", status } });
+    return db.prepare("SELECT id FROM goals WHERE title = ?").get(title).id;
+  };
+  await mk("Any goal", "");
+  await mk("Ana goal", heroId("Ana"));
+  const done = await mk("Finished goal", heroId("Ana"));
+  db.prepare("UPDATE goals SET status = 'done', done_at = '2026-01-01T00:00:00Z' WHERE id = ?").run(done);
+  const at = (t) => t.indexOf("Finished goal");
+  let t = (await req("/profile/goals")).text;
+  assert.ok(t.indexOf("Any goal") < at(t) && t.indexOf("Ana goal") < at(t), "done goals last");
+  t = (await req("/profile/goals?hc=1")).text;
+  assert.doesNotMatch(t, /Finished goal/, "hide completed");
+  assert.match(t, /Any goal/);
+  t = (await req(`/profile/goals?h=${heroId("Mercy")}`)).text;
+  assert.match(t, /Any goal/, "an any-hero goal fits every filter");
+  assert.doesNotMatch(t, /Ana goal/, "a goal on another hero is filtered out");
+  t = (await req(`/profile/goals?h=${heroId("Ana")}`)).text;
+  assert.match(t, /Ana goal/);
+});
+
+test("goal order: soonest first, no projection, completed, then uncounted", async () => {
+  const { sortByProjection } = await import("../src/data/progress.js");
+  const it = (name, state, games, extra = {}) => ({ goal: { name, status: "active" }, pace: { state, games, ...extra } });
+  const out = sortByProjection([
+    it("uncounted", "few", 0), it("complete", "complete", 12), it("slow", "pace", 12, { eta: 9 }),
+    it("flat", "flat", 12), it("fast", "pace", 12, { eta: 2 }),
+  ]).map((x) => x.goal.name);
+  assert.deepEqual(out, ["fast", "slow", "flat", "complete", "uncounted"]);
+});
+
+test("cue order: closest to learned first, then learned, then never seen", async () => {
+  const { sortByProgress } = await import("../src/pages/cues.js");
+  const c = (n, state, seen, streak = 0, automatic = 0) => ({ n, state, seen, automatic_streak: streak, automatic });
+  const out = sortByProgress([c("new", "learning", 0), c("done", "learned", 9, 3, 6), c("far", "learning", 4, 0, 0), c("sugg", "suggested", 0), c("near", "learning", 6, 2, 3)]).map((x) => x.n);
+  assert.deepEqual(out, ["near", "far", "done", "new", "sugg"]);
 });
