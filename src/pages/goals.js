@@ -30,7 +30,7 @@ export async function section(ctx) {
     return `/profile/goals${u.size ? `?${u}` : ""}`;
   };
   const body = html`
-<div class="bar"><div class="tabs"><a href="${link(false)}"${archived ? "" : raw(' class="on"')}>Current</a><a href="${link(true)}"${archived ? raw(' class="on"') : ""}>Archived</a></div>${ctx.signedIn && html`<a class="btn" href="/goals/new">New goal</a>`}</div>
+<div class="bar"><div class="tabs"><a href="${link(false)}"${archived ? "" : raw(' class="on"')}>Current</a><a href="${link(true)}"${archived ? raw(' class="on"') : ""}>Archived</a></div>${ctx.signedIn && html`<a class="btn solid sm" href="/goals/new">+ New goal</a>`}</div>
 <form class="pfilter goal-filter" method="get" action="/profile/goals">
 ${archived && html`<input type="hidden" name="archived" value="1">`}
 <label><span class="vh">Hero or group</span><select name="h" data-autosubmit>${scopeSelectOptions(ref, "All heroes", scope)}</select></label>

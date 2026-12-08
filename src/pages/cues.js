@@ -114,7 +114,7 @@ export async function section(ctx) {
   ${STATES.filter((s) => s !== "suggested" || nSuggested || state === "suggested").map((s) => tab(href({ state: s }), s[0].toUpperCase() + s.slice(1), state === s && !archived && !review))}
   ${nReview || review ? tab(href({ review: "1" }), "Needs review", review) : ""}
   ${tab(href({ archived: "1" }), "Archived", archived)}
-</div>${ctx.signedIn && html`<a class="btn" href="/cues/new">New cue</a>`}</div>
+</div>${ctx.signedIn && html`<a class="btn solid sm" href="/cues/new">+ New cue</a>`}</div>
 <details class="cfilter"${nActive ? raw(" open") : ""}>
   <summary>Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</summary>
   <form method="get" action="/profile/cues">
