@@ -808,6 +808,8 @@ table.cues td a.stretch { color: var(--text); }
 .ck-row { display: grid; grid-template-columns: minmax(150px, 1.1fr) minmax(0, 1.4fr) minmax(0, 1.4fr); gap: 8px 16px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); }
 .ck-row:first-child { border-top: 0; }
 .ck-game { display: flex; flex-direction: column; gap: 4px; }
+.ck-tilt { align-self: flex-start; padding: 1px 7px; border-radius: 3px; background: var(--accent-soft, rgba(242,165,65,.14)); color: var(--accent); font-size: 12px; font-weight: 600; }
+.ck-ctrl { font-size: 12px; color: var(--accent); }
 .ck-when { display: flex; gap: 8px; font: 500 13px var(--mono); }
 .ck-when span { color: var(--muted); }
 .ck-cell { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 6px; color: var(--text); text-decoration: none; }

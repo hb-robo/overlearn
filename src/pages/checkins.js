@@ -14,14 +14,14 @@ const sign = (n) => (n > 0 ? `+${n}` : String(n));
 
 // One mood as a small 5x5 grid with the picked square lit, and the two
 // words under it. The whole cell links to the check-in's edit page.
-function moodCell(c, label) {
+function moodCell(c, label, { control = false } = {}) {
   if (!c) return html`<div class="ck-cell none"><span class="ck-ph">${label}</span><span class="faint">—</span></div>`;
   const cells = [];
   for (let a = 2; a >= -2; a--) for (let v = -2; v <= 2; v++) cells.push(html`<i${c.valence === v && c.arousal === a ? raw(' class="on"') : ""}></i>`);
   return html`<a class="ck-cell" href="/checkins/${c.id}/edit" title="Edit this check-in">
   <span class="ck-ph">${label}</span>
   <span class="ck-body"><span class="mini" aria-hidden="true">${cells}</span>
-  <span class="ck-txt"><span><span class="num">${sign(c.valence)}</span> ${VAL[c.valence + 2]}</span><span><span class="num">${sign(c.arousal)}</span> ${ARO[c.arousal + 2]}</span>${c.in_control ? html`<span class="faint">${CONTROL.find((x) => x.value === c.in_control)?.label}</span>` : ""}</span></span>
+  <span class="ck-txt"><span><span class="num">${sign(c.valence)}</span> ${VAL[c.valence + 2]}</span><span><span class="num">${sign(c.arousal)}</span> ${ARO[c.arousal + 2]}</span>${control && c.in_control ? html`<span class="ck-ctrl">${CONTROL.find((x) => x.value === c.in_control)?.label}</span>` : ""}</span></span>
 </a>`;
 }
 
@@ -42,10 +42,10 @@ export async function section(ctx) {
     g[c.phase] ??= c;
   }
   const body = html`
-<p class="sub">How you felt coming in and after each game. Only you see these. Check-ins are added from a game's page or when you log one.</p>
+<p class="sub">How you felt coming in and after each game. Only you see these. Check-ins are added from a game's page or when you log one. A game that drops two or more steps is flagged as tilt, and only then do we ask whether the cause was in your control.</p>
 ${groups.length ? html`<div class="ck-list">${groups.map((g) => html`<div class="ck-row">
-  <div class="ck-game">${g.match_id ? html`<a href="/games/${g.match_id}">${tok(mapThumb(ref, g.map_id), ref.name(g.map_id))}</a>` : html`<span class="faint">No game</span>`}<span class="ck-when"><b>${fmtPlayed(g.at, ctx.user.tz).day}</b><span>${fmtPlayed(g.at, ctx.user.tz).time}</span></span></div>
-  ${moodCell(g.coming_in, "Coming in")}${moodCell(g.now, "After the game")}
+  <div class="ck-game">${g.now?.tilt_flag ? html`<span class="ck-tilt" title="Feeling dropped two or more steps from coming in">Tilt game</span>` : ""}${g.match_id ? html`<a href="/games/${g.match_id}">${tok(mapThumb(ref, g.map_id), ref.name(g.map_id))}</a>` : html`<span class="faint">No game</span>`}<span class="ck-when"><b>${fmtPlayed(g.at, ctx.user.tz).day}</b><span>${fmtPlayed(g.at, ctx.user.tz).time}</span></span></div>
+  ${moodCell(g.coming_in, "Coming in")}${moodCell(g.now, "After the game", { control: !!g.now?.tilt_flag })}
 </div>`)}</div>` : html`<div class="empty">No check-ins yet.</div>`}`;
   return { body };
 }
@@ -63,7 +63,7 @@ ${errorBox(errors)}
     <label>Game<select name="match_id">${options(gameOpts, v.match_id)}</select></label>
   </div>
   <div class="lbl">Feeling and energy${moodGrid({ name: "affect", value: Number.isInteger(v.valence) ? { valence: Number(v.valence), arousal: Number(v.arousal) } : null, large: true, label: "Feeling and energy", required: true })}</div>
-  <label style="max-width:240px">Felt in control?<select name="in_control">${options(CONTROL, v.in_control)}</select></label>
+  ${v.tilt_flag ? html`<label style="max-width:240px">Was the cause in your control?<select name="in_control">${options(CONTROL, v.in_control)}</select></label>` : html`<input type="hidden" name="in_control" value="${v.in_control ?? ""}">`}
   <div><button class="primary">Save</button> <a class="btn" href="/profile/checkins">Cancel</a></div>
 </form>
 ${ctx.params.id && html`<form method="post" action="/checkins/${ctx.params.id}/delete" class="more"><button class="danger">Delete check-in</button></form>`}`;
