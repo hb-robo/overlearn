@@ -109,6 +109,37 @@ export function ifParts(ref, c) {
   return { scope: scope ?? extra ?? "Any game", art: scope ? scopeArt(ref, c) : null, icons: scope ? scopeIcons(ref, c) : null, extra: scope ? extra : null };
 }
 
+// If text a cue still carries from before the pickers (the old free-text
+// If box, or the "Older if text" box), or null when its If is its picks.
+export function olderIf(ref, c) {
+  const typed = String(c.if_text ?? "").trim();
+  if (!typed) return null;
+  return scopePhrase(ref, c) ? ifParts(ref, c).extra : typed;
+}
+
+// Guided cleanup of an older If. When it only names a hero, group or map
+// ("Vs Winston", "On Busan") and that slot is free, it becomes the pick.
+// Otherwise it's a situation, which belongs in the Then:
+// "Orisa has javelin up" + "wait it out" -> "when Orisa has javelin up, wait it out".
+const SLOT_WORDS = { as: "me_ref", playing: "me_ref", "i'm": "me_ref", on: "map_id", with: "ally_ref", vs: "enemy_ref", "vs.": "enemy_ref", against: "enemy_ref" };
+export function foldOlderIf(ref, c, older) {
+  const text = String(older).trim().replace(/[.,\s]+$/, "");
+  const m = /^(as|playing|i'm|on|with|vs\.?|against)\s+(.+)$/i.exec(text);
+  if (m) {
+    const slot = SLOT_WORDS[m[1].toLowerCase()];
+    const name = m[2].toLowerCase();
+    const pool = slot === "map_id" ? ref.maps : [...ref.heroes, ...ref.groups];
+    const hit = pool.find((x) => x.name.toLowerCase() === name);
+    if (hit && (!c[slot] || c[slot] === hit.id)) return { picks: { [slot]: hit.id } };
+  }
+  // Keep a capital only where a hero or map name starts the phrase.
+  const named = (s) => [...ref.heroes, ...ref.maps].some((x) => s.toLowerCase().startsWith(x.name.toLowerCase()));
+  const low = (s) => (named(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
+  const situation = low(text.replace(/^(if|when)\s+/i, ""));
+  const then = String(c.then_text ?? "").trim();
+  return { then: `when ${situation}, ${then ? low(then) : ""}`.trimEnd() };
+}
+
 // One sentence, as the sketch writes cues: "If I'm Cassidy vs Tracer, then
 // hold flashbang until she blinks in."
 const lead = (s) => String(s).trim().replace(/^(On|Vs|Playing|With|When|Against)\b/, (w) => w.toLowerCase());

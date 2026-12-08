@@ -5,7 +5,7 @@ import { cueHistory, getCue, listCues, saveCue, STATES } from "../data/cues.js";
 import { LEARNED_STREAK } from "../data/schedule.js";
 import { owedAfterWidening } from "../data/matches.js";
 import { refsOverlap } from "../data/ref.js";
-import { cueScope, gradeBar, gradeTag, ifParts, isScopeRef, scopeArt, scopePhrase, scopeSelectOptions, stateTag, streakDots } from "./cue-bits.js";
+import { cueScope, foldOlderIf, gradeBar, gradeTag, ifParts, isScopeRef, olderIf, scopeArt, scopePhrase, scopeSelectOptions, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page, whenCell } from "./layout.js";
 import { facePick, faceTemplate, formActions, formRow, seg } from "./form-bits.js";
 
@@ -17,7 +17,7 @@ export const cuesTable = (cues) => html`<table class="cues">
 <tbody>${cues.map((c) => html`<tr${c.href ? raw(' class="rowlink"') : ""}>
   <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if.icons ?? c.if.scope}</a>` : c.if.icons ?? c.if.scope}${c.if.extra ? html`<span class="if-extra">${c.if.extra}</span>` : ""}</td>
   <td class="then">${c.then_text}</td>
-  <td>${stateTag(c.state)}${c.needs_review ? html` <span class="tag late" title="Only names a hero: nothing in the game triggers it. Add a map, ally or enemy, or make it a goal.">needs review</span>` : ""}</td>
+  <td>${stateTag(c.state)}${c.needs_review ? html` <span class="tag late" title="Only names a hero: nothing in the game triggers it. Add a map, ally or enemy, or make it a goal.">needs review</span>` : ""}${c.older_if ? html` <span class="tag late" title="Its If was typed before the pickers. Open it to move that text into the Then.">older If</span>` : ""}</td>
   <td>${streakDots(Math.min(LEARNED_STREAK, c.automatic_streak))}<span class="vh">${c.automatic_streak} of ${LEARNED_STREAK} days</span></td>
   <td>${gradeBar(c, { icons: true, count: false })}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
   <td class="r num muted">${["missed", "late", "applied", "automatic"].reduce((n, k) => n + (c[k] ?? 0), 0) || ""}</td>
@@ -91,8 +91,13 @@ export async function section(ctx) {
   // Suggested and Needs review tabs only exist while there is something in them.
   const live = await listCues(ctx.db, ctx.user.id, ctx.game.id, {});
   const nSuggested = live.filter((c) => c.state === "suggested").length;
-  const nReview = live.filter(needsReview).length;
-  const all = sortByProgress(await listCues(ctx.db, ctx.user.id, ctx.game.id, { state: review ? null : state, archived }).then((r) => (review ? r.filter(needsReview) : r)));
+  // Needs review also holds cues whose If was typed before the pickers
+  // (guided cleanup: each opens on its edit form with the text moved).
+  const older = (c) => !c.archived_at && !!olderIf(ref, c);
+  const flagged = (c) => needsReview(c) || older(c);
+  const nOlder = live.filter(older).length;
+  const nReview = live.filter(flagged).length;
+  const all = sortByProgress(await listCues(ctx.db, ctx.user.id, ctx.game.id, { state: review ? null : state, archived }).then((r) => (review ? r.filter(flagged) : r)));
   const cues = filterCues(ref, all, active);
   // Tab links keep the filters.
   const href = (extra) => {
@@ -125,8 +130,9 @@ export async function section(ctx) {
     <div class="cf-foot"><button class="btn">Apply</button>${nActive ? html`<a class="small" href="${clear}">Clear filters</a>` : ""}<span class="small faint">${cues.length} of ${all.length} cue${all.length === 1 ? "" : "s"}</span></div>
   </form>
 </div>
+${nOlder && ctx.signedIn && !review ? html`<div class="notice" role="status">${nOlder} cue${nOlder === 1 ? " still has" : "s still have"} If text typed before the pickers. A situation belongs in the Then. <a href="${href({ review: "1" })}">Move ${nOlder === 1 ? "it" : "them"} over</a></div>` : ""}
 <p class="sub">If-then checks that come up by hero, map and matchup.</p>
-${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: `/cues/${c.id}`, needs_review: needsReview(c) }))) : html`<div class="empty">${all.length ? "No cues match these filters." : "No cues here."}</div>`}`;
+${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: older(c) && review && ctx.signedIn ? `/cues/${c.id}/edit` : `/cues/${c.id}`, needs_review: needsReview(c), older_if: older(c) }))) : html`<div class="empty">${all.length ? "No cues match these filters." : "No cues here."}</div>`}`;
   return { body };
 }
 
@@ -146,6 +152,7 @@ export async function show(ctx) {
   for (const g of h.grades) counts[g.grade] = (counts[g.grade] ?? 0) + 1;
   const recent = h.grades.filter((g) => g.grade !== "not_seen").slice(0, 12).reverse();
   const body = html`
+${ctx.signedIn && !c.archived_at && olderIf(ref, c) && html`<div class="notice" role="status">This cue's If was typed before the pickers. <a href="/cues/${c.id}/edit">Move it into the Then</a></div>`}
 ${owed > 0 && html`<div class="notice" role="status">The wider scope fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} this cue a grade, listed below.</div>`}
 <p class="sub">${cueScope(ref, c)} · ${stateTag(c.state)}${c.archived_at ? html` <span class="tag">archived</span>` : ""}${c.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</p>
 <div class="grid2">
@@ -203,9 +210,10 @@ ${errorBox(errors)}
     ${pick("With", "ally_ref", "Anyone")}
     ${pick("Against", "enemy_ref", "Anyone")}
   </div>
-  ${v.legacy_if ? html`<label class="fpick"><span class="fpick-k">Older if text</span><textarea class="field" name="legacy_if">${v.legacy_if}</textarea><span class="tiny faint">Written before the pickers. Clear it to use the picked context only.</span></label>` : ""}`, { cue: true })}
+  ${v.was_if ? html`<div class="notice older-if" role="status"><input type="hidden" name="was_if" value="${v.was_if}">Typed before the pickers: <q>${v.was_if}</q>. ${v.was_if_pick ? "It names who or where, so it's picked above." : "It's a situation, so it's moved into the Then below. Check the wording."} Save to keep it, or cancel to leave the cue as it was.</div>` : ""}
+`, { cue: true })}
   ${formRow(html`<label for="c-then">Then</label>`, "what to do when it comes up", html`<textarea class="field" id="c-then" name="then_text" required placeholder="hold sleep until he commits bubble when he jumps the backline">${v.then_text}</textarea>
-  <p class="cue-reads" data-cue-preview>${v.legacy_if ? `If ${v.legacy_if}, then ${then || "…"}.` : art ? html`${art}, ${then || "…"}.` : "Pick a map, ally or enemy above."}</p>`, { cue: true })}
+  <p class="cue-reads" data-cue-preview>${art ? html`${art}, ${then || "…"}.` : "Pick a map, ally or enemy above."}</p>`, { cue: true })}
   ${formRow("State", "grades set this", html`<div class="row" style="gap:10px 20px">${seg("state", STATES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })), v.state, { label: "State" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
   <span class="tiny faint">State changes from grades on the next review; set it here only to correct it.</span>`)}
 </div>
@@ -223,7 +231,15 @@ export async function form(ctx) {
     const c = await load(ctx);
     const v = Object.fromEntries(FIELDS.map((k) => [k, c[k] ?? ""]));
     v.archived = !!c.archived_at;
-    v.legacy_if = ifParts(ref, c).extra ?? (scopePhrase(ref, c) ? "" : c.if_text ?? "");
+    // Guided cleanup: an older If opens already moved, into the picks
+    // when it only names one, otherwise into the Then. Saving clears it.
+    const older = olderIf(ref, c);
+    if (older) {
+      const fold = foldOlderIf(ref, c, older);
+      Object.assign(v, fold.picks ?? { then_text: fold.then });
+      v.was_if = older;
+      v.was_if_pick = !!fold.picks;
+    }
     return cueForm(ctx, { ref, v, action: `/cues/${c.id}/edit`, title: "Edit cue" });
   }
   const v = Object.fromEntries(FIELDS.map((k) => [k, ""]));
@@ -237,13 +253,15 @@ export async function save(ctx) {
   const f = await readForm(ctx.request);
   const v = Object.fromEntries(FIELDS.map((k) => [k, f.get(k)]));
   v.archived = f.get("archived") === "1";
-  v.legacy_if = String(f.get("legacy_if") ?? "").trim();
+  v.was_if = String(f.get("was_if") ?? "").trim().slice(0, 500);
+  v.was_if_pick = !!v.was_if && !!foldOlderIf(ref, {}, v.was_if).picks;
   // The If is built from the pickers, like the review builder writes it.
-  // Text typed before the pickers existed is kept until it's cleared.
-  v.if_text = v.legacy_if || scopePhrase(ref, v) || "";
+  // Saving a cue clears any If text typed before the pickers (the edit
+  // form opens with it already moved into the picks or the Then).
+  v.if_text = scopePhrase(ref, v) || "";
   const errors = [];
   const context = v.map_id || v.ally_ref || v.enemy_ref;
-  if (!scopePhrase(ref, v) && !v.legacy_if) errors.push("Pick the context for this cue: a map, who you're with or who you're against.");
+  if (!scopePhrase(ref, v)) errors.push("Pick the context for this cue: a map, who you're with or who you're against.");
   // Hero-only lessons are goals: nothing in the game triggers them.
   else if (!ctx.params.id && !context) errors.push("A hero alone isn't a trigger the game hands you. Add a map, ally or enemy, or make it a goal instead.");
   if (!v.then_text) errors.push("A cue needs a then.");

@@ -527,13 +527,7 @@ export function client() {
       part.disabled = !map;
     };
     const sync = () => {
-      const legacy = form.querySelector("textarea[name=legacy_if]");
       const then = form.querySelector("textarea[name=then_text]").value.trim().replace(/[.\s]+$/, "") || "…";
-      const old = legacy && legacy.value.trim();
-      if (old) {
-        out.textContent = `If ${old}, then ${then}.`;
-        return;
-      }
       const bits = [];
       const slot = (n, word, faceId) => {
         const el = sel(n);

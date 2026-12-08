@@ -823,6 +823,18 @@ test("games and cues tables: heroes one per line, no Review link; If and Then co
   assert.match(r.text, /Late <b class="num">1<\/b>/);
 });
 
+test("an older If folds into a pick when it only names one, else into the Then", async () => {
+  const { foldOlderIf } = await import("../src/pages/cue-bits.js");
+  const ref = { heroes: [{ id: "h-win", name: "Winston" }, { id: "h-ori", name: "Orisa" }], groups: [{ id: "g-dive", name: "Dive" }], maps: [{ id: "m-bus", name: "Busan" }] };
+  assert.deepEqual(foldOlderIf(ref, { then_text: "x" }, "Vs Winston"), { picks: { enemy_ref: "h-win" } });
+  assert.deepEqual(foldOlderIf(ref, { then_text: "x" }, "against dive."), { picks: { enemy_ref: "g-dive" } });
+  assert.deepEqual(foldOlderIf(ref, { then_text: "x" }, "on Busan"), { picks: { map_id: "m-bus" } });
+  // A slot already holding someone else isn't overwritten: the text goes to the Then.
+  assert.deepEqual(foldOlderIf(ref, { enemy_ref: "h-ori", then_text: "Hold sleep" }, "Vs Winston"), { then: "when vs Winston, hold sleep" });
+  assert.deepEqual(foldOlderIf(ref, { then_text: "Wait it out behind cover" }, "Orisa has javelin up"), { then: "when Orisa has javelin up, wait it out behind cover" });
+  assert.deepEqual(foldOlderIf(ref, { then_text: "Orisa: bait it" }, "When Enemy dives"), { then: "when enemy dives, Orisa: bait it" });
+});
+
 test("cue sentences read from the builder's If", async () => {
   const { cueSentence } = await import("../src/pages/cue-bits.js");
   assert.equal(cueSentence({ if_text: "As Ana, vs. Winston", then_text: "hold sleep until he commits bubble." }), "As Ana, vs. Winston, hold sleep until he commits bubble.");
@@ -846,12 +858,22 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   const id = r.location.split("/").pop();
   assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id).if_text, "As Ana, vs. Winston");
   db.prepare("UPDATE cues SET if_text = 'Winston jumps the backline' WHERE id = ?").run(id);
+  // Guided cleanup: the Cues tab points at it, Needs review links to its
+  // edit form, which opens with the situation moved into the Then.
+  r = await req("/profile/cues");
+  assert.match(r.text, /1 cue still has If text typed before the pickers/);
+  assert.match(r.text, />Needs review<span class="tab-dot bad"/);
+  r = await req("/profile/cues?review=1");
+  assert.match(r.text, new RegExp(`href="/cues/${id}/edit">`));
+  assert.match(r.text, /tag late[^>]*>older If/);
+  assert.match((await req(`/cues/${id}`)).text, /Move it into the Then/);
   r = await req(`/cues/${id}/edit`);
-  assert.match(r.text, /<textarea class="field" name="legacy_if">Winston jumps the backline<\/textarea>/);
-  await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), legacy_if: "Winston jumps the backline" } });
-  assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id).if_text, "Winston jumps the backline");
-  await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), legacy_if: "" } });
-  assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id).if_text, "As Ana, vs. Winston");
+  assert.doesNotMatch(r.text, /name="legacy_if"/);
+  assert.match(r.text, /Typed before the pickers: <q>Winston jumps the backline<\/q>/);
+  assert.match(r.text, /<textarea class="field" id="c-then" name="then_text"[^>]*>when Winston jumps the backline, hold sleep<\/textarea>/);
+  await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, then_text: "when Winston jumps the backline, hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), was_if: "Winston jumps the backline" } });
+  assert.deepEqual({ ...db.prepare("SELECT if_text, then_text FROM cues WHERE id = ?").get(id) }, { if_text: "As Ana, vs. Winston", then_text: "when Winston jumps the backline, hold sleep" });
+  assert.doesNotMatch((await req("/profile/cues")).text, /typed before the pickers/);
   r = await setup().req("/");
   const ifLine = r.text.match(/<div class="cue-demo"><span class="k">If<\/span>(.*?)<\/div>/)[1].replace(/<[^>]+>/g, "");
   assert.equal(ifLine, "As Ana, with Genji", "home mock uses a picker-built If");
