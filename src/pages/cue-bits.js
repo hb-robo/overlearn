@@ -29,7 +29,7 @@ export function scopePhrase(ref, c) {
 
 // A map inline in a cue: its mode's icon (Escort, Control...) in the same
 // small square a hero portrait uses.
-const mapFace = (ref, id) => {
+export const mapFace = (ref, id) => {
   const mode = ref.byId.get(id)?.mode_id;
   return mode ? html`<span class="portrait xxs mode-sq" aria-hidden="true">${modeIcon(ref, mode)}</span>` : "";
 };

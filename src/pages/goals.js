@@ -1,4 +1,4 @@
-import { html, options, raw } from "../lib/html.js";
+import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { getGoal, goalCheckHistory, goalResults, listGoals, markDone, saveGoal } from "../data/goals.js";
@@ -8,6 +8,7 @@ import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layo
 
 import { goalScopeCell, goalsTable, markDoneButton } from "./goal-bits.js";
 import { scopeSelectOptions } from "./cue-bits.js";
+import { facePick, faceTemplate, formActions, formRow, seg } from "./form-bits.js";
 const STATUS = [{ value: "active", label: "Active" }, { value: "queued", label: "Queued" }, { value: "done", label: "Done" }];
 
 // The Goals tab of the profile.
@@ -83,20 +84,26 @@ ${checks.map((r) => {
   return page(ctx, { title: g.title, heading: g.title, crumb: [["/profile", "Profile"], ["/profile/goals", "Goals"]], actions: ctx.signedIn && html`<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
 }
 
+// New and edit goal: the same one-panel layout as /log. "For" shows the
+// picked hero, group or Any hero square beside its select.
 function goalForm(ctx, { ref, v, errors, action, title }) {
+  const editing = !!ctx.params.id;
   const body = html`
+<form class="form-page" method="post" action="${action}" data-pick-faces>
 ${errorBox(errors)}
-<form class="stack panel" method="post" action="${action}">
-  <label>Goal<input name="title" value="${v.title}" required maxlength="200" placeholder="Path to high ground before each fight"></label>
-  <div class="row">
-    <label>For<select name="scope">${scopeSelectOptions(ref, "Any hero", v.scope)}</select></label>
-    <label>Target %<input type="number" name="target_pct" min="1" max="100" value="${v.target_pct}" required></label>
-    <label>Status<select name="status">${options(STATUS, v.status)}</select></label>
-  </div>
-  <label>Counts as correct when<textarea name="success_text">${v.success_text}</textarea></label>
-  <label>Counts as a miss when<textarea name="failure_text">${v.failure_text}</textarea></label>
-  <label class="check"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}> Archived</label>
-  <div><button class="primary">Save</button> <a class="btn" href="${ctx.params.id ? `/goals/${ctx.params.id}` : "/profile/goals"}">Cancel</a></div>
+<div class="lp">
+  ${formRow(html`<label for="g-title">Goal</label>`, "one thing to do every game", html`<input class="field" id="g-title" name="title" value="${v.title}" required maxlength="200" placeholder="Path to high ground before each fight">`)}
+  ${formRow("For", null, html`<div class="row">${facePick(ref, { name: "scope", value: v.scope, any: "goal", select: html`<select class="field" name="scope" aria-label="Hero or group">${scopeSelectOptions(ref, "Any hero", v.scope)}</select>` })}</div>`)}
+  ${formRow(html`<label for="g-target">Target</label>`, "share of chances done right", html`<div class="row" style="gap:10px"><span class="pct-in"><input class="field mono" id="g-target" type="number" name="target_pct" min="1" max="100" value="${v.target_pct}" required><span aria-hidden="true">%</span></span></div>`)}
+  ${formRow("Counts", "optional", html`<div class="pair">
+    <label class="fpick"><span class="fpick-k">Correct when</span><textarea class="field" name="success_text" placeholder="On high ground before the first shot">${v.success_text}</textarea></label>
+    <label class="fpick"><span class="fpick-k">A miss when</span><textarea class="field" name="failure_text" placeholder="Took the fight from the low ground">${v.failure_text}</textarea></label>
+  </div>`)}
+  ${formRow("Status", null, html`<div class="row" style="gap:10px 20px">${seg("status", STATUS, v.status, { label: "Status" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
+  <span class="tiny faint">A queued goal turns active when this hero's active goal is marked done.</span>`)}
+</div>
+${formActions(editing ? "Save changes" : "Save goal", editing ? `/goals/${ctx.params.id}` : "/profile/goals")}
+${faceTemplate(ref)}
 </form>`;
   return page(ctx, { title, heading: title, crumb: [["/profile", "Profile"], ["/profile/goals", "Goals"]], body, status: errors?.length ? 400 : 200 });
 }

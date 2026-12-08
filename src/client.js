@@ -473,28 +473,96 @@ export function client() {
     syncParts();
   }
 
-  // New/edit cue: the If is the picked scope, read back as one sentence the
-  // way scopePhrase writes it ("As Ana, vs. Winston, hold sleep until…").
+  // Goal and cue forms: the picture beside each picker follows its select.
+  // Pictures come from the page's <template data-faces>, keyed by id.
+  function faceFrom(form, id) {
+    const tpl = form.querySelector("template[data-faces]");
+    const hit = tpl && tpl.content.querySelector(`[data-id="${CSS.escape(id)}"]`);
+    return hit && hit.firstElementChild ? hit.firstElementChild.cloneNode(true) : null;
+  }
+  function setupPickFaces(form) {
+    const sync = (slot) => {
+      const sel = form.querySelector(`select[name="${slot.dataset.faceFor}"]`);
+      if (!sel) return;
+      const face = (sel.value && faceFrom(form, sel.value)) || faceFrom(form, `any:${slot.dataset.any}`);
+      slot.replaceChildren(...(face ? [face] : []));
+    };
+    const slots = [...form.querySelectorAll("[data-face-for]")];
+    form.addEventListener("change", (e) => {
+      for (const slot of slots) if (slot.dataset.faceFor === e.target.name) sync(slot);
+    });
+  }
+
+  // New/edit cue: the If is the picked context, read back as one sentence
+  // the way scopeArt writes it ("As [Ana] Ana, vs. [Winston] Winston, hold
+  // sleep until..."), pictures included. Part offers only the picked map's.
   function setupCueForm(form) {
     const out = form.querySelector("[data-cue-preview]");
     if (!out) return;
-    const pick = (n) => {
-      const el = form.querySelector(`select[name=${n}]`);
-      if (!el || !el.value) return "";
-      return el.selectedOptions[0].textContent.replace(/ \((role|group)\)$/, "").replace(/^[^:]+: /, "");
+    const sel = (n) => form.querySelector(`select[name=${n}]`);
+    const name = (el) => el.selectedOptions[0].textContent.replace(/ \((role|group)\)$/, "").replace(/^[^:]+: /, "");
+    const tok = (face, label) => {
+      const t = document.createElement("span");
+      t.className = "tok";
+      if (face) {
+        if (face.classList.contains("portrait")) face.classList.add("xxs");
+        t.append(face);
+      }
+      t.append(label);
+      return t;
+    };
+    const part = sel("part_id");
+    // With only the picked map's parts on offer, the map name in front of
+    // each one is noise.
+    if (part) for (const o of part.querySelectorAll("optgroup option")) o.textContent = o.textContent.replace(/^[^:]+: /, "");
+    const syncParts = () => {
+      if (!part) return;
+      const map = sel("map_id").value;
+      for (const g of part.querySelectorAll("optgroup")) {
+        const on = g.dataset.map === map;
+        g.hidden = !on;
+        for (const o of g.children) o.disabled = !on;
+      }
+      if (part.selectedOptions[0] && part.selectedOptions[0].disabled) part.value = "";
+      part.disabled = !map;
     };
     const sync = () => {
       const legacy = form.querySelector("textarea[name=legacy_if]");
-      const then = form.querySelector("textarea[name=then_text]").value.trim().replace(/[.\s]+$/, "");
-      const map = pick("map_id");
-      const part = map && pick("part_id");
-      const bits = [pick("me_ref") && `as ${pick("me_ref")}`, map && `on ${map}${part ? ` (${part})` : ""}`, pick("ally_ref") && `with ${pick("ally_ref")}`, pick("enemy_ref") && `vs. ${pick("enemy_ref")}`].filter(Boolean).join(", ");
+      const then = form.querySelector("textarea[name=then_text]").value.trim().replace(/[.\s]+$/, "") || "…";
       const old = legacy && legacy.value.trim();
-      const ifText = old ? `If ${old}, then` : bits ? bits[0].toUpperCase() + bits.slice(1) + "," : "…,";
-      out.textContent = `${ifText} ${then || "…"}.`;
+      if (old) {
+        out.textContent = `If ${old}, then ${then}.`;
+        return;
+      }
+      const bits = [];
+      const slot = (n, word, faceId) => {
+        const el = sel(n);
+        if (!el || !el.value) return;
+        let label = name(el);
+        if (n === "map_id" && part && part.value) label += ` (${name(part)})`;
+        bits.push([word, tok(faceFrom(form, faceId(el.value)), label)]);
+      };
+      slot("me_ref", "as", (id) => id);
+      slot("map_id", "on", (id) => `mode:${id}`);
+      slot("ally_ref", "with", (id) => id);
+      slot("enemy_ref", "vs.", (id) => id);
+      if (!bits.length) {
+        out.textContent = "Pick a map, ally or enemy above.";
+        return;
+      }
+      const nodes = [];
+      bits.forEach(([word, t], i) => {
+        nodes.push(`${i ? ", " : ""}${i ? word : word[0].toUpperCase() + word.slice(1)} `, t);
+      });
+      nodes.push(`, ${then}.`);
+      out.replaceChildren(...nodes);
     };
     form.addEventListener("input", sync);
-    form.addEventListener("change", sync);
+    form.addEventListener("change", (e) => {
+      if (e.target.name === "map_id") syncParts();
+      sync();
+    });
+    syncParts();
     sync();
   }
 
@@ -714,6 +782,7 @@ export function client() {
     }
     const data = document.getElementById("ref-data");
     const ref = data ? JSON.parse(data.textContent) : { heroes: [], maps: [] };
+    for (const f of document.querySelectorAll("form[data-pick-faces]")) setupPickFaces(f);
     const cueForm = document.querySelector("form[data-cue-form]");
     if (cueForm) setupCueForm(cueForm);
     const log = document.querySelector("form[data-log]");
