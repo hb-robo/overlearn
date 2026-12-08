@@ -120,6 +120,8 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .btn.danger { color: var(--bad); border-color: #6a4039; }
 .btn[disabled], .btn.big[disabled] { opacity: .45; cursor: not-allowed; }
 .icon-btn { width: 44px; height: 44px; border: 1px solid var(--line-2); border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; font-size: 18px; }
+.inline-form { display: inline; margin: 0; }
+.goal-stands { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 16px; }
 .linkish { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font-size: 13px; }
 
 /* combobox */
@@ -828,6 +830,8 @@ dl.rv-facts input { width: 130px; height: 36px; }
 .rv-side .marks { flex-direction: column; gap: 4px; }
 .rv-sec { display: flex; flex-direction: column; gap: 8px; }
 .rv-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.rv-note { margin: 0 0 10px; max-width: 640px; }
+.counts.off { opacity: .35; pointer-events: none; }
 .rv-rows { background: var(--panel); border-radius: 8px; }
 .rv-rows > * + * { border-top: 1px solid var(--line); }
 .rv-rows .goal-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto 56px; gap: 6px 14px; align-items: center; padding: 10px 14px; border-top: 0; }

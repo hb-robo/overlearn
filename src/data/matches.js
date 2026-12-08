@@ -3,6 +3,7 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { partialMembers, refMatches } from "./ref.js";
 import { replaySchedule } from "./schedule.js";
+import { rescheduleGoals } from "./goals.js";
 
 export const PAGE = 50;
 
@@ -196,8 +197,10 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
 export async function deleteMatch(db, userId, id) {
   // Cascades to heroes, results, grades, gaps, lesson; check-ins too.
   const cues = await gradedCueIds(db, id);
+  const { results: checked } = await db.prepare("SELECT goal_id FROM goal_checks WHERE match_id = ?").bind(id).all();
   await db.prepare("DELETE FROM matches WHERE id = ? AND user_id = ?").bind(id, userId).run();
   await reschedule(db, cues);
+  await rescheduleGoals(db, checked.map((k) => k.goal_id));
 }
 
 async function gradedCueIds(db, matchId) {
@@ -356,11 +359,13 @@ export async function cueRates(db, cueIds, matchId, { ref = null, cues = [] } = 
 }
 
 // What still stops a match from counting as reviewed.
-export function reviewGaps(m, surfaced, grades, lesson) {
+export function reviewGaps(m, surfaced, grades, lesson, checks = []) {
   const missing = [];
   for (const h of m.heroes) {
     if (h.goal_id && !(h.total > 0)) missing.push(`goal counts for ${h.hero_name ?? "a hero"}`);
   }
+  // A spot check is answered by a count or by "Didn't come up".
+  if (checks.some((k) => !k.answered)) missing.push("the spot check");
   const graded = new Set(Object.keys(grades).filter((k) => grades[k]));
   const owed = surfaced.filter((c) => !graded.has(c.id));
   if (owed.length) missing.push(`${owed.length} cue${owed.length === 1 ? "" : "s"} ungraded`);
@@ -377,7 +382,7 @@ export function reviewGaps(m, surfaced, grades, lesson) {
 //                 | { kind: "sharpen", cue_id, then_text, scope?: { if_text, me_ref, map_id, part_id, ally_ref, enemy_ref } }
 //                 | { kind: "goal", goal: { scope_kind?, scope_ref, title, status } }
 //                 | { kind: "keep" }
-export async function saveReview(db, { m, replay_code, goals = [], grades = {}, lesson = { kind: "keep" }, reviewed, noLesson = false }) {
+export async function saveReview(db, { m, replay_code, goals = [], grades = {}, lesson = { kind: "keep" }, reviewed, noLesson = false, checks = [] }) {
   const existing = new Map(m.grades.map((g) => [g.cue_id, g.grade]));
   const now = nowIso();
   const stmts = [];
@@ -399,6 +404,22 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
       );
     } else {
       stmts.push(db.prepare("DELETE FROM goal_results WHERE match_hero_id = ?").bind(g.match_hero_id));
+    }
+  }
+  // Spot checks on done goals: a count (total 0 = didn't come up), or
+  // nothing yet.
+  for (const k of checks) {
+    if (k.answered) {
+      stmts.push(
+        db
+          .prepare(
+            `INSERT INTO goal_checks (id, match_id, goal_id, correct, total) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (match_id, goal_id) DO UPDATE SET correct = excluded.correct, total = excluded.total`,
+          )
+          .bind(ulid(), m.id, k.goal_id, k.correct, k.total),
+      );
+    } else {
+      stmts.push(db.prepare("DELETE FROM goal_checks WHERE match_id = ? AND goal_id = ?").bind(m.id, k.goal_id));
     }
   }
   for (const [cueId, grade] of Object.entries(grades)) {
@@ -482,6 +503,7 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   );
   await db.batch(stmts);
   await reschedule(db, [...touched]);
+  await rescheduleGoals(db, checks.map((k) => k.goal_id));
   return lessonCueId;
 }
 
