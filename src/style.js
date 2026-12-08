@@ -884,11 +884,14 @@ a.ck-cell:hover { background: var(--hover); }
 /* review as rows (mockup C) */
 form.review { display: flex; flex-direction: column; gap: 18px; }
 /* Review header facts: one label column, values on a line each. */
-dl.rv-facts { grid-template-columns: 64px minmax(0, 1fr); gap: 10px 16px; align-items: start; }
-dl.rv-facts dt { line-height: 28px; }
-dl.rv-facts dt.rv-tall { padding-top: 4px; }
-dl.rv-facts .rv-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 28px; }
-dl.rv-facts input { width: 130px; height: 36px; }
+.rv-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 24px; align-items: start; font-size: 14px; }
+.rv-played { grid-column: span 1; }
+.rv-replay { grid-column: span 2; }
+.rv-k { display: block; margin-bottom: 4px; font: 600 13px var(--sans); color: var(--faint); }
+.rv-facts .rv-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 36px; }
+.rv-played .rv-line { flex-direction: column; align-items: flex-start; gap: 0; justify-content: center; }
+.rv-facts input { width: 130px; height: 36px; }
+@media (max-width: 640px) { .rv-facts { grid-template-columns: 1fr 1fr; } .rv-played, .rv-replay { grid-column: 1 / -1; } }
 .rv-due { color: var(--late); }
 .rv-cols { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
 .rv-main { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }

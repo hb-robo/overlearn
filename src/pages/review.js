@@ -292,14 +292,14 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   const mark = (ok, label) => html`<span class="${ok ? "ok" : ""}">${ok ? "✓" : "○"} ${label}</span>`;
   const legend = html`<ul class="glegend-list">${GRADES.map((g) => html`<li class="gr-${g.value}">${raw(GRADE_ICONS[g.value])}<span><b>${g.label}</b> ${GRADE_HINT[g.value]}</span></li>`)}</ul>`;
   const body = html`<form class="review" id="rv-form" method="post" action="/games/${m.id}/review" data-review>
-  <dl class="kv rv-facts">
-    <dt>Played</dt><dd class="rv-line"><span class="num">${fmtDateTime(m.played_at, tz)}</span><span class="muted">${queueLine(ref, m)}</span></dd>
-    <dt>As</dt><dd class="rv-line">${m.heroes.map((h, i) => html`${i ? html`<span class="faint">→</span>` : ""}${tok(portrait(ref, h.hero_id, "sm"), h.hero_name)}`)}</dd>
-    <dt>With</dt><dd class="rv-line">${allies.length ? faces(allies) : html`<span class="faint">not logged</span>`}</dd>
-    <dt>Against</dt><dd class="rv-line">${enemies.length ? faces(enemies) : html`<span class="faint">not logged</span>`}</dd>
-    <dt class="rv-tall"><label for="rv-code">Replay</label></dt><dd class="rv-line"><input class="field mono" id="rv-code" name="replay_code" value="${values?.replay ?? m.replay_code ?? ""}" placeholder="ABC123" autocomplete="off" style="text-transform:uppercase">
-    ${m.replay && html`<span class="small ${m.replay.state === "live" ? "muted" : "rv-due"}">${replayLine(m.replay, tz, { hasCode: !!m.replay_code, newer: m.newer })}</span>`}</dd>
-  </dl>
+  <div class="rv-facts">
+    <div class="rv-f rv-played"><span class="rv-k">Played</span><div class="rv-line"><span class="num">${fmtDateTime(m.played_at, tz)}</span><span class="muted">${queueLine(ref, m)}</span></div></div>
+    <div class="rv-f rv-replay"><label class="rv-k" for="rv-code">Replay</label><div class="rv-line"><input class="field mono" id="rv-code" name="replay_code" value="${values?.replay ?? m.replay_code ?? ""}" placeholder="ABC123" autocomplete="off" style="text-transform:uppercase">
+    ${m.replay && html`<span class="small ${m.replay.state === "live" ? "muted" : "rv-due"}">${replayLine(m.replay, tz, { hasCode: !!m.replay_code, newer: m.newer })}</span>`}</div></div>
+    <div class="rv-f"><span class="rv-k">As</span><div class="rv-line">${m.heroes.map((h, i) => html`${i ? html`<span class="faint">→</span>` : ""}${tok(portrait(ref, h.hero_id, "sm"), h.hero_name)}`)}</div></div>
+    <div class="rv-f"><span class="rv-k">With</span><div class="rv-line">${allies.length ? faces(allies) : html`<span class="faint">not logged</span>`}</div></div>
+    <div class="rv-f"><span class="rv-k">Against</span><div class="rv-line">${enemies.length ? faces(enemies) : html`<span class="faint">not logged</span>`}</div></div>
+  </div>
   <div class="rv-cols">
   <div class="rv-main">
   ${errorBox(errors)}

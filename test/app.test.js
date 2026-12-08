@@ -1140,7 +1140,7 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   r = await s.req("/games/01JIMPORTED000000000000000/review");
   assert.match(r.text, /<h1><span class="rv-map"><span class="mapthumb lg" aria-hidden="true"><img src="\/media\/maps\/busan"/);
   assert.match(r.text, /<span class="tok"><span class="portrait sm" data-i="A"[^>]*><img src="\/media\/heroes\/ana"[^>]*><\/span>Ana<\/span>/);
-  assert.match(r.text, /<dt>Against<\/dt><dd class="rv-line"><span class="faces"><span title="Winston" role="img" aria-label="Winston"><span class="portrait sm" data-i="W"/);
+  assert.match(r.text, /<span class="rv-k">Against<\/span><div class="rv-line"><span class="faces"><span title="Winston" role="img" aria-label="Winston"><span class="portrait sm" data-i="W"/);
   assert.match(r.text, /<input type="radio" name="if_enemy" value="[^"]+"[^>]*><span class="portrait xs" data-i="W"/);
   r = await s.req("/games/01JIMPORTED000000000000000/edit");
   assert.match(r.text, /<span class="pic-slot" data-map-thumb><span class="mapthumb lg" aria-hidden="true"><img src="\/media\/maps\/busan"/);
