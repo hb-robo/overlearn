@@ -29,8 +29,8 @@ const allRoles = (ctx, cp) => (ctx.gameModule?.roles ?? []).length > 1 && picked
 const roleChip = (r) => html`<span class="role ${r.toLowerCase()}">${raw(ROLE_ICONS[r.toLowerCase()] ?? "")}${r}</span>`;
 
 // The line under the profile banner: a green band. Left: what they coach
-// (game, roles as icons, ranks as icons, languages); right: how many
-// students and whether they're taking more. Role and rank names stay as
+// (game, roles as icons, ranks as icons); right: how many students,
+// whether they're taking more, and languages last. Role and rank names stay as
 // tooltips and screen-reader text.
 const roleIcon = (r) => html`<span class="role ${r.toLowerCase()}" title="${r}">${raw(ROLE_ICONS[r.toLowerCase()] ?? "")}<span class="vh">${r}</span></span>`;
 // One tier-coloured emblem on a dark chip (the game's own emblems are only
@@ -51,12 +51,12 @@ export function coachLine(ctx, ref, cp) {
     html`<span><b>Coaching</b> ${ctx.game.name}</span>`,
     allRoles(ctx, cp) ? html`<span>All roles</span>` : rs.length ? html`<span class="cl-roles">${rs.map(roleIcon)}</span>` : null,
     rankIcons(cp),
-    cp.languages && html`<span>${cp.languages}</span>`,
   ].filter(Boolean);
   const right = [
     html`<span><b>${cp.students}</b> ${cp.students === 1 ? "student" : "students"}</span>`,
     cp.accepting_students ? html`<b>Taking students</b>` : html`<span class="off">Not taking students</span>`,
-  ];
+    cp.languages && html`<span>${cp.languages}</span>`,
+  ].filter(Boolean);
   const group = (bits) => bits.map((b, i) => html`${i ? html`<span class="sep" aria-hidden="true"></span>` : ""}${b}`);
   return html`<div class="coachline"><div class="cl-l">${group(left)}</div><div class="cl-r">${group(right)}</div></div>`;
 }

@@ -1760,7 +1760,7 @@ test("coaching: coach profile in Settings, on the profile and the invite page", 
   assert.match(r.text, /Replay codes/);
   // The banner line shows on every tab, with the role from the heroes.
   r = await s.req("/profile");
-  assert.match(r.text, /class="coachline"[\s\S]*Tank[\s\S]*Support[\s\S]*Gold to Master[\s\S]*English, Spanish[\s\S]*Taking students/);
+  assert.match(r.text, /class="coachline"[\s\S]*Tank[\s\S]*Support[\s\S]*Gold to Master[\s\S]*Taking students[\s\S]*English, Spanish/);
   assert.match(r.text, /href="\/profile\/coaching"/);
 
   // "All roles" picks every role and says so.
