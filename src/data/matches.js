@@ -29,15 +29,17 @@ export const FILTERS = {
 };
 
 // List rows never carry the result: win/loss stays out of game lists.
-export async function listMatches(db, { userId, gameId, filter = "all", before = null }) {
-  const where = FILTERS[filter] ?? FILTERS.all;
+// liveSince: games played before it have lost their replay. They can't be
+// reviewed any more, so the optional list leaves them out.
+export async function listMatches(db, { userId, gameId, filter = "all", before = null, liveSince = "" }) {
+  const where = (FILTERS[filter] ?? FILTERS.all) + (filter === "optional" && liveSince ? " AND m.played_at > ?" : "");
   const sql = `SELECT m.id, m.played_at, m.reviewed_at, m.source, m.map_id, m.mode_id, m.format_id,
       m.competitive, m.stack_size, m.replay_code, ${OPEN_GAPS} AS open_gaps,
       (SELECT COUNT(*) FROM lessons l WHERE l.match_id = m.id) AS has_lesson
     FROM matches m
     WHERE m.user_id = ? AND m.game_id = ? AND ${where} ${before ? "AND m.played_at < ?" : ""}
     ORDER BY m.played_at DESC LIMIT ${PAGE + 1}`;
-  const args = [userId, gameId, ...(before ? [before] : [])];
+  const args = [userId, gameId, ...(filter === "optional" && liveSince ? [liveSince] : []), ...(before ? [before] : [])];
   const { results } = await db.prepare(sql).bind(...args).all();
   const rows = results.slice(0, PAGE);
   if (rows.length) {

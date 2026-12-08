@@ -53,11 +53,16 @@ export function replayState(game, patches, m, nowMs = Date.now()) {
   return { state: Date.parse(p.released_at) <= nowMs ? "wiped" : "due", at: p.released_at, patch: p };
 }
 
+// Games played before this have lost their replay ("" = none have).
+export function replaySince(game, patches, nowMs = Date.now()) {
+  if (game.replay_policy === "ttl_days") return nowIso(nowMs - game.replay_ttl_days * 86400000);
+  return lastWipe(patches, nowMs)?.released_at ?? "";
+}
+
 // Games to review whose replay still plays: played after the last wipe.
 export async function liveToReviewCount(db, game, userId, patches, toReviewSql, nowMs = Date.now()) {
   if (game.replay_policy === "none") return 0;
-  const since =
-    game.replay_policy === "ttl_days" ? nowIso(nowMs - game.replay_ttl_days * 86400000) : (lastWipe(patches, nowMs)?.released_at ?? "");
+  const since = replaySince(game, patches, nowMs);
   const row = await db
     .prepare(`SELECT COUNT(*) AS n FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND ${toReviewSql}`)
     .bind(userId, game.id, since)
