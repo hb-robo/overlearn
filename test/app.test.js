@@ -61,6 +61,19 @@ test("datetime-local round-trips through a zone, across DST", () => {
   assert.equal(toLocalInput("2026-12-02T01:30:00Z", "America/New_York"), "2026-12-01T20:30");
 });
 
+test("schedule interval is capped, and a bad timestamp can't throw", () => {
+  const day = (n) => new Date(Date.UTC(2026, 0, 1) + n * 86400000).toISOString();
+  for (const grade of ["applied", "automatic"]) {
+    const s = replaySchedule(Array.from({ length: 40 }, (_, n) => ({ grade, graded_at: day(n) })));
+    assert.equal(s.interval_days, 365);
+    assert.match(s.due_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+  }
+  assert.equal(replaySchedule([{ grade: "applied", graded_at: "not a date" }]).due_at, null);
+  const c = replayGoalChecks("2026-01-01T00:00:00Z", Array.from({ length: 40 }, (_, n) => ({ played_at: day(n + 1), correct: 10, total: 10 })), 70);
+  assert.equal(c.interval_days, 365);
+  assert.ok(c.due_at);
+});
+
 test("schedule replays grades per the data plan", () => {
   const d = (day) => `2026-12-0${day}T20:00:00Z`;
   assert.equal(replaySchedule([]).state, "learning");
