@@ -190,8 +190,31 @@ export async function refreshAccount(db, account, { fetchImpl = fetch, base = OV
     .prepare("UPDATE game_accounts SET profile_json = ?, fetch_status = ?, candidates_json = ?, fetched_at = ?, updated_at = ? WHERE id = ?")
     .bind(keep ? account.profile_json : profile ? JSON.stringify(profile) : null, status, candidates?.length ? JSON.stringify(candidates) : null, now, now, account.id)
     .run();
-  if (profile && gameId) await snapshotRanks(db, account.user_id, gameId, profile.ranks, now);
+  if (profile && gameId) {
+    await snapshotRanks(db, account.user_id, gameId, profile.ranks, now);
+    await saveEmblems(db, gameId, profile.ranks, now);
+  }
   return status;
+}
+
+// Every emblem a refresh sees is kept per tier (migration 0031), so the
+// coach line can draw tiers the viewer has never been in.
+async function saveEmblems(db, gameId, ranks, at) {
+  const stmts = Object.values(ranks)
+    .filter((r) => r.icon && r.division)
+    .map((r) =>
+      db.prepare("INSERT INTO rank_emblems (game_id, division, tier, icon_url, seen_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (game_id, division, tier) DO UPDATE SET icon_url = excluded.icon_url, seen_at = excluded.seen_at")
+        .bind(gameId, r.division, r.tier ?? 0, r.icon, at),
+    );
+  if (stmts.length) await db.batch(stmts);
+}
+
+// Tiers with a saved emblem; the best-numbered one (tier 1) stands for the
+// tier. [{ division, icon_url }]
+export async function emblemTiers(db, gameId) {
+  const { results } = await db.prepare("SELECT division, icon_url FROM rank_emblems WHERE game_id = ? ORDER BY CASE tier WHEN 0 THEN 9 ELSE tier END").bind(gameId).all();
+  const seen = new Set();
+  return results.filter((r) => (seen.has(r.division) ? false : seen.add(r.division)));
 }
 
 // rank_snapshots (data plan): one row per queue whenever the rank changes,
