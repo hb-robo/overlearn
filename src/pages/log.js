@@ -23,10 +23,18 @@ export const STACK_NAMES = { 1: "Solo", 2: "Duo", 3: "Trio" };
 export const stackName = (n) => STACK_NAMES[n] ?? `${n}-stack`;
 const stacks = (max) => Array.from({ length: max }, (_, i) => ({ value: i + 1, label: stackName(i + 1) }));
 const shortFormat = (name) => name.replace(/ role queue$/i, " RQ").replace(/ open queue$/i, " OQ");
-const ago = (iso) => {
-  const mins = Math.round((Date.now() - Date.parse(iso)) / 60000);
-  return mins < 1 ? "just now" : `${mins} min ago`;
-};
+// How a carried-over Coming in is described, relative to the game's time.
+export function carriedNote(carried, atMs = Date.now()) {
+  if (!carried) return "";
+  const mins = Math.round((atMs - Date.parse(carried.created_at)) / 60000);
+  const from = carried.phase === "now" ? "game" : "check-in";
+  return `Carried over from your last ${from}, ${mins < 1 ? "right before this one" : `${mins} min before this one`} (outlined)`;
+}
+// The Coming in a game played at atMs inherits: the latest check-in in the
+// 30 minutes before it. Used on load, on save, and when Played changes.
+async function carriedAt(ctx, atMs) {
+  return carriedCheckin(ctx.db, ctx.user.id, ctx.game.id, Number.isFinite(atMs) ? atMs : Date.now());
+}
 
 const panel = (title, aside, body) => html`<section class="lp-row">
   <div class="lp-k"><h2>${title}</h2>${aside ? html`<span class="aside">${aside}</span>` : ""}</div>
@@ -89,7 +97,7 @@ function sideBlock(id, title, value, hint) {
 
 // One form for logging a new game and editing an existing one. Editing
 // leaves out the check-in panels: check-ins are edited on their own page.
-export function logForm(ctx, { ref, v, errors = [], editing = null, back = null, carried = null, queue = null, saved = null, queueKnown = false }) {
+export function logForm(ctx, { ref, v, errors = [], editing = null, back = null, carried = null, carriedFor = Date.now(), queue = null, saved = null, queueKnown = false }) {
   const tz = ctx.user.tz;
   const start = v.start ?? (carried ? { valence: carried.valence, arousal: carried.arousal } : null);
   const formats = ref.formats.map((f) => ({ value: f.id, label: shortFormat(f.name), stadiumOk: /5v5/.test(f.name) }));
@@ -142,8 +150,8 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
     <h3 class="ci-h">Coming in</h3>
     ${moodGrid({ name: "start", value: v.start, was: !v.start && carried ? { valence: carried.valence, arousal: carried.arousal } : null, label: "How you felt coming in" })}
     <span class="ci-v" data-start-text>${startShown ? moodText(start.valence, start.arousal) : "Not recorded"}</span>
-    ${carried && !v.start && html`<span class="ci-note" data-carried-note${v.startSkip ? raw(" hidden") : ""}>Carried over from your last ${carried.phase === "now" ? "game" : "check-in"}, ${ago(carried.created_at)} (outlined)</span>`}
-    ${carried && html`<label class="check small"><input type="checkbox" name="start_skip" value="1" data-start-skip${v.startSkip ? raw(" checked") : ""}>Leave blank for this game</label>`}
+    <span class="ci-note" data-carried-note${!carried || v.start || v.startSkip ? raw(" hidden") : ""}>${carriedNote(carried, carriedFor)}</span>
+    <label class="check small" data-skip-wrap${carried ? "" : raw(" hidden")}><input type="checkbox" name="start_skip" value="1" data-start-skip${v.startSkip ? raw(" checked") : ""}>Leave blank for this game</label>
   </div>
   <div class="ci-col" data-now${start ? raw(` data-start="${start.valence},${start.arousal}"`) : ""}>
     <h3 class="ci-h">Now</h3>
@@ -156,7 +164,7 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
   </div>
 </div>
 <span class="tiny faint">Tap a selected square again to clear it.</span>
-${start && html`<input type="hidden" name="carried" value="${start.valence},${start.arousal}">`}`));
+<input type="hidden" name="carried" value="${carried ? `${carried.valence},${carried.arousal}` : ""}" data-carried-url="/log/carried">`));
   }
   // The first log asks once whether to track win/loss; the answer becomes
   // the setting. Without JavaScript both seg rows show.
@@ -235,7 +243,7 @@ function readValues(f, editing) {
   return {
     queue: f.get("queue"), format_id: f.get("format_id"), stack_size: f.get("stack_size"), map: f.get("map"),
     heroes: readHeroes(f), allies: f.get("allies"), enemies: f.get("enemies"),
-    start: editing ? null : parseMood(f.get("start")), carried: parseMood(f.get("carried")), startSkip: f.get("start_skip") === "1",
+    start: editing ? null : parseMood(f.get("start")), startSkip: f.get("start_skip") === "1",
     now: parseMood(f.get("now")), ctrl: f.get("ctrl"), result: f.get("result"), played_at: f.get("played_at"),
     trackChoice: f.get("track_results"),
   };
@@ -299,7 +307,7 @@ export async function show(ctx) {
     stack_size: last?.stack_size ?? 1,
     map: "", heroes: [], allies: "", enemies: "", start: null, now: null, ctrl: "", result: "", played_at: "",
   };
-  const carried = await carriedCheckin(ctx.db, ctx.user.id, ctx.game.id);
+  const carried = await carriedAt(ctx, Date.now());
   const savedId = ctx.url.searchParams.get("saved") ?? ctx.url.searchParams.get("reviewed");
   let saved = null;
   if (savedId) {
@@ -307,6 +315,17 @@ export async function show(ctx) {
     if (m) saved = ctx.url.searchParams.has("reviewed") ? `Review saved for ${ref.name(m.map_id)}.` : `Saved ${ref.name(m.map_id)}. Queue and format kept for the next game.`;
   }
   return logForm(ctx, { ref, v, carried, queue: await queueFor(ctx, ref), saved, queueKnown: !!last });
+}
+
+// GET /log/carried?at=<datetime-local>: the Coming in a game played then
+// would carry over, for the log to update when Played changes.
+export async function carriedFor(ctx) {
+  const at = ctx.url.searchParams.get("at");
+  const iso = at ? fromLocalInput(at, ctx.user.tz) : nowIso();
+  const ms = iso ? Math.min(Date.parse(iso), Date.now()) : Date.now();
+  const c = await carriedAt(ctx, ms);
+  const body = c ? { mood: `${c.valence},${c.arousal}`, text: moodText(c.valence, c.arousal), note: carriedNote(c, ms) } : { mood: null };
+  return new Response(JSON.stringify(body), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
 
 export async function save(ctx) {
@@ -320,13 +339,21 @@ export async function save(ctx) {
   if (answered) ctx.user.track_results = Number(v.trackChoice);
   const match = matchFields(ctx, ref, v, map, errors);
   if (errors.length) {
-    const carried = await carriedCheckin(ctx.db, ctx.user.id, ctx.game.id);
-    return logForm(ctx, { ref, v, errors: [...new Set(errors)], carried, queue: await queueFor(ctx, ref) });
+    const at = match.played_at ? Date.parse(match.played_at) : Date.now();
+    const carried = await carriedAt(ctx, at);
+    return logForm(ctx, { ref, v, errors: [...new Set(errors)], carried, carriedFor: at, queue: await queueFor(ctx, ref) });
   }
   const goals = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);
   const rows = heroes.map((h) => ({ hero_id: h.id, parts: h.parts, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null }));
   // A grid tap wins over "leave blank"; nothing is saved with check-ins off.
-  const start = ctx.user.track_checkins ? (v.start ?? (v.startSkip ? null : v.carried)) : null;
+  // The carry-over is worked out again for the time the game was played,
+  // so changing Played picks up the check-in from around then.
+  let carried = null;
+  if (ctx.user.track_checkins && !v.start && !v.startSkip) {
+    const c = await carriedAt(ctx, Date.parse(match.played_at));
+    carried = c && { valence: c.valence, arousal: c.arousal };
+  }
+  const start = ctx.user.track_checkins ? (v.start ?? carried) : null;
   if (!ctx.user.track_checkins) v.now = null;
   const checkins = [];
   if (start) checkins.push({ phase: "coming_in", ...start, created_at: match.played_at });

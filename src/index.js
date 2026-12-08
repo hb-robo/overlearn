@@ -74,6 +74,7 @@ const ROUTES = [
   ["GET", "/start/done", start.done, "user"],
   ["POST", "/logout", login.logout, "public"],
   ["GET", "/log", log.show, "user"],
+  ["GET", "/log/carried", log.carriedFor, "user"],
   ["POST", "/log", log.save, "user"],
   ["GET", "/profile", profile.gamesTab, "public"],
   ["GET", "/profile/goals", profile.goalsTab, "public"],

@@ -368,21 +368,53 @@ export function client() {
     syncRows();
 
     // Coming in: a grid tap and "leave blank" undo each other, and the
-    // state line follows whichever is set.
+    // state line follows whichever is set. The carry-over depends on when
+    // the game was played, so a new Played time asks the server again.
     const startText = form.querySelector("[data-start-text]");
     const skipBox = form.querySelector("[data-start-skip]");
     const carriedInput = form.querySelector("input[name=carried]");
-    const carriedMood = parseMood(carriedInput ? carriedInput.value : "");
-    const carriedText = carriedMood ? `${VAL[carriedMood.v + 2]}, ${ARO[carriedMood.a + 2]}` : "Not recorded";
+    const moodName = (m) => (m ? `${VAL[m.v + 2]}, ${ARO[m.a + 2]}` : "Not recorded");
+    const syncStart = () => {
+      if (!startText) return;
+      const picked = parseMood((form.querySelector("input[name=start]:checked") || {}).value);
+      const carried = parseMood(carriedInput ? carriedInput.value : "");
+      const note = form.querySelector("[data-carried-note]");
+      if (note) note.hidden = !carried || !!picked || !!(skipBox && skipBox.checked);
+      startText.textContent = picked ? moodName(picked) : skipBox && skipBox.checked ? "Not recorded" : moodName(carried);
+    };
     form.addEventListener("change", (e) => {
-      if (!startText || (e.target.name !== "start" && e.target.name !== "start_skip")) return;
+      if (e.target.name !== "start" && e.target.name !== "start_skip") return;
       if (e.target.name === "start" && e.target.checked && skipBox) skipBox.checked = false;
       if (e.target.name === "start_skip" && e.target.checked) for (const r of form.querySelectorAll("input[name=start]")) r.checked = false;
-      const picked = parseMood((form.querySelector("input[name=start]:checked") || {}).value);
-      const note = form.querySelector("[data-carried-note]");
-      if (note) note.hidden = !!picked || !!(skipBox && skipBox.checked);
-      startText.textContent = picked ? `${VAL[picked.v + 2]}, ${ARO[picked.a + 2]}` : skipBox && skipBox.checked ? "Not recorded" : carriedText;
+      syncStart();
     });
+    const played = form.querySelector("input[name=played_at]");
+    if (played && carriedInput && startText) {
+      let asked = 0;
+      played.addEventListener("change", async () => {
+        const mine = ++asked;
+        let c;
+        try {
+          const r = await fetch(`${carriedInput.dataset.carriedUrl}?at=${encodeURIComponent(played.value)}`, { credentials: "same-origin" });
+          c = await r.json();
+        } catch { return; }
+        if (mine !== asked) return;
+        carriedInput.value = c.mood || "";
+        const note = form.querySelector("[data-carried-note]");
+        if (note) note.textContent = c.note || "";
+        const wrap = form.querySelector("[data-skip-wrap]");
+        if (wrap) wrap.hidden = !c.mood;
+        if (!c.mood && skipBox) skipBox.checked = false;
+        // Outline the carried square on both grids; Now compares against it.
+        if (!form.querySelector("input[name=start]:checked")) {
+          for (const l of form.querySelectorAll("input[name=start], input[name=now]")) l.closest("label").classList.toggle("was", !!c.mood && l.value === c.mood);
+        }
+        const nowBox = form.querySelector("[data-now]");
+        if (nowBox) nowBox.dataset.start = c.mood || "";
+        syncStart();
+        form.dispatchEvent(new CustomEvent("carried-change"));
+      });
+    }
 
     // Tilt prompt: a big drop in feeling with energy held or rising.
     const now = form.querySelector("[data-now]");
@@ -402,6 +434,7 @@ export function client() {
       form.addEventListener("change", (e) => {
         if (e.target.name === "now" || e.target.name === "start" || e.target.name === "start_skip") update();
       });
+      form.addEventListener("carried-change", update);
       update();
     }
 

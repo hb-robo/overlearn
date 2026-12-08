@@ -1785,3 +1785,25 @@ test("log: check-ins off in Settings hides the Check-in row entirely", async () 
   const page = (await req("/log")).text;
   assert.doesNotMatch(page, /Check-in|name="start"|name="now"|Coming in/);
 });
+
+test("log: Coming in carries over from the check-in before the Played time, not just before now", async () => {
+  const { req, db } = await signedIn();
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  // 21:15 New York on 3 Dec is 02:15Z on 4 Dec; this check-in is 15 minutes before it.
+  db.prepare("INSERT INTO checkins (id, user_id, game_id, phase, valence, arousal, created_at) VALUES ('c1', '01JZERO0000000000000000000', ?, 'now', -1, 1, '2026-12-04T02:00:00Z')").run(game);
+  let r = await req("/log/carried?at=2026-12-03T21:15");
+  assert.deepEqual(JSON.parse(r.text), { mood: "-1,1", text: "unpleasant, activated", note: "Carried over from your last game, 15 min before this one (outlined)" });
+  r = await req("/log/carried?at=2026-12-03T23:15");
+  assert.deepEqual(JSON.parse(r.text), { mood: null }, "outside the 30-minute window");
+  assert.doesNotMatch((await req("/log")).text, /data-carried-note>Carried/, "nothing carries into a game played now");
+
+  const comingIn = (id) => db.prepare("SELECT valence, arousal FROM checkins WHERE match_id = ? AND phase = 'coming_in'").get(id);
+  let id = (await req("/log", { method: "POST", form: logForm({ hero: "ana", played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1];
+  assert.deepEqual({ ...comingIn(id) }, { valence: -1, arousal: 1 }, "saved from the check-in before the Played time");
+  id = (await req("/log", { method: "POST", form: { ...logForm({ hero: "ana", played_at: "2026-12-03T21:16" }), start_skip: "1" } })).location.split("saved=")[1];
+  assert.equal(comingIn(id), undefined, "left blank");
+  id = (await req("/log", { method: "POST", form: { ...logForm({ hero: "ana", played_at: "2026-12-03T21:17" }), start: "2,0" } })).location.split("saved=")[1];
+  assert.deepEqual({ ...comingIn(id) }, { valence: 2, arousal: 0 }, "a picked square wins");
+  id = (await req("/log", { method: "POST", form: logForm({ hero: "ana", played_at: "2026-12-01T21:15" }) })).location.split("saved=")[1];
+  assert.equal(comingIn(id), undefined, "no check-in near that time");
+});
