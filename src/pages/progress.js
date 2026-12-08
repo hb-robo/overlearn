@@ -39,8 +39,7 @@ export async function section(ctx) {
   const tta = timeToAutomatic(ladder);
   const goals = goalProgress(data.goals, data.results, tz);
   const habit = reviewHabit(data.matches, (m) => replayState(ctx.game, patches, m));
-  const fits = (s, heroIds, at) => refMatches(ref, s, heroIds, at);
-  const flags = cueFlags(ladder, all.grades, { since, matches: data.matches, heroesOf: data.heroesOf, fits, patches });
+  const flags = cueFlags(ladder, all.grades, { since, patches });
   const enemiesOf = new Map();
   for (const e of all.enemies) {
     if (!enemiesOf.has(e.match_id)) enemiesOf.set(e.match_id, []);
@@ -90,7 +89,7 @@ ${mix.games >= MIN_GAMES ? mixChart(mix, tz, patches) : few(`Shows once ${MIN_GA
 
 <section class="pgroup" aria-labelledby="pg-flags">
 <h2 id="pg-flags">Cues to look at <span class="aside">Ones more games won't fix on their own</span></h2>
-${flags.length ? flagTable(ref, flags, tz) : few("Nothing stuck, slipped or rarely coming up in this view.")}
+${flags.length ? flagTable(ref, flags, tz) : few("Nothing slipped, stuck or rarely coming up in this view.")}
 </section>
 
 <section class="pgroup" aria-labelledby="pg-slip">
@@ -183,17 +182,17 @@ const FLAG = {
   rare: ["", "rarely comes up"],
 };
 const FLAG_ROWS = 6;
-function flagWhy(ref, f, tz) {
+function flagWhy(f, tz) {
   if (f.kind === "slipped") return html`Missed ${fmtDate(f.at, tz)}, after it was learned ${fmtDate(f.learnedAt, tz)}.${f.patch ? ` A patch came out ${fmtDate(f.patch.released_at, tz)}.` : ""} <span class="faint">Check whether the Then still holds.</span>`;
-  if (f.kind === "stuck") return html`Learning for ${plural(f.days, "day")} over ${plural(f.games, "graded game")}, no Automatic in the last 5. <span class="faint">Sharpen the Then, or split it in two.</span>`;
-  return html`Came up in ${f.came} of ${f.of} games${f.row.cue.me_ref ? ` on ${ref.name(f.row.cue.me_ref)}` : ""} since it was made. <span class="faint">Widen the If, or archive it.</span>`;
+  if (f.kind === "stuck") return html`Came up ${f.seen} times, no Automatic in the last 5. <span class="faint">Sharpen the Then, or split it in two.</span>`;
+  return html`You graded it Didn't come up in ${f.didnt} of ${f.asked} games where its If happened. <span class="faint">Narrow the If to where the Then happens, or archive it.</span>`;
 }
 function flagTable(ref, flags, tz) {
   const rows = flags.slice(0, FLAG_ROWS);
   return html`<table class="flags"><thead><tr><th>Cue</th><th>Why</th><th>Last 5</th></tr></thead>
 <tbody>${rows.map((f) => html`<tr>
   <td><span class="tag ${FLAG[f.kind][0]}">${FLAG[f.kind][1]}</span><a href="/cues/${f.row.cue.id}">${cueLine(ref, f.row.cue)}</a></td>
-  <td class="small">${flagWhy(ref, f, tz)}</td>
+  <td class="small">${flagWhy(f, tz)}</td>
   <td class="lad-g">${f.row.recent.slice(-5).map((g) => html`<span class="gr-${g.grade}" title="${fmtDate(g.played_at, tz)}: ${g.grade}">${raw(GRADE_ICONS[g.grade])}</span>`)}</td>
 </tr>`)}</tbody></table>
 ${flags.length > FLAG_ROWS ? html`<p class="small faint">+${flags.length - FLAG_ROWS} more.</p>` : ""}`;
