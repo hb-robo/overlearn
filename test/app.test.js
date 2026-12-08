@@ -2074,3 +2074,23 @@ test("Cues tab filters: collapsed until used, by slot, map, wording and owed gra
   t = (await req("/profile/cues?me=nonsense")).text;
   assert.match(t, /hold sleep/, "unknown values are ignored");
 });
+
+test("Cues tab: Suggested and Needs review tabs show only when something is in them", async () => {
+  const { req, db } = await signedIn();
+  await req("/cues/new", { method: "POST", form: { then_text: "hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
+  let t = (await req("/profile/cues")).text;
+  assert.doesNotMatch(t, />Suggested</); assert.doesNotMatch(t, />Needs review</);
+  const id = db.prepare("SELECT id FROM cues").get().id;
+  // Hero-only cues come from imports; the form refuses them.
+  db.prepare("UPDATE cues SET state = 'suggested' WHERE id = ?").run(id);
+  t = (await req("/profile/cues")).text;
+  assert.match(t, />Suggested</);
+  db.prepare("UPDATE cues SET state = 'learning', enemy_ref = NULL WHERE id = ?").run(id);
+  t = (await req("/profile/cues")).text;
+  assert.match(t, />Needs review</); assert.match(t, /tag late[^>]*>needs review/);
+  t = (await req("/profile/cues?review=1")).text;
+  assert.match(t, /hold sleep/);
+  db.prepare("UPDATE cues SET enemy_ref = ? WHERE id = ?").run(heroId("Winston"), id);
+  t = (await req("/profile/cues?review=1")).text;
+  assert.doesNotMatch(t, /hold sleep/);
+});

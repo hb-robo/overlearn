@@ -285,7 +285,7 @@ tr.rowlink:hover a.stretch { color: var(--accent); }
 .cf-grid label.check { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; height: 38px; }
 .cf-grid select, .cf-grid input[type=search] { height: 38px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--bg); color: var(--text); color-scheme: dark; font: 600 13px var(--sans); }
 .cf-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 12px; }
-@media (max-width: 600px) { .tabs.fit { flex-wrap: nowrap; } .tabs.fit a { padding: 0 8px; font-size: 12.5px; } }
+@media (max-width: 600px) { .tabs.fit { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; white-space: nowrap; scrollbar-width: none; } .tabs.fit a { padding: 0 8px; font-size: 12.5px; } }
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
 dl.kv dt { font: 600 13px var(--sans); color: var(--faint); }
 dl.kv dd { margin: 0; }

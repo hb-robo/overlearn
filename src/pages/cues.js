@@ -17,7 +17,7 @@ export const cuesTable = (cues) => html`<table class="cues">
 <tbody>${cues.map((c) => html`<tr${c.href ? raw(' class="rowlink"') : ""}>
   <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if.icons ?? c.if.scope}</a>` : c.if.icons ?? c.if.scope}${c.if.extra ? html`<span class="if-extra">${c.if.extra}</span>` : ""}</td>
   <td class="then">${c.then_text}</td>
-  <td>${stateTag(c.state)}</td>
+  <td>${stateTag(c.state)}${c.needs_review ? html` <span class="tag late" title="Only names a hero: nothing in the game triggers it. Add a map, ally or enemy, or make it a goal.">needs review</span>` : ""}</td>
   <td>${streakDots(Math.min(LEARNED_STREAK, c.automatic_streak))}<span class="vh">${c.automatic_streak} of ${LEARNED_STREAK} days</span></td>
   <td>${gradeBar(c, { icons: true, count: false })}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
   <td class="r num muted">${["missed", "late", "applied", "automatic"].reduce((n, k) => n + (c[k] ?? 0), 0) || ""}</td>
@@ -33,6 +33,10 @@ export function sortByProgress(cues) {
     .sort((a, b) => rank(a.c) - rank(b.c) || (rank(a.c) === 0 ? b.c.automatic_streak - a.c.automatic_streak || b.c.automatic - a.c.automatic || b.c.seen - a.c.seen : 0) || a.i - b.i)
     .map(({ c }) => c);
 }
+
+// "As Ana" and nothing else: no map, ally or enemy triggers it, so it reads
+// like a goal and is flagged for review (the form refuses new ones).
+export const needsReview = (c) => !!c.me_ref && !c.map_id && !c.ally_ref && !c.enemy_ref && !c.archived_at;
 
 // Cue filters. One entry per filter; the form, the active count, the links
 // and the matching all read this list, so a new filter is one entry.
@@ -83,14 +87,19 @@ export async function section(ctx) {
   const state = STATES.includes(q.get("state")) ? q.get("state") : null;
   const active = readCueFilters(ref, q);
   const nActive = Object.keys(active).length;
-  const all = sortByProgress(await listCues(ctx.db, ctx.user.id, ctx.game.id, { state, archived }));
+  const review = q.get("review") === "1" && !archived;
+  // Suggested and Needs review tabs only exist while there is something in them.
+  const live = await listCues(ctx.db, ctx.user.id, ctx.game.id, {});
+  const nSuggested = live.filter((c) => c.state === "suggested").length;
+  const nReview = live.filter(needsReview).length;
+  const all = sortByProgress(await listCues(ctx.db, ctx.user.id, ctx.game.id, { state: review ? null : state, archived }).then((r) => (review ? r.filter(needsReview) : r)));
   const cues = filterCues(ref, all, active);
   // Tab links keep the filters.
   const href = (extra) => {
     const u = new URLSearchParams({ ...extra, ...active });
     return `/profile/cues${u.size ? `?${u}` : ""}`;
   };
-  const clear = `/profile/cues${state ? `?state=${state}` : archived ? "?archived=1" : ""}`;
+  const clear = `/profile/cues${review ? "?review=1" : state ? `?state=${state}` : archived ? "?archived=1" : ""}`;
   const tab = (to, label, on) => html`<a href="${to}"${on ? raw(' class="on"') : ""}>${label}</a>`;
   const field = (f) => {
     const v = active[f.key] ?? "";
@@ -101,20 +110,21 @@ export async function section(ctx) {
   };
   const body = html`
 <div class="bar"><div class="tabs fit">
-  ${tab(href({}), "All", !state && !archived)}
-  ${STATES.map((s) => tab(href({ state: s }), s[0].toUpperCase() + s.slice(1), state === s && !archived))}
+  ${tab(href({}), "All", !state && !archived && !review)}
+  ${STATES.filter((s) => s !== "suggested" || nSuggested || state === "suggested").map((s) => tab(href({ state: s }), s[0].toUpperCase() + s.slice(1), state === s && !archived && !review))}
+  ${nReview || review ? tab(href({ review: "1" }), "Needs review", review) : ""}
   ${tab(href({ archived: "1" }), "Archived", archived)}
 </div>${ctx.signedIn && html`<a class="btn" href="/cues/new">New cue</a>`}</div>
 <details class="cfilter"${nActive ? raw(" open") : ""}>
   <summary>Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</summary>
   <form method="get" action="/profile/cues">
-    ${state && html`<input type="hidden" name="state" value="${state}">`}${archived && html`<input type="hidden" name="archived" value="1">`}
+    ${review && html`<input type="hidden" name="review" value="1">`}${state && html`<input type="hidden" name="state" value="${state}">`}${archived && html`<input type="hidden" name="archived" value="1">`}
     <div class="cf-grid">${FILTERS.map(field)}</div>
     <div class="cf-foot"><button class="btn">Apply</button>${nActive ? html`<a class="small" href="${clear}">Clear filters</a>` : ""}<span class="small faint">${cues.length} of ${all.length} cue${all.length === 1 ? "" : "s"}</span></div>
   </form>
 </details>
 <p class="sub">If-then checks that come up by hero, map and matchup.</p>
-${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: `/cues/${c.id}` }))) : html`<div class="empty">${all.length ? "No cues match these filters." : "No cues here."}</div>`}`;
+${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: `/cues/${c.id}`, needs_review: needsReview(c) }))) : html`<div class="empty">${all.length ? "No cues match these filters." : "No cues here."}</div>`}`;
   return { body };
 }
 
