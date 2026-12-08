@@ -141,13 +141,18 @@ export function goalPaceTable(ref, rows, { tz, rule }) {
   })}</tbody></table>`;
 }
 
+// Marks a goal done (POST /goals/:id/done): it leaves Before you queue,
+// spot checks start, and the next queued goal for its scope moves up.
+export const markDoneButton = (g, label = "Mark done", cls = "linkish") =>
+  html`<form method="post" action="/goals/${g.id}/done" class="inline-form"><button class="${cls}">${label}</button></form>`;
+
 const games = (n) => `${n} more game${n === 1 ? "" : "s"}`;
 function paceNote(g, p, rule) {
   switch (p.state) {
     case "few":
       return html`<span class="faint">Counted in ${p.games} of the ${p.games + p.need} games an estimate needs</span>`;
     case "complete":
-      return html`<span class="pace-k done">${raw(GRADE_ICONS.automatic)}Completed</span><span class="small faint">Last ${rule.window} at target over ${p.days} days. <a href="/goals/${g.id}/edit">Mark done</a></span>`;
+      return html`<span class="pace-k done">${raw(GRADE_ICONS.automatic)}Completed</span><span class="small faint">Last ${rule.window} at target over ${p.days} days. </span>${markDoneButton(g)}`;
     case "days":
       return html`<span class="pace-k on">At target</span><span class="small faint">Needs ${p.need} more play day${p.need === 1 ? "" : "s"}${p.moreGames ? ` and ${games(p.moreGames)}` : ""}</span>`;
     case "pace":

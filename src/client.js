@@ -681,11 +681,19 @@ export function client() {
       if (preview && asGoal) preview.textContent = `New goal for ${me}: ${then || "…"}`;
 
       const missing = [];
-      const goalsOk = [...form.querySelectorAll("[data-goal-row]")].every((row) => {
+      const goalsOk = [...form.querySelectorAll("[data-goal-row]:not([data-check-row])")].every((row) => {
         const sel = row.querySelector("select");
         return !sel.value || Number(row.querySelector("[data-t]").value) > 0;
       });
       if (!goalsOk) missing.push("goal counts");
+      // A spot check: a count, or "Didn't come up" (which greys the counts).
+      let checksOk = true;
+      for (const row of form.querySelectorAll("[data-check-row]")) {
+        const none = row.querySelector("[data-check-none]").checked;
+        row.querySelector(".counts").classList.toggle("off", none);
+        if (!none && !(Number(row.querySelector("[data-t]").value) > 0)) checksOk = false;
+      }
+      if (!checksOk) missing.push("the spot check");
       const cuesOk = [...form.querySelectorAll("[data-cue-row]")].every((row) => row.querySelector("input:checked"));
       if (!cuesOk) missing.push("a grade on every cue");
       const sharpenOk = mode === "sharpen" && form.querySelector("input[name=sharpen_cue]:checked") && then && (map || ally || enemy);

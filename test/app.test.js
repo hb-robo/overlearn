@@ -7,7 +7,7 @@ import worker from "../src/index.js";
 import { startSession } from "../src/lib/auth.js";
 import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
-import { replaySchedule } from "../src/data/schedule.js";
+import { replayGoalChecks, replaySchedule } from "../src/data/schedule.js";
 import { d1, migratedDb } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
@@ -1920,4 +1920,80 @@ test("Next up shows one goal per scope, the one furthest along, and the log coun
   assert.match(home, /4\/5<\/span> <span class="num ">80%<\/span> <span class="muted">over 1 game<\/span>/);
   const g3 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T22:15" }) })).location.split("saved=")[1];
   assert.equal(mh(g3).goal_id, b, "the next game counts the goal Next up showed");
+});
+
+// ---------- done goals: spot checks (Hayden, 2026-12-08) ----------
+
+test("goal spot checks replay like cue schedules: held stretches, didn't come up waits, below target lapses", () => {
+  const done = "2026-11-01T00:00:00Z";
+  let s = replayGoalChecks(done, [], 80);
+  assert.equal(s.due_at, "2026-11-04T00:00:00Z", "first check 3 days after done");
+  s = replayGoalChecks(done, [{ played_at: "2026-11-05T00:00:00Z", correct: 4, total: 5 }], 80);
+  assert.equal(s.interval_days, 7.5);
+  assert.equal(s.due_at, "2026-11-12T12:00:00Z");
+  const same = replayGoalChecks(done, [{ played_at: "2026-11-05T00:00:00Z", correct: 4, total: 5 }, { played_at: "2026-11-06T00:00:00Z", correct: 0, total: 0 }], 80);
+  assert.equal(same.due_at, s.due_at, "didn't come up never moves it");
+  s = replayGoalChecks(done, [{ played_at: "2026-11-05T00:00:00Z", correct: 2, total: 5 }], 80);
+  assert.equal(s.lapsed_at, "2026-11-05T00:00:00Z");
+  assert.equal(replayGoalChecks(done, [{ played_at: "2026-10-01T00:00:00Z", correct: 0, total: 5 }], 80).lapsed_at, null, "checks from before it was done don't count");
+});
+
+test("marking a goal done promotes the next queued one, and reviews spot-check it unannounced", async () => {
+  const { req, db } = await signedIn();
+  const mk = async (title, status) => (await req("/goals/new", { method: "POST", form: { title, scope: "", target_pct: "80", status } })).location.split("/").pop();
+  const cover = await mk("Cover before reload", "active");
+  const next = await mk("Track the enemy support", "queued");
+  let r = await req(`/goals/${cover}/done`, { method: "POST" });
+  assert.equal(r.location, `/goals/${cover}?done=1&next=${next}`);
+  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(next).status, "active", "next queued goal moved up");
+  assert.match((await req(r.location)).text, /Marked done[^]*Your next goal/);
+  // Pretend it was done a while ago, so games after it are due a check.
+  db.prepare("UPDATE goals SET done_at = '2026-11-01T00:00:00Z', check_due_at = '2026-11-04T00:00:00Z' WHERE id = ?").run(cover);
+
+  const log = async (at) => (await req("/log", { method: "POST", form: logForm({ played_at: at }) })).location.split("saved=")[1];
+  const g1 = await log("2026-11-20T21:15");
+  r = await req(`/games/${g1}/review`);
+  assert.match(r.text, /<h2>Spot check<\/h2>[^]*Cover before reload[^]*name="ck_t_/);
+  assert.doesNotMatch((await req("/log")).text, /Cover before reload/, "not shown before you queue");
+
+  const base = { lesson_mode: "new", replay_code: "", no_lesson: "1", action: "finish" };
+  const carried = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(g1).id;
+  const goalCounts = { [`c_${carried}`]: "3", [`t_${carried}`]: "4" };
+  r = await req(`/games/${g1}/review`, { method: "POST", form: { ...base, ...goalCounts } });
+  assert.equal(r.location, `/games/${g1}/review?saved=1`, "the spot check is required");
+  assert.match((await req(r.location)).text, /Still needed: the spot check/);
+  r = await req(`/games/${g1}/review`, { method: "POST", form: { ...base, ...goalCounts, [`ck_c_${cover}`]: "5", [`ck_t_${cover}`]: "6" } });
+  assert.match(r.location, /reviewed=/);
+  let g = db.prepare("SELECT status, check_interval_days, check_due_at FROM goals WHERE id = ?").get(cover);
+  assert.deepEqual({ ...g }, { status: "done", check_interval_days: 7.5, check_due_at: "2026-11-28T14:15:00Z" });
+
+  // The next day's game isn't due; a week and a half later is, and missing
+  // the target there puts the goal back first in line (another goal is active).
+  const g2 = await log("2026-11-21T21:15");
+  assert.doesNotMatch((await req(`/games/${g2}/review`)).text, /Spot check/);
+  const g3 = await log("2026-12-01T21:15");
+  const mh3 = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(g3).id;
+  r = await req(`/games/${g3}/review`, { method: "POST", form: { ...base, [`c_${mh3}`]: "1", [`t_${mh3}`]: "1", [`ck_c_${cover}`]: "1", [`ck_t_${cover}`]: "4" } });
+  assert.match(r.location, /reviewed=/);
+  g = db.prepare("SELECT status, done_at, queue_pos, (SELECT MIN(queue_pos) FROM goals) AS front FROM goals WHERE id = ?").get(cover);
+  assert.equal(g.status, "queued");
+  assert.equal(g.done_at, null);
+  assert.equal(g.queue_pos, g.front);
+  const page = (await req(`/goals/${cover}`)).text;
+  assert.match(page, /<h2>Spot checks<\/h2>[^]*1\/4/);
+  assert.match((await req(`/games/${g3}/review`)).text, /Spot check[^]*value="4"/, "a saved check stays on its review");
+});
+
+test("didn't come up answers a spot check without moving it", async () => {
+  const { req, db } = await signedIn();
+  const cover = (await req("/goals/new", { method: "POST", form: { title: "Cover before reload", scope: heroId("Ana"), target_pct: "80", status: "done" } })).location.split("/").pop();
+  assert.ok(db.prepare("SELECT done_at FROM goals WHERE id = ?").get(cover).done_at, "saving as done starts the schedule");
+  db.prepare("UPDATE goals SET done_at = '2026-11-01T00:00:00Z', check_due_at = '2026-11-04T00:00:00Z' WHERE id = ?").run(cover);
+  const wu = (await req("/log", { method: "POST", form: logForm() })).location.split("saved=")[1];
+  assert.doesNotMatch((await req(`/games/${wu}/review`)).text, /Spot check/, "only games on the goal's hero");
+  const ana = (await req("/log", { method: "POST", form: logForm({ hero: "ana", played_at: "2026-12-03T22:15" }) })).location.split("saved=")[1];
+  const r = await req(`/games/${ana}/review`, { method: "POST", form: { lesson_mode: "new", replay_code: "", no_lesson: "1", action: "finish", [`ck_none_${cover}`]: "1", [`ck_c_${cover}`]: "0", [`ck_t_${cover}`]: "0" } });
+  assert.match(r.location, /reviewed=/);
+  assert.deepEqual({ ...db.prepare("SELECT status, check_due_at FROM goals WHERE id = ?").get(cover) }, { status: "done", check_due_at: "2026-11-04T00:00:00Z" });
+  assert.equal(db.prepare("SELECT total FROM goal_checks WHERE goal_id = ?").get(cover).total, 0);
 });

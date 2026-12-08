@@ -1,10 +1,12 @@
 import { html, options, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { getGoal, goalResults, listGoals, saveGoal } from "../data/goals.js";
+import { getGoal, goalCheckHistory, goalResults, listGoals, markDone, saveGoal } from "../data/goals.js";
+import { GOAL_DAYS, GOAL_WINDOW, goalPace } from "../data/progress.js";
+import { fmtDate } from "../lib/time.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
-import { goalScopeCell, goalsTable } from "./goal-bits.js";
+import { goalScopeCell, goalsTable, markDoneButton } from "./goal-bits.js";
 import { scopeSelectOptions } from "./cue-bits.js";
 const STATUS = [{ value: "active", label: "Active" }, { value: "queued", label: "Queued" }, { value: "done", label: "Done" }];
 
@@ -33,8 +35,24 @@ export async function show(ctx) {
   // One hero: the Hero column would repeat it on every row.
   const multi = g.scope_kind !== "hero";
   const sum = rows.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
+  const checks = await goalCheckHistory(ctx.db, g.id);
+  const tz = ctx.user.tz;
+  const notice = ctx.url.searchParams.has("done")
+    ? html`<div class="notice ok" role="status">Marked done. It's off Before you queue now, and a review will ask for its count now and then.${ctx.url.searchParams.get("next") ? html` <a href="/goals/${ctx.url.searchParams.get("next")}">Your next goal</a> is active.` : ""}</div>`
+    : null;
+  // Where it stands: the Progress tab's completion rule, for an active goal;
+  // the spot-check schedule, for a done one.
+  let stands = null;
+  if (g.status === "done" && g.done_at) {
+    stands = html`<div class="goal-stands"><span class="pace-k done">${raw(GRADE_ICONS.automatic)}Done ${fmtDate(g.done_at, tz)}</span><span class="small muted">Not shown before you queue. Next spot check: ${g.check_due_at <= new Date().toISOString() ? "the next" : "the first"} ${g.scope_kind === "all" ? "game" : html`game on ${goalScopeCell(ref, g)}`} you play${g.check_due_at <= new Date().toISOString() ? "" : ` from ${fmtDate(g.check_due_at, tz)}`}. Below target there puts it back in your queue.</span></div>`;
+  } else if (g.status === "active" && !g.archived_at) {
+    const p = goalPace(g, [...rows].reverse(), tz);
+    if (p.state === "complete") stands = html`<div class="goal-stands"><span class="pace-k done">${raw(GRADE_ICONS.automatic)}Completed</span><span class="small muted">Last ${GOAL_WINDOW} games at target over ${p.days} play days.</span>${markDoneButton(g, "Mark done", "btn")}</div>`;
+  }
   const body = html`
+${notice}
 <p class="sub">${goalScopeCell(ref, g)} · target ${g.target_pct}% · <span class="tag">${g.status}</span>${g.archived_at ? html` <span class="tag">archived</span>` : ""}</p>
+${stands}
 <div class="grid2">
   <section class="panel"><dl class="kv">
     ${g.success_text && html`<dt>Success</dt><dd>${g.success_text}</dd>`}
@@ -51,7 +69,17 @@ ${rows.map((r) => {
   ${multi && html`<td>${tok(slotFace(ref, r.hero_id, "sm"), ref.name(r.hero_id))}</td>`}<td>${tok(mapThumb(ref, r.map_id), ref.name(r.map_id))}</td>
   <td class="gcount">${met ? html`<span class="met-k" title="At or above the ${g.target_pct}% target">${raw(GRADE_ICONS.applied)}<span class="vh">Target met</span></span>` : ""}${meter(r.correct, r.total, g.target_pct)}</td><td class="note">${r.note}</td>
 </tr>`;
-})}</tbody></table>` : html`<p class="faint">Not counted in any game yet.</p>`}`;
+})}</tbody></table>` : html`<p class="faint">Not counted in any game yet.</p>`}
+${checks.length ? html`<h2>Spot checks</h2>
+<p class="sub">Counted in review after the goal was done, in games you didn't carry it into.</p>
+<table class="goal-games"><thead><tr><th>Played</th><th>Map</th><th>Counts</th></tr></thead><tbody>
+${checks.map((r) => {
+  const met = r.total > 0 && (100 * r.correct) / r.total >= g.target_pct;
+  return html`<tr${met ? raw(' class="met"') : ""}>
+  ${whenCell(r.played_at, tz, `/games/${r.match_id}`)}<td>${tok(mapThumb(ref, r.map_id), ref.name(r.map_id))}</td>
+  <td class="gcount">${r.total ? html`${met ? html`<span class="met-k" title="Held the ${g.target_pct}% target">${raw(GRADE_ICONS.applied)}<span class="vh">Held</span></span>` : ""}${meter(r.correct, r.total, g.target_pct)}` : html`<span class="faint">didn't come up</span>`}</td>
+</tr>`;
+})}</tbody></table>` : ""}`;
   return page(ctx, { title: g.title, heading: g.title, crumb: [["/profile", "Profile"], ["/profile/goals", "Goals"]], actions: ctx.signedIn && html`<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
 }
 
@@ -113,4 +141,11 @@ export async function save(ctx) {
     return redirect(`/goals/${id}`);
   }
   return goalForm(ctx, { ref, v, errors, action: ctx.params.id ? `/goals/${ctx.params.id}/edit` : "/goals/new", title: ctx.params.id ? "Edit goal" : "New goal" });
+}
+
+// One click from the goal page or the Progress tab.
+export async function done(ctx) {
+  const g = await load(ctx);
+  const next = await markDone(ctx.db, ctx.user.id, g.id);
+  return redirect(`/goals/${g.id}?done=1${next ? `&next=${next}` : ""}`);
 }

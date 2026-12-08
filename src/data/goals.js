@@ -1,6 +1,8 @@
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { onePerScope } from "./matches.js";
+import { FIRST_CHECK_DAYS, replayGoalChecks } from "./schedule.js";
+import { refMatches } from "./ref.js";
 
 // Goals with their all-time counts. Aggregates only; per-game rows are on
 // the goal page.
@@ -46,6 +48,7 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
   const now = nowIso();
   const archived = goal.archived ? now : null;
   if (id) {
+    const before = await getGoal(db, userId, id);
     await db
       .prepare(
         `UPDATE goals SET scope_kind = ?, scope_ref = ?, title = ?, success_text = ?, failure_text = ?, target_pct = ?,
@@ -54,6 +57,8 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
       )
       .bind(goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, goal.status, archived, archived, now, id, userId)
       .run();
+    if (before && before.status !== "done" && goal.status === "done") await markDone(db, userId, id);
+    else if (before && before.status === "done" && goal.status !== "done") await clearDone(db, id);
     return id;
   }
   const newId = ulid();
@@ -64,6 +69,7 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
     )
     .bind(newId, userId, gameId, goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, goal.status, archived)
     .run();
+  if (goal.status === "done") await markDone(db, userId, newId);
   return newId;
 }
 
@@ -112,4 +118,117 @@ export async function preQueue(db, userId, gameId) {
       .bind(userId, gameId, `-${RECENT_DAYS} days`, PLAYING_HEROES),
   ]);
   return { goals: onePerScope(goals.results, { more: true }), recentHeroes: heroes.results.map((h) => h.hero_id) };
+}
+
+// ---- Done goals and spot checks (migration 0030) ----
+
+// Mark a goal done: it leaves the pre-queue panel, its spot-check schedule
+// starts (first check FIRST_CHECK_DAYS out), and the next queued goal for
+// the same hero, group or "any hero" moves up to active.
+export async function markDone(db, userId, id, now = nowIso()) {
+  const g = await getGoal(db, userId, id);
+  if (!g) return null;
+  const due = new Date(Date.parse(now) + FIRST_CHECK_DAYS * 864e5).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const next = await db
+    .prepare(
+      `SELECT id FROM goals WHERE user_id = ? AND game_id = ? AND status = 'queued' AND archived_at IS NULL
+         AND scope_kind = ? AND scope_ref IS ? AND id != ?
+       ORDER BY queue_pos IS NULL, queue_pos, created_at LIMIT 1`,
+    )
+    .bind(userId, g.game_id, g.scope_kind, g.scope_ref, id)
+    .first();
+  const stillActive = await db
+    .prepare("SELECT 1 FROM goals WHERE user_id = ? AND game_id = ? AND status = 'active' AND archived_at IS NULL AND scope_kind = ? AND scope_ref IS ? AND id != ?")
+    .bind(userId, g.game_id, g.scope_kind, g.scope_ref, id)
+    .first();
+  const stmts = [
+    db
+      .prepare("UPDATE goals SET status = 'done', done_at = ?, check_interval_days = ?, check_ease = 2.5, check_due_at = ?, updated_at = ? WHERE id = ?")
+      .bind(now, FIRST_CHECK_DAYS, due, now, id),
+  ];
+  if (next && !stillActive) stmts.push(db.prepare("UPDATE goals SET status = 'active', updated_at = ? WHERE id = ?").bind(now, next.id));
+  await db.batch(stmts);
+  return next && !stillActive ? next.id : null;
+}
+
+async function clearDone(db, id) {
+  await db.prepare("UPDATE goals SET done_at = NULL, check_interval_days = NULL, check_ease = NULL, check_due_at = NULL WHERE id = ?").bind(id).run();
+}
+
+// Replay each done goal's spot checks. A check below target sends the goal
+// back: active if nothing else covers its scope, otherwise first in line.
+export async function rescheduleGoals(db, goalIds) {
+  const now = nowIso();
+  for (const id of new Set(goalIds)) {
+    const g = await db.prepare("SELECT * FROM goals WHERE id = ?").bind(id).first();
+    if (!g || g.status !== "done" || !g.done_at) continue;
+    const { results } = await db
+      .prepare("SELECT k.correct, k.total, m.played_at FROM goal_checks k JOIN matches m ON m.id = k.match_id WHERE k.goal_id = ?")
+      .bind(id)
+      .all();
+    const s = replayGoalChecks(g.done_at, results, g.target_pct);
+    if (!s.lapsed_at) {
+      await db
+        .prepare("UPDATE goals SET check_interval_days = ?, check_ease = ?, check_due_at = ?, updated_at = ? WHERE id = ?")
+        .bind(s.interval_days, s.ease, s.due_at, now, id)
+        .run();
+      continue;
+    }
+    const covered = await db
+      .prepare("SELECT 1 FROM goals WHERE user_id = ? AND game_id = ? AND status = 'active' AND archived_at IS NULL AND scope_kind = ? AND scope_ref IS ? AND id != ?")
+      .bind(g.user_id, g.game_id, g.scope_kind, g.scope_ref, id)
+      .first();
+    await db
+      .prepare(
+        `UPDATE goals SET status = ?, done_at = NULL, check_interval_days = NULL, check_ease = NULL, check_due_at = NULL, updated_at = ?,
+           queue_pos = CASE WHEN ? THEN (SELECT COALESCE(MIN(queue_pos), 1) - 1 FROM goals WHERE user_id = ? AND game_id = ?) ELSE queue_pos END
+         WHERE id = ?`,
+      )
+      .bind(covered ? "queued" : "active", now, covered ? 1 : 0, g.user_id, g.game_id, id)
+      .run();
+  }
+}
+
+// Does a goal's scope fit a match? Any hero always; a hero if played; a
+// group if a hero played is a full member (partial members never count, as
+// with pickGoal).
+export function goalFits(ref, g, m) {
+  if (g.scope_kind === "all") return true;
+  const played = m.heroes.map((h) => h.hero_id);
+  if (g.scope_kind === "hero") return played.includes(g.scope_ref);
+  return refMatches(ref, g.scope_ref, played, m.played_at, { full: true });
+}
+
+// The spot checks a review asks for: any this game already has, plus at
+// most one more, the most overdue done goal that fits the game, was done
+// before it was played, and was due by then. Goals carried in this game
+// are never spot-checked in it.
+export async function checksFor(db, ref, m) {
+  const [done, saved] = await db.batch([
+    db
+      .prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND status = 'done' AND archived_at IS NULL AND done_at IS NOT NULL ORDER BY check_due_at")
+      .bind(m.user_id, m.game_id),
+    db
+      .prepare("SELECT k.*, g.title, g.scope_kind, g.scope_ref, g.target_pct, g.success_text, g.failure_text, g.done_at FROM goal_checks k JOIN goals g ON g.id = k.goal_id WHERE k.match_id = ? ORDER BY k.created_at")
+      .bind(m.id),
+  ]);
+  const carried = new Set(m.heroes.map((h) => h.goal_id).filter(Boolean));
+  const out = saved.results.map((k) => ({ ...k, id: k.goal_id, saved: true }));
+  if (!out.length) {
+    const due = done.results.find((g) => !carried.has(g.id) && g.done_at < m.played_at && g.check_due_at <= m.played_at && goalFits(ref, g, m));
+    if (due) out.push({ ...due, saved: false });
+  }
+  return out;
+}
+
+// A goal's spot checks, newest first, for its page.
+export async function goalCheckHistory(db, goalId) {
+  const { results } = await db
+    .prepare(
+      `SELECT k.correct, k.total, m.id AS match_id, m.played_at, m.map_id FROM goal_checks k JOIN matches m ON m.id = k.match_id
+       WHERE k.goal_id = ? ORDER BY m.played_at DESC`,
+    )
+    .bind(goalId)
+    .all();
+  return results;
 }

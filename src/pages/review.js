@@ -6,7 +6,8 @@ import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime } from "../lib/time.js";
 import { GRADES } from "../data/cues.js";
-import { goalsForPicking } from "../data/goals.js";
+import { checksFor, goalsForPicking } from "../data/goals.js";
+import { goalScopeCell } from "./goal-bits.js";
 import { listPatches, newerGames, replayState } from "../data/patches.js";
 import { replayLine } from "./patches.js";
 import { queueLine } from "./games.js";
@@ -124,15 +125,16 @@ const isNarrow = (r, grade, partial = false) => {
   return shown >= NARROW.min && (r?.cameUp ?? 0) / shown <= NARROW.rate;
 };
 
-function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null, justSaved = false, values = null, hints = { notes: {}, rates: {} } }) {
+function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], notice = null, justSaved = false, values = null, hints = { notes: {}, rates: {} } }) {
   const tz = ctx.user.tz;
   const current = values?.grades ?? Object.fromEntries(m.grades.map((g) => [g.cue_id, g.grade]));
   const has = m.lessons.length > 0;
   // "Nothing new this game": only offered before any lesson is saved, and
   // only ticked when the player ticked it.
   const noLesson = !has && (values ? values.noLesson : !!m.no_lesson);
-  const missing = reviewGaps(m, surfaced, current, has || noLesson);
-  const done = { goals: !missing.some((x) => x.startsWith("goal")), cues: !missing.some((x) => x.includes("ungraded")), lesson: has || noLesson };
+  const checkVals = checks.map((k) => values?.checks?.[k.id] ?? { correct: k.saved ? k.correct : 0, total: k.saved ? k.total : 0, none: k.saved && !k.total, answered: k.saved });
+  const missing = reviewGaps(m, surfaced, current, has || noLesson, checkVals);
+  const done = { goals: !missing.some((x) => x.startsWith("goal") || x === "the spot check"), cues: !missing.some((x) => x.includes("ungraded")), lesson: has || noLesson };
   const allies = m.others.filter((o) => o.side === "ally").map((o) => o.hero_id);
   const enemies = m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id);
   // Allies and enemies as faces, named on hover.
@@ -165,6 +167,23 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
     <input class="field" name="note_${h.id}" value="${note}" placeholder="What made the misses misses?" aria-label="Note on this goal" data-note>
   </details>
   ${g && splitHints(ref, m, h, note, hints.notes[g.id], tz)}
+</div>`;
+  });
+
+  // A2. spot checks: a done goal, counted without having been carried in.
+  // The player wasn't told before the game, which is the point.
+  const checkRows = checks.map((k, i) => {
+    const v = checkVals[i];
+    return html`<div class="goal-row check-row" data-goal-row data-check-row>
+  <span class="gr-hero">${goalScopeCell(ref, k)}</span>
+  <div class="what">
+    <span class="gr-title">${k.title}</span>
+    ${k.success_text && html`<span class="small"><span class="ok-t">success</span> ${k.success_text}</span>`}
+    ${k.failure_text && html`<span class="small"><span class="fail-t">failure</span> ${k.failure_text}</span>`}
+    <label class="small check"><input type="checkbox" name="ck_none_${k.id}" value="1"${v.none ? raw(" checked") : ""} data-check-none> Didn't come up</label>
+  </div>
+  <div class="counts">${tally}<input type="number" min="0" name="ck_c_${k.id}" value="${v.correct}" inputmode="numeric" aria-label="Correct" data-c><span class="faint">/</span><input type="number" min="0" name="ck_t_${k.id}" value="${v.total}" inputmode="numeric" aria-label="Total" data-t><button type="button" class="linkish tally-undo" data-tally="undo" hidden>undo</button></div>
+  <span class="ratio" data-ratio>${v.total ? `${Math.round((100 * v.correct) / v.total)}%` : "—"}</span>
 </div>`;
   });
 
@@ -264,6 +283,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   ${notice && html`<div class="notice">${notice}</div>`}
   ${m.tilt && html`<div class="dashed"><span style="font-weight:600;color:var(--accent)">Tilt game</span><span class="small">${m.tilt}</span><span class="tiny muted">Flagged automatically from your check-ins. Only shown here.</span></div>`}
   ${panel("Goals", null, html`<div class="rv-rows">${goalRows}</div>`)}
+  ${checkRows.length ? panel("Spot check", "a goal you've marked done", html`<p class="small muted rv-note">You didn't carry this one into the game. Count it anyway: holding the target without thinking about it is how you know it stuck.</p><div class="rv-rows">${checkRows}</div>`) : ""}
   ${panel("Cues that came up", null, cueRows.length ? html`<div class="rv-rows">${cueRows}</div>` : ctx.user.first_loop_at ? html`<span class="small muted">No cues match this game's heroes, map, allies or enemies yet.</span>` : html`<span class="small muted">None yet, which is expected. The lesson below becomes your first cue, and later reviews ask you to grade it whenever its situation shows up.</span>`)}
   ${panel("Lessons", "a new or sharpened cue, or a goal", lessonBody, "lessons")}
   <div class="finish">
@@ -318,11 +338,12 @@ export async function form(ctx) {
   m.tilt = await tiltLine(ctx, m);
   const { surfaced, rows } = await cuesFor(ctx, ref, m);
   const goals = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);
+  const checks = await checksFor(ctx.db, ref, m);
   const sp = ctx.url.searchParams;
   const justSaved = sp.has("lesson");
   const owed = Number(sp.get("owed")) || 0;
   const notice = owed > 0 ? `The sharpened If fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} that cue a grade.` : sp.has("saved") ? "Saved. Not marked reviewed yet." : sp.has("edited") ? "Game updated." : null;
-  return render(ctx, { ref, m, surfaced, cues: rows, goals, notice, justSaved, hints: await hintData(ctx, m, rows) });
+  return render(ctx, { ref, m, surfaced, cues: rows, goals, checks, notice, justSaved, hints: await hintData(ctx, m, rows) });
 }
 
 const lc = (s) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -352,6 +373,22 @@ export async function save(ctx) {
     goals.push({ match_hero_id: h.id, goal_id, correct: correct ?? 0, total, note });
     h.goal_id = goal_id;
     h.total = total;
+  }
+
+  // A2. spot checks
+  const checks = await checksFor(ctx.db, ref, m);
+  values.checks = {};
+  const checkSave = [];
+  for (const k of checks) {
+    const none = f.get(`ck_none_${k.id}`) === "1";
+    let correct = int(f.get(`ck_c_${k.id}`) ?? "");
+    let total = int(f.get(`ck_t_${k.id}`) ?? "");
+    if (Number.isNaN(correct) || Number.isNaN(total)) errors.push(`${k.title}: counts are whole numbers.`);
+    else if ((correct ?? 0) > (total ?? 0)) errors.push(`${k.title}: correct can't be more than total.`);
+    if (none) { correct = 0; total = 0; }
+    const answered = none || total > 0;
+    values.checks[k.id] = { correct: correct ?? 0, total: total ?? 0, none, answered };
+    checkSave.push({ goal_id: k.id, correct: correct ?? 0, total: total ?? 0, answered });
   }
 
   // B. grades
@@ -419,14 +456,14 @@ export async function save(ctx) {
   if (f.get("action") === "lesson" && lesson.kind === "keep" && !errors.length) errors.push(mode === "sharpen" ? "Pick a cue to sharpen and write the sharper then." : "Write the lesson's then first.");
   if (errors.length) {
     m.tilt = await tiltLine(ctx, m);
-    return render(ctx, { ref, m, surfaced, cues: rows, goals: goalsList, errors: [...new Set(errors)], values, hints: await hintData(ctx, m, rows) });
+    return render(ctx, { ref, m, surfaced, cues: rows, goals: goalsList, checks, errors: [...new Set(errors)], values, hints: await hintData(ctx, m, rows) });
   }
   const hasLesson = lesson.kind !== "keep" || m.lessons.length > 0;
   // A lesson, typed or saved, wins over "Nothing new this game".
   const noLesson = !hasLesson && values.noLesson;
-  const missing = reviewGaps(m, surfaced, grades, hasLesson || noLesson);
+  const missing = reviewGaps(m, surfaced, grades, hasLesson || noLesson, checkSave);
   const finish = f.get("action") === "finish";
-  await saveReview(ctx.db, { m, replay_code: values.replay || null, goals, grades, lesson, noLesson, reviewed: finish && !missing.length ? true : finish ? false : !!m.reviewed_at && !missing.length });
+  await saveReview(ctx.db, { m, replay_code: values.replay || null, goals, grades, lesson, noLesson, checks: checkSave, reviewed: finish && !missing.length ? true : finish ? false : !!m.reviewed_at && !missing.length });
   // A sharpened If that reaches games it didn't before: the ones whose
   // replay can still be watched now owe the cue a grade.
   let owed = 0;
