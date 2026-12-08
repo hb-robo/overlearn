@@ -197,25 +197,20 @@ export function timeToAutomatic(ladder) {
 
 // ---- Cues to look at ----
 
-// Cues that need a decision, not more games: three kinds, most urgent first.
+// Cues that need a decision, not more games: two kinds, most urgent first.
+// Only the games where a cue came up count: a cue tests the player when its
+// context happens, so a cue whose context didn't happen isn't behind.
 //   slipped: learned, then a Missed in the period put it back to learning
 //     (and it hasn't been learned again). Notes a patch released in the
 //     SLIP_PATCH_DAYS before the slip: a balance change can move a cue.
-//   stuck: learning for STUCK_DAYS+ days or STUCK_GAMES+ graded games, with
-//     no Automatic in its last STUCK_RECENT grades.
-//   rare: its own hero (every game if it has none) was played RARE_GAMES+
-//     times in the period since the cue was made, and the cue came up in at
-//     most RARE_SHARE of them. The context may be too narrow to practise.
-// ladder: cueLadder rows; grades: every grade (for slips); matches: the
-// period's games; heroesOf: match id -> hero ids; fits: refMatches(ref, ...).
-export const STUCK_DAYS = 14;
-export const STUCK_GAMES = 20;
+//   stuck: learning, came up STUCK_SEEN+ times, and no Automatic in the
+//     last STUCK_RECENT times it came up.
+// ladder: cueLadder rows; grades: every grade (for slips).
+export const STUCK_SEEN = 10;
 export const STUCK_RECENT = 5;
-export const RARE_GAMES = 10;
-export const RARE_SHARE = 0.15;
 export const SLIP_PATCH_DAYS = 7;
 const DAY_MS = 86400000;
-export function cueFlags(ladder, grades, { since = "", matches = [], heroesOf = new Map(), fits = () => true, patches = [], nowMs = Date.now() } = {}) {
+export function cueFlags(ladder, grades, { since = "", patches = [] } = {}) {
   const per = byCue(grades);
   const out = [];
   for (const r of ladder) {
@@ -240,23 +235,11 @@ export function cueFlags(ladder, grades, { since = "", matches = [], heroesOf = 
       out.push({ kind: "slipped", row: r, at: slip.at, learnedAt: slip.learnedAt, patch: patch ?? null });
       continue;
     }
-    // Stuck.
-    const first = seen[0]?.played_at;
-    const days = first ? Math.floor((nowMs - Date.parse(first)) / DAY_MS) : 0;
+    // Stuck: judged only on the times it came up.
     const recent = seen.slice(-STUCK_RECENT);
-    if (seen.length >= MIN_GAMES && (days >= STUCK_DAYS || seen.length >= STUCK_GAMES) && recent.length === STUCK_RECENT && !recent.some((g) => g.grade === "automatic")) {
-      out.push({ kind: "stuck", row: r, days, games: seen.length });
-      continue;
-    }
-    // Rarely comes up: games on its own hero in the period, since it was made.
-    const on = matches.filter((m) => m.played_at >= c.created_at && (!c.me_ref || fits(c.me_ref, heroesOf.get(m.id) ?? [], m.played_at)));
-    if (on.length >= RARE_GAMES) {
-      const ids = new Set(on.map((m) => m.id));
-      const came = new Set(seen.filter((g) => ids.has(g.match_id)).map((g) => g.match_id)).size;
-      if (came / on.length <= RARE_SHARE) out.push({ kind: "rare", row: r, came, of: on.length });
-    }
+    if (seen.length >= STUCK_SEEN && !recent.some((g) => g.grade === "automatic")) out.push({ kind: "stuck", row: r, seen: seen.length });
   }
-  const order = { slipped: 0, stuck: 1, rare: 2 };
+  const order = { slipped: 0, stuck: 1 };
   return out.sort((a, b) => order[a.kind] - order[b.kind]);
 }
 

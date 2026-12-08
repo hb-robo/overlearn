@@ -126,32 +126,29 @@ test("progress tab: signed in shows growth sections; signed out goes to the exam
 
 const G = (cue_id, grade, d, match_id = `m${d}`) => ({ cue_id, grade, played_at: day(d), graded_at: day(d), match_id });
 
-test("cues to look at: slipped (with a recent patch), stuck, rarely comes up", () => {
-  const NOW = Date.parse(day(30));
+test("cues to look at: slipped (with a recent patch) and stuck, judged only where the cue came up", () => {
   const cues = [
     { id: "slip", state: "learning", created_at: day(1) },
     { id: "stuck", state: "learning", created_at: day(1) },
-    { id: "rare", state: "learning", created_at: day(1), me_ref: "ana" },
-    { id: "fine", state: "learning", created_at: day(1), me_ref: "ana" },
+    { id: "rare", state: "learning", created_at: day(1) },
+    { id: "fine", state: "learning", created_at: day(1) },
     { id: "done", state: "learned", created_at: day(1) },
   ];
   const grades = [
     G("slip", "automatic", 2), G("slip", "automatic", 3), G("slip", "automatic", 4), G("slip", "missed", 20),
-    ...[2, 3, 4, 5, 6, 7].map((d) => G("stuck", d % 2 ? "late" : "applied", d)),
-    G("rare", "applied", 2), ...[3, 4, 5].map((d) => G("rare", "not_seen", d)),
+    ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((d) => G("stuck", d % 2 ? "late" : "applied", d)),
+    // Its context rarely happens: Didn't come up never counts against it.
+    G("rare", "applied", 2), ...[3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map((d) => G("rare", "not_seen", d)),
     ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((d) => G("fine", d === 10 ? "automatic" : "applied", d)),
     ...[2, 3, 4].map((d) => G("done", "automatic", d)),
   ];
-  const matches = Array.from({ length: 12 }, (_, i) => ({ id: `m${i + 2}`, played_at: day(i + 2) }));
-  const heroesOf = new Map(matches.map((m) => [m.id, ["ana"]]));
-  const fits = (s, ids) => ids.includes(s);
-  const flags = cueFlags(cueLadder(cues, grades), grades, { since: day(1), matches, heroesOf, fits, patches: [{ released_at: day(18) }], nowMs: NOW });
-  assert.deepEqual(flags.map((f) => [f.kind, f.row.cue.id]), [["slipped", "slip"], ["stuck", "stuck"], ["rare", "rare"]]);
+  const flags = cueFlags(cueLadder(cues, grades), grades, { since: day(1), patches: [{ released_at: day(18) }] });
+  assert.deepEqual(flags.map((f) => [f.kind, f.row.cue.id]), [["slipped", "slip"], ["stuck", "stuck"]]);
   assert.equal(flags[0].learnedAt, day(4));
   assert.equal(flags[0].patch.released_at, day(18));
-  assert.deepEqual([flags[2].came, flags[2].of], [1, 12]);
+  assert.equal(flags[1].seen, 10);
   // A slip before the period isn't news.
-  assert.ok(!cueFlags(cueLadder(cues, grades), grades, { since: day(21), nowMs: NOW }).some((f) => f.kind === "slipped"));
+  assert.ok(!cueFlags(cueLadder(cues, grades), grades, { since: day(21) }).some((f) => f.kind === "slipped"));
 });
 
 test("where cues slip: Missed + Late share by map, enemy and own hero, 5+ games only", () => {
