@@ -5,6 +5,7 @@ import { html, raw } from "../lib/html.js";
 import { ROLE_ICONS } from "../icons.js";
 import { mapImage, page, partTag, portrait } from "./layout.js";
 import { refImage } from "../data/ref-media.js";
+import { emblemTiers } from "../data/accounts.js";
 
 const TABS = [
   ["/reference/heroes", "Heroes"],
@@ -86,6 +87,20 @@ export async function modes(ctx) {
     <table><tbody>${ref.formats.map((f) => html`<tr><td>${f.name}</td></tr>`)}</tbody></table></section>
 </div>`;
   return shell(ctx, "Modes and formats", body);
+}
+
+// /media/ranks/<tier>: the emblem saved for a tier (src/data/accounts.js),
+// fetched from the stored URL only.
+export async function rankEmblem(ctx) {
+  const tier = ctx.url.pathname.split("/")[3];
+  const row = (await emblemTiers(ctx.db, ctx.game.id)).find((r) => r.division === tier);
+  let res = null;
+  try {
+    if (row) res = await (ctx.env.FETCH ?? fetch)(row.icon_url, { cf: { cacheEverything: true, cacheTtl: 7 * 86400 }, signal: AbortSignal.timeout(8000) });
+  } catch {}
+  const type = res?.headers.get("content-type") ?? "";
+  if (!res?.ok || !type.startsWith("image/")) return new Response("Not found", { status: 404, headers: { "cache-control": "public, max-age=3600" } });
+  return new Response(res.body, { headers: { "content-type": type, "cache-control": "public, max-age=86400, stale-while-revalidate=604800", "x-content-type-options": "nosniff" } });
 }
 
 // /media/heroes/<slug>, /media/maps/<slug>, /media/roles/<role>: see src/data/ref-media.js.

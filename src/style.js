@@ -581,6 +581,8 @@ html:not(.js) .jsonly { display: none !important; }
 .coachline .sep { width: 1px; height: 14px; background: currentColor; opacity: .35; }
 .coachline .cl-ranks { display: inline-flex; align-items: center; gap: 6px; }
 .coachline .tier { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--bg); }
+.coachline .tier img { width: 20px; height: 20px; object-fit: contain; }
+.coachline .tier.real { background: transparent; width: 24px; height: 24px; }
 .coachline .tier svg { width: 14px; height: 14px; }
 .coachline .cl-roles { display: inline-flex; gap: 6px; }
 .coachline .role .ri { width: 15px; height: 15px; color: inherit; }
