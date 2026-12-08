@@ -37,9 +37,10 @@ const median = (xs) => {
 // Everything the tab needs for one player and game, all time; the page
 // narrows it to a period and a hero or group with narrow().
 export async function loadProgress(db, userId, gameId) {
-  const [matches, heroes, grades, cues, goals, results, ranks] = await db.batch([
-    db.prepare("SELECT id, played_at, reviewed_at, competitive FROM matches WHERE user_id = ? AND game_id = ? ORDER BY played_at").bind(userId, gameId),
+  const [matches, heroes, enemies, grades, cues, goals, results, ranks] = await db.batch([
+    db.prepare("SELECT id, played_at, reviewed_at, competitive, map_id FROM matches WHERE user_id = ? AND game_id = ? ORDER BY played_at").bind(userId, gameId),
     db.prepare("SELECT mh.match_id, mh.hero_id FROM match_heroes mh JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ? AND m.game_id = ?").bind(userId, gameId),
+    db.prepare("SELECT o.match_id, o.hero_id FROM match_others o JOIN matches m ON m.id = o.match_id WHERE m.user_id = ? AND m.game_id = ? AND o.side = 'enemy'").bind(userId, gameId),
     db
       .prepare(
         `SELECT g.cue_id, g.grade, g.graded_at, g.match_id, m.played_at FROM cue_grades g
@@ -60,7 +61,7 @@ export async function loadProgress(db, userId, gameId) {
     db.prepare("SELECT queue, rank_tier, rank_division, taken_at FROM rank_snapshots WHERE user_id = ? AND game_id = ? ORDER BY taken_at").bind(userId, gameId),
   ]);
   return {
-    matches: matches.results, heroes: heroes.results, grades: grades.results, cues: cues.results,
+    matches: matches.results, heroes: heroes.results, enemies: enemies.results, grades: grades.results, cues: cues.results,
     goals: goals.results, results: results.results, ranks: ranks.results,
   };
 }
@@ -84,6 +85,7 @@ export function narrow(data, { scope = "", period = "20", fits, nowMs = Date.now
   const shownGrades = scope ? data.grades.filter((g) => keep.has(g.match_id)) : data.grades;
   return {
     since,
+    heroesOf,
     matches: matches.filter((m) => m.played_at >= since),
     shownGrades,
     results,
@@ -191,6 +193,153 @@ export function timeToAutomatic(ladder) {
     return { kind, label, cues: rs.length, games: median(rs.map((r) => r.gamesToLearn)), days: median(rs.map((r) => r.daysToLearn)) };
   }).filter((r) => r.cues);
   return { learned: learned.length, rows, all: { games: median(learned.map((r) => r.gamesToLearn)), days: median(learned.map((r) => r.daysToLearn)) } };
+}
+
+// ---- Cues to look at ----
+
+// Cues that need a decision, not more games: three kinds, most urgent first.
+//   slipped: learned, then a Missed in the period put it back to learning
+//     (and it hasn't been learned again). Notes a patch released in the
+//     SLIP_PATCH_DAYS before the slip: a balance change can move a cue.
+//   stuck: learning for STUCK_DAYS+ days or STUCK_GAMES+ graded games, with
+//     no Automatic in its last STUCK_RECENT grades.
+//   rare: its own hero (every game if it has none) was played RARE_GAMES+
+//     times in the period since the cue was made, and the cue came up in at
+//     most RARE_SHARE of them. The context may be too narrow to practise.
+// ladder: cueLadder rows; grades: every grade (for slips); matches: the
+// period's games; heroesOf: match id -> hero ids; fits: refMatches(ref, ...).
+export const STUCK_DAYS = 14;
+export const STUCK_GAMES = 20;
+export const STUCK_RECENT = 5;
+export const RARE_GAMES = 10;
+export const RARE_SHARE = 0.15;
+export const SLIP_PATCH_DAYS = 7;
+const DAY_MS = 86400000;
+export function cueFlags(ladder, grades, { since = "", matches = [], heroesOf = new Map(), fits = () => true, patches = [], nowMs = Date.now() } = {}) {
+  const per = byCue(grades);
+  const out = [];
+  for (const r of ladder) {
+    const c = r.cue;
+    if (c.state === "learned") continue;
+    const gs = per.get(c.id) ?? [];
+    const seen = gs.filter((g) => SEEN.includes(g.grade));
+    // Slipped: the last learned -> learning step, if it fell in the period.
+    let wasLearned = null;
+    let slip = null;
+    let prev = "learning";
+    for (let i = 0; i < gs.length; i++) {
+      const st = replaySchedule(gs.slice(0, i + 1)).state;
+      if (st === "learned" && prev !== "learned") wasLearned = gs[i].played_at;
+      if (prev === "learned" && st !== "learned") slip = { at: gs[i].played_at, learnedAt: wasLearned };
+      prev = st;
+    }
+    if (slip && slip.at >= since) {
+      const patch = patches
+        .filter((p) => p.released_at <= slip.at && Date.parse(slip.at) - Date.parse(p.released_at) <= SLIP_PATCH_DAYS * DAY_MS)
+        .sort((a, b) => (a.released_at < b.released_at ? 1 : -1))[0];
+      out.push({ kind: "slipped", row: r, at: slip.at, learnedAt: slip.learnedAt, patch: patch ?? null });
+      continue;
+    }
+    // Stuck.
+    const first = seen[0]?.played_at;
+    const days = first ? Math.floor((nowMs - Date.parse(first)) / DAY_MS) : 0;
+    const recent = seen.slice(-STUCK_RECENT);
+    if (seen.length >= MIN_GAMES && (days >= STUCK_DAYS || seen.length >= STUCK_GAMES) && recent.length === STUCK_RECENT && !recent.some((g) => g.grade === "automatic")) {
+      out.push({ kind: "stuck", row: r, days, games: seen.length });
+      continue;
+    }
+    // Rarely comes up: games on its own hero in the period, since it was made.
+    const on = matches.filter((m) => m.played_at >= c.created_at && (!c.me_ref || fits(c.me_ref, heroesOf.get(m.id) ?? [], m.played_at)));
+    if (on.length >= RARE_GAMES) {
+      const ids = new Set(on.map((m) => m.id));
+      const came = new Set(seen.filter((g) => ids.has(g.match_id)).map((g) => g.match_id)).size;
+      if (came / on.length <= RARE_SHARE) out.push({ kind: "rare", row: r, came, of: on.length });
+    }
+  }
+  const order = { slipped: 0, stuck: 1, rare: 2 };
+  return out.sort((a, b) => order[a.kind] - order[b.kind]);
+}
+
+// ---- Where cues slip ----
+
+// Cue grades in the period split by the game's context: the map, each enemy
+// hero, and the player's own hero. slip = share of Missed + Late. Only
+// contexts with MIN_GAMES graded games are kept, worst first, so one bad
+// game can't top the list. overall: the same share across every grade.
+export function slipContexts(grades, matches, { heroesOf = new Map(), enemiesOf = new Map(), top = 3 } = {}) {
+  const byMatch = new Map(matches.map((m) => [m.id, m]));
+  const seen = grades.filter((g) => byMatch.has(g.match_id) && SEEN.includes(g.grade));
+  const tally = (keysOf) => {
+    const t = new Map();
+    for (const g of seen) {
+      for (const k of keysOf(byMatch.get(g.match_id))) {
+        if (!k) continue;
+        if (!t.has(k)) t.set(k, { ref: k, games: new Set(), missed: 0, late: 0, applied: 0, automatic: 0 });
+        const b = t.get(k);
+        b.games.add(g.match_id);
+        b[g.grade] += 1;
+      }
+    }
+    return [...t.values()]
+      .map((b) => ({ ...b, games: b.games.size, n: b.missed + b.late + b.applied + b.automatic }))
+      .map((b) => ({ ...b, slip: (b.missed + b.late) / b.n }))
+      .filter((b) => b.games >= MIN_GAMES)
+      .sort((a, b) => b.slip - a.slip || b.games - a.games);
+  };
+  const all = seen.reduce((a, g) => a + (g.grade === "missed" || g.grade === "late"), 0);
+  const groups = {
+    map: tally((m) => [m.map_id]),
+    vs: tally((m) => enemiesOf.get(m.id) ?? []),
+    me: tally((m) => heroesOf.get(m.id) ?? []),
+  };
+  return {
+    grades: seen.length,
+    games: new Set(seen.map((g) => g.match_id)).size,
+    overall: seen.length ? all / seen.length : null,
+    map: groups.map.slice(0, top),
+    vs: groups.vs.slice(0, top),
+    me: groups.me.slice(0, top),
+  };
+}
+
+// ---- Game of the session ----
+
+// Games within SESSION_GAP_MIN of the one before are one sitting. For each
+// place in a sitting (1st, 2nd, ... SESSION_LAST+), the cue grade mix and
+// how many goal counts reached target. Process only: no results, no mood.
+export const SESSION_GAP_MIN = 90;
+export const SESSION_LAST = 5;
+export function sessionCurve(matches, grades, results, goals) {
+  const sorted = [...matches].sort((a, b) => (a.played_at < b.played_at ? -1 : 1));
+  const place = new Map();
+  let n = 0;
+  let prev = null;
+  for (const m of sorted) {
+    const t = Date.parse(m.played_at);
+    n = prev != null && t - prev <= SESSION_GAP_MIN * 60000 ? n + 1 : 1;
+    prev = t;
+    place.set(m.id, Math.min(n, SESSION_LAST));
+  }
+  const target = new Map(goals.map((g) => [g.id, g.target_pct]));
+  const rows = Array.from({ length: SESSION_LAST }, (_, i) => ({ place: i + 1, games: new Set(), missed: 0, late: 0, applied: 0, automatic: 0, goalGames: 0, atTarget: 0 }));
+  for (const g of grades) {
+    const p = place.get(g.match_id);
+    if (!p || !SEEN.includes(g.grade)) continue;
+    rows[p - 1][g.grade] += 1;
+    rows[p - 1].games.add(g.match_id);
+  }
+  for (const r of results) {
+    const p = place.get(r.match_id);
+    if (!p || !target.has(r.goal_id) || !r.total) continue;
+    rows[p - 1].goalGames += 1;
+    if ((100 * r.correct) / r.total >= target.get(r.goal_id)) rows[p - 1].atTarget += 1;
+  }
+  const counted = new Map();
+  for (const p of place.values()) counted.set(p, (counted.get(p) ?? 0) + 1);
+  return rows.map((r) => {
+    const graded = r.missed + r.late + r.applied + r.automatic;
+    return { ...r, games: counted.get(r.place) ?? 0, gradedGames: r.games.size, n: graded, good: graded ? (r.applied + r.automatic) / graded : null };
+  });
 }
 
 // ---- Goals ----

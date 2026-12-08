@@ -1,18 +1,21 @@
-// The Progress tab of the profile: growth in the practice itself. Cues
-// first (the method's core), then goals, the review habit, and rank last
-// as a faint backdrop. Ground rules in src/data/progress.js.
+// The Progress tab of the profile: what holds across cues and goals, not
+// another list of them (the Cues and Goals tabs show each one's grades,
+// Automatic days, trend and pace). A headline, the grade trend, cues that
+// need a decision, where cues slip, the game of the sitting, how fast cues
+// stick, the review habit, and rank last as a faint backdrop. Ground rules
+// in src/data/progress.js.
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { fmtDate } from "../lib/time.js";
 import { listPatches, replayState } from "../data/patches.js";
 import {
-  GOAL_DAYS, GOAL_WINDOW, MIN_GAMES, MIN_LEARNED, PERIODS,
-  cueLadder, goalProgress, gradeMix, loadProgress, narrow, rankSeries, reviewHabit, timeToAutomatic,
+  MIN_GAMES, MIN_LEARNED, PERIODS, SESSION_GAP_MIN, SESSION_LAST,
+  cueFlags, cueLadder, goalProgress, gradeMix, isCompleted, loadProgress, narrow, rankSeries, reviewHabit, sessionCurve, slipContexts, timeToAutomatic,
 } from "../data/progress.js";
 import { LEARNED_STREAK } from "../data/schedule.js";
-import { cueLine, isScopeRef, scopeSelectOptions, streakDots } from "./cue-bits.js";
+import { cueLine, gradeBar, isScopeRef, scopeSelectOptions } from "./cue-bits.js";
 import { refMatches } from "../data/ref.js";
-import { goalPaceTable } from "./goal-bits.js";
+import { mapThumb, slotFace, tok } from "./layout.js";
 
 const GRADES = [["automatic", "Automatic"], ["applied", "Applied"], ["late", "Late"], ["missed", "Missed"]];
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -36,6 +39,17 @@ export async function section(ctx) {
   const tta = timeToAutomatic(ladder);
   const goals = goalProgress(data.goals, data.results, tz);
   const habit = reviewHabit(data.matches, (m) => replayState(ctx.game, patches, m));
+  const fits = (s, heroIds, at) => refMatches(ref, s, heroIds, at);
+  const flags = cueFlags(ladder, all.grades, { since, matches: data.matches, heroesOf: data.heroesOf, fits, patches });
+  const enemiesOf = new Map();
+  for (const e of all.enemies) {
+    if (!enemiesOf.has(e.match_id)) enemiesOf.set(e.match_id, []);
+    enemiesOf.get(e.match_id).push(e.hero_id);
+  }
+  const slips = slipContexts(data.shownGrades, data.matches, { heroesOf: data.heroesOf, enemiesOf });
+  const sitting = sessionCurve(data.matches, data.shownGrades, data.results, data.goals);
+  const goalsDone = goals.filter(isCompleted).length;
+  const goalsPace = goals.filter((g) => !isCompleted(g) && (g.pace.state === "pace" || g.pace.state === "days")).length;
   // Rank is per role queue: shown unnarrowed, or for the matching role.
   const group = scope && ref.groups.find((g) => g.id === scope);
   const queues = !scope ? null : group?.kind === "role" ? [group.name.toLowerCase()] : [];
@@ -60,25 +74,38 @@ export async function section(ctx) {
 <label><span class="vh">Hero or group</span><select name="h" data-autosubmit>${scopeSelectOptions(ref, "All heroes", scope)}</select></label><noscript><button>Show</button></noscript></form>
 <span class="small faint">${plural(data.matches.length, "game")}${scopeName ? ` on ${scopeName}` : ""} in ${periodName}</span></div>
 
-<section class="pgroup" aria-labelledby="pg-cues">
-<h2 id="pg-cues">Cues <span class="aside">Learned = Automatic on ${LEARNED_STREAK} separate days</span></h2>
+<section class="pgroup" aria-labelledby="pg-head">
+<h2 id="pg-head" class="vh">In ${periodName}</h2>
 <div class="pstats">
-  ${stat(learnedNow, "learned now", plural(ladder.length, "cue") + " in practice")}
-  ${period === "all" ? "" : stat(learnedHere, `learned in ${periodName}`)}
-  ${stat(mix.games >= MIN_GAMES ? `${pctOf(auto, seen)}%` : "–", "of grades Automatic", mix.games >= MIN_GAMES ? `${plural(seen, "grade")} over ${plural(mix.games, "game")}` : `needs ${MIN_GAMES} graded games`)}
+  ${stat(period === "all" ? learnedNow : learnedHere, period === "all" ? "cues learned" : `cues learned in ${periodName}`, html`${period === "all" ? "" : `${learnedNow} learned now · `}${plural(ladder.length, "cue")} in practice · <a href="/profile/cues">Cues</a>`)}
+  ${stat(mix.games >= MIN_GAMES ? `${pctOf(auto, seen)}%` : "–", "of cue grades Automatic", mix.games >= MIN_GAMES ? `${plural(seen, "grade")} over ${plural(mix.games, "game")}` : `needs ${MIN_GAMES} graded games`)}
+  ${stat(goals.length ? `${goalsDone}/${goals.length}` : "–", "active goals completed", goals.length ? html`${goalsPace} more on pace · <a href="/profile/goals">Goals</a>` : scope ? `none with counts on ${scopeName}` : html`<a href="/profile/goals">Add a goal</a>`)}
 </div>
-${mix.games >= MIN_GAMES ? mixChart(mix, tz) : few(`Grade mix shows once ${MIN_GAMES} games in this view have cue grades (${mix.games} so far).`)}
-${ladderTable(ref, ladder, since, tz)}
+</section>
+
+<section class="pgroup" aria-labelledby="pg-mix">
+<h2 id="pg-mix">Cue grades over time <span class="aside">Every cue that came up, by group of games. Learned = Automatic on ${LEARNED_STREAK} separate days.</span></h2>
+${mix.games >= MIN_GAMES ? mixChart(mix, tz, patches) : few(`Shows once ${MIN_GAMES} games in this view have cue grades (${mix.games} so far).`)}
+</section>
+
+<section class="pgroup" aria-labelledby="pg-flags">
+<h2 id="pg-flags">Cues to look at <span class="aside">Ones more games won't fix on their own</span></h2>
+${flags.length ? flagTable(ref, flags, tz) : few("Nothing stuck, slipped or rarely coming up in this view.")}
+</section>
+
+<section class="pgroup" aria-labelledby="pg-slip">
+<h2 id="pg-slip">Where cues slip <span class="aside">Share of cue grades Missed or Late, in contexts with ${MIN_GAMES}+ graded games${slips.overall != null ? html`. All games: <span class="num">${Math.round(100 * slips.overall)}%</span>` : ""}</span></h2>
+${slips.games >= MIN_GAMES && (slips.map.length || slips.vs.length || slips.me.length) ? slipColumns(ref, slips) : few(`Shows once this view has ${MIN_GAMES} graded games in one map, matchup or hero (${slips.games} graded games so far).`)}
+</section>
+
+<section class="pgroup" aria-labelledby="pg-sit">
+<h2 id="pg-sit">By game of the sitting <span class="aside">Games within ${SESSION_GAP_MIN} min of the one before are one sitting</span></h2>
+${sitting.filter((r) => r.games >= MIN_GAMES).length >= 2 ? sittingTable(sitting) : few(`Shows once two places in a sitting each have ${MIN_GAMES} games.`)}
 </section>
 
 <section class="pgroup" aria-labelledby="pg-tta">
 <h2 id="pg-tta">Time to automatic <span class="aside">All time, from a cue's first day to learned</span></h2>
 ${tta.learned >= MIN_LEARNED ? ttaTable(tta) : few(`Shows once ${MIN_LEARNED} cues are learned (${tta.learned} so far).`)}
-</section>
-
-<section class="pgroup" aria-labelledby="pg-goals">
-<h2 id="pg-goals">Goals <span class="aside">Completed = last ${GOAL_WINDOW} counted games at target, over ${GOAL_DAYS}+ play days</span></h2>
-${goals.length ? goalPaceTable(ref, goals, { tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS } }) : few(scope ? `No active goal has counts on ${scopeName}.` : html`No active goals. <a href="/profile/goals">Goals</a>`)}
 </section>
 
 <section class="pgroup" aria-labelledby="pg-review">
@@ -105,8 +132,9 @@ function fmtLag(days) {
 
 // Grade mix: one 100% column per group of games, Automatic at the
 // baseline so growth reads as green rising. Legend above; the same numbers
-// as a table under it.
-function mixChart(mix, tz) {
+// as a table under it. A dashed line before the first group played after
+// each patch, since a balance change can move cues.
+function mixChart(mix, tz, patches = []) {
   const W = 640, H = 130, padB = 20, gap = 8;
   const n = mix.groups.length;
   const bw = (W - gap * (n - 1)) / n;
@@ -121,10 +149,18 @@ function mixChart(mix, tz) {
     return html`<g><title>${range(g, tz)}: ${plural(g.games, "game")}, ${plural(g.n, "grade")}</title>${segs}</g>`;
   });
   const first = mix.groups[0], last = mix.groups.at(-1);
+  const marks = patches
+    .filter((p) => p.released_at > first.from && p.released_at <= last.to)
+    .map((p) => ({ p, i: mix.groups.findIndex((g) => g.from >= p.released_at) }))
+    .filter(({ i }) => i > 0);
   return html`<figure class="mix">
-<div class="glegend">${[...GRADES].reverse().map(([k, l]) => html`<span><i class="g-${k}"></i>${l}</span>`)}</div>
+<div class="glegend">${[...GRADES].reverse().map(([k, l]) => html`<span><i class="g-${k}"></i>${l}</span>`)}${marks.length ? html`<span><i class="mx-pkey"></i>Patch</span>` : ""}</div>
 <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cue grades by group of games, ${range(first, tz)} to ${range(last, tz)}">
 ${cols}
+${marks.map(({ p, i }) => {
+    const x = (i * (bw + gap) - gap / 2).toFixed(1);
+    return html`<line class="mx-patch" x1="${x}" x2="${x}" y1="0" y2="${plotH}"><title>Patch${p.version ? ` ${p.version}` : ""}, ${fmtDate(p.released_at, tz)}</title></line>`;
+  })}
 <line class="mx-base" x1="0" x2="${W}" y1="${plotH + 0.5}" y2="${plotH + 0.5}"/>
 <text class="mx-ax" x="0" y="${H - 4}">${fmtDate(first.from, tz)}</text>
 <text class="mx-ax" x="${W}" y="${H - 4}" text-anchor="end">${fmtDate(last.to, tz)}</text>
@@ -140,27 +176,59 @@ const range = (g, tz) => {
   return a === b ? a : `${a} – ${b}`;
 };
 
-// The cue ladder: cues graded in the period (learning first, then ones
-// learned in it), each with its last ten grades oldest to newest, its
-// Automatic days and when it got there. At most LADDER_ROWS; the rest are counted
-// and left to the Cues tab, so a big cue list doesn't flood the page.
-const LADDER_ROWS = 10;
-export function ladderRows(ladder, since) {
-  const active = ladder.filter((r) => r.last && r.last >= since && (!r.learnedAt || r.learnedAt >= since));
-  const sorted = active.sort((a, b) => (!!a.learnedAt - !!b.learnedAt) || String(b.last).localeCompare(String(a.last)));
-  return { rows: sorted.slice(0, LADDER_ROWS), more: Math.max(0, sorted.length - LADDER_ROWS) };
+// Cues to look at: one row per flagged cue, with why and what to try.
+const FLAG = {
+  slipped: ["bad", "slipped"],
+  stuck: ["late", "stuck"],
+  rare: ["", "rarely comes up"],
+};
+const FLAG_ROWS = 6;
+function flagWhy(ref, f, tz) {
+  if (f.kind === "slipped") return html`Missed ${fmtDate(f.at, tz)}, after it was learned ${fmtDate(f.learnedAt, tz)}.${f.patch ? ` A patch came out ${fmtDate(f.patch.released_at, tz)}.` : ""} <span class="faint">Check whether the Then still holds.</span>`;
+  if (f.kind === "stuck") return html`Learning for ${plural(f.days, "day")} over ${plural(f.games, "graded game")}, no Automatic in the last 5. <span class="faint">Sharpen the Then, or split it in two.</span>`;
+  return html`Came up in ${f.came} of ${f.of} games${f.row.cue.me_ref ? ` on ${ref.name(f.row.cue.me_ref)}` : ""} since it was made. <span class="faint">Widen the If, or archive it.</span>`;
 }
-function ladderTable(ref, ladder, since, tz) {
-  const { rows, more } = ladderRows(ladder, since);
-  if (!rows.length) return few("No cues were graded in this view.");
-  return html`<table class="ladder"><thead><tr><th>Cue</th><th>Last 10 grades</th><th>Automatic days</th><th>Learned</th></tr></thead>
-<tbody>${rows.map((r) => html`<tr>
-  <td><a href="/cues/${r.cue.id}">${cueLine(ref, r.cue)}</a></td>
-  <td class="lad-g">${r.recent.map((g) => html`<span class="gr-${g.grade}" title="${fmtDate(g.played_at, tz)}: ${g.grade}">${raw(GRADE_ICONS[g.grade])}</span>`)}</td>
-  <td>${streakDots(Math.min(LEARNED_STREAK, r.cue.automatic_streak))}</td>
-  <td class="small">${r.learnedAt ? html`${fmtDate(r.learnedAt, tz)} <span class="faint">· ${plural(r.gamesToLearn, "game")}</span>` : html`<span class="faint">learning</span>`}</td>
+function flagTable(ref, flags, tz) {
+  const rows = flags.slice(0, FLAG_ROWS);
+  return html`<table class="flags"><thead><tr><th>Cue</th><th>Why</th><th>Last 5</th></tr></thead>
+<tbody>${rows.map((f) => html`<tr>
+  <td><span class="tag ${FLAG[f.kind][0]}">${FLAG[f.kind][1]}</span><a href="/cues/${f.row.cue.id}">${cueLine(ref, f.row.cue)}</a></td>
+  <td class="small">${flagWhy(ref, f, tz)}</td>
+  <td class="lad-g">${f.row.recent.slice(-5).map((g) => html`<span class="gr-${g.grade}" title="${fmtDate(g.played_at, tz)}: ${g.grade}">${raw(GRADE_ICONS[g.grade])}</span>`)}</td>
 </tr>`)}</tbody></table>
-${more ? html`<p class="small faint">+${more} more graded in this view on the <a href="/profile/cues">Cues tab</a>.</p>` : ""}`;
+${flags.length > FLAG_ROWS ? html`<p class="small faint">+${flags.length - FLAG_ROWS} more.</p>` : ""}`;
+}
+
+// Where cues slip: worst maps, enemy heroes and own heroes side by side.
+function slipColumns(ref, slips) {
+  const col = (title, rows, pic) => html`<div class="slip-col"><h3>${title}</h3>${rows.length ? html`<ol class="slip">${rows.map((r) => html`<li>
+  <span class="slip-who">${tok(pic(r.ref), ref.name(r.ref))}</span>
+  <span class="slip-bar">${gradeBar(r, { count: false })}</span>
+  <span class="slip-p num">${Math.round(100 * r.slip)}%</span>
+  <span class="slip-n small faint">${plural(r.games, "game")}</span>
+</li>`)}</ol>` : few(`None with ${MIN_GAMES}+ graded games.`)}</div>`;
+  return html`<div class="slip-cols">
+${col("Map", slips.map, (id) => mapThumb(ref, id, "sm"))}
+${col("Against", slips.vs, (id) => slotFace(ref, id, "sm"))}
+${col("Playing", slips.me, (id) => slotFace(ref, id, "sm"))}
+</div>`;
+}
+
+// By game of the sitting: cue grade mix and goal counts at target for the
+// 1st, 2nd, ... game in a row. Places under MIN_GAMES show a dash.
+function sittingTable(rows) {
+  const name = (p) => (p === SESSION_LAST ? `${p}th or later` : ["1st", "2nd", "3rd", "4th"][p - 1]);
+  return html`<table class="sitting"><thead><tr><th>Game</th><th style="width:220px">Cue grades</th><th class="r">Applied or better</th><th class="r">Goal counts at target</th><th class="r">Games</th></tr></thead>
+<tbody>${rows.filter((r) => r.games).map((r) => {
+    const ok = r.games >= MIN_GAMES;
+    return html`<tr${ok ? "" : raw(' class="faint"')}>
+  <td>${name(r.place)}</td>
+  <td>${ok && r.n ? gradeBar(r, { count: false }) : html`<span class="faint">–</span>`}</td>
+  <td class="r num">${ok && r.n ? `${Math.round(100 * r.good)}%` : "–"}</td>
+  <td class="r num">${ok && r.goalGames ? html`${pctOf(r.atTarget, r.goalGames)}% <span class="faint">(${r.atTarget}/${r.goalGames})</span>` : "–"}</td>
+  <td class="r num">${r.games}</td>
+</tr>`;
+  })}</tbody></table>`;
 }
 
 function ttaTable(tta) {

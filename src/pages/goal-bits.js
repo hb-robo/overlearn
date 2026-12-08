@@ -117,25 +117,7 @@ export function goalCount({ correct, total, target }) {
   return html`<span class="gcount${hit ? " hit" : ""}" title="${correct} of ${total} (${p}%)${target != null ? ` · target ${target}%` : ""}"><span class="num">${hit ? raw(GRADE_ICONS.applied) : ""}${correct}/${total}</span><span class="gmeter"><i style="width:${p}%"></i>${target != null ? html`<b style="left:${target}%"></b>` : ""}</span></span>`;
 }
 
-// Progress tab: each active goal's rolling rate against its target, and
-// where it stands on the completion rule (src/data/progress.js goalPace).
-// rows: [{ goal, rows, pace }].
-export function goalPaceTable(ref, rows, { tz, rule }) {
-  return html`<table class="goals-table pace-table">
-<thead><tr><th>Goal</th><th>Scope</th><th style="width:150px">Last ${rule.window}</th><th style="width:220px">Rolling rate</th><th>Where it stands</th></tr></thead>
-<tbody>${rows.map(({ goal: g, rows: rs, pace: p }) => {
-    const w = rs.slice(-rule.window).reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
-    return html`<tr>
-  <td><a href="/goals/${g.id}">${g.title}</a></td>
-  <td>${goalScopeCell(ref, g)}</td>
-  <td>${w[1] ? meter(w[0], w[1], g.target_pct) : html`<span class="faint">no counts</span>`}</td>
-  <td>${paceChart(rs, p, tz)}</td>
-  <td><div class="pace-n">${paceNote(g, p, rule)}</div></td>
-</tr>`;
-  })}</tbody></table>`;
-}
-
-// The Goals tab: the same trend and pace as Progress, for every goal, with
+// The Goals tab: each goal's trend and pace (Progress links here), with
 // the scope first and the last-10 and all-time bars stacked.
 // items: goalProgress() rows, already in order.
 export function goalOverview(ref, items, { tz, rule }) {
