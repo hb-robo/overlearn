@@ -4,6 +4,7 @@ import { fmtDate, fmtDateTime } from "../lib/time.js";
 import { cueHistory, getCue, listCues, saveCue, STATES } from "../data/cues.js";
 import { LEARNED_STREAK } from "../data/schedule.js";
 import { owedAfterWidening } from "../data/matches.js";
+import { refsOverlap } from "../data/ref.js";
 import { cueScope, gradeBar, gradeTag, ifParts, isScopeRef, scopeArt, scopePhrase, scopeSelectOptions, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page, whenCell } from "./layout.js";
 import { facePick, faceTemplate, formActions, formRow, seg } from "./form-bits.js";
@@ -16,7 +17,7 @@ export const cuesTable = (cues) => html`<table class="cues">
 <tbody>${cues.map((c) => html`<tr${c.href ? raw(' class="rowlink"') : ""}>
   <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if.icons ?? c.if.scope}</a>` : c.if.icons ?? c.if.scope}${c.if.extra ? html`<span class="if-extra">${c.if.extra}</span>` : ""}</td>
   <td class="then">${c.then_text}</td>
-  <td>${stateTag(c.state)}</td>
+  <td>${stateTag(c.state)}${c.needs_review ? html` <span class="tag late" title="Only names a hero: nothing in the game triggers it. Add a map, ally or enemy, or make it a goal.">needs review</span>` : ""}</td>
   <td>${streakDots(Math.min(LEARNED_STREAK, c.automatic_streak))}<span class="vh">${c.automatic_streak} of ${LEARNED_STREAK} days</span></td>
   <td>${gradeBar(c, { icons: true, count: false })}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
   <td class="r num muted">${["missed", "late", "applied", "automatic"].reduce((n, k) => n + (c[k] ?? 0), 0) || ""}</td>
@@ -33,22 +34,99 @@ export function sortByProgress(cues) {
     .map(({ c }) => c);
 }
 
+// "As Ana" and nothing else: no map, ally or enemy triggers it, so it reads
+// like a goal and is flagged for review (the form refuses new ones).
+export const needsReview = (c) => !!c.me_ref && !c.map_id && !c.ally_ref && !c.enemy_ref && !c.archived_at;
+
+// Cue filters. One entry per filter; the form, the active count, the links
+// and the matching all read this list, so a new filter is one entry.
+//   kind "scope": a hero or group picked into one of the cue's slots; a cue
+//   matches when its slot names that hero or a group sharing a hero (an
+//   unset slot matches nothing).
+const FILTERS = [
+  { key: "me", label: "Playing", kind: "scope", slot: "me_ref" },
+  { key: "with", label: "With", kind: "scope", slot: "ally_ref" },
+  { key: "vs", label: "Against", kind: "scope", slot: "enemy_ref" },
+  { key: "map", label: "Map", kind: "map" },
+  { key: "q", label: "Wording", kind: "text" },
+  { key: "owes", label: "Owes grades", kind: "check" },
+];
+
+// Read the active filters from the query string (unknown values dropped).
+export function readCueFilters(ref, q) {
+  const out = {};
+  for (const f of FILTERS) {
+    const v = q.get(f.key) ?? "";
+    if (!v) continue;
+    if (f.kind === "scope" && isScopeRef(ref, v)) out[f.key] = v;
+    else if (f.kind === "map" && ref.maps.some((m) => m.id === v)) out[f.key] = v;
+    else if (f.kind === "text") out[f.key] = v.slice(0, 60);
+    else if (f.kind === "check" && v === "1") out[f.key] = "1";
+  }
+  return out;
+}
+
+export function filterCues(ref, cues, active) {
+  return cues.filter((c) =>
+    FILTERS.every((f) => {
+      const v = active[f.key];
+      if (!v) return true;
+      if (f.kind === "scope") return refsOverlap(ref, v, c[f.slot]);
+      if (f.kind === "map") return c.map_id === v;
+      if (f.kind === "text") return `${c.then_text} ${c.if_text ?? ""}`.toLowerCase().includes(v.toLowerCase());
+      return c.open_gaps > 0;
+    }),
+  );
+}
+
 // The Cues tab of the profile.
 export async function section(ctx) {
   const ref = await ctx.ref();
   const q = ctx.url.searchParams;
   const archived = q.get("archived") === "1";
   const state = STATES.includes(q.get("state")) ? q.get("state") : null;
-  const cues = sortByProgress(await listCues(ctx.db, ctx.user.id, ctx.game.id, { state, archived }));
-  const tab = (href, label, on) => html`<a href="${href}"${on ? raw(' class="on"') : ""}>${label}</a>`;
+  const active = readCueFilters(ref, q);
+  const nActive = Object.keys(active).length;
+  const review = q.get("review") === "1" && !archived;
+  // Suggested and Needs review tabs only exist while there is something in them.
+  const live = await listCues(ctx.db, ctx.user.id, ctx.game.id, {});
+  const nSuggested = live.filter((c) => c.state === "suggested").length;
+  const nReview = live.filter(needsReview).length;
+  const all = sortByProgress(await listCues(ctx.db, ctx.user.id, ctx.game.id, { state: review ? null : state, archived }).then((r) => (review ? r.filter(needsReview) : r)));
+  const cues = filterCues(ref, all, active);
+  // Tab links keep the filters.
+  const href = (extra) => {
+    const u = new URLSearchParams({ ...extra, ...active });
+    return `/profile/cues${u.size ? `?${u}` : ""}`;
+  };
+  const clear = `/profile/cues${review ? "?review=1" : state ? `?state=${state}` : archived ? "?archived=1" : ""}`;
+  const dot = (n, tone) => html`<span class="tab-dot ${tone}" title="${n} to look at">${n}</span>`;
+  const tab = (to, label, on) => html`<a href="${to}"${on ? raw(' class="on"') : ""}>${label}</a>`;
+  const field = (f) => {
+    const v = active[f.key] ?? "";
+    if (f.kind === "scope") return html`<label>${f.label}<select name="${f.key}" data-autosubmit>${scopeSelectOptions(ref, "Any", v)}</select></label>`;
+    if (f.kind === "map") return html`<label>${f.label}<select name="${f.key}" data-autosubmit><option value="">Any</option>${ref.maps.map((m) => html`<option value="${m.id}"${m.id === v ? raw(" selected") : ""}>${m.name}</option>`)}</select></label>`;
+    if (f.kind === "text") return html`<label>${f.label}<input type="search" name="${f.key}" value="${v}" maxlength="60" placeholder="Contains…" data-autosubmit></label>`;
+    return html`<label class="check"><input type="checkbox" name="${f.key}" value="1" data-autosubmit${v ? raw(" checked") : ""}> ${f.label}</label>`;
+  };
   const body = html`
 <div class="bar"><div class="tabs fit">
-  ${tab("/profile/cues", "All", !state && !archived)}
-  ${STATES.map((s) => tab(`/profile/cues?state=${s}`, s[0].toUpperCase() + s.slice(1), state === s && !archived))}
-  ${tab("/profile/cues?archived=1", "Archived", archived)}
-</div>${ctx.signedIn && html`<a class="btn" href="/cues/new">New cue</a>`}</div>
+  ${tab(href({}), "All", !state && !archived && !review)}
+  ${STATES.filter((s) => s !== "suggested" || nSuggested || state === "suggested").map((s) => tab(href({ state: s }), s === "suggested" && nSuggested ? html`Suggested${dot(nSuggested, "good")}` : s[0].toUpperCase() + s.slice(1), state === s && !archived && !review))}
+  ${nReview || review ? tab(href({ review: "1" }), html`Needs review${nReview ? dot(nReview, "bad") : ""}`, review) : ""}
+  ${tab(href({ archived: "1" }), "Archived", archived)}
+</div></div>
+<div class="cfilter">
+  <input type="checkbox" id="cf-toggle" class="vh"${nActive ? raw(" checked") : ""}>
+  <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</label>${ctx.signedIn && html`<a class="btn solid sm" href="/cues/new">+ New cue</a>`}</div>
+  <form method="get" action="/profile/cues" class="cf-panel">
+    ${review && html`<input type="hidden" name="review" value="1">`}${state && html`<input type="hidden" name="state" value="${state}">`}${archived && html`<input type="hidden" name="archived" value="1">`}
+    <div class="cf-grid">${FILTERS.map(field)}</div>
+    <div class="cf-foot"><button class="btn">Apply</button>${nActive ? html`<a class="small" href="${clear}">Clear filters</a>` : ""}<span class="small faint">${cues.length} of ${all.length} cue${all.length === 1 ? "" : "s"}</span></div>
+  </form>
+</div>
 <p class="sub">If-then checks that come up by hero, map and matchup.</p>
-${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: `/cues/${c.id}` }))) : html`<div class="empty">No cues here.</div>`}`;
+${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: `/cues/${c.id}`, needs_review: needsReview(c) }))) : html`<div class="empty">${all.length ? "No cues match these filters." : "No cues here."}</div>`}`;
   return { body };
 }
 

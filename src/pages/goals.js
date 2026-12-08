@@ -19,6 +19,7 @@ export async function section(ctx) {
   // h: hero or group filter; hc: hide completed goals.
   const scope = q.get("h") && isScopeRef(ref, q.get("h")) ? q.get("h") : "";
   const hide = q.get("hc") === "1";
+  const nActive = (scope ? 1 : 0) + (hide ? 1 : 0);
   const [goals, counts] = await Promise.all([listGoals(ctx.db, ctx.user.id, ctx.game.id, { archived }), goalCounts(ctx.db, ctx.user.id, ctx.game.id, { archived })]);
   const all = goalProgress(goals.filter((g) => goalOverlaps(ref, g, scope)), counts, ctx.user.tz);
   const items = sortByProjection(all).filter((it) => !(hide && isCompleted(it)));
@@ -30,12 +31,17 @@ export async function section(ctx) {
     return `/profile/goals${u.size ? `?${u}` : ""}`;
   };
   const body = html`
-<div class="bar"><div class="tabs"><a href="${link(false)}"${archived ? "" : raw(' class="on"')}>Current</a><a href="${link(true)}"${archived ? raw(' class="on"') : ""}>Archived</a></div>${ctx.signedIn && html`<a class="btn" href="/goals/new">New goal</a>`}</div>
-<form class="pfilter goal-filter" method="get" action="/profile/goals">
-${archived && html`<input type="hidden" name="archived" value="1">`}
-<label><span class="vh">Hero or group</span><select name="h" data-autosubmit>${scopeSelectOptions(ref, "All heroes", scope)}</select></label>
-<label class="check"><input type="checkbox" name="hc" value="1" data-autosubmit${hide ? raw(" checked") : ""}> Hide completed goals</label><noscript><button>Show</button></noscript>
-</form>
+<div class="bar"><div class="tabs"><a href="${link(false)}"${archived ? "" : raw(' class="on"')}>Current</a><a href="${link(true)}"${archived ? raw(' class="on"') : ""}>Archived</a></div></div>
+<div class="cfilter">
+  <input type="checkbox" id="cf-toggle" class="vh"${nActive ? raw(" checked") : ""}>
+  <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</label>${ctx.signedIn && html`<a class="btn solid sm" href="/goals/new">+ New goal</a>`}</div>
+  <form method="get" action="/profile/goals" class="cf-panel">
+    ${archived && html`<input type="hidden" name="archived" value="1">`}
+    <div class="cf-grid"><label>Hero or group<select name="h" data-autosubmit>${scopeSelectOptions(ref, "All heroes", scope)}</select></label></div>
+    <label class="cf-check"><input type="checkbox" name="hc" value="1" data-autosubmit${hide ? raw(" checked") : ""}> Hide completed goals</label>
+    <div class="cf-foot"><button class="btn">Apply</button>${nActive ? html`<a class="small" href="/profile/goals${archived ? "?archived=1" : ""}">Clear filters</a>` : ""}<span class="small faint">${items.length} of ${goals.length} goal${goals.length === 1 ? "" : "s"}</span></div>
+  </form>
+</div>
 <p class="sub">Process goals, counted correct out of total each game. Soonest to complete first, then completed, then goals with no counts. Completed = last ${GOAL_WINDOW} counted games at target, over ${GOAL_DAYS}+ play days.</p>
 ${items.length ? goalOverview(ref, items, { tz: ctx.user.tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS } }) : html`<div class="empty">${goals.length ? "No goals match." : "No goals here."}</div>`}`;
   return { body };

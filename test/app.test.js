@@ -2053,3 +2053,44 @@ test("cue order: closest to learned first, then learned, then never seen", async
   const out = sortByProgress([c("new", "learning", 0), c("done", "learned", 9, 3, 6), c("far", "learning", 4, 0, 0), c("sugg", "suggested", 0), c("near", "learning", 6, 2, 3)]).map((x) => x.n);
   assert.deepEqual(out, ["near", "far", "done", "new", "sugg"]);
 });
+
+test("Cues tab filters: collapsed until used, by slot, map, wording and owed grades", async () => {
+  const { req, db } = await signedIn();
+  const mk = async (then_text, me, enemy) => req("/cues/new", { method: "POST", form: { then_text, me_ref: me, enemy_ref: enemy, map_id: "", ally_ref: "", part_id: "", state: "learning" } });
+  await mk("hold sleep for the dive", heroId("Ana"), heroId("Winston"));
+  await mk("shield the flank", heroId("Mercy"), heroId("Genji"));
+  let t = (await req("/profile/cues")).text;
+  assert.match(t, /id="cf-toggle" class="vh">/, "closed with no filter");
+  assert.match(t, /hold sleep/); assert.match(t, /shield the flank/);
+  t = (await req(`/profile/cues?me=${heroId("Ana")}`)).text;
+  assert.match(t, /id="cf-toggle" class="vh" checked>/, "open once a filter is on");
+  assert.match(t, /hold sleep/); assert.doesNotMatch(t, /shield the flank/);
+  t = (await req(`/profile/cues?vs=${heroId("Genji")}`)).text;
+  assert.match(t, /shield the flank/); assert.doesNotMatch(t, /hold sleep/);
+  t = (await req("/profile/cues?q=FLANK")).text;
+  assert.match(t, /shield the flank/); assert.doesNotMatch(t, /hold sleep/);
+  t = (await req("/profile/cues?owes=1")).text;
+  assert.match(t, /No cues match these filters/);
+  t = (await req("/profile/cues?me=nonsense")).text;
+  assert.match(t, /hold sleep/, "unknown values are ignored");
+});
+
+test("Cues tab: Suggested and Needs review tabs show only when something is in them", async () => {
+  const { req, db } = await signedIn();
+  await req("/cues/new", { method: "POST", form: { then_text: "hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
+  let t = (await req("/profile/cues")).text;
+  assert.doesNotMatch(t, />Suggested/); assert.doesNotMatch(t, />Needs review/);
+  const id = db.prepare("SELECT id FROM cues").get().id;
+  // Hero-only cues come from imports; the form refuses them.
+  db.prepare("UPDATE cues SET state = 'suggested' WHERE id = ?").run(id);
+  t = (await req("/profile/cues")).text;
+  assert.match(t, />Suggested<span class="tab-dot good"[^>]*>1</);
+  db.prepare("UPDATE cues SET state = 'learning', enemy_ref = NULL WHERE id = ?").run(id);
+  t = (await req("/profile/cues")).text;
+  assert.match(t, />Needs review<span class="tab-dot bad"[^>]*>1</); assert.match(t, /tag late[^>]*>needs review/);
+  t = (await req("/profile/cues?review=1")).text;
+  assert.match(t, /hold sleep/);
+  db.prepare("UPDATE cues SET enemy_ref = ? WHERE id = ?").run(heroId("Winston"), id);
+  t = (await req("/profile/cues?review=1")).text;
+  assert.doesNotMatch(t, /hold sleep/);
+});

@@ -76,6 +76,15 @@ export function refMatches(ref, scopeRef, heroIds, at, { full = false } = {}) {
   return ref.members.some((m) => m.group_id === scopeRef && heroIds.includes(m.hero_id) && (!at || m.valid_from <= at) && !(full && m.only_when));
 }
 
+// Do two hero-or-group refs share a hero? Either alone (a hero id, or a
+// group id) works; null/empty overlaps nothing.
+export function refsOverlap(ref, a, b) {
+  if (!a || !b) return false;
+  const heroes = (id) => (ref.heroes.some((h) => h.id === id) ? [id] : ref.members.filter((m) => m.group_id === id).map((m) => m.hero_id));
+  const want = new Set(heroes(a));
+  return heroes(b).some((h) => want.has(h));
+}
+
 // The partial members of a group among heroIds, as { hero_id, only_when }.
 export function partialMembers(ref, scopeRef, heroIds, at) {
   if (!scopeRef) return [];
