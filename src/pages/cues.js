@@ -16,7 +16,7 @@ export const nextLabel = (c, tz) =>
 export const cuesTable = (cues) => html`<table class="cues">
 <thead><tr><th>If</th><th>Then</th><th style="width:150px">Grades</th><th>Next</th></tr></thead>
 <tbody>${cues.map((c) => html`<tr${c.href ? raw(' class="rowlink"') : ""}>
-  <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if.art ?? c.if.scope}</a>` : c.if.art ?? c.if.scope}${c.if.extra ? html`<span class="if-extra">${c.if.extra}</span>` : ""}</td>
+  <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if.icons ?? c.if.scope}</a>` : c.if.icons ?? c.if.scope}${c.if.extra ? html`<span class="if-extra">${c.if.extra}</span>` : ""}</td>
   <td class="then">${c.then_text}</td>
   <td>${gradeBar(c)}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
   <td class="num muted nowrap">${c.next}</td>
