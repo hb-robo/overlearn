@@ -28,17 +28,37 @@ const pickedRoles = (cp) => cp.picks.filter((p) => p.kind === "role");
 const allRoles = (ctx, cp) => (ctx.gameModule?.roles ?? []).length > 1 && pickedRoles(cp).length === (ctx.gameModule?.roles ?? []).length;
 const roleChip = (r) => html`<span class="role ${r.toLowerCase()}">${raw(ROLE_ICONS[r.toLowerCase()] ?? "")}${r}</span>`;
 
-// The line under the profile banner.
+// The line under the profile banner: a green band. Left: what they coach
+// (game, roles as icons, ranks as icons); right: how many students,
+// whether they're taking more, and languages last. Role and rank names stay as
+// tooltips and screen-reader text.
+const roleIcon = (r) => html`<span class="role ${r.toLowerCase()}" title="${r}">${raw(ROLE_ICONS[r.toLowerCase()] ?? "")}<span class="vh">${r}</span></span>`;
+// One tier-coloured emblem on a dark chip (the game's own emblems are only
+// kept for a player's own rank).
+const TIER_COLORS = { bronze: "#C98A55", silver: "#B4BDC8", gold: "#F0C24B", platinum: "#7FD6E4", diamond: "#6FA2FF", master: "#B98CF0", grandmaster: "#F07BA0", champion: "#FFB454" };
+const tierIcon = (t) => html`<span class="tier" title="${cap(t)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l5.5 2.8v4.4c0 2.7-2.4 4.6-5.5 5.8-3.1-1.2-5.5-3.1-5.5-5.8V4.3z" fill="${TIER_COLORS[t] ?? "#B4BDC8"}"/></svg></span>`;
+function rankIcons(cp) {
+  const lo = cp.rank_low, hi = cp.rank_high;
+  if (!lo && !hi) return null;
+  const text = html`<span class="vh">${rankRange(cp)}</span>`;
+  if (lo && hi && lo !== hi) return html`<span class="cl-ranks">${tierIcon(lo)}<span aria-hidden="true">to</span>${tierIcon(hi)}${text}</span>`;
+  if (lo && hi) return html`<span class="cl-ranks">${tierIcon(lo)}${text}</span>`;
+  return html`<span class="cl-ranks">${hi ? html`<span aria-hidden="true">up to</span>` : ""}${tierIcon(lo || hi)}${lo ? html`<span aria-hidden="true">and up</span>` : ""}${text}</span>`;
+}
 export function coachLine(ctx, ref, cp) {
-  const bits = [
+  const rs = roles(ref, cp, ctx.gameModule?.roles ?? []);
+  const left = [
     html`<span><b>Coaching</b> ${ctx.game.name}</span>`,
+    allRoles(ctx, cp) ? html`<span>All roles</span>` : rs.length ? html`<span class="cl-roles">${rs.map(roleIcon)}</span>` : null,
+    rankIcons(cp),
+  ].filter(Boolean);
+  const right = [
     html`<span><b>${cp.students}</b> ${cp.students === 1 ? "student" : "students"}</span>`,
-    cp.accepting_students ? html`<span class="open">Taking students</span>` : html`<span>Not taking students</span>`,
-    ...(allRoles(ctx, cp) ? [html`<span>All roles</span>`] : roles(ref, cp, ctx.gameModule?.roles ?? []).map(roleChip)),
-    rankRange(cp) && html`<span>${rankRange(cp)}</span>`,
+    cp.accepting_students ? html`<b>Taking students</b>` : html`<span class="off">Not taking students</span>`,
     cp.languages && html`<span>${cp.languages}</span>`,
   ].filter(Boolean);
-  return html`<div class="coachline">${bits.map((b, i) => html`${i ? html`<span class="sep" aria-hidden="true"></span>` : ""}${b}`)}</div>`;
+  const group = (bits) => bits.map((b, i) => html`${i ? html`<span class="sep" aria-hidden="true"></span>` : ""}${b}`);
+  return html`<div class="coachline"><div class="cl-l">${group(left)}</div><div class="cl-r">${group(right)}</div></div>`;
 }
 
 // Heroes, ranks, languages, links. links: false on the invite page,
