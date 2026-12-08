@@ -793,20 +793,16 @@ table.cues td a.stretch { color: var(--text); }
 .q-state { font-size: 12px; color: var(--faint); }
 .q-state.started { color: var(--accent); }
 .rq { display: flex; flex-direction: column; gap: 12px; }
-/* Folded rows on the log: queue carried from the last game, check-ins. */
-.q-d > summary, .ci-d > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 40px; cursor: pointer; list-style: none; }
-.q-d > summary::-webkit-details-marker, .ci-d > summary::-webkit-details-marker { display: none; }
+/* Log: the queue carried from the last game folds to one line. */
+.q-d > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 40px; cursor: pointer; list-style: none; }
+.q-d > summary::-webkit-details-marker { display: none; }
 .q-d[open] > summary .btn { display: none; }
 .q-d[open] > summary { min-height: 0; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
-.ci-pair { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-right: 20px; }
-.ci-k { font-size: 13px; color: var(--muted); }
 .ci-note { font-size: 12px; color: var(--faint); }
-.ci-note[hidden] { display: none; }
 .ci-grids { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px 32px; padding: 8px 0 10px; }
-.ci-col { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
+.ci-col { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .ci-h { font: 600 14px var(--sans); }
 .ci-v { font-weight: 600; }
-.ci-d[open] > summary .linkish { display: none; }
 /* Next up home */
 .nu-after { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px 20px; border-radius: 8px; border: 1px solid var(--line); }
 .nu-after > div { display: flex; flex-direction: column; gap: 2px; }
