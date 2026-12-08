@@ -581,6 +581,8 @@ html:not(.js) .jsonly { display: none !important; }
 .coachline .sep { width: 1px; height: 14px; background: currentColor; opacity: .35; }
 .coachline .cl-ranks { display: inline-flex; align-items: center; gap: 6px; }
 .coachline .tier { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--bg); }
+.coachline .tier img { width: 20px; height: 20px; object-fit: contain; }
+.coachline .tier.real { background: transparent; width: 24px; height: 24px; }
 .coachline .tier svg { width: 14px; height: 14px; }
 .coachline .cl-roles { display: inline-flex; gap: 6px; }
 .coachline .role .ri { width: 15px; height: 15px; color: inherit; }
@@ -801,6 +803,26 @@ table.cues td a.stretch { color: var(--text); }
   table.cues td:nth-child(5) { grid-column: 1; grid-row: 3; margin-top: 6px; }
   table.cues td:nth-child(4) { grid-column: 2; grid-row: 3; margin-top: 6px; text-align: right; }
 }
+/* Check-ins tab: one row per game, coming in beside after the game. */
+.ck-list { display: flex; flex-direction: column; background: var(--panel); border-radius: 8px; }
+.ck-row { display: grid; grid-template-columns: minmax(150px, 1.1fr) minmax(0, 1.4fr) minmax(0, 1.4fr); gap: 8px 16px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); }
+.ck-row:first-child { border-top: 0; }
+.ck-game { display: flex; flex-direction: column; gap: 4px; }
+.ck-row.tilt { background: rgba(242,165,65,.10); box-shadow: inset 0 0 0 1px rgba(242,165,65,.35); }
+.ck-tilt { align-self: flex-start; color: var(--accent); font-size: 12px; font-weight: 600; }
+.ck-when { display: flex; gap: 8px; font: 500 13px var(--mono); }
+.ck-when span { color: var(--muted); }
+.ck-cell { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 6px; color: var(--text); text-decoration: none; }
+a.ck-cell:hover { background: var(--hover); }
+.ck-cell.none { opacity: .6; }
+.ck-ph { font-size: 12px; color: var(--muted); }
+.ck-body { display: flex; align-items: center; gap: 12px; }
+.ck-txt { display: flex; flex-direction: column; gap: 1px; font-size: 13px; }
+.ck-txt .faint { font-size: 12px; }
+.mini { display: grid; grid-template-columns: repeat(5, 8px); grid-template-rows: repeat(5, 8px); gap: 2px; flex: none; }
+.mini i { background: var(--raise); border-radius: 1px; }
+.mini i.on { background: var(--accent); }
+@media (max-width: 640px) { .ck-row { grid-template-columns: 1fr 1fr; align-items: start; } .ck-body { flex-direction: column; align-items: flex-start; gap: 8px; } .ck-game { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; } .ck-tilt { flex: 0 0 100%; } }
 /* quick log as one panel (mockup A) */
 /* pre-queue panel on /log: goals only, never cues (see pages/prequeue.js) */
 .pq-gapline { margin: 0; }

@@ -605,17 +605,34 @@ test("D.Va is spelled right, dva still resolves, and old wording is migrated", a
   assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = 'C1'").get().if_text, "I'm D.Va on Busan");
 });
 
-test("check-ins save and list on their own", async () => {
+test("check-ins list one row per game, edit in place, and can't be started on their own", async () => {
   const { req, db } = await signedIn();
-  let r = await req("/checkins/new", { method: "POST", form: { created_at: "2026-12-03T20:00", phase: "coming_in", match_id: "", affect: "-1,2", in_control: "partly" } });
-  assert.equal(r.status, 303, r.text);
-  const c = db.prepare("SELECT * FROM checkins").get();
-  assert.deepEqual([c.valence, c.arousal, c.in_control, c.tilt_flag], [-1, 2, "partly", 0]);
-  r = await req("/profile/checkins");
-  assert.match(r.text, />wired</);
-  assert.doesNotMatch(r.text, /tilt/i);
-  r = await req("/checkins/new", { method: "POST", form: { created_at: "2026-12-03T20:00", phase: "now", affect: "9,9", in_control: "" } });
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const user = "01JZERO0000000000000000000";
+  const map = db.prepare("SELECT id, mode_id FROM maps WHERE mode_id IS NOT NULL LIMIT 1").get();
+  db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('M1', ?, ?, '2026-12-03T20:00:00Z', ?, ?)").run(user, game, map.id, map.mode_id);
+  const ins = db.prepare("INSERT INTO checkins (id, user_id, game_id, match_id, phase, valence, arousal, in_control, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  ins.run("01JCHECKIN0000000000000001", user, game, "M1", "coming_in", -1, 2, null, "2026-12-03T19:50:00Z");
+  ins.run("01JCHECKIN0000000000000002", user, game, "M1", "now", 1, 0, "partly", "2026-12-03T20:30:00Z");
+  db.prepare("UPDATE checkins SET tilt_flag = 1 WHERE id = '01JCHECKIN0000000000000002'").run();
+  db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('M2', ?, ?, '2026-12-04T20:00:00Z', ?, ?)").run(user, game, map.id, map.mode_id);
+  ins.run("01JCHECKIN0000000000000004", user, game, "M2", "now", 0, 0, "no", "2026-12-04T20:30:00Z");
+  ins.run("01JCHECKIN0000000000000003", user, game, null, "coming_in", 0, 0, null, "2026-12-02T20:00:00Z");
+  let r = await req("/profile/checkins");
+  assert.equal((r.text.match(/class="ck-row[ "]/g) ?? []).length, 3, "a game's two check-ins share a row; the older one with no game has its own");
+  assert.match(r.text, /Coming in[\s\S]*wired</);
+  assert.match(r.text, /href="\/checkins\/01JCHECKIN0000000000000002\/edit"/);
+  assert.doesNotMatch(r.text, /New check-in/);
+  assert.equal((r.text.match(/class="ck-tilt"/g) ?? []).length, 1, "only the game that dropped is flagged tilt");
+  assert.match(r.text, /class="ck-tilt"[^>]*>Tilt game: reasons partly in my control</);
+  assert.doesNotMatch(r.text, /Not in my control/);
+  assert.equal((await req("/checkins/new")).status, 404, "no check-in without a game");
+  assert.equal((await req("/checkins/new", { method: "POST", form: { phase: "now", affect: "0,0" } })).status, 404);
+  r = await req("/checkins/01JCHECKIN0000000000000001/edit", { method: "POST", form: { created_at: "2026-12-03T14:50", phase: "coming_in", match_id: "M1", affect: "9,9", in_control: "" } });
   assert.equal(r.status, 400);
+  r = await req("/checkins/01JCHECKIN0000000000000001/edit", { method: "POST", form: { created_at: "2026-12-03T14:50", phase: "coming_in", match_id: "M1", affect: "-2,1", in_control: "yes" } });
+  assert.equal(r.status, 303);
+  assert.equal(db.prepare("SELECT valence FROM checkins WHERE id = '01JCHECKIN0000000000000001'").get().valence, -2);
 });
 
 test("home and methods pages are public and cite their sources", async () => {
@@ -2093,4 +2110,25 @@ test("Cues tab: Suggested and Needs review tabs show only when something is in t
   db.prepare("UPDATE cues SET enemy_ref = ? WHERE id = ?").run(heroId("Winston"), id);
   t = (await req("/profile/cues?review=1")).text;
   assert.doesNotMatch(t, /hold sleep/);
+});
+
+test("rank emblems: saved per tier from any refresh, served publicly, used in the coach line", async () => {
+  const { refreshAccount, emblemTiers } = await import("../src/data/accounts.js");
+  const { db, env } = setup();
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown) VALUES ('ACC1', '01JZERO0000000000000000000', ?, 'Zero#1234', 1)").run(game);
+  const summary = { avatar: "https://cdn.test/a.png", competitive: { pc: { season: 1, tank: { division: "Gold", tier: 4, rank_icon: "https://cdn.test/gold4.png" }, damage: { division: "Gold", tier: 2, rank_icon: "https://cdn.test/gold2.png" }, support: { division: "Bronze", tier: 3, rank_icon: "https://cdn.test/bronze3.png" } } } };
+  const acc = db.prepare("SELECT * FROM game_accounts WHERE id = 'ACC1'").get();
+  await refreshAccount(env.DB, acc, { gameId: game, fetchImpl: async () => new Response(JSON.stringify(summary), { status: 200 }) });
+  const tiers = await emblemTiers(env.DB, game);
+  assert.deepEqual(tiers.map((t) => [t.division, t.icon_url]).sort(), [["bronze", "https://cdn.test/bronze3.png"], ["gold", "https://cdn.test/gold2.png"]], "one per tier, the best-numbered division");
+  env.FETCH = async (url) => (url === "https://cdn.test/gold2.png" ? new Response("png", { status: 200, headers: { "content-type": "image/png" } }) : new Response("no", { status: 404 }));
+  const anon = (path) => worker.fetch(new Request(ORIGIN + path), env);
+  assert.equal((await anon("/media/ranks/gold")).status, 200);
+  assert.equal((await anon("/media/ranks/platinum")).status, 404, "no emblem seen for that tier yet");
+  const { coachLine } = await import("../src/pages/coach-bits.js");
+  const cp = { students: 0, accepting_students: 1, rank_low: "bronze", rank_high: "platinum", languages: "", picks: [] };
+  const line = String(coachLine({ game: { name: "Overwatch 2" }, gameModule: { roles: [] } }, { roleOf: new Map(), heroes: [], groups: [] }, cp, new Set(["bronze"])));
+  assert.match(line, /<img src="\/media\/ranks\/bronze"/);
+  assert.match(line, /<svg/, "a tier with no emblem yet keeps the coloured badge");
 });

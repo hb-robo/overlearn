@@ -5,7 +5,7 @@
 import { html, raw } from "../lib/html.js";
 import { redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
-import { isStale, refreshAccount, shownAccount } from "../data/accounts.js";
+import { emblemTiers, isStale, refreshAccount, shownAccount } from "../data/accounts.js";
 import { profileCounts } from "../data/profile.js";
 import { fallbackUsername } from "../lib/textcheck.js";
 import { BADGE_ICONS, ROLE_ICONS } from "../icons.js";
@@ -121,7 +121,7 @@ function show(tab) {
       ...(withCheckins ? [["checkins", "Check-ins", 0, "", join([plural(counts.checkins, "check-in"), "only you see these"])]] : []),
     ];
     const stat = tabs.find((t) => t[0] === tab)[4];
-    const body = html`${banner(ctx, account, ctx.user, badges, cp ? coachLine(ctx, ref, cp) : "")}
+    const body = html`${banner(ctx, account, ctx.user, badges, cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : "")}
 ${tabNav(tabs, tab)}
 <section class="psec"><span class="statline">${stat}</span>${sec.body}</section>`;
     const name = account?.name ?? ctx.user.display_name;
