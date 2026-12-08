@@ -751,6 +751,9 @@ table.cues td a.stretch { color: var(--text); }
 .gbar-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 110px; }
 .gbar { display: flex; height: 8px; border-radius: 2px; overflow: hidden; background: var(--line); gap: 1px; }
 .gbar i { display: block; min-width: 3px; }
+.gbar.ic { height: 20px; gap: 2px; }
+.gbar.ic i { display: flex; align-items: center; justify-content: center; color: var(--bg); }
+.gbar.ic .gi { width: 14px; height: 14px; }
 .g-missed { background: var(--bad); } .g-late { background: var(--late); } .g-applied { background: var(--muted); } .g-automatic { background: var(--good); } .g-not_seen { background: var(--line-2); }
 .glegend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); margin-top: 4px; }
 .glegend span { display: inline-flex; align-items: center; gap: 6px; }

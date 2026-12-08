@@ -10,7 +10,7 @@ import { facePick, faceTemplate, formActions, formRow, seg } from "./form-bits.j
 
 // When a cue comes up next: learning cues come up every game in scope.
 export const nextLabel = (c, tz) =>
-  c.state === "suggested" ? html`<span class="tag info">suggested</span>` : c.state === "learning" ? "every game" : c.due_at ? fmtDate(c.due_at, tz) : "—";
+  c.state === "suggested" ? html`<span class="tag info">suggested</span>` : c.state === "learning" ? "" : c.due_at ? fmtDate(c.due_at, tz) : "";
 
 // If and Then as their own columns, the grade split as one bar, and when
 // it comes up next. Scope, state and full history are on the cue's page.
@@ -22,7 +22,7 @@ export const cuesTable = (cues) => html`<table class="cues">
   <td class="then">${c.then_text}</td>
   <td>${stateTag(c.state)}</td>
   <td>${streakDots(Math.min(LEARNED_STREAK, c.automatic_streak))}<span class="vh">${c.automatic_streak} of ${LEARNED_STREAK} days</span></td>
-  <td>${gradeBar(c)}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
+  <td>${gradeBar(c, { icons: true })}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
   <td class="num muted nowrap">${c.next}</td>
 </tr>`)}</tbody></table>`;
 

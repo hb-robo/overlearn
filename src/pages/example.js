@@ -38,9 +38,9 @@ const GOALS = [
 // [me, map (part), ally, enemy] by name; built into real cue rows so the
 // table renders them with the same If pictures as a signed-in profile.
 const CUES = [
-  { scope: ["Ana", null, null, "Winston"], then_text: "hold sleep until he commits bubble when he jumps the backline", missed: 3, late: 2, applied: 2, automatic: 2, state: "learning", automatic_streak: 1, next: "every game" },
-  { scope: [null, ["Lijiang Tower", "Night Market"], null, null], then_text: "push past the stall to the left high ground after first pick", missed: 1, late: 1, applied: 2, automatic: 0, state: "learning", automatic_streak: 0, next: "every game" },
-  { scope: ["Ana", null, "Reinhardt", null], then_text: "sleep what charges at him before he shatters", missed: 1, late: 2, applied: 3, automatic: 1, state: "learning", automatic_streak: 2, next: "every game" },
+  { scope: ["Ana", null, null, "Winston"], then_text: "hold sleep until he commits bubble when he jumps the backline", missed: 3, late: 2, applied: 2, automatic: 2, state: "learning", automatic_streak: 1, next: "" },
+  { scope: [null, ["Lijiang Tower", "Night Market"], null, null], then_text: "push past the stall to the left high ground after first pick", missed: 1, late: 1, applied: 2, automatic: 0, state: "learning", automatic_streak: 0, next: "" },
+  { scope: ["Ana", null, "Reinhardt", null], then_text: "sleep what charges at him before he shatters", missed: 1, late: 2, applied: 3, automatic: 1, state: "learning", automatic_streak: 2, next: "" },
   { scope: ["Ana", null, null, "Sojourn"], then_text: "break line of sight before peeking while her rail is charged", missed: 2, late: 1, applied: 5, automatic: 6, state: "learned", automatic_streak: 3, next: "8 Dec" },
 ];
 

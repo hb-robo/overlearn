@@ -786,7 +786,7 @@ test("games and cues tables: heroes one per line, no Review link; If and Then co
   r = await req("/profile/cues");
   assert.doesNotMatch(r.text, /class="if-extra"/, "the old tracker's imported 'Vs Orisa' isn't repeated under the pictures");
   db.prepare("UPDATE cues SET if_text = 'Orisa has javelin up' WHERE id = ?").run(cueId);
-  assert.match(r.text, /<div class="gbar" role="img" aria-label="Late 1"/);
+  assert.match(r.text, /<div class="gbar ic" role="img" aria-label="Late 1"/);
   assert.match(r.text, /1 seen/);
   r = await req(`/cues/${cueId}`);
   assert.match(r.text, /<h2>When it came up<\/h2>/);
