@@ -395,8 +395,6 @@ export function client() {
         const skip = form.querySelector("[data-start-skip]");
         const s = parseMood(picked ? picked.value : skip && skip.checked ? "" : now.dataset.start);
         text.textContent = n ? `${VAL[n.v + 2]}, ${ARO[n.a + 2]}` : "Not recorded";
-        const sum = form.querySelector("[data-now-summary]");
-        if (sum) sum.textContent = text.textContent;
         const on = !!(n && s && s.v - n.v >= 2 && n.a >= s.a);
         spike.hidden = !on;
         if (!on) for (const r of spike.querySelectorAll("input")) r.checked = false;
