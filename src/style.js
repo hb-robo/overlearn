@@ -769,17 +769,7 @@ table.cues td a.stretch { color: var(--text); }
 }
 /* quick log as one panel (mockup A) */
 /* pre-queue panel on /log: goals only, never cues (see pages/prequeue.js) */
-.pq-playrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.pq-lbl { font: 600 13px var(--sans); color: var(--muted); }
-.pq-heroes label { gap: 6px; height: 34px; padding: 0 12px; }
-.pq-play { display: flex; flex-direction: column; gap: 6px; }
-.pq-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
-.pq-gapline { display: inline-flex; align-items: center; gap: 8px; }
-.pq-gap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 12px 14px; border-radius: 6px; background: var(--accent-soft); }
-.pq-hide { background: none; border: 0; padding: 0; cursor: pointer; color: var(--faint); font-size: 13px; text-decoration: underline; }
-.pq-hide:hover { color: var(--text); }
-.pq.closed { gap: 0; padding-bottom: 16px; }
-.goal-panel.closed .pq-play, .goal-panel.closed .pq-body { display: none; }
+.pq-gapline { margin: 0; }
 .pq-body { display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 720px) { .goal-panel { padding: 4px 14px; } }
 .lp { background: var(--panel); border-radius: 8px; }

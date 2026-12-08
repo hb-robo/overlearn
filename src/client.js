@@ -707,51 +707,11 @@ export function client() {
     update();
   }
 
-  // Pre-queue panel on the Next up home: the Playing picker narrows the goals to the
-  // one the log would attach for that hero; Hide folds the panel until the
-  // browser session ends. Both are remembered in sessionStorage.
-  function setupPreQueue(panel) {
-    const store = {
-      get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
-      set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} },
-    };
-    const goals = [...panel.querySelectorAll(".goal-item")];
-    const who = panel.querySelector("[data-pq-who]");
-    const gaps = [...panel.querySelectorAll("[data-gap]")];
-    const radios = [...panel.querySelectorAll("input[name=pq_hero]")];
-    function show(value) {
-      for (const r of radios) r.closest("label").classList.toggle("on", r.value === value);
-      for (const g of goals) g.hidden = !g.dataset.for.split(" ").includes(value);
-      for (const g of gaps) g.hidden = g.dataset.gap !== value;
-      const r = radios.find((x) => x.value === value);
-      if (who && r) who.textContent = r.closest("label").dataset.name;
-    }
-    const saved = store.get("pq-hero");
-    const start = radios.find((r) => r.value === saved);
-    if (start) { start.checked = true; show(start.value); }
-    for (const r of radios) r.addEventListener("change", () => { store.set("pq-hero", r.value); show(r.value); });
-    const hide = panel.querySelector("[data-pq-hide]");
-    if (!hide) return;
-    function fold(closed) {
-      panel.classList.toggle("closed", closed);
-      hide.textContent = closed ? "Show" : "Hide for this session";
-      hide.setAttribute("aria-expanded", String(!closed));
-    }
-    if (store.get("pq-closed") === "1") fold(true);
-    hide.addEventListener("click", () => {
-      const closed = !panel.classList.contains("closed");
-      store.set("pq-closed", closed ? "1" : "0");
-      fold(closed);
-    });
-  }
-
   ready(() => {
     // Sign-up: the browser's time zone.
     for (const tz of document.querySelectorAll("input[data-tz]")) {
       if (!tz.value) tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
     }
-    const pq = document.querySelector("[data-pq]");
-    if (pq) setupPreQueue(pq);
     const data = document.getElementById("ref-data");
     const ref = data ? JSON.parse(data.textContent) : { heroes: [], maps: [] };
     const cueForm = document.querySelector("form[data-cue-form]");
