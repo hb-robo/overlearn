@@ -6,8 +6,9 @@ import { ulid } from "../lib/ulid.js";
 export async function listCheckins(db, userId, gameId, limit = 100) {
   const { results } = await db
     .prepare(
-      `SELECT id, match_id, phase, valence, arousal, in_control, created_at FROM checkins
-       WHERE user_id = ? AND game_id = ? ORDER BY created_at DESC LIMIT ?`,
+      `SELECT c.id, c.match_id, c.phase, c.valence, c.arousal, c.in_control, c.created_at, m.played_at, m.map_id
+       FROM checkins c LEFT JOIN matches m ON m.id = c.match_id
+       WHERE c.user_id = ? AND c.game_id = ? ORDER BY c.created_at DESC LIMIT ?`,
     )
     .bind(userId, gameId, limit)
     .all();

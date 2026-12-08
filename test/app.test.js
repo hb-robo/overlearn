@@ -605,17 +605,29 @@ test("D.Va is spelled right, dva still resolves, and old wording is migrated", a
   assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = 'C1'").get().if_text, "I'm D.Va on Busan");
 });
 
-test("check-ins save and list on their own", async () => {
+test("check-ins list one row per game, edit in place, and can't be started on their own", async () => {
   const { req, db } = await signedIn();
-  let r = await req("/checkins/new", { method: "POST", form: { created_at: "2026-12-03T20:00", phase: "coming_in", match_id: "", affect: "-1,2", in_control: "partly" } });
-  assert.equal(r.status, 303, r.text);
-  const c = db.prepare("SELECT * FROM checkins").get();
-  assert.deepEqual([c.valence, c.arousal, c.in_control, c.tilt_flag], [-1, 2, "partly", 0]);
-  r = await req("/profile/checkins");
-  assert.match(r.text, />wired</);
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const user = "01JZERO0000000000000000000";
+  const map = db.prepare("SELECT id, mode_id FROM maps WHERE mode_id IS NOT NULL LIMIT 1").get();
+  db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('M1', ?, ?, '2026-12-03T20:00:00Z', ?, ?)").run(user, game, map.id, map.mode_id);
+  const ins = db.prepare("INSERT INTO checkins (id, user_id, game_id, match_id, phase, valence, arousal, in_control, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  ins.run("01JCHECKIN0000000000000001", user, game, "M1", "coming_in", -1, 2, null, "2026-12-03T19:50:00Z");
+  ins.run("01JCHECKIN0000000000000002", user, game, "M1", "now", 1, 0, "partly", "2026-12-03T20:30:00Z");
+  ins.run("01JCHECKIN0000000000000003", user, game, null, "coming_in", 0, 0, null, "2026-12-02T20:00:00Z");
+  let r = await req("/profile/checkins");
+  assert.equal((r.text.match(/class="ck-row"/g) ?? []).length, 2, "the game's two check-ins share a row; the older one with no game has its own");
+  assert.match(r.text, /Coming in[\s\S]*wired</);
+  assert.match(r.text, /href="\/checkins\/01JCHECKIN0000000000000002\/edit"[\s\S]*Partly/);
+  assert.doesNotMatch(r.text, /New check-in/);
   assert.doesNotMatch(r.text, /tilt/i);
-  r = await req("/checkins/new", { method: "POST", form: { created_at: "2026-12-03T20:00", phase: "now", affect: "9,9", in_control: "" } });
+  assert.equal((await req("/checkins/new")).status, 404, "no check-in without a game");
+  assert.equal((await req("/checkins/new", { method: "POST", form: { phase: "now", affect: "0,0" } })).status, 404);
+  r = await req("/checkins/01JCHECKIN0000000000000001/edit", { method: "POST", form: { created_at: "2026-12-03T14:50", phase: "coming_in", match_id: "M1", affect: "9,9", in_control: "" } });
   assert.equal(r.status, 400);
+  r = await req("/checkins/01JCHECKIN0000000000000001/edit", { method: "POST", form: { created_at: "2026-12-03T14:50", phase: "coming_in", match_id: "M1", affect: "-2,1", in_control: "yes" } });
+  assert.equal(r.status, 303);
+  assert.equal(db.prepare("SELECT valence FROM checkins WHERE id = '01JCHECKIN0000000000000001'").get().valence, -2);
 });
 
 test("home and methods pages are public and cite their sources", async () => {

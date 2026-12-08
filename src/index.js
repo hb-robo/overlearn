@@ -115,8 +115,6 @@ const ROUTES = [
   ["GET", `/cues/${ID}/edit`, cues.form, "user"],
   ["POST", `/cues/${ID}/edit`, cues.save, "user"],
   ["GET", "/checkins", profile.legacy("checkins"), "user"],
-  ["GET", "/checkins/new", checkins.form, "user"],
-  ["POST", "/checkins/new", checkins.save, "user"],
   ["GET", `/checkins/${ID}/edit`, checkins.form, "user"],
   ["POST", `/checkins/${ID}/edit`, checkins.save, "user"],
   ["POST", `/checkins/${ID}/delete`, checkins.remove, "user"],

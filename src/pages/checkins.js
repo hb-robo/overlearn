@@ -2,31 +2,51 @@
 // self-reports alone: no counts, grades or results beside them.
 import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { fmtDateTime, fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
+import { fmtDateTime, fmtPlayed, fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
 import { deleteCheckin, getCheckin, listCheckins, saveCheckin } from "../data/checkins.js";
 import { recentMatches } from "../data/matches.js";
-import { errorBox, page, whenCell } from "./layout.js";
+import { errorBox, mapThumb, page, tok } from "./layout.js";
 import { ARO, moodGrid, VAL } from "./mood.js";
 
 const PHASES = [{ value: "coming_in", label: "Coming in" }, { value: "now", label: "After the game" }];
 const CONTROL = [{ value: "", label: "—" }, { value: "yes", label: "In my control" }, { value: "partly", label: "Partly" }, { value: "no", label: "Not in my control" }];
 const sign = (n) => (n > 0 ? `+${n}` : String(n));
 
-// The Check-ins tab of the profile.
+// One mood as a small 5x5 grid with the picked square lit, and the two
+// words under it. The whole cell links to the check-in's edit page.
+function moodCell(c, label) {
+  if (!c) return html`<div class="ck-cell none"><span class="ck-ph">${label}</span><span class="faint">—</span></div>`;
+  const cells = [];
+  for (let a = 2; a >= -2; a--) for (let v = -2; v <= 2; v++) cells.push(html`<i${c.valence === v && c.arousal === a ? raw(' class="on"') : ""}></i>`);
+  return html`<a class="ck-cell" href="/checkins/${c.id}/edit" title="Edit this check-in">
+  <span class="ck-ph">${label}</span>
+  <span class="ck-body"><span class="mini" aria-hidden="true">${cells}</span>
+  <span class="ck-txt"><span><span class="num">${sign(c.valence)}</span> ${VAL[c.valence + 2]}</span><span><span class="num">${sign(c.arousal)}</span> ${ARO[c.arousal + 2]}</span>${c.in_control ? html`<span class="faint">${CONTROL.find((x) => x.value === c.in_control)?.label}</span>` : ""}</span></span>
+</a>`;
+}
+
+// The Check-ins tab of the profile: one row per game, coming in beside
+// after the game. A check-in with no game (older ones) gets a row of its own.
 export async function section(ctx) {
   const rows = await listCheckins(ctx.db, ctx.user.id, ctx.game.id);
+  const ref = await ctx.ref();
+  const groups = [];
+  const byGame = new Map();
+  for (const c of rows) {
+    let g = c.match_id && byGame.get(c.match_id);
+    if (!g) {
+      g = { match_id: c.match_id, at: c.played_at ?? c.created_at, map_id: c.map_id, coming_in: null, now: null };
+      groups.push(g);
+      if (c.match_id) byGame.set(c.match_id, g);
+    }
+    g[c.phase] ??= c;
+  }
   const body = html`
-<div class="bar"><p class="sub">How you felt coming in and after games. Only you see these.</p><a class="btn" href="/checkins/new">New check-in</a></div>
-${rows.length ? html`<table><thead><tr><th>When</th><th>Phase</th><th>Feeling</th><th>Energy</th><th>In control</th><th>Game</th><th></th></tr></thead><tbody>
-${rows.map((c) => html`<tr>
-  ${whenCell(c.created_at, ctx.user.tz)}
-  <td>${PHASES.find((p) => p.value === c.phase)?.label}</td>
-  <td><span class="num">${sign(c.valence)}</span> <span class="faint">${VAL[c.valence + 2]}</span></td>
-  <td><span class="num">${sign(c.arousal)}</span> <span class="faint">${ARO[c.arousal + 2]}</span></td>
-  <td>${c.in_control ?? ""}</td>
-  <td>${c.match_id ? html`<a href="/games/${c.match_id}">game</a>` : ""}</td>
-  <td class="r"><a href="/checkins/${c.id}/edit">Edit</a></td>
-</tr>`)}</tbody></table>` : html`<div class="empty">No check-ins yet.</div>`}`;
+<p class="sub">How you felt coming in and after each game. Only you see these. Check-ins are added from a game's page or when you log one.</p>
+${groups.length ? html`<div class="ck-list">${groups.map((g) => html`<div class="ck-row">
+  <div class="ck-game">${g.match_id ? html`<a href="/games/${g.match_id}">${tok(mapThumb(ref, g.map_id), ref.name(g.map_id))}</a>` : html`<span class="faint">No game</span>`}<span class="ck-when"><b>${fmtPlayed(g.at, ctx.user.tz).day}</b><span>${fmtPlayed(g.at, ctx.user.tz).time}</span></span></div>
+  ${moodCell(g.coming_in, "Coming in")}${moodCell(g.now, "After the game")}
+</div>`)}</div>` : html`<div class="empty">No check-ins yet.</div>`}`;
   return { body };
 }
 
@@ -56,18 +76,16 @@ async function load(ctx) {
   return c;
 }
 
+// Check-ins are made while logging and reviewing a game; this page only
+// edits them (there is no check-in without a game to anchor it).
 export async function form(ctx) {
-  if (ctx.params.id) {
-    const c = await load(ctx);
-    const v = { ...c, match_id: c.match_id ?? "", in_control: c.in_control ?? "", created_at: toLocalInput(c.created_at, ctx.user.tz) };
-    return checkinForm(ctx, { v, action: `/checkins/${c.id}/edit`, title: "Edit check-in" });
-  }
-  const v = { phase: "coming_in", match_id: "", valence: "", arousal: "", in_control: "", created_at: toLocalInput(nowIso(), ctx.user.tz) };
-  return checkinForm(ctx, { v, action: "/checkins/new", title: "New check-in" });
+  const c = await load(ctx);
+  const v = { ...c, match_id: c.match_id ?? "", in_control: c.in_control ?? "", created_at: toLocalInput(c.created_at, ctx.user.tz) };
+  return checkinForm(ctx, { v, action: `/checkins/${c.id}/edit`, title: "Edit check-in" });
 }
 
 export async function save(ctx) {
-  if (ctx.params.id) await load(ctx);
+  await load(ctx);
   const f = await readForm(ctx.request);
   const [valence, arousal] = f.get("affect").split(",").map(Number);
   const v = { phase: f.get("phase"), match_id: f.get("match_id"), in_control: f.get("in_control"), created_at: f.get("created_at"), valence, arousal };
@@ -89,7 +107,7 @@ export async function save(ctx) {
     });
     return redirect("/profile/checkins");
   }
-  return checkinForm(ctx, { v, errors, action: ctx.params.id ? `/checkins/${ctx.params.id}/edit` : "/checkins/new", title: ctx.params.id ? "Edit check-in" : "New check-in" });
+  return checkinForm(ctx, { v, errors, action: `/checkins/${ctx.params.id}/edit`, title: "Edit check-in" });
 }
 
 export async function remove(ctx) {
