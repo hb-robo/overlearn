@@ -737,6 +737,11 @@ table.games td.goals .gcount { margin-left: 0; }
 .lesson-note { font-size: 12px; color: var(--accent-2); white-space: nowrap; }
 /* Cues table and grade bars: Missed, Late, Applied, Automatic. */
 table.cues td.then { color: var(--muted); }
+/* Cue table If: pictures joined by small connector words. */
+.if-icons { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.if-pic { display: inline-flex; }
+.if-w { font-size: 13px; color: var(--faint); }
+.if-icons .tok > .portrait { top: 0; }
 .if-extra { display: block; font-size: 13px; color: var(--faint); margin-top: 2px; }
 .picks { margin: 4px 0 12px 44px; display: flex; flex-direction: column; gap: 6px; }
 .picks .acct.pick { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; }

@@ -29,9 +29,9 @@ export function scopePhrase(ref, c) {
 
 // A map inline in a cue: its mode's icon (Escort, Control...) in the same
 // small square a hero portrait uses.
-const mapFace = (ref, id) => {
+const mapFace = (ref, id, size = "xxs") => {
   const mode = ref.byId.get(id)?.mode_id;
-  return mode ? html`<span class="portrait xxs mode-sq" aria-hidden="true">${modeIcon(ref, mode)}</span>` : "";
+  return mode ? html`<span class="portrait ${size} mode-sq" aria-hidden="true">${modeIcon(ref, mode)}</span>` : "";
 };
 
 // The same If with small pictures: "As [Ana] Ana, vs. [Winston] Winston".
@@ -46,6 +46,27 @@ export function scopeArt(ref, c) {
   ].filter(Boolean);
   if (!bits.length) return null;
   return html`${bits.map(([w, t], i) => html`${i ? ", " : ""}${i ? w : w[0].toUpperCase() + w.slice(1)} ${t}`)}`;
+}
+
+// The cue table's If, pictures only: "[Ana] with [Rein] vs. [Winston]",
+// "[Ana] on [Control] Lijiang Tower (Night Market)". Heroes and role groups
+// show just their square (name in a tooltip and for screen readers); maps
+// keep their name, since a mode icon alone doesn't say which map. A custom
+// group has no picture, so it reads as its name. null when any game.
+export function scopeIcons(ref, c) {
+  const pic = (id) => {
+    const name = ref.name(id) ?? "?";
+    const face = slotFace(ref, id, "sm");
+    return face ? html`<span class="if-pic" title="${name}">${face}<span class="vh">${name}</span></span>` : html`<span class="if-name">${name}</span>`;
+  };
+  const bits = [
+    c.me_ref && ["", pic(c.me_ref)],
+    c.ally_ref && ["with", pic(c.ally_ref)],
+    c.enemy_ref && ["vs.", pic(c.enemy_ref)],
+    c.map_id && ["on", tok(mapFace(ref, c.map_id, "sm"), `${ref.name(c.map_id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`)],
+  ].filter(Boolean);
+  if (!bits.length) return null;
+  return html`<span class="if-icons">${bits.map(([w, t]) => html`${w ? html`<span class="if-w">${w}</span>` : ""}${t}`)}</span>`;
 }
 
 // A cue as one sentence with pictures in its If, when the If is the picked
@@ -77,11 +98,14 @@ const oldPhrase = (ref, c) =>
 
 // What the If column shows: the scope, plus any if text typed by hand (or
 // imported) that says more than the scope does.
+// icons is the table's compact form (scopeIcons). The old tracker's
+// imported "On Busan" / "Vs Orisa" says nothing the scope doesn't, so it
+// isn't repeated as extra text.
 export function ifParts(ref, c) {
   const scope = scopePhrase(ref, c);
   const typed = String(c.if_text ?? "").trim();
-  const extra = typed && typed !== scope && typed !== oldPhrase(ref, c) ? typed : null;
-  return { scope: scope ?? extra ?? "Any game", art: scope ? scopeArt(ref, c) : null, extra: scope ? extra : null };
+  const extra = typed && !ifIsScope(ref, c) ? typed : null;
+  return { scope: scope ?? extra ?? "Any game", art: scope ? scopeArt(ref, c) : null, icons: scope ? scopeIcons(ref, c) : null, extra: scope ? extra : null };
 }
 
 // One sentence, as the sketch writes cues: "If I'm Cassidy vs Tracer, then
