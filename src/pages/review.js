@@ -127,8 +127,12 @@ const isNarrow = (r, grade, partial = false) => {
 function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null, justSaved = false, values = null, hints = { notes: {}, rates: {} } }) {
   const tz = ctx.user.tz;
   const current = values?.grades ?? Object.fromEntries(m.grades.map((g) => [g.cue_id, g.grade]));
-  const missing = reviewGaps(m, surfaced, current, m.lessons.length > 0);
-  const done = { goals: !missing.some((x) => x.startsWith("goal")), cues: !missing.some((x) => x.includes("ungraded")), lesson: m.lessons.length > 0 };
+  const has = m.lessons.length > 0;
+  // "Nothing new this game": only offered before any lesson is saved, and
+  // only ticked when the player ticked it.
+  const noLesson = !has && (values ? values.noLesson : !!m.no_lesson);
+  const missing = reviewGaps(m, surfaced, current, has || noLesson);
+  const done = { goals: !missing.some((x) => x.startsWith("goal")), cues: !missing.some((x) => x.includes("ungraded")), lesson: has || noLesson };
   const allies = m.others.filter((o) => o.side === "ally").map((o) => o.hero_id);
   const enemies = m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id);
   // Allies and enemies as faces, named on hover.
@@ -232,7 +236,6 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
 </div>`;
   // Lessons so far, then the builder for one more. "Save lesson" keeps the
   // rest of the review and brings the builder back empty for the next one.
-  const has = m.lessons.length > 0;
   const lessonBody = html`<div class="lesson" style="display:flex;flex-direction:column;gap:12px">
   ${has && html`<div class="lessons">${m.lessons.map((l) => lessonSummary(ref, l))}</div>`}
   <details${has && !values && !justSaved ? "" : raw(" open")} style="display:flex;flex-direction:column;gap:12px">
@@ -241,6 +244,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
     ${sharpenPick}${builder}
     <div class="row" style="margin-top:12px"><button class="btn" name="action" value="lesson">Save lesson</button><span class="small muted">Keeps the rest of the review and clears this for another.</span></div>
   </details>
+  ${!has && html`<label class="check small no-lesson"><input type="checkbox" name="no_lesson" value="1" data-no-lesson${noLesson ? raw(" checked") : ""}>Nothing new this game <span class="muted">· finish without a lesson. A lesson typed above still saves.</span></label>`}
 </div>`;
 
   const mark = (ok, label) => html`<span class="${ok ? "ok" : ""}">${ok ? "✓" : "○"} ${label}</span>`;
@@ -261,7 +265,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
   ${m.tilt && html`<div class="dashed"><span style="font-weight:600;color:var(--accent)">Tilt game</span><span class="small">${m.tilt}</span><span class="tiny muted">Flagged automatically from your check-ins. Only shown here.</span></div>`}
   ${panel("Goals", null, html`<div class="rv-rows">${goalRows}</div>`)}
   ${panel("Cues that came up", null, cueRows.length ? html`<div class="rv-rows">${cueRows}</div>` : ctx.user.first_loop_at ? html`<span class="small muted">No cues match this game's heroes, map, allies or enemies yet.</span>` : html`<span class="small muted">None yet, which is expected. The lesson below becomes your first cue, and later reviews ask you to grade it whenever its situation shows up.</span>`)}
-  ${panel("Lessons", "at least one: a new or sharpened cue, or a goal", lessonBody, "lessons")}
+  ${panel("Lessons", "a new or sharpened cue, or a goal", lessonBody, "lessons")}
   <div class="finish">
     <button class="btn big" name="action" value="finish" data-finish>Mark reviewed</button>
     <button class="btn" name="action" value="save">Save for later</button>
@@ -277,7 +281,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, errors = [], notice = null
       <p class="tiny faint">No replay? Review from memory; counts are rougher but the lesson still works.</p>
     </div>`}
     <span class="eyebrow">Progress</span>
-    <div class="marks">${mark(done.goals, "goal counts")}${mark(done.cues, "cues graded")}${mark(done.lesson, "lesson")}${m.reviewed_at ? html`<span class="ok">reviewed ${fmtDateTime(m.reviewed_at, tz)}</span>` : ""}</div>
+    <div class="marks">${mark(done.goals, "goal counts")}${mark(done.cues, "cues graded")}${mark(done.lesson, noLesson ? "nothing new this game" : "lesson")}${m.reviewed_at ? html`<span class="ok">reviewed ${fmtDateTime(m.reviewed_at, tz)}</span>` : ""}</div>
     <span class="eyebrow">Grades</span>
     ${legend}
   </aside>
@@ -334,7 +338,7 @@ export async function save(ctx) {
 
   // A. goal counts
   const goals = [];
-  const values = { goals: {}, grades: {}, replay: f.get("replay_code").toUpperCase() };
+  const values = { goals: {}, grades: {}, replay: f.get("replay_code").toUpperCase(), noLesson: f.get("no_lesson") === "1" };
   for (const h of m.heroes) {
     const goal_id = f.has(`goal_${h.id}`) ? f.get(`goal_${h.id}`) || null : h.goal_id;
     if (goal_id && !goalsList.some((g) => g.id === goal_id)) errors.push("Unknown goal.");
@@ -418,9 +422,11 @@ export async function save(ctx) {
     return render(ctx, { ref, m, surfaced, cues: rows, goals: goalsList, errors: [...new Set(errors)], values, hints: await hintData(ctx, m, rows) });
   }
   const hasLesson = lesson.kind !== "keep" || m.lessons.length > 0;
-  const missing = reviewGaps(m, surfaced, grades, hasLesson);
+  // A lesson, typed or saved, wins over "Nothing new this game".
+  const noLesson = !hasLesson && values.noLesson;
+  const missing = reviewGaps(m, surfaced, grades, hasLesson || noLesson);
   const finish = f.get("action") === "finish";
-  await saveReview(ctx.db, { m, replay_code: values.replay || null, goals, grades, lesson, reviewed: finish && !missing.length ? true : finish ? false : !!m.reviewed_at && !missing.length });
+  await saveReview(ctx.db, { m, replay_code: values.replay || null, goals, grades, lesson, noLesson, reviewed: finish && !missing.length ? true : finish ? false : !!m.reviewed_at && !missing.length });
   // A sharpened If that reaches games it didn't before: the ones whose
   // replay can still be watched now owe the cue a grade.
   let owed = 0;

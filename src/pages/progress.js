@@ -142,7 +142,7 @@ const range = (g, tz) => {
 
 // The cue ladder: cues graded in the period (learning first, then ones
 // learned in it), each with its last ten grades oldest to newest, its
-// streak and when it got there. At most LADDER_ROWS; the rest are counted
+// Automatic days and when it got there. At most LADDER_ROWS; the rest are counted
 // and left to the Cues tab, so a big cue list doesn't flood the page.
 const LADDER_ROWS = 10;
 export function ladderRows(ladder, since) {
@@ -153,7 +153,7 @@ export function ladderRows(ladder, since) {
 function ladderTable(ref, ladder, since, tz) {
   const { rows, more } = ladderRows(ladder, since);
   if (!rows.length) return few("No cues were graded in this view.");
-  return html`<table class="ladder"><thead><tr><th>Cue</th><th>Last 10 grades</th><th>Streak</th><th>Learned</th></tr></thead>
+  return html`<table class="ladder"><thead><tr><th>Cue</th><th>Last 10 grades</th><th>Automatic days</th><th>Learned</th></tr></thead>
 <tbody>${rows.map((r) => html`<tr>
   <td><a href="/cues/${r.cue.id}">${cueLine(ref, r.cue)}</a></td>
   <td class="lad-g">${r.recent.map((g) => html`<span class="gr-${g.grade}" title="${fmtDate(g.played_at, tz)}: ${g.grade}">${raw(GRADE_ICONS[g.grade])}</span>`)}</td>

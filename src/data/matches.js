@@ -364,7 +364,7 @@ export function reviewGaps(m, surfaced, grades, lesson) {
   const graded = new Set(Object.keys(grades).filter((k) => grades[k]));
   const owed = surfaced.filter((c) => !graded.has(c.id));
   if (owed.length) missing.push(`${owed.length} cue${owed.length === 1 ? "" : "s"} ungraded`);
-  if (!lesson) missing.push("a lesson");
+  if (!lesson) missing.push("a lesson, or tick Nothing new this game");
   return missing;
 }
 
@@ -377,7 +377,7 @@ export function reviewGaps(m, surfaced, grades, lesson) {
 //                 | { kind: "sharpen", cue_id, then_text, scope?: { if_text, me_ref, map_id, part_id, ally_ref, enemy_ref } }
 //                 | { kind: "goal", goal: { scope_kind?, scope_ref, title, status } }
 //                 | { kind: "keep" }
-export async function saveReview(db, { m, replay_code, goals = [], grades = {}, lesson = { kind: "keep" }, reviewed }) {
+export async function saveReview(db, { m, replay_code, goals = [], grades = {}, lesson = { kind: "keep" }, reviewed, noLesson = false }) {
   const existing = new Map(m.grades.map((g) => [g.cue_id, g.grade]));
   const now = nowIso();
   const stmts = [];
@@ -477,8 +477,8 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   }
   stmts.push(
     db
-      .prepare("UPDATE matches SET reviewed_at = ?, updated_at = ? WHERE id = ?")
-      .bind(reviewed ? (m.reviewed_at ?? now) : null, now, m.id),
+      .prepare("UPDATE matches SET reviewed_at = ?, no_lesson = ?, updated_at = ? WHERE id = ?")
+      .bind(reviewed ? (m.reviewed_at ?? now) : null, noLesson ? 1 : 0, now, m.id),
   );
   await db.batch(stmts);
   await reschedule(db, [...touched]);
