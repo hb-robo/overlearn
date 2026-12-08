@@ -619,12 +619,13 @@ test("check-ins list one row per game, edit in place, and can't be started on th
   ins.run("01JCHECKIN0000000000000004", user, game, "M2", "now", 0, 0, "no", "2026-12-04T20:30:00Z");
   ins.run("01JCHECKIN0000000000000003", user, game, null, "coming_in", 0, 0, null, "2026-12-02T20:00:00Z");
   let r = await req("/profile/checkins");
-  assert.equal((r.text.match(/class="ck-row"/g) ?? []).length, 3, "a game's two check-ins share a row; the older one with no game has its own");
+  assert.equal((r.text.match(/class="ck-row[ "]/g) ?? []).length, 3, "a game's two check-ins share a row; the older one with no game has its own");
   assert.match(r.text, /Coming in[\s\S]*wired</);
-  assert.match(r.text, /href="\/checkins\/01JCHECKIN0000000000000002\/edit"[\s\S]*Partly/);
+  assert.match(r.text, /href="\/checkins\/01JCHECKIN0000000000000002\/edit"/);
   assert.doesNotMatch(r.text, /New check-in/);
   assert.equal((r.text.match(/class="ck-tilt"/g) ?? []).length, 1, "only the game that dropped is flagged tilt");
-  assert.equal((r.text.match(/class="ck-ctrl"/g) ?? []).length, 1, "in-control shows only on the tilt game");
+  assert.match(r.text, /class="ck-tilt"[^>]*>Tilt game: reasons partly in my control</);
+  assert.doesNotMatch(r.text, /Not in my control/);
   assert.equal((await req("/checkins/new")).status, 404, "no check-in without a game");
   assert.equal((await req("/checkins/new", { method: "POST", form: { phase: "now", affect: "0,0" } })).status, 404);
   r = await req("/checkins/01JCHECKIN0000000000000001/edit", { method: "POST", form: { created_at: "2026-12-03T14:50", phase: "coming_in", match_id: "M1", affect: "9,9", in_control: "" } });

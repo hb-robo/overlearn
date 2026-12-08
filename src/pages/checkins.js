@@ -10,6 +10,7 @@ import { ARO, moodGrid, VAL } from "./mood.js";
 
 const PHASES = [{ value: "coming_in", label: "Coming in" }, { value: "now", label: "After the game" }];
 const CONTROL = [{ value: "", label: "—" }, { value: "yes", label: "In my control" }, { value: "partly", label: "Partly" }, { value: "no", label: "Not in my control" }];
+const TILT_CAUSE = { yes: "reasons in my control", partly: "reasons partly in my control", no: "reasons not in my control" };
 const sign = (n) => (n > 0 ? `+${n}` : String(n));
 
 // One mood as a small 5x5 grid with the picked square lit, and the two
@@ -21,7 +22,7 @@ function moodCell(c, label, { control = false } = {}) {
   return html`<a class="ck-cell" href="/checkins/${c.id}/edit" title="Edit this check-in">
   <span class="ck-ph">${label}</span>
   <span class="ck-body"><span class="mini" aria-hidden="true">${cells}</span>
-  <span class="ck-txt"><span><span class="num">${sign(c.valence)}</span> ${VAL[c.valence + 2]}</span><span><span class="num">${sign(c.arousal)}</span> ${ARO[c.arousal + 2]}</span>${control && c.in_control ? html`<span class="ck-ctrl">${CONTROL.find((x) => x.value === c.in_control)?.label}</span>` : ""}</span></span>
+  <span class="ck-txt"><span><span class="num">${sign(c.valence)}</span> ${VAL[c.valence + 2]}</span><span><span class="num">${sign(c.arousal)}</span> ${ARO[c.arousal + 2]}</span></span></span>
 </a>`;
 }
 
@@ -43,8 +44,8 @@ export async function section(ctx) {
   }
   const body = html`
 <p class="sub">How you felt coming in and after each game. Only you see these. Check-ins are added from a game's page or when you log one. A game that drops two or more steps is flagged as tilt, and only then do we ask whether the cause was in your control.</p>
-${groups.length ? html`<div class="ck-list">${groups.map((g) => html`<div class="ck-row">
-  <div class="ck-game">${g.now?.tilt_flag ? html`<span class="ck-tilt" title="Feeling dropped two or more steps from coming in">Tilt game</span>` : ""}${g.match_id ? html`<a href="/games/${g.match_id}">${tok(mapThumb(ref, g.map_id), ref.name(g.map_id))}</a>` : html`<span class="faint">No game</span>`}<span class="ck-when"><b>${fmtPlayed(g.at, ctx.user.tz).day}</b><span>${fmtPlayed(g.at, ctx.user.tz).time}</span></span></div>
+${groups.length ? html`<div class="ck-list">${groups.map((g) => html`<div class="ck-row${g.now?.tilt_flag ? " tilt" : ""}">
+  <div class="ck-game">${g.now?.tilt_flag ? html`<span class="ck-tilt" title="Feeling dropped two or more steps from coming in">Tilt game${g.now.in_control ? html`: ${TILT_CAUSE[g.now.in_control]}` : ""}</span>` : ""}${g.match_id ? html`<a href="/games/${g.match_id}">${tok(mapThumb(ref, g.map_id), ref.name(g.map_id))}</a>` : html`<span class="faint">No game</span>`}<span class="ck-when"><b>${fmtPlayed(g.at, ctx.user.tz).day}</b><span>${fmtPlayed(g.at, ctx.user.tz).time}</span></span></div>
   ${moodCell(g.coming_in, "Coming in")}${moodCell(g.now, "After the game", { control: !!g.now?.tilt_flag })}
 </div>`)}</div>` : html`<div class="empty">No check-ins yet.</div>`}`;
   return { body };
