@@ -2036,3 +2036,13 @@ test("Goals tab: hero filter, hide completed, soonest-to-complete first, done la
   t = (await req(`/profile/goals?h=${heroId("Ana")}`)).text;
   assert.match(t, /Ana goal/);
 });
+
+test("goal order: soonest first, no projection, completed, then uncounted", async () => {
+  const { sortByProjection } = await import("../src/data/progress.js");
+  const it = (name, state, games, extra = {}) => ({ goal: { name, status: "active" }, pace: { state, games, ...extra } });
+  const out = sortByProjection([
+    it("uncounted", "few", 0), it("complete", "complete", 12), it("slow", "pace", 12, { eta: 9 }),
+    it("flat", "flat", 12), it("fast", "pace", 12, { eta: 2 }),
+  ]).map((x) => x.goal.name);
+  assert.deepEqual(out, ["fast", "slow", "flat", "complete", "uncounted"]);
+});

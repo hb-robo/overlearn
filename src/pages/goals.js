@@ -36,7 +36,7 @@ ${archived && html`<input type="hidden" name="archived" value="1">`}
 <label><span class="vh">Hero or group</span><select name="h" data-autosubmit>${scopeSelectOptions(ref, "All heroes", scope)}</select></label>
 <label class="check"><input type="checkbox" name="hc" value="1" data-autosubmit${hide ? raw(" checked") : ""}> Hide completed goals</label><noscript><button>Show</button></noscript>
 </form>
-<p class="sub">Process goals, counted correct out of total each game. Soonest to complete first, completed last. Completed = last ${GOAL_WINDOW} counted games at target, over ${GOAL_DAYS}+ play days.</p>
+<p class="sub">Process goals, counted correct out of total each game. Soonest to complete first, then completed, then goals with no counts. Completed = last ${GOAL_WINDOW} counted games at target, over ${GOAL_DAYS}+ play days.</p>
 ${items.length ? goalOverview(ref, items, { tz: ctx.user.tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS } }) : html`<div class="empty">${goals.length ? "No goals match." : "No goals here."}</div>`}`;
   return { body };
 }

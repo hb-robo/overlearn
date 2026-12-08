@@ -247,10 +247,10 @@ export function goalProgress(goals, results, tz) {
 }
 
 // The Goals tab's order: shortest projected time to completion first,
-// goals with no projection yet next (their own order kept), completed and
-// done goals last.
+// goals with no projection yet next (their own order kept), then completed
+// and done goals, and goals with no counts at all at the very end.
 export function sortByProjection(items) {
-  const rank = ({ goal, pace }) => (goal.status === "done" || pace.state === "complete" ? 2 : pace.state === "pace" || pace.state === "days" ? 0 : 1);
+  const rank = ({ goal, pace }) => (!pace.games ? 3 : goal.status === "done" || pace.state === "complete" ? 2 : pace.state === "pace" || pace.state === "days" ? 0 : 1);
   const eta = ({ pace }) => (pace.state === "days" ? Math.max(pace.moreGames, 1) : pace.eta);
   return items
     .map((it, i) => ({ it, i }))
