@@ -14,7 +14,7 @@ import { queueLine } from "./games.js";
 import { cueRates, getMatch, owedAfterWidening, partialOnly, pickGoal, recentGoalNotes, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
 import { mentions } from "../lib/match.js";
 import { cueLine, cueScope, cueSentence, cueSource, ifParts, isScopeRef, lessonSummary, scopePhrase, scopeSelectOptions } from "./cue-bits.js";
-import { errorBox, mapThumb, page, portrait, tok } from "./layout.js";
+import { errorBox, mapThumb, page, partTags, portrait, tok } from "./layout.js";
 import { moodText } from "./mood.js";
 import { GRADE_ICONS } from "../icons.js";
 import { partialLabel } from "../data/ref.js";
@@ -165,10 +165,9 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
     const c = values?.goals?.[h.id]?.correct ?? h.correct ?? 0;
     const t = values?.goals?.[h.id]?.total ?? h.total ?? 0;
     const note = values?.goals?.[h.id]?.note ?? h.note ?? "";
-    const parts = h.parts.map((id) => ref.name(id)).filter(Boolean);
     return html`<div class="rg" data-goal-row${g ? raw(` data-target="${g.target_pct}"`) : ""}>
   <div class="rg-head">
-    <span class="rg-who">${portrait(ref, h.hero_id, "sm")}<b>${ref.name(h.hero_id)}</b>${parts.length ? html`<span class="muted">${parts.join(", ")}</span>` : ""}</span>
+    <span class="rg-who">${portrait(ref, h.hero_id, "sm")}<b>${ref.name(h.hero_id)}</b>${partTags(ref, h.parts)}</span>
     <details class="rg-change"${g ? "" : raw(" open")}><summary class="linkish small">${g ? "Change goal" : "Pick a goal"}</summary>
       <select class="field sm" name="goal_${h.id}" aria-label="Goal for ${ref.name(h.hero_id)}">${options(goalOpts, h.goal_id ?? "")}</select>
     </details>
