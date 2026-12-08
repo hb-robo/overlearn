@@ -2,6 +2,7 @@
 // describe the method and cite the research behind each part of it. Every
 // link in SOURCES was checked to resolve to the paper (or its record) when
 // it was added; keep it that way when adding one.
+import { nextUp } from "./next-up.js";
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { goalItem, goalKey, goalPanel } from "./goal-bits.js";
@@ -193,6 +194,8 @@ function stepDemos(art) {
 
 export async function home(ctx) {
   const first = await firstRun(ctx);
+  // After the first loop a signed-in player gets Next up, not the pitch.
+  if (ctx.signedIn && !first && ctx.game) return nextUp(ctx);
   const art = homeArt(!first && ctx.ref ? await ctx.ref() : null);
   const demos = stepDemos(art);
   const gone = !ctx.signedIn && ctx.url.searchParams.has("deleted") && html`<div class="notice ok" role="status">Your account and everything on it were deleted.</div>`;

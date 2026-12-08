@@ -816,7 +816,7 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id).if_text, "Winston jumps the backline");
   await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), legacy_if: "" } });
   assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id).if_text, "As Ana, vs. Winston");
-  r = await req("/");
+  r = await setup().req("/");
   const ifLine = r.text.match(/<div class="cue-demo"><span class="k">If<\/span>(.*?)<\/div>/)[1].replace(/<[^>]+>/g, "");
   assert.equal(ifLine, "As Ana, with Genji", "home mock uses a picker-built If");
 });
@@ -859,9 +859,11 @@ test("BattleTag Blizzard can't find by number: pick the profile from the name se
   assert.match(r.text, /Diamond (<\/span>)?3/);
 });
 
-test("pre-queue panel on /log: goals only; every recent hero in Playing; heroes without a hero or group goal are flagged", async () => {
+test("pre-queue panel on Next up: goals only; every recent hero in Playing; heroes without a hero or group goal are flagged", async () => {
   const { req, db } = await signedIn();
-  let r = await req("/log");
+  let r = await req("/");
+  assert.match(r.text, /<h1[^>]*>Next up<\/h1>/, "signed in after the first loop, home is Next up");
+  assert.doesNotMatch(r.text, /class="home-hero"/, "not the pitch");
   assert.match(r.text, /Before you queue/);
   assert.match(r.text, /No active goal/);
 
@@ -880,7 +882,12 @@ test("pre-queue panel on /log: goals only; every recent hero in Playing; heroes 
   assert.ok(old.location);
 
   r = await req("/log");
-  const panel = r.text.slice(r.text.indexOf("data-pq"), r.text.indexOf('id="ref-data"'));
+  assert.doesNotMatch(r.text, /Before you queue/, "the log is for after the game");
+  assert.doesNotMatch(r.text, /type="checkbox"[^>]*>counts|class="box/, "review progress is a word, not checkboxes");
+  assert.match(r.text, /Not started/);
+  r = await req("/");
+  assert.match(r.text, /Not started/, "Next up lists the games to review");
+  const panel = r.text.slice(r.text.indexOf("data-pq"), r.text.indexOf("</section>", r.text.indexOf("data-pq")));
   assert.match(panel, /Path to high ground/);
   assert.doesNotMatch(panel, /Queued for later/, "only active goals");
   assert.doesNotMatch(panel, /Wait it out/, "cues are never shown before a game");
@@ -894,7 +901,7 @@ test("pre-queue panel on /log: goals only; every recent hero in Playing; heroes 
   assert.match(panel, /7\/10/);
 
   for (const hero of ["ana", "lucio", "zen"]) await req("/log", { method: "POST", form: logForm({ hero, played_at: recent }) });
-  const playing = (await req("/log")).text.match(/name="pq_hero" value="(\w+)"/g).slice(1);
+  const playing = (await req("/")).text.match(/name="pq_hero" value="(\w+)"/g).slice(1);
   assert.equal(playing.length, 5, "Playing shows the last five heroes, not every recent one");
 
   r = await req(`/goals/new?scope=${heroId("Kiriko")}`);
@@ -1523,7 +1530,7 @@ test("goal markup lives only in goal-bits.js", async () => {
   }
 });
 
-test("the home page goal example is the /log panel, item for item", async () => {
+test("the signed-out home's goal example is the Next up panel, item for item", async () => {
   const { req } = await signedIn();
   await req("/goals/new", { method: "POST", form: { title: "Get to cover before every reload", scope: "", target_pct: "80", status: "active" } });
   const item = (text) => {
@@ -1534,8 +1541,8 @@ test("the home page goal example is the /log panel, item for item", async () => 
   // Tags and classes in order, minus the meter (its numbers differ) and
   // the attributes that only make sense live (links, the picker's data-for).
   const skeleton = (h) => [...h.replace(/<div class="small">[^]*?<\/div>\s*<\/div>|<div class="small">\s*<\/div>/, "").matchAll(/<(\w+)(?: class="([^"]*)")?/g)].map((m) => `${m[1] === "a" ? "span" : m[1]}.${m[2] ?? ""}`).join(" ");
-  const live = await req("/log");
-  const home = await req("/");
+  const live = await req("/");
+  const home = await setup().req("/");
   const panel = (t) => t.slice(t.indexOf('<section class="goal-panel"'));
   assert.equal(skeleton(item(panel(home.text))), skeleton(item(panel(live.text))));
   for (const part of ['class="gp-h"', 'class="gp-goals"', 'class="gp-foot"', "Before you queue", "Goal on any hero"]) {
@@ -1758,4 +1765,23 @@ test("coaching: coach profile in Settings, on the profile and the invite page", 
   for (const f of ["src/pages/profile.js", "src/pages/coach.js", "src/pages/settings.js"]) {
     assert.doesNotMatch(readFileSync(f, "utf8"), /class="(facts|coachline|how)"/, `${f} builds coach profile markup; use coach-bits.js`);
   }
+});
+
+test("log: Save and review now goes straight to the review; Enter keeps the review-later default first", async () => {
+  const { req } = await signedIn();
+  const page = (await req("/log")).text;
+  assert.ok(page.indexOf("Save, review later") < page.indexOf('name="next" value="review"'), "review later stays the default submit");
+  let r = await req("/log", { method: "POST", form: { ...logForm({ hero: "ana", played_at: "2026-12-03T21:15" }), next: "review" } });
+  assert.equal(r.status, 303);
+  assert.match(r.location, /^\/games\/\w+\/review$/);
+  r = await req("/log", { method: "POST", form: logForm({ hero: "ana", played_at: "2026-12-03T21:20" }) });
+  assert.match(r.location, /^\/log\?saved=/);
+});
+
+test("log: check-ins off in Settings hides the Check-in row entirely", async () => {
+  const { req, db } = await signedIn();
+  assert.match((await req("/log")).text, /<h2>Check-in<\/h2>/);
+  db.prepare("UPDATE users SET track_checkins = 0").run();
+  const page = (await req("/log")).text;
+  assert.doesNotMatch(page, /Check-in|name="start"|name="now"|Coming in/);
 });

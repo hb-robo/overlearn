@@ -1,17 +1,17 @@
 // The quick log as one panel (mockup A): a row per field, label on the
-// left, the review queue on the right as one line per game. Works
+// left, the review queue on the right as one line per game. The goals to
+// take into a match live on the Next up home, not here: the log is for
+// after the game. Check-ins fold into one optional row at the end. Works
 // without JavaScript; /app.js adds shorthand suggestions, hero chips, the
 // swapped-hero rows and the tilt prompt.
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { fmtDateTime, fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
-import { goalsForPicking, preQueue } from "../data/goals.js";
-import { carriedCheckin, FILTERS, getMatch, lastLogged, pickGoal, reviewQueue, saveMatch } from "../data/matches.js";
-import { listPatches, liveToReviewCount, nextWipe, replayState } from "../data/patches.js";
-import { replayTag, wipeNotice } from "./patches.js";
+import { fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
+import { goalsForPicking } from "../data/goals.js";
+import { carriedCheckin, getMatch, lastLogged, pickGoal, saveMatch } from "../data/matches.js";
+import { queueFor, reviewList } from "./review-queue.js";
 import { errorBox, heroName, mapThumb, page, partTag, partTags, portrait } from "./layout.js";
 import { CONTROL, isSpike, moodGrid, moodText, parseMood } from "./mood.js";
-import { goalPanel } from "./goal-bits.js";
 
 const QUEUES = [
   { value: "competitive", label: "Competitive" },
@@ -72,7 +72,7 @@ const rowFace = (ref, text) => {
 function heroRow(ref, i, row, available, { spare = false, first = false } = {}) {
   return html`<div class="row${spare ? " spare" : ""}" data-hero-row>
   ${rowFace(ref, row.text)}
-  <div class="grow" style="flex-basis:220px"><input class="field" name="hero_${i}" value="${row.text}" placeholder="${first ? "rein, jpc, cass…" : "swapped to…"}" aria-label="Hero played" autocomplete="off" data-combo="heroes"></div>
+  <div class="grow" style="flex-basis:220px"><input class="field" name="hero_${i}" value="${row.text}" placeholder="${first ? "Kiriko, or kiri" : "swapped to…"}" aria-label="Hero played" autocomplete="off" data-combo="heroes"></div>
   <div data-parts-slot>${partChips(i, available, row.parts)}</div>
   <button type="button" class="icon-btn jsonly" aria-label="Remove hero" data-remove-row>×</button>
 </div>`;
@@ -89,7 +89,7 @@ function sideBlock(id, title, value, hint) {
 
 // One form for logging a new game and editing an existing one. Editing
 // leaves out the check-in panels: check-ins are edited on their own page.
-export function logForm(ctx, { ref, v, errors = [], editing = null, back = null, carried = null, queue = null, saved = null, prequeue = null }) {
+export function logForm(ctx, { ref, v, errors = [], editing = null, back = null, carried = null, queue = null, saved = null, queueKnown = false }) {
   const tz = ctx.user.tz;
   const start = v.start ?? (carried ? { valence: carried.valence, arousal: carried.arousal } : null);
   const formats = ref.formats.map((f) => ({ value: f.id, label: shortFormat(f.name), stadiumOk: /5v5/.test(f.name) }));
@@ -105,28 +105,20 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
   // Check-ins are skipped when editing (they have their own page) and when
   // the player has turned them off.
   const moods = !editing && !!ctx.user.track_checkins;
-  if (moods) {
-    sections.push(panel("Coming in", null, html`<div class="row" style="align-items:flex-start;gap:24px">
-  <div style="flex:1 1 300px;display:flex;flex-direction:column;gap:4px">
-    <span style="font-weight:600" data-start-text>${start && !v.startSkip ? moodText(start.valence, start.arousal) : "Not recorded"}</span>
-    <span class="small muted">${v.start ? "Set by you for this game." : carried ? `Carried over from your last ${carried.phase === "now" ? "game" : "check-in"} (${ago(carried.created_at)}), within the 30-minute window.` : "First game of the session. Optional: pick how you felt going in."}</span>
-    ${carried && html`<label class="check small"><input type="checkbox" name="start_skip" value="1" data-start-skip${v.startSkip ? raw(" checked") : ""}>Leave blank for this game</label>`}
-  </div>
-  <details${!carried || v.start ? raw(" open") : ""}>
-    ${carried ? html`<summary class="btn sm">Not right? Adjust</summary>` : html`<summary hidden></summary>`}
-    <div style="margin-top:10px">${moodGrid({ name: "start", value: v.start, label: "How you felt coming in" })}</div>
-  </details>
-</div>
-${start && html`<input type="hidden" name="carried" value="${start.valence},${start.arousal}">`}`));
-  }
-  sections.push(panel("Queue", null, html`<div class="row">
+  // The queue usually stays the same all session, so once there's a last
+  // game it shows as one line with Change, like Played below.
+  const queueText = [QUEUES.find((q) => q.value === v.queue)?.label, formats.find((f) => f.value === v.format_id)?.label, stackName(Number(v.stack_size) || 1)].filter(Boolean).join(" · ");
+  const queueSegs = html`<div class="row">
   ${seg("queue", QUEUES, v.queue, { label: "Queue" })}
   ${seg("format_id", formats, v.format_id, { label: "Format" })}
   ${seg("stack_size", stacks(ctx.gameModule?.maxStack ?? 6), v.stack_size, { label: "Group" })}
-</div>`));
+</div>`;
+  sections.push(panel("Queue", null, queueKnown && !errors.length
+    ? html`<details class="q-d"><summary><span data-queue-text>${queueText}</span> <span class="btn sm">Change</span></summary>${queueSegs}</details>`
+    : queueSegs));
   sections.push(panel(html`<label for="map">Map</label>`, null, html`<div class="row">
   <span class="pic-slot" data-map-thumb>${map ? mapThumb(ref, map.id, "lg") : html`<span class="mapthumb lg empty" aria-hidden="true"></span>`}</span>
-  <div class="grow"><input class="field" id="map" name="map" value="${v.map}" placeholder="kr, gib, nqs, lij…" autocomplete="off" data-combo="maps" required></div>
+  <div class="grow"><input class="field" id="map" name="map" value="${v.map}" placeholder="King's Row, or kr" autocomplete="off" data-combo="maps" required></div>
   <span class="mode-tag" data-mode-label>${v.map ? ref.findMap(v.map) ? ref.name(ref.findMap(v.map).mode_id) : "—" : "—"}</span>
 </div>`));
   sections.push(panel("Played", null, html`<div style="display:flex;flex-direction:column;gap:10px" data-hero-rows>
@@ -138,20 +130,40 @@ ${start && html`<input type="hidden" name="carried" value="${start.valence},${st
   ${sideBlock("allies", "Played with", v.allies, "allies your cues care about; add their swaps too")}
   ${sideBlock("enemies", "Played against", v.enemies, "every enemy hero seen, swaps included")}
 </div>`));
+  // Coming in and Now are one folded row at the end: both optional, and
+  // neither is what the log is for. The folded line shows both states and
+  // says when Coming in was carried over from the last game.
   if (moods) {
     const now = v.now;
-    sections.push(panel("Now", "optional", html`<details class="now-d"${now ? raw(" open") : ""}><summary class="linkish">How do you feel after this game?</summary><div class="row" style="align-items:flex-start;gap:24px;margin-top:10px" data-now${start ? raw(` data-start="${start.valence},${start.arousal}"`) : ""}>
-  ${moodGrid({ name: "now", value: now, was: start, label: "How you feel now" })}
-  <div style="flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:14px">
-    <div style="display:flex;flex-direction:column;gap:2px"><span class="tiny muted">After this game</span><span style="font-size:16px;font-weight:600" data-now-text>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span></div>
-    ${start && html`<div class="row tiny muted" style="gap:8px"><span style="width:14px;height:14px;border:2px solid var(--accent);border-radius:3px"></span>your state coming in</div>`}
-    <div style="display:flex;flex-direction:column;gap:8px" data-spike${isSpike(start, now) ? "" : raw(" data-spike-hidden")}>
-      <span class="small" id="ctrl-l">That's a big drop from how you came in. What pushed it?</span>
-      ${seg("ctrl", CONTROL.map((c) => ({ ...c, toggle: true })), v.ctrl, { label: "Was the cause in your control" })}
+    const startShown = start && !v.startSkip;
+    const carriedNote = carried && !v.start && !v.startSkip && `carried over · ${ago(carried.created_at)}`;
+    sections.push(panel("Check-in", html`optional · <a href="/settings#tracking">off in Settings</a>`, html`<details class="ci-d" open>
+  <summary>
+    <span class="ci-pair"><span class="ci-k">Coming in</span><span class="ci-v" data-start-text>${startShown ? moodText(start.valence, start.arousal) : "Not recorded"}</span>${carriedNote && html`<span class="ci-note" data-carried-note>${carriedNote}</span>`}</span>
+    <span class="ci-pair"><span class="ci-k">Now</span><span class="ci-v" data-now-summary>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span></span>
+    <span class="linkish">${startShown || now ? "Edit" : "Add"}</span>
+  </summary>
+  <div class="ci-grids">
+    <div class="ci-col">
+      <h3 class="ci-h">Coming in</h3>
+      ${moodGrid({ name: "start", value: v.start, was: !v.start && carried ? { valence: carried.valence, arousal: carried.arousal } : null, label: "How you felt coming in" })}
+      <span class="small muted">${v.start ? "Set by you for this game." : carried ? `Carried over from your last ${carried.phase === "now" ? "game" : "check-in"} (${ago(carried.created_at)}), outlined. Tap a square to change it.` : "How you felt before this game."}</span>
+      ${carried && html`<label class="check small"><input type="checkbox" name="start_skip" value="1" data-start-skip${v.startSkip ? raw(" checked") : ""}>Leave blank for this game</label>`}
     </div>
-    <span class="tiny faint">Tap a selected square again to clear it.</span>
+    <div class="ci-col" data-now${start ? raw(` data-start="${start.valence},${start.arousal}"`) : ""}>
+      <h3 class="ci-h">Now</h3>
+      ${moodGrid({ name: "now", value: now, was: start, label: "How you feel now" })}
+      <span class="small muted">How you feel after this game.${start ? " Outlined: how you came in." : ""}</span>
+      <span hidden data-now-text>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span>
+      <div style="display:flex;flex-direction:column;gap:8px" data-spike${isSpike(start, now) ? "" : raw(" data-spike-hidden")}>
+        <span class="small" id="ctrl-l">That's a big drop from how you came in. What pushed it?</span>
+        ${seg("ctrl", CONTROL.map((c) => ({ ...c, toggle: true })), v.ctrl, { label: "Was the cause in your control" })}
+      </div>
+    </div>
   </div>
-</div></details>`));
+  <span class="tiny faint">Tap a selected square again to clear it.</span>
+</details>
+${start && html`<input type="hidden" name="carried" value="${start.valence},${start.arousal}">`}`));
   }
   // The first log asks once whether to track win/loss; the answer becomes
   // the setting. Without JavaScript both seg rows show.
@@ -179,6 +191,7 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 </div>
 <div class="row" style="gap:14px">
   <button class="btn big">${editing ? "Save changes" : "Save, review later"}</button>
+  ${!editing && html`<button class="btn big ghost" name="next" value="review">Save and review now</button>`}
   ${editing && html`<a class="btn" href="${leave}">Cancel</a>`}
 </div>
 <p class="hint jsonly">↑ ↓ move · Enter or Tab picks · Esc closes. Shorthand, initials and loose spelling all match.</p>
@@ -194,24 +207,17 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 </div>`;
   const aside = queue && html`<aside>
   ${hints}
-  <div class="card-h"><h2>To review</h2><span class="small muted">${queue.total} match${queue.total === 1 ? "" : "es"}</span></div>
-  ${wipeNotice(queue.next, queue.live, tz)}
-  ${queue.items.length ? html`<div class="q-list">${queue.items.map(({ m, goalsDone, cuesDone, lessonDone, replay }) => html`<a class="q-row" href="/games/${m.id}/review">
-    <span class="q-top"><span><b>${ref.name(m.map_id)}</b>${replay?.state === "wiped" ? html` ${replayTag(replay, tz)}` : ""}</span><span class="num faint tiny">${fmtDateTime(m.played_at, tz)}</span></span>
-    <span class="q-sub"><span class="muted">${m.heroes.map((h, i) => `${i ? " → " : ""}${ref.name(h.hero_id)}`).join("")}${m.source === "owdb" ? " · imported" : ""}</span><span class="todo"><span class="box${goalsDone ? " done" : ""}">counts</span><span class="box${cuesDone ? " done" : ""}">cues</span><span class="box${lessonDone ? " done" : ""}">lesson</span></span></span>
-    <span class="q-go">Review →</span>
-  </a>`)}</div>` : html`<div class="empty">Nothing waiting. Log a game and it shows up here.</div>`}
-  ${queue.total > queue.items.length && html`<a class="small" href="/profile?f=to_review">All ${queue.total} →</a>`}
+  ${reviewList(ref, queue, tz)}
 </aside>`;
 
-  const actions = !editing && html`<a class="small muted" href="/settings#tracking">Check-ins and win/loss are in settings</a>`;
+  const actions = !editing && html`<a class="small muted" href="/">Your goals for the next game are on Home</a>`;
 
   return page(ctx, {
     title: editing ? "Edit game" : "Log a match",
     heading: editing ? "Edit game" : "Log a match",
     actions,
     status: errors.length ? 400 : 200,
-    body: html`${prequeue && goalPanel(ref, prequeue)}${refData(ref)}<div class="cols">${form}${aside}</div>`,
+    body: html`${refData(ref)}<div class="cols">${form}${aside}</div>`,
   });
 }
 
@@ -289,18 +295,6 @@ function matchFields(ctx, ref, v, map, errors) {
 
 // ---------- handlers ----------
 
-// The review queue plus each game's replay state and, when a wipe is
-// coming, how many games to review can still be watched before it. Rows
-// only tag a wiped replay: the coming wipe is one date for every live game,
-// so the notice says it once.
-async function queueFor(ctx, ref) {
-  const [queue, patches] = await Promise.all([reviewQueue(ctx.db, ref, ctx.user.id, ctx.game.id), listPatches(ctx.db, ctx.game.id)]);
-  for (const it of queue.items) it.replay = replayState(ctx.game, patches, it.m);
-  queue.next = nextWipe(patches);
-  queue.live = queue.next ? await liveToReviewCount(ctx.db, ctx.game, ctx.user.id, patches, FILTERS.to_review) : 0;
-  return queue;
-}
-
 export async function show(ctx) {
   const ref = await ctx.ref();
   const last = await lastLogged(ctx.db, ctx.user.id, ctx.game.id);
@@ -319,7 +313,7 @@ export async function show(ctx) {
     const m = await ctx.db.prepare("SELECT map_id FROM matches WHERE id = ? AND user_id = ?").bind(savedId, ctx.user.id).first();
     if (m) saved = ctx.url.searchParams.has("reviewed") ? `Review saved for ${ref.name(m.map_id)}.` : `Saved ${ref.name(m.map_id)}. Queue and format kept for the next game.`;
   }
-  return logForm(ctx, { ref, v, carried, queue: await queueFor(ctx, ref), saved, prequeue: await preQueue(ctx.db, ctx.user.id, ctx.game.id) });
+  return logForm(ctx, { ref, v, carried, queue: await queueFor(ctx, ref), saved, queueKnown: !!last });
 }
 
 export async function save(ctx) {
@@ -334,7 +328,7 @@ export async function save(ctx) {
   const match = matchFields(ctx, ref, v, map, errors);
   if (errors.length) {
     const carried = await carriedCheckin(ctx.db, ctx.user.id, ctx.game.id);
-    return logForm(ctx, { ref, v, errors: [...new Set(errors)], carried, queue: await queueFor(ctx, ref), prequeue: await preQueue(ctx.db, ctx.user.id, ctx.game.id) });
+    return logForm(ctx, { ref, v, errors: [...new Set(errors)], carried, queue: await queueFor(ctx, ref) });
   }
   const goals = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);
   const rows = heroes.map((h) => ({ hero_id: h.id, parts: h.parts, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null }));
@@ -354,6 +348,8 @@ export async function save(ctx) {
       .bind(ctx.user.track_results, answered ? nowIso() : null, ctx.user.id)
       .run();
   }
+  // Reviewing right away (replay open, game fresh) skips the log's landing.
+  if (f.get("next") === "review") return redirect(`/games/${id}/review`);
   return redirect(`/log?saved=${id}`);
 }
 

@@ -56,9 +56,9 @@ const list = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice
 // panel to the goal the log would attach for it (pickGoal), and adds Hide.
 //
 // demo: a static copy (home page, first run): no picker, no Hide, no links.
-export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emptyHref = "/goals/new" } = {}) {
+export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emptyHref = "/goals/new", hideable = true } = {}) {
   const head = html`<div class="gp-h"><h2 class="eyebrow" id="pq-h">Before you queue</h2><span class="small faint" data-pq-who>Any hero</span></div>`;
-  const foot = html`<div class="gp-foot"><p class="small muted">Your cues stay out of sight here. The game brings them up, and you grade them in the replay.</p>${!demo && html`<button type="button" class="pq-hide jsonly" data-pq-hide aria-expanded="true" aria-controls="pq-body">Hide for this session</button>`}</div>`;
+  const foot = html`<div class="gp-foot"><p class="small muted">Your cues stay out of sight here. The game brings them up, and you grade them in the replay.</p>${!demo && hideable && html`<button type="button" class="pq-hide jsonly" data-pq-hide aria-expanded="true" aria-controls="pq-body">Hide for this session</button>`}</div>`;
   if (!goals.length) {
     return html`<section class="goal-panel" aria-labelledby="pq-h">${head}
   <p class="small muted gp-empty">No active goal. <a href="${emptyHref}">Pick one thing to practice</a>, something you could count in a replay.</p>
