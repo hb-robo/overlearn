@@ -2,6 +2,7 @@ import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime } from "../lib/time.js";
 import { cueHistory, getCue, listCues, saveCue, STATES } from "../data/cues.js";
+import { LEARNED_STREAK } from "../data/schedule.js";
 import { owedAfterWidening } from "../data/matches.js";
 import { cueScope, gradeBar, gradeTag, ifParts, isScopeRef, scopeArt, scopePhrase, scopeSelectOptions, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page, whenCell } from "./layout.js";
@@ -15,10 +16,12 @@ export const nextLabel = (c, tz) =>
 // it comes up next. Scope, state and full history are on the cue's page.
 // Also used by the example profile, whose rows have no href.
 export const cuesTable = (cues) => html`<table class="cues">
-<thead><tr><th>If</th><th>Then</th><th style="width:150px">Grades</th><th>Next</th></tr></thead>
+<thead><tr><th>If</th><th>Then</th><th>Status</th><th>Automatic days</th><th style="width:150px">Grades</th><th>Next</th></tr></thead>
 <tbody>${cues.map((c) => html`<tr${c.href ? raw(' class="rowlink"') : ""}>
   <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if.icons ?? c.if.scope}</a>` : c.if.icons ?? c.if.scope}${c.if.extra ? html`<span class="if-extra">${c.if.extra}</span>` : ""}</td>
   <td class="then">${c.then_text}</td>
+  <td>${stateTag(c.state)}</td>
+  <td>${streakDots(Math.min(LEARNED_STREAK, c.automatic_streak))}<span class="vh">${c.automatic_streak} of ${LEARNED_STREAK} days</span></td>
   <td>${gradeBar(c)}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
   <td class="num muted nowrap">${c.next}</td>
 </tr>`)}</tbody></table>`;

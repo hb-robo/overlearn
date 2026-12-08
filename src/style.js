@@ -766,8 +766,9 @@ table.cues td a.stretch { color: var(--text); }
   table.cues td:nth-child(1), table.cues td:nth-child(2) { grid-column: 1 / -1; }
   table.cues td:nth-child(1)::before { content: "If "; color: var(--faint); }
   table.cues td.then::before { content: "Then "; color: var(--faint); }
-  table.cues td:nth-child(3) { margin-top: 6px; }
-  table.cues td:nth-child(4) { margin-top: 6px; text-align: right; }
+  table.cues td:nth-child(3), table.cues td:nth-child(4) { margin-top: 6px; }
+  table.cues td:nth-child(4) { text-align: right; }
+  table.cues td:nth-child(6) { text-align: right; }
 }
 /* quick log as one panel (mockup A) */
 /* pre-queue panel on /log: goals only, never cues (see pages/prequeue.js) */

@@ -780,7 +780,7 @@ test("games and cues tables: heroes one per line, no Review link; If and Then co
   grade("G1", "late");
   db.prepare("UPDATE cues SET if_text = 'Orisa has javelin up' WHERE id = ?").run(cueId);
   r = await req("/profile/cues");
-  assert.match(r.text, /<th>If<\/th><th>Then<\/th><th[^>]*>Grades<\/th><th>Next<\/th>/);
+  assert.match(r.text, /<th>If<\/th><th>Then<\/th><th>Status<\/th><th>Automatic days<\/th><th[^>]*>Grades<\/th><th>Next<\/th>/);
   assert.match(r.text, /<a class="stretch" href="\/cues\/[0-9A-Z]{26}"><span class="if-icons"><span class="if-pic" title="Wuyang"><span class="portrait sm" data-i="W" aria-hidden="true"><img src="\/media\/heroes\/wuyang"[^>]*><\/span><span class="vh">Wuyang<\/span><\/span><span class="if-w">vs\.<\/span><span class="if-pic" title="Orisa">.*?<\/span><\/span><\/a><span class="if-extra">Orisa has javelin up<\/span><\/td>\s*<td class="then">Wait it out<\/td>/, "If is pictures: hero vs. hero; hand-typed if text shows under it");
   db.prepare("UPDATE cues SET if_text = 'Vs Orisa' WHERE id = ?").run(cueId);
   r = await req("/profile/cues");
