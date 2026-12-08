@@ -185,7 +185,7 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 <div class="lp">${sections}</div>
 <div class="row small" style="gap:10px;padding-top:6px">
   <span class="muted">Played</span>
-  <details${v.played_at ? raw(" open") : ""} class="row" style="gap:10px">
+  <details${v.played_at ? raw(" open") : ""} class="row played-d" style="gap:10px">
     <summary class="row" style="gap:10px"><span class="mono">${v.played_at ? "" : "now, when you save"}</span><span class="btn sm">Change</span></summary>
     <input class="field sm" type="datetime-local" name="played_at" value="${v.played_at}" max="${toLocalInput(nowIso(), tz)}" aria-label="When this game was played">
   </details>

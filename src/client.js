@@ -391,7 +391,7 @@ export function client() {
     const played = form.querySelector("input[name=played_at]");
     if (played && carriedInput && startText) {
       let asked = 0;
-      played.addEventListener("change", async () => {
+      const lookup = async () => {
         const mine = ++asked;
         let c;
         try {
@@ -413,7 +413,12 @@ export function client() {
         if (nowBox) nowBox.dataset.start = c.mood || "";
         syncStart();
         form.dispatchEvent(new CustomEvent("carried-change"));
-      });
+      };
+      played.addEventListener("change", lookup);
+      // A time already in the field (kept by the browser on refresh or
+      // back, or re-shown after an error) gets its carry-over too, unless
+      // Coming in was already picked or left blank.
+      if (played.value && !form.querySelector("input[name=start]:checked") && !(skipBox && skipBox.checked)) lookup();
     }
 
     // Tilt prompt: a big drop in feeling with energy held or rising.
