@@ -1785,3 +1785,90 @@ test("log: check-ins off in Settings hides the Check-in row entirely", async () 
   const page = (await req("/log")).text;
   assert.doesNotMatch(page, /Check-in|name="start"|name="now"|Coming in/);
 });
+
+test("log: Coming in carries over from the check-in before the Played time, not just before now", async () => {
+  const { req, db } = await signedIn();
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  // 21:15 New York on 3 Dec is 02:15Z on 4 Dec; this check-in is 15 minutes before it.
+  db.prepare("INSERT INTO checkins (id, user_id, game_id, phase, valence, arousal, created_at) VALUES ('c1', '01JZERO0000000000000000000', ?, 'now', -1, 1, '2026-12-04T02:00:00Z')").run(game);
+  let r = await req("/log/carried?at=2026-12-03T21:15");
+  assert.deepEqual(JSON.parse(r.text), { mood: "-1,1", text: "unpleasant, activated", note: "Carried over from your last game, 15 min before this one (outlined)" });
+  r = await req("/log/carried?at=2026-12-03T23:15");
+  assert.deepEqual(JSON.parse(r.text), { mood: null }, "outside the 30-minute window");
+  assert.doesNotMatch((await req("/log")).text, /data-carried-note>Carried/, "nothing carries into a game played now");
+
+  const comingIn = (id) => db.prepare("SELECT valence, arousal FROM checkins WHERE match_id = ? AND phase = 'coming_in'").get(id);
+  let id = (await req("/log", { method: "POST", form: logForm({ hero: "ana", played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1];
+  assert.deepEqual({ ...comingIn(id) }, { valence: -1, arousal: 1 }, "saved from the check-in before the Played time");
+  id = (await req("/log", { method: "POST", form: { ...logForm({ hero: "ana", played_at: "2026-12-03T21:16" }), start_skip: "1" } })).location.split("saved=")[1];
+  assert.equal(comingIn(id), undefined, "left blank");
+  id = (await req("/log", { method: "POST", form: { ...logForm({ hero: "ana", played_at: "2026-12-03T21:17" }), start: "2,0" } })).location.split("saved=")[1];
+  assert.deepEqual({ ...comingIn(id) }, { valence: 2, arousal: 0 }, "a picked square wins");
+  id = (await req("/log", { method: "POST", form: logForm({ hero: "ana", played_at: "2026-12-01T21:15" }) })).location.split("saved=")[1];
+  assert.equal(comingIn(id), undefined, "no check-in near that time");
+});
+
+test("saved games: an empty Coming in takes the carry-over when the Played time is edited, unless left blank", async () => {
+  const { req, db } = await signedIn();
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const comingIn = (id) => db.prepare("SELECT valence, arousal, created_at FROM checkins WHERE match_id = ? AND phase = 'coming_in'").get(id);
+  const log = async (form) => (await req("/log", { method: "POST", form: { ...logForm({ hero: "ana", played_at: "2026-12-03T21:15" }), ...form } })).location.split("saved=")[1];
+  const blank = await log({});
+  const skipped = await log({ start_skip: "1" });
+  assert.equal(comingIn(blank), undefined);
+  assert.equal(db.prepare("SELECT coming_in_skipped FROM matches WHERE id = ?").get(skipped).coming_in_skipped, 1);
+  // Both games' own After check-ins are at the same time; they must not count.
+  db.prepare("INSERT INTO checkins (id, user_id, match_id, game_id, phase, valence, arousal, created_at) VALUES ('own', '01JZERO0000000000000000000', ?, ?, 'now', 2, 2, '2026-12-04T05:14:00Z')").run(blank, game);
+  db.prepare("INSERT INTO checkins (id, user_id, game_id, phase, valence, arousal, created_at) VALUES ('c1', '01JZERO0000000000000000000', ?, 'now', -1, 1, '2026-12-04T05:00:00Z')").run(game);
+  for (const id of [blank, skipped]) await req(`/games/${id}/edit`, { method: "POST", form: logForm({ hero: "ana", played_at: "2026-12-04T00:15" }) });
+  assert.deepEqual({ ...comingIn(blank) }, { valence: -1, arousal: 1, created_at: "2026-12-04T05:15:00Z" }, "filled from the check-in before the new time");
+  assert.equal(comingIn(skipped), undefined, "left blank stays blank");
+});
+
+test("migration 0028 backfills an empty Coming in from the check-in before each saved game", async () => {
+  const { req, db } = await signedIn();
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const log = async (at) => (await req("/log", { method: "POST", form: logForm({ hero: "ana", played_at: at }) })).location.split("saved=")[1];
+  const near = await log("2026-12-03T21:15");
+  const far = await log("2026-12-01T21:15");
+  const had = await log("2026-12-03T21:20");
+  db.prepare("INSERT INTO checkins (id, user_id, match_id, game_id, phase, valence, arousal, created_at) VALUES ('x', '01JZERO0000000000000000000', ?, ?, 'coming_in', 0, 0, '2026-12-04T02:20:00Z')").run(had, game);
+  db.prepare("INSERT INTO checkins (id, user_id, game_id, phase, valence, arousal, created_at) VALUES ('c1', '01JZERO0000000000000000000', ?, 'now', -1, 1, '2026-12-04T02:00:00Z')").run(game);
+  const sql = readFileSync(new URL("../migrations/0028_coming_in_backfill.sql", import.meta.url), "utf8");
+  db.exec(sql.slice(sql.indexOf("INSERT INTO checkins")));
+  const rows = (id) => db.prepare("SELECT valence, arousal, created_at FROM checkins WHERE match_id = ? AND phase = 'coming_in'").all(id).map((r) => ({ ...r }));
+  assert.deepEqual(rows(near), [{ valence: -1, arousal: 1, created_at: "2026-12-04T02:15:00Z" }]);
+  assert.deepEqual(rows(far), [], "nothing within 30 minutes");
+  assert.deepEqual(rows(had), [{ valence: 0, arousal: 0, created_at: "2026-12-04T02:20:00Z" }], "an existing Coming in is kept");
+});
+
+test("Quick Play reviews are optional: never counted as owing a review, still reviewable", async () => {
+  const { req, db } = await signedIn();
+  const qp = (await req("/log", { method: "POST", form: logForm({ queue: "quickplay", played_at: "2026-12-03T20:15" }) })).location.split("saved=")[1];
+  const comp = (await req("/log", { method: "POST", form: logForm({ played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1];
+  const list = (await req("/profile?f=to_review")).text;
+  assert.match(list, new RegExp(`/games/${comp}`));
+  assert.doesNotMatch(list, new RegExp(`/games/${qp}`), "Quick Play isn't in To review");
+  assert.match(list, /1 game to review or owing cue grades/);
+  const all = (await req("/profile?f=all")).text;
+  assert.match(all, /review optional/);
+  const nextUp = (await req("/")).text;
+  assert.match(nextUp, new RegExp(`/games/${comp}/review`));
+  assert.doesNotMatch(nextUp, new RegExp(`/games/${qp}/review`), "not in the review queue");
+  assert.equal((await req(`/games/${qp}/review`)).status, 200, "still reviewable");
+  db.prepare("UPDATE matches SET reviewed_at = '2026-12-04T03:00:00Z' WHERE id = ?").run(qp);
+  assert.match((await req("/profile?f=reviewed")).text, new RegExp(`/games/${qp}`));
+});
+
+test("review habit leaves out unreviewed Quick Play games", async () => {
+  const { reviewHabit } = await import("../src/data/progress.js");
+  const h = reviewHabit(
+    [
+      { played_at: "2026-12-01T00:00:00Z", reviewed_at: null, competitive: 0 },
+      { played_at: "2026-12-01T00:00:00Z", reviewed_at: "2026-12-02T00:00:00Z", competitive: 0 },
+      { played_at: "2026-12-01T00:00:00Z", reviewed_at: null, competitive: 1 },
+    ],
+    () => null,
+  );
+  assert.deepEqual([h.games, h.reviewed, h.optional], [2, 1, 1]);
+});

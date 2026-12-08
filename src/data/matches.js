@@ -11,12 +11,18 @@ export const PAGE = 50;
 const OPEN_GAPS = `(SELECT COUNT(*) FROM cue_grade_gaps g WHERE g.match_id = m.id
   AND NOT EXISTS (SELECT 1 FROM cue_grades c WHERE c.cue_id = g.cue_id AND c.match_id = g.match_id))`;
 
+// Reviews are expected of Competitive games (and Stadium, or a queue not
+// logged) but optional for Quick Play (Hayden): an unreviewed Quick Play
+// game never counts as owing a review, a cue grade or a replay deadline.
+export const REVIEW_EXPECTED = "COALESCE(m.competitive, 1) = 1";
+export const reviewExpected = (m) => m.competitive !== 0;
+
 export const FILTERS = {
   all: "1 = 1",
   // Imported games follow the same rules: not reviewed, or owing a cue
   // grade, means still to review.
-  to_review: `(m.reviewed_at IS NULL OR ${OPEN_GAPS} > 0)`,
-  owes_grades: `${OPEN_GAPS} > 0`,
+  to_review: `(${REVIEW_EXPECTED} AND (m.reviewed_at IS NULL OR ${OPEN_GAPS} > 0))`,
+  owes_grades: `(${REVIEW_EXPECTED} AND ${OPEN_GAPS} > 0)`,
   reviewed: `m.reviewed_at IS NOT NULL AND ${OPEN_GAPS} = 0`,
   imported: "m.source = 'owdb'",
 };
@@ -143,10 +149,10 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
     stmts.push(
       db
         .prepare(
-          `INSERT INTO matches (game_id, played_at, id, user_id, map_id, mode_id, format_id, competitive, stack_size, replay_code, result, patch_id)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ${PATCH_AT})`,
+          `INSERT INTO matches (game_id, played_at, id, user_id, map_id, mode_id, format_id, competitive, stack_size, replay_code, result, coming_in_skipped, patch_id)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ${PATCH_AT})`,
         )
-        .bind(gameId, match.played_at, matchId, userId, ...cols.slice(1)),
+        .bind(gameId, match.played_at, matchId, userId, ...cols.slice(1), match.coming_in_skipped ? 1 : 0),
     );
   }
   heroes.forEach((h, i) => {
@@ -257,7 +263,7 @@ export async function liveReplayMatches(db, game, userId) {
         ? "AND NOT EXISTS (SELECT 1 FROM game_patches p WHERE p.game_id = m.game_id AND p.wipes_replays = 1 AND p.released_at > m.played_at AND p.released_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))"
         : "AND 0";
   const { results: ms } = await db
-    .prepare(`SELECT m.id, m.user_id, m.game_id, m.map_id, m.played_at FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.replay_code IS NOT NULL ${live}`)
+    .prepare(`SELECT m.id, m.user_id, m.game_id, m.map_id, m.played_at, m.competitive FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.replay_code IS NOT NULL ${live}`)
     .bind(userId, game.id)
     .all();
   return withScopeBits(db, ms);
@@ -285,7 +291,7 @@ async function withScopeBits(db, ms) {
 // scope but not the old one, and have no grade for it, now owe one.
 export async function owedAfterWidening(db, ref, game, before, after) {
   const ms = await liveReplayMatches(db, game, after.user_id);
-  const owe = ms.filter((m) => scopeMatches(ref, after, m) && !scopeMatches(ref, before, m));
+  const owe = ms.filter((m) => reviewExpected(m) && scopeMatches(ref, after, m) && !scopeMatches(ref, before, m));
   if (!owe.length) return 0;
   const status = after.state === "learning" ? "learning" : "scheduled";
   const res = await db.batch(
@@ -507,15 +513,42 @@ export async function recentMatches(db, userId, gameId, limit = 20) {
 
 // The most recent check-in in the last 30 minutes: how the player probably
 // still feels coming into the next game.
-export async function carriedCheckin(db, userId, gameId, nowMs = Date.now()) {
+// excludeMatchId leaves out a saved game's own check-ins (editing it).
+export async function carriedCheckin(db, userId, gameId, nowMs = Date.now(), excludeMatchId = null) {
   return db
     .prepare(
       `SELECT phase, valence, arousal, created_at FROM checkins
        WHERE user_id = ? AND game_id = ? AND created_at >= ? AND created_at <= ?
+         AND (?5 IS NULL OR match_id IS NULL OR match_id <> ?5)
        ORDER BY created_at DESC, CASE phase WHEN 'now' THEN 0 ELSE 1 END LIMIT 1`,
     )
-    .bind(userId, gameId, nowIso(nowMs - 30 * 60000), nowIso(nowMs + 60000))
+    .bind(userId, gameId, nowIso(nowMs - 30 * 60000), nowIso(nowMs + 60000), excludeMatchId)
     .first();
+}
+
+// A saved game with no Coming in, not left blank on purpose, takes the
+// carry-over at its Played time (e.g. after the Played time is edited).
+// Returns true when one was added.
+export async function fillComingIn(db, userId, gameId, matchId) {
+  const m = await db
+    .prepare(
+      `SELECT m.played_at FROM matches m JOIN users u ON u.id = m.user_id
+       WHERE m.id = ? AND m.user_id = ? AND m.game_id = ? AND m.coming_in_skipped = 0 AND u.track_checkins = 1
+         AND NOT EXISTS (SELECT 1 FROM checkins x WHERE x.match_id = m.id AND x.phase = 'coming_in')`,
+    )
+    .bind(matchId, userId, gameId)
+    .first();
+  if (!m) return false;
+  const c = await carriedCheckin(db, userId, gameId, Date.parse(m.played_at), matchId);
+  if (!c) return false;
+  await db
+    .prepare(
+      `INSERT INTO checkins (id, user_id, match_id, game_id, phase, valence, arousal, created_at)
+       VALUES (?, ?, ?, ?, 'coming_in', ?, ?, ?)`,
+    )
+    .bind(ulid(), userId, matchId, gameId, c.valence, c.arousal, m.played_at)
+    .run();
+  return true;
 }
 
 // Queue and format of the last logged game, kept for the next one.

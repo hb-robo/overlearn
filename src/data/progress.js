@@ -38,7 +38,7 @@ const median = (xs) => {
 // narrows it to a period and a hero or group with narrow().
 export async function loadProgress(db, userId, gameId) {
   const [matches, heroes, grades, cues, goals, results, ranks] = await db.batch([
-    db.prepare("SELECT id, played_at, reviewed_at FROM matches WHERE user_id = ? AND game_id = ? ORDER BY played_at").bind(userId, gameId),
+    db.prepare("SELECT id, played_at, reviewed_at, competitive FROM matches WHERE user_id = ? AND game_id = ? ORDER BY played_at").bind(userId, gameId),
     db.prepare("SELECT mh.match_id, mh.hero_id FROM match_heroes mh JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ? AND m.game_id = ?").bind(userId, gameId),
     db
       .prepare(
@@ -252,7 +252,10 @@ export function goalProgress(goals, results, tz) {
 // while the replay still played (games whose replay is gone unreviewed
 // count against; unreviewed games with a live replay aren't decided yet),
 // and the median days from playing to reviewing.
-export function reviewHabit(matches, replayOf) {
+// Quick Play reviews are optional, so an unreviewed Quick Play game
+// doesn't count at all; a reviewed one does.
+export function reviewHabit(all, replayOf) {
+  const matches = all.filter((m) => m.reviewed_at || m.competitive !== 0);
   const reviewed = matches.filter((m) => m.reviewed_at);
   let inTime = 0;
   let decided = 0;
@@ -264,7 +267,7 @@ export function reviewHabit(matches, replayOf) {
     } else if (r?.state === "wiped") decided += 1;
   }
   const lag = reviewed.map((m) => Math.max(0, (Date.parse(m.reviewed_at) - Date.parse(m.played_at)) / 86400000));
-  return { games: matches.length, reviewed: reviewed.length, inTime, decided, lagDays: median(lag) };
+  return { games: matches.length, optional: all.length - matches.length, reviewed: reviewed.length, inTime, decided, lagDays: median(lag) };
 }
 
 // ---- Rank ----

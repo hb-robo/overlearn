@@ -803,6 +803,7 @@ table.cues td a.stretch { color: var(--text); }
 .ci-col { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .ci-h { font: 600 14px var(--sans); }
 .ci-v { font-weight: 600; }
+.played-d[open] > summary .mono { display: none; }
 /* Next up home */
 .nu-after { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px 20px; border-radius: 8px; border: 1px solid var(--line); }
 .nu-after > div { display: flex; flex-direction: column; gap: 2px; }
