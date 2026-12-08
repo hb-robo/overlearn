@@ -437,7 +437,7 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   assert.equal(r.status, 303, r.text);
   r = await req(`/games/${gameId}/review`);
   assert.match(r.text, /hold the hotel/);
-  assert.match(r.text, /Sojourn<\/span> <span class="ptag">ATT<\/span> <span class="ptag">DEF<\/span> <span class="ptag">OT<\/span>/);
+  assert.match(r.text, /<b>Sojourn<\/b><span class="muted">Attack, Defense, OT<\/span>/);
 
   // Editing shows the saved picks and keeps them.
   r = await req(`/games/${gameId}/edit`);

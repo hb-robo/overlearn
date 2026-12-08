@@ -730,7 +730,12 @@ export function client() {
       for (const row of form.querySelectorAll("[data-goal-row]")) {
         const c = Number(row.querySelector("[data-c]").value) || 0;
         const t = Number(row.querySelector("[data-t]").value) || 0;
-        row.querySelector("[data-ratio]").textContent = t ? Math.round((100 * c) / t) + "%" : "—";
+        const p = t ? Math.round((100 * c) / t) : 0;
+        row.querySelector("[data-ratio]").textContent = t ? p + "%" : "—";
+        const meter = row.querySelector("[data-meter]");
+        if (meter) meter.style.width = p + "%";
+        const pct = row.querySelector("[data-pct]");
+        if (pct && row.dataset.target) pct.classList.toggle("hit", t > 0 && p >= Number(row.dataset.target));
       }
       const me = val("if_me");
       const map = val("if_map");
@@ -758,7 +763,7 @@ export function client() {
       let checksOk = true;
       for (const row of form.querySelectorAll("[data-check-row]")) {
         const none = row.querySelector("[data-check-none]").checked;
-        row.querySelector(".counts").classList.toggle("off", none);
+        row.classList.toggle("off", none);
         if (!none && !(Number(row.querySelector("[data-t]").value) > 0)) checksOk = false;
       }
       if (!checksOk) missing.push("the spot check");
