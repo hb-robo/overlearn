@@ -107,6 +107,7 @@ const ROUTES = [
   ["GET", `/goals/${ID}`, goals.show, "user"],
   ["GET", `/goals/${ID}/edit`, goals.form, "user"],
   ["POST", `/goals/${ID}/edit`, goals.save, "user"],
+  ["POST", `/goals/${ID}/done`, goals.done, "user"],
   ["GET", "/cues", profile.legacy("cues"), "public"],
   ["GET", "/cues/new", cues.form, "user"],
   ["POST", "/cues/new", cues.save, "user"],

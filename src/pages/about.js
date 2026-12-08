@@ -66,6 +66,22 @@ const SOURCES = {
     cite: "Anderson, J. R. (1982). Acquisition of cognitive skill. Psychological Review, 89(4), 369–406.",
     url: "https://doi.org/10.1037/0033-295X.89.4.369",
   },
+  beilock2002: {
+    cite: "Beilock, S. L., Carr, T. H., MacMahon, C., & Starkes, J. L. (2002). When paying attention becomes counterproductive: Impact of divided versus skill-focused attention on novice and experienced performance of sensorimotor skills. Journal of Experimental Psychology: Applied, 8(1), 6–16.",
+    url: "https://pubmed.ncbi.nlm.nih.gov/12009178/",
+  },
+  christensen2016: {
+    cite: "Christensen, W., Sutton, J., & McIlwain, D. J. F. (2016). Cognition in skilled action: Meshed control and the varieties of skill experience. Mind & Language, 31(1), 37–66.",
+    url: "https://wrap.warwick.ac.uk/id/eprint/87524",
+  },
+  chase1973: {
+    cite: "Chase, W. G., & Simon, H. A. (1973). Perception in chess. Cognitive Psychology, 4(1), 55–81.",
+    url: "https://doi.org/10.1016/0010-0285(73)90004-2",
+  },
+  thompson2013: {
+    cite: "Thompson, J. J., Blair, M. R., Chen, L., & Henrey, A. J. (2013). Video game telemetry as a critical tool in the study of complex skill learning. PLoS ONE, 8(9), e75129.",
+    url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC3776738/",
+  },
   tannenbaum2013: {
     cite: "Tannenbaum, S. I., & Cerasoli, C. P. (2013). Do team and individual debriefs enhance performance? A meta-analysis. Human Factors, 55(1), 231–245.",
     url: "https://pubmed.ncbi.nlm.nih.gov/23516804/",
@@ -109,10 +125,18 @@ const STEPS = [
   ["Watching the replay", "Count it, keep a lesson", "See how often you did the thing. Then save a lesson as a small if-then reminder for the next time that moment comes up."],
 ];
 
+// The stages a cue moves through, named by the grades that mark them.
+const LADDER = [
+  [["missed", "late"], "Thinking it through", "You know what to do but have to remember it, so it comes late or not at all."],
+  [["applied"], "Doing it on purpose", "Right and on time, with effort. That's correct, and it isn't the finish."],
+  [["automatic"], "Doing it without thinking", "It happens on its own, and your attention is free for the fight."],
+];
+
 const TOPICS = [
   ["process-goals", "Process goals"],
   ["if-then-cues", "If-then plans"],
   ["overlearning", "Overlearning"],
+  ["automaticity", "Automatic skill"],
   ["spacing", "Spaced review"],
   ["self-review", "Structured review"],
   ["affect", "Mood check-ins"],
@@ -247,6 +271,19 @@ export async function home(ctx) {
   </div>
 </section>
 
+<section class="home-sec home-auto">
+  <h2 class="home-h">Do your thinking in the replay</h2>
+  <p class="home-note">Watch a top player and it looks like instinct. Research on skilled performance says it's both. Practiced mechanics run without attention, and that frees attention for the thinking that matters in a fight: reading the play, guessing what comes next, adapting. Even the reads that look instinctive are fast pattern recognition built up through practice.</p>
+  <p class="home-note">Thinking through the steps of a skill you've already mastered makes you worse at it. Beginners are the opposite, and attending to the steps helps them. So a new habit needs your attention at first, and then it needs to stop needing it.</p>
+  <ol class="ladder">${LADDER.map(([grades, t, d]) => html`<li>
+    <span class="ladder-g" aria-label="${grades.map((g) => g[0].toUpperCase() + g.slice(1)).join(" or ")}">${grades.map((g) => html`<span class="hd-grade gr-${g}">${raw(GRADE_ICONS[g])}</span>`)}</span>
+    <h3>${t}</h3>
+    <p>${d}</p>
+  </li>`)}</ol>
+  <p class="home-note">That's how Overlearn splits the work. In a match you carry one goal and the cues that apply, with nothing to fill in. The slow thinking happens in the replay, where you count, grade and pick the next lesson, and a cue stays in practice until it's <b>Automatic</b>.</p>
+  <div class="topics"><a href="/methods#automaticity">Read the research on automatic skill</a></div>
+</section>
+
 <section class="home-sec home-why">
   <h2 class="home-h">Why it works</h2>
   <p class="home-note">Every part of this comes from research on how people learn skills and keep them. The Methods page walks through the studies, including what they don't show.</p>
@@ -317,11 +354,14 @@ const SECTIONS = [
     title: "From deliberate to automatic",
     body: html`
 <p>Classic accounts of skill learning describe the same path. Fitts and Posner split it into three stages: cognitive (working out what to do), associative (doing it with effort and fewer errors) and autonomous (doing it without attending to it) (${cite("fitts1967", "Fitts & Posner, 1967")}). Anderson's theory describes the mechanism as knowledge moving from facts you consult to procedures that run on their own, which is faster and frees attention for other things (${cite("anderson1982", "Anderson, 1982")}).</p>
+<p>Attention to the steps helps a learner and hurts an expert. Experienced golfers putted better while doing a distracting second task than while attending to their stroke. Experienced soccer players dribbled better with their strong foot when distracted, but better with their weak foot when attending to it, and novices did better attending to the steps with either foot (${cite("beilock2002", "Beilock et al., 2002")}). This is the pattern behind choking under pressure: a well-learned skill falls apart when you start monitoring it step by step.</p>
+<p>Automatic execution doesn't mean experts stop thinking. A review of skilled action across sport, music and other fields argues that cognitive control is part of nearly all of it, but it moves up to strategy (reading the situation, choosing what to do, adapting) and grows as the task gets harder (${cite("christensen2016", "Christensen, Sutton & McIlwain, 2016")}). Part of what looks like instinct is recognition. Chess masters recalled real game positions far better than weaker players, but not random ones, because they saw the board as familiar groups of pieces rather than single pieces (${cite("chase1973", "Chase & Simon, 1973")}). In StarCraft II replay data from 3,360 players, one of the strongest signs of a higher league was how quickly a player acted after looking at a new part of the map (${cite("thompson2013", "Thompson et al., 2013")}).</p>
 <h3>In Overlearn</h3>
 <p>The grade scale maps onto those stages. Missed and Late mean the cue is still at the cognitive stage. Applied is the associative stage: correct, with effort. Automatic is the autonomous stage, and it's the only grade that counts toward a cue being learned. In a game where attention is the scarce resource, the point of a cue is to stop needing attention.</p>
+<p>That's also why Overlearn asks nothing of you during a match. You look at your goal and cues before you queue, and the step-by-step thinking (counting, grading, choosing the next lesson) happens afterward, in the replay.</p>
 <h3>Limits</h3>
-<p>Automatic is a self-report. You can't observe your own attention directly, so the grade means "I don't remember having to think about it." Grading it on separate days is a guard against one good game passing for a learned habit.</p>`,
-    refs: ["fitts1967", "anderson1982"],
+<p>Automatic is a self-report. You can't observe your own attention directly, so the grade means "I don't remember having to think about it." Grading it on separate days is a guard against one good game passing for a learned habit. The attention studies use short motor tasks like putting and dribbling, and the StarCraft data is a snapshot across players, not a record of anyone learning over time, so neither shows directly how a cue in a team game becomes automatic.</p>`,
+    refs: ["fitts1967", "anderson1982", "beilock2002", "christensen2016", "chase1973", "thompson2013"],
   },
   {
     id: "self-review",

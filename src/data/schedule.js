@@ -45,3 +45,35 @@ export function replaySchedule(grades, startState = "learning") {
     state,
   };
 }
+
+// Spot checks on done goals (migration 0030). Same idea as the cue
+// schedule: replayed from the goal's whole check history since it was last
+// marked done, so editing a check gives the same result as entering it right
+// the first time. The clock is the game's played time.
+//   held   (at or above target): the gap stretches by ease, ease rises
+//   missed (below target):      the goal lapses back into the queue
+//   didn't come up (total 0):   never moves the schedule
+export const FIRST_CHECK_DAYS = 3;
+export function replayGoalChecks(doneAt, checks, targetPct) {
+  let interval = FIRST_CHECK_DAYS;
+  let ease = 2.5;
+  let dueMs = Date.parse(doneAt) + interval * DAY;
+  let lapsedAt = null;
+  const sorted = checks.filter((c) => c.played_at > doneAt).sort((a, b) => (a.played_at < b.played_at ? -1 : a.played_at > b.played_at ? 1 : 0));
+  for (const c of sorted) {
+    if (!(c.total > 0)) continue;
+    if ((100 * c.correct) / c.total < targetPct) {
+      lapsedAt = c.played_at;
+      break;
+    }
+    interval *= ease;
+    ease += 0.15;
+    dueMs = Date.parse(c.played_at) + interval * DAY;
+  }
+  return {
+    interval_days: Math.round(interval * 100) / 100,
+    ease: Math.round(ease * 100) / 100,
+    due_at: new Date(dueMs).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    lapsed_at: lapsedAt,
+  };
+}
