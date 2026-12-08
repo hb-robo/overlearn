@@ -587,8 +587,33 @@ export async function reviewQueue(db, ref, userId, gameId, limit = 12) {
 
 // The goal a hero plays under: the earliest active goal for that hero, else
 // for a group the hero is in, else for every hero.
+// How far along an active goal is: its pooled rate over the last few counted
+// games (preQueue / goalsForPicking add correct and total) against its
+// target. Uncounted goals come last; ties keep queue order.
+export const goalProgress = (g) => (g.total > 0 ? g.correct / g.total / ((g.target_pct || 100) / 100) : -1);
+
+// One active goal per scope (Hayden): when several share a scope, the one
+// furthest along. Keeps the input order and the goal objects; with
+// { more: true } each kept goal is copied with `more`, the number of other
+// active goals in its scope.
+export function onePerScope(goals, { more = false } = {}) {
+  const best = new Map();
+  const count = new Map();
+  for (const g of goals) {
+    const k = `${g.scope_kind}:${g.scope_ref ?? ""}`;
+    count.set(k, (count.get(k) ?? 0) + 1);
+    const cur = best.get(k);
+    if (!cur || goalProgress(g) > goalProgress(cur) || (goalProgress(g) === goalProgress(cur) && (g.games ?? 0) > (cur.games ?? 0))) best.set(k, g);
+  }
+  const kept = goals.filter((g) => best.get(`${g.scope_kind}:${g.scope_ref ?? ""}`) === g);
+  return more ? kept.map((g) => ({ ...g, more: count.get(`${g.scope_kind}:${g.scope_ref ?? ""}`) - 1 })) : kept;
+}
+
+// The goal a game counts for this hero: hero goal, else group, else Any
+// hero, taking the one furthest along where a scope has several, so it's
+// the same goal Next up shows before you queue.
 export function pickGoal(goals, ref, heroId, at) {
-  const active = goals.filter((g) => g.status === "active" && !g.archived_at);
+  const active = onePerScope(goals.filter((g) => g.status === "active" && !g.archived_at));
   return (
     active.find((g) => g.scope_kind === "hero" && g.scope_ref === heroId) ??
     // A partial member (Kiriko in Speed supports) isn't in the group for a

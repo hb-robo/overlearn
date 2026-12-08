@@ -1,5 +1,6 @@
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
+import { onePerScope } from "./matches.js";
 
 // Goals with their all-time counts. Aggregates only; per-game rows are on
 // the goal page.
@@ -66,10 +67,21 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
   return newId;
 }
 
+// Goals with their counts over the last PREQUEUE_GAMES counted games
+// (?1 user, ?2 game, ?3 games), for picking the one furthest along.
+const COUNTED_GOALS = `SELECT g.*, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
+         FROM goals g LEFT JOIN (
+           SELECT r.id, r.goal_id, r.correct, r.total,
+             ROW_NUMBER() OVER (PARTITION BY r.goal_id ORDER BY m.played_at DESC) AS n
+           FROM goal_results r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
+           WHERE r.total > 0
+         ) r ON r.goal_id = g.id AND r.n <= ?3
+         WHERE g.user_id = ?1 AND g.game_id = ?2 AND g.archived_at IS NULL`;
+
 export async function goalsForPicking(db, userId, gameId) {
   const { results } = await db
-    .prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL ORDER BY queue_pos, created_at")
-    .bind(userId, gameId)
+    .prepare(`${COUNTED_GOALS} GROUP BY g.id ORDER BY g.queue_pos, g.created_at`)
+    .bind(userId, gameId, PREQUEUE_GAMES)
     .all();
   return results;
 }
@@ -85,13 +97,7 @@ export async function preQueue(db, userId, gameId) {
   const [goals, heroes] = await db.batch([
     db
       .prepare(
-        `SELECT g.*, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
-         FROM goals g LEFT JOIN (
-           SELECT r.id, r.goal_id, r.correct, r.total,
-             ROW_NUMBER() OVER (PARTITION BY r.goal_id ORDER BY m.played_at DESC) AS n
-           FROM goal_results r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
-         ) r ON r.goal_id = g.id AND r.n <= ?3
-         WHERE g.user_id = ?1 AND g.game_id = ?2 AND g.status = 'active' AND g.archived_at IS NULL
+        `${COUNTED_GOALS} AND g.status = 'active'
          GROUP BY g.id
          ORDER BY CASE g.scope_kind WHEN 'all' THEN 0 WHEN 'group' THEN 1 ELSE 2 END, g.queue_pos, g.created_at`,
       )
@@ -105,5 +111,5 @@ export async function preQueue(db, userId, gameId) {
       )
       .bind(userId, gameId, `-${RECENT_DAYS} days`, PLAYING_HEROES),
   ]);
-  return { goals: goals.results, recentHeroes: heroes.results.map((h) => h.hero_id) };
+  return { goals: onePerScope(goals.results, { more: true }), recentHeroes: heroes.results.map((h) => h.hero_id) };
 }

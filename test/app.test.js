@@ -1900,3 +1900,22 @@ test("cue pages say Automatic days, not streak", async () => {
   assert.match(page, /<dt>Automatic days<\/dt>/);
   assert.doesNotMatch(page, /[Ss]treak</);
 });
+
+test("Next up shows one goal per scope, the one furthest along, and the log counts that one", async () => {
+  const { req, db } = await signedIn();
+  const mk = async (title) => (await req("/goals/new", { method: "POST", form: { title, scope: heroId("Kiriko"), target_pct: "50", status: "active" } })).location.split("/").pop();
+  const a = await mk("Suzu the Dragonblade");
+  const b = await mk("Rush with the tank");
+  const g1 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T20:15" }) })).location.split("saved=")[1];
+  const g2 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1];
+  const mh = (id) => db.prepare("SELECT id, goal_id FROM match_heroes WHERE match_id = ?").get(id);
+  assert.equal(mh(g1).goal_id, a, "both uncounted: queue order");
+  db.prepare("UPDATE match_heroes SET goal_id = ? WHERE id = ?").run(b, mh(g2).id);
+  db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('r1', ?, ?, 1, 5), ('r2', ?, ?, 4, 5)").run(mh(g1).id, a, mh(g2).id, b);
+  const home = (await req("/")).text;
+  assert.match(home, /Rush with the tank/);
+  assert.doesNotMatch(home, /Suzu the Dragonblade/, "only the goal furthest along for Kiriko");
+  assert.match(home, /furthest along of 2 active goals here/);
+  const g3 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T22:15" }) })).location.split("saved=")[1];
+  assert.equal(mh(g3).goal_id, b, "the next game counts the goal Next up showed");
+});

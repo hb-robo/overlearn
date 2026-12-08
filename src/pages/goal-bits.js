@@ -74,6 +74,7 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
   const note = (g) => {
     const bits = [g.games ? `last ${g.games} game${g.games === 1 ? "" : "s"}` : "not counted yet"];
     if (covers(g).length) bits.push(`covers ${list(covers(g))}`);
+    if (g.more) bits.push(`furthest along of ${g.more + 1} active goals here`);
     if (g.scope_kind !== "all" && general) bits.push(`used instead of your Any hero goal when you play ${g.scope_kind === "hero" ? goalScopeName(ref, g) : `a ${goalScopeName(ref, g)} hero`}`);
     return bits.join(" · ");
   };
