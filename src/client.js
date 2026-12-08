@@ -690,7 +690,8 @@ export function client() {
       if (!cuesOk) missing.push("a grade on every cue");
       const sharpenOk = mode === "sharpen" && form.querySelector("input[name=sharpen_cue]:checked") && then && (map || ally || enemy);
       const newOk = mode === "new" && then && bits.length;
-      if (!(hasLesson || sharpenOk || newOk)) missing.push("a lesson");
+      const noLesson = form.querySelector("[data-no-lesson]");
+      if (!(hasLesson || sharpenOk || newOk || (noLesson && noLesson.checked))) missing.push("a lesson, or tick Nothing new this game");
       finish.disabled = missing.length > 0;
       finish.textContent = mode === "new" && asGoal && then ? "Save as goal · mark reviewed" : "Mark reviewed";
       hint.textContent = missing.length ? `Still needed: ${missing.join(", ")}.` : "Ready to save.";

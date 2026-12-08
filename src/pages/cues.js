@@ -64,7 +64,7 @@ ${owed > 0 && html`<div class="notice" role="status">The wider scope fits ${owed
   <section class="panel box"><dl class="kv">
     <dt>Due</dt><dd>${c.state === "learning" ? "every game in scope" : c.due_at ? fmtDate(c.due_at, tz) : "—"}</dd>
     <dt>Interval</dt><dd class="num">${c.interval_days} days</dd>
-    <dt>Automatic streak</dt><dd>${streakDots(Math.min(3, c.automatic_streak))}<span class="num">${c.automatic_streak} of 3</span></dd>
+    <dt>Automatic days</dt><dd>${streakDots(Math.min(3, c.automatic_streak))}<span class="num">${c.automatic_streak} of 3</span></dd>
   </dl></section>
 </div>
 <section class="panel"><div class="panel-h"><h2>When it came up</h2><span class="aside">${counts.not_seen ? `${counts.not_seen} more game${counts.not_seen === 1 ? "" : "s"} in scope where it didn't come up.` : ""}</span></div>

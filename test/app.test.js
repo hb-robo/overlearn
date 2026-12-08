@@ -218,7 +218,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   r = await req(`/games/${gameId}/review`);
   assert.match(r.text, /As Wuyang, vs\. Orisa, Wait it out\./);
   assert.match(r.text, /Tilt game/);
-  assert.match(r.text, /Still needed: goal counts for Wuyang, 1 cue ungraded, a lesson\./);
+  assert.match(r.text, /Still needed: goal counts for Wuyang, 1 cue ungraded, a lesson, or tick Nothing new this game\./);
 
   // Mark reviewed with the cue ungraded: saved, not reviewed.
   const mh = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(gameId).id;
@@ -1871,4 +1871,32 @@ test("review habit leaves out unreviewed Quick Play games", async () => {
     () => null,
   );
   assert.deepEqual([h.games, h.reviewed, h.optional], [2, 1, 1]);
+});
+
+test("review: the lesson is optional but expected (Nothing new this game is never ticked for you)", async () => {
+  const { req, db } = await signedIn();
+  const id = (await req("/log", { method: "POST", form: logForm() })).location.split("saved=")[1];
+  let r = await req(`/games/${id}/review`);
+  assert.match(r.text, /name="no_lesson" value="1" data-no-lesson>Nothing new this game/, "offered, not ticked");
+  r = await req(`/games/${id}/review`, { method: "POST", form: { lesson_mode: "new", replay_code: "", action: "finish" } });
+  assert.equal(r.location, `/games/${id}/review?saved=1`, "no lesson and no tick: not reviewed");
+  r = await req(`/games/${id}/review`, { method: "POST", form: { lesson_mode: "new", replay_code: "", no_lesson: "1", action: "finish" } });
+  assert.match(r.location, /reviewed=/);
+  assert.deepEqual({ ...db.prepare("SELECT reviewed_at IS NOT NULL AS done, no_lesson FROM matches WHERE id = ?").get(id) }, { done: 1, no_lesson: 1 });
+  assert.match((await req(`/games/${id}/review`)).text, /✓ nothing new this game/);
+
+  const id2 = (await req("/log", { method: "POST", form: logForm({ played_at: "2026-12-03T22:15" }) })).location.split("saved=")[1];
+  r = await req(`/games/${id2}/review`, { method: "POST", form: { lesson_mode: "new", replay_code: "", no_lesson: "1", if_me: heroId("Wuyang"), if_map: "1", then: "Hold the high ground.", action: "finish" } });
+  assert.match(r.location, /reviewed=/);
+  assert.equal(db.prepare("SELECT no_lesson FROM matches WHERE id = ?").get(id2).no_lesson, 0, "a typed lesson wins");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM lessons WHERE match_id = ?").get(id2).n, 1);
+  assert.doesNotMatch((await req(`/games/${id2}/review`)).text, /data-no-lesson/, "not offered once a lesson exists");
+});
+
+test("cue pages say Automatic days, not streak", async () => {
+  const { req } = await signedIn();
+  const r = await req("/cues/new", { method: "POST", form: { then_text: "sleep the dive", me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
+  const page = (await req(r.location)).text;
+  assert.match(page, /<dt>Automatic days<\/dt>/);
+  assert.doesNotMatch(page, /[Ss]treak</);
 });
