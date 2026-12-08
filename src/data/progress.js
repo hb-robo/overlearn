@@ -246,6 +246,20 @@ export function goalProgress(goals, results, tz) {
   });
 }
 
+// The Goals tab's order: shortest projected time to completion first,
+// goals with no projection yet next (their own order kept), completed and
+// done goals last.
+export function sortByProjection(items) {
+  const rank = ({ goal, pace }) => (goal.status === "done" || pace.state === "complete" ? 2 : pace.state === "pace" || pace.state === "days" ? 0 : 1);
+  const eta = ({ pace }) => (pace.state === "days" ? Math.max(pace.moreGames, 1) : pace.eta);
+  return items
+    .map((it, i) => ({ it, i }))
+    .sort((a, b) => rank(a.it) - rank(b.it) || (rank(a.it) === 0 ? eta(a.it) - eta(b.it) : 0) || a.i - b.i)
+    .map(({ it }) => it);
+}
+
+export const isCompleted = ({ goal, pace }) => goal.status === "done" || pace.state === "complete";
+
 // ---- Review habit ----
 
 // Of the period's games: how many are reviewed, how many were reviewed

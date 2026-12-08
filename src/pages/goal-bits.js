@@ -135,6 +135,25 @@ export function goalPaceTable(ref, rows, { tz, rule }) {
   })}</tbody></table>`;
 }
 
+// The Goals tab: the same trend and pace as Progress, for every goal, with
+// the scope first and the last-10 and all-time bars stacked.
+// items: goalProgress() rows, already in order.
+export function goalOverview(ref, items, { tz, rule }) {
+  return html`<table class="goals-table pace-table overview">
+<thead><tr><th>Scope</th><th>Goal</th><th style="width:230px">Progress</th><th style="width:220px">Trend</th><th>Where it stands</th></tr></thead>
+<tbody>${items.map(({ goal: g, rows: rs, pace: p }) => {
+    const w = rs.slice(-rule.window).reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
+    const all = rs.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
+    return html`<tr>
+  <td>${goalScopeCell(ref, g)}</td>
+  <td><a href="/goals/${g.id}">${g.title}</a>${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""}${g.status !== "active" ? html` <span class="tag">${g.status}</span>` : ""}</td>
+  <td>${all[1] ? html`<div class="pbar"><span class="pb-l">Last ${rule.window}</span>${meter(w[0], w[1], g.target_pct)}</div><div class="pbar"><span class="pb-l">All time</span>${meter(all[0], all[1], g.target_pct)}</div>` : html`<span class="faint">no counts</span>`}</td>
+  <td>${paceChart(rs, p, tz)}</td>
+  <td><div class="pace-n">${g.status === "done" ? html`<span class="pace-k done">${raw(GRADE_ICONS.automatic)}Done${g.done_at ? ` ${fmtDate(g.done_at, tz)}` : ""}</span>` : g.status === "queued" ? html`<span class="faint">Queued behind the active goal</span>` : paceNote(g, p, rule)}</div></td>
+</tr>`;
+  })}</tbody></table>`;
+}
+
 // Marks a goal done (POST /goals/:id/done): it leaves Before you queue,
 // spot checks start, and the next queued goal for its scope moves up.
 export const markDoneButton = (g, label = "Mark done", cls = "linkish") =>

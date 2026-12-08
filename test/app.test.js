@@ -1566,7 +1566,7 @@ test("the signed-out home's goal example is the Next up panel, item for item", a
     assert.ok(home.text.includes(part) && live.text.includes(part), `${part} on both`);
   }
   const table = (await req("/profile/goals")).text;
-  assert.match(table, /class="goals-table"/);
+  assert.match(table, /class="goals-table pace-table overview"/);
   assert.match(table, /portrait any-sq sm[^]*?Any hero/, "the table names and pictures the scope the same way");
 });
 
@@ -2012,4 +2012,27 @@ test("didn't come up answers a spot check without moving it", async () => {
   assert.match(r.location, /reviewed=/);
   assert.deepEqual({ ...db.prepare("SELECT status, check_due_at FROM goals WHERE id = ?").get(cover) }, { status: "done", check_due_at: "2026-11-04T00:00:00Z" });
   assert.equal(db.prepare("SELECT total FROM goal_checks WHERE goal_id = ?").get(cover).total, 0);
+});
+
+test("Goals tab: hero filter, hide completed, soonest-to-complete first, done last", async () => {
+  const { req, db } = await signedIn();
+  const mk = async (title, scope, status = "active") => {
+    await req("/goals/new", { method: "POST", form: { title, scope, target_pct: "70", status } });
+    return db.prepare("SELECT id FROM goals WHERE title = ?").get(title).id;
+  };
+  await mk("Any goal", "");
+  await mk("Ana goal", heroId("Ana"));
+  const done = await mk("Finished goal", heroId("Ana"));
+  db.prepare("UPDATE goals SET status = 'done', done_at = '2026-01-01T00:00:00Z' WHERE id = ?").run(done);
+  const at = (t) => t.indexOf("Finished goal");
+  let t = (await req("/profile/goals")).text;
+  assert.ok(t.indexOf("Any goal") < at(t) && t.indexOf("Ana goal") < at(t), "done goals last");
+  t = (await req("/profile/goals?hc=1")).text;
+  assert.doesNotMatch(t, /Finished goal/, "hide completed");
+  assert.match(t, /Any goal/);
+  t = (await req(`/profile/goals?h=${heroId("Mercy")}`)).text;
+  assert.match(t, /Any goal/, "an any-hero goal fits every filter");
+  assert.doesNotMatch(t, /Ana goal/, "a goal on another hero is filtered out");
+  t = (await req(`/profile/goals?h=${heroId("Ana")}`)).text;
+  assert.match(t, /Ana goal/);
 });
