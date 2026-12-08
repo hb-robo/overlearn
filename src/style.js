@@ -272,6 +272,8 @@ tr.rowlink:hover a.stretch { color: var(--accent); }
 .tabs a { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 3px; font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; }
 .tabs a.on { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .tabs a:hover { color: var(--text); }
+.tab-dot { display: inline-block; min-width: 17px; height: 17px; margin-left: 7px; padding: 0 5px; border-radius: 9px; font-size: 11px; line-height: 17px; text-align: center; color: var(--bg); }
+.tab-dot.good { background: var(--good); } .tab-dot.bad { background: var(--bad); }
 /* Cue filters: a quiet "Filters" line until opened. */
 .cfilter { margin: 10px 0 4px; }
 .cfilter summary { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 4px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; list-style: none; }

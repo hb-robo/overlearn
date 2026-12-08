@@ -100,6 +100,7 @@ export async function section(ctx) {
     return `/profile/cues${u.size ? `?${u}` : ""}`;
   };
   const clear = `/profile/cues${review ? "?review=1" : state ? `?state=${state}` : archived ? "?archived=1" : ""}`;
+  const dot = (n, tone) => html`<span class="tab-dot ${tone}" title="${n} to look at">${n}</span>`;
   const tab = (to, label, on) => html`<a href="${to}"${on ? raw(' class="on"') : ""}>${label}</a>`;
   const field = (f) => {
     const v = active[f.key] ?? "";
@@ -111,8 +112,8 @@ export async function section(ctx) {
   const body = html`
 <div class="bar"><div class="tabs fit">
   ${tab(href({}), "All", !state && !archived && !review)}
-  ${STATES.filter((s) => s !== "suggested" || nSuggested || state === "suggested").map((s) => tab(href({ state: s }), s[0].toUpperCase() + s.slice(1), state === s && !archived && !review))}
-  ${nReview || review ? tab(href({ review: "1" }), "Needs review", review) : ""}
+  ${STATES.filter((s) => s !== "suggested" || nSuggested || state === "suggested").map((s) => tab(href({ state: s }), s === "suggested" && nSuggested ? html`Suggested${dot(nSuggested, "good")}` : s[0].toUpperCase() + s.slice(1), state === s && !archived && !review))}
+  ${nReview || review ? tab(href({ review: "1" }), html`Needs review${nReview ? dot(nReview, "bad") : ""}`, review) : ""}
   ${tab(href({ archived: "1" }), "Archived", archived)}
 </div>${ctx.signedIn && html`<a class="btn solid sm" href="/cues/new">+ New cue</a>`}</div>
 <details class="cfilter"${nActive ? raw(" open") : ""}>
