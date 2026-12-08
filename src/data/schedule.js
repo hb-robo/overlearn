@@ -4,6 +4,17 @@
 // if it had been graded that way the first time.
 const DAY = 24 * 60 * 60 * 1000;
 export const LEARNED_STREAK = 3;
+// Intervals grow geometrically, so without a ceiling ~21 good grades push
+// due_at past the Date range and toISOString() throws. A year is plenty for
+// a cue or goal check.
+export const MAX_INTERVAL_DAYS = 365;
+
+// ISO string (second precision) for a due time; null if ms isn't a valid
+// date, so one bad stored value can't crash a page or a save.
+function dueIso(ms) {
+  const d = new Date(ms);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString().replace(/\.\d{3}Z$/, "Z");
+}
 
 export function replaySchedule(grades, startState = "learning") {
   let interval = 1;
@@ -35,13 +46,14 @@ export function replaySchedule(grades, startState = "learning") {
       lastAutoDay = day;
       if (streak >= LEARNED_STREAK && state === "learning") state = "learned";
     }
+    interval = Math.min(interval, MAX_INTERVAL_DAYS);
     dueMs = Date.parse(graded_at) + interval * DAY;
   }
   return {
     interval_days: Math.round(interval * 100) / 100,
     ease: Math.round(ease * 100) / 100,
     automatic_streak: streak,
-    due_at: dueMs == null ? null : new Date(dueMs).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    due_at: dueMs == null ? null : dueIso(dueMs),
     state,
   };
 }
@@ -68,12 +80,13 @@ export function replayGoalChecks(doneAt, checks, targetPct) {
     }
     interval *= ease;
     ease += 0.15;
+    interval = Math.min(interval, MAX_INTERVAL_DAYS);
     dueMs = Date.parse(c.played_at) + interval * DAY;
   }
   return {
     interval_days: Math.round(interval * 100) / 100,
     ease: Math.round(ease * 100) / 100,
-    due_at: new Date(dueMs).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    due_at: dueIso(dueMs),
     lapsed_at: lapsedAt,
   };
 }
