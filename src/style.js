@@ -272,6 +272,7 @@ tr.rowlink:hover a.stretch { color: var(--accent); }
 .tabs a { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 3px; font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; }
 .tabs a.on { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .tabs a:hover { color: var(--text); }
+@media (max-width: 600px) { .tabs.fit { flex-wrap: nowrap; } .tabs.fit a { padding: 0 8px; font-size: 12.5px; } }
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
 dl.kv dt { font: 600 13px var(--sans); color: var(--faint); }
 dl.kv dd { margin: 0; }

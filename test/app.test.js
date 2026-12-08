@@ -2046,3 +2046,10 @@ test("goal order: soonest first, no projection, completed, then uncounted", asyn
   ]).map((x) => x.goal.name);
   assert.deepEqual(out, ["fast", "slow", "flat", "complete", "uncounted"]);
 });
+
+test("cue order: closest to learned first, then learned, then never seen", async () => {
+  const { sortByProgress } = await import("../src/pages/cues.js");
+  const c = (n, state, seen, streak = 0, automatic = 0) => ({ n, state, seen, automatic_streak: streak, automatic });
+  const out = sortByProgress([c("new", "learning", 0), c("done", "learned", 9, 3, 6), c("far", "learning", 4, 0, 0), c("sugg", "suggested", 0), c("near", "learning", 6, 2, 3)]).map((x) => x.n);
+  assert.deepEqual(out, ["near", "far", "done", "new", "sugg"]);
+});

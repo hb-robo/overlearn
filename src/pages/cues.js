@@ -22,16 +22,27 @@ export const cuesTable = (cues) => html`<table class="cues">
   <td class="r num muted">${["missed", "late", "applied", "automatic"].reduce((n, k) => n + (c[k] ?? 0), 0) || ""}</td>
 </tr>`)}</tbody></table>`;
 
+// Learning cues first, closest to learned on top (most Automatic days, then
+// most Automatic grades, then most seen); then learned ones; cues that
+// haven't come up at all (suggested ones too) last.
+export function sortByProgress(cues) {
+  const rank = (c) => (!c.seen ? 2 : c.state === "learned" ? 1 : 0);
+  return cues
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => rank(a.c) - rank(b.c) || (rank(a.c) === 0 ? b.c.automatic_streak - a.c.automatic_streak || b.c.automatic - a.c.automatic || b.c.seen - a.c.seen : 0) || a.i - b.i)
+    .map(({ c }) => c);
+}
+
 // The Cues tab of the profile.
 export async function section(ctx) {
   const ref = await ctx.ref();
   const q = ctx.url.searchParams;
   const archived = q.get("archived") === "1";
   const state = STATES.includes(q.get("state")) ? q.get("state") : null;
-  const cues = await listCues(ctx.db, ctx.user.id, ctx.game.id, { state, archived });
+  const cues = sortByProgress(await listCues(ctx.db, ctx.user.id, ctx.game.id, { state, archived }));
   const tab = (href, label, on) => html`<a href="${href}"${on ? raw(' class="on"') : ""}>${label}</a>`;
   const body = html`
-<div class="bar"><div class="tabs">
+<div class="bar"><div class="tabs fit">
   ${tab("/profile/cues", "All", !state && !archived)}
   ${STATES.map((s) => tab(`/profile/cues?state=${s}`, s[0].toUpperCase() + s.slice(1), state === s && !archived))}
   ${tab("/profile/cues?archived=1", "Archived", archived)}
