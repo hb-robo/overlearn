@@ -8,22 +8,18 @@ import { cueScope, gradeBar, gradeTag, ifParts, isScopeRef, scopeArt, scopePhras
 import { errorBox, page, whenCell } from "./layout.js";
 import { facePick, faceTemplate, formActions, formRow, seg } from "./form-bits.js";
 
-// When a cue comes up next: learning cues come up every game in scope.
-export const nextLabel = (c, tz) =>
-  c.state === "suggested" ? html`<span class="tag info">suggested</span>` : c.state === "learning" ? "" : c.due_at ? fmtDate(c.due_at, tz) : "";
-
 // If and Then as their own columns, the grade split as one bar, and when
 // it comes up next. Scope, state and full history are on the cue's page.
 // Also used by the example profile, whose rows have no href.
 export const cuesTable = (cues) => html`<table class="cues">
-<thead><tr><th>If</th><th>Then</th><th>Status</th><th>Automatic days</th><th style="width:150px">Grades</th><th>Next</th></tr></thead>
+<thead><tr><th>If</th><th>Then</th><th>Status</th><th>Automatic days</th><th style="width:150px">Grades</th><th class="r">Seen</th></tr></thead>
 <tbody>${cues.map((c) => html`<tr${c.href ? raw(' class="rowlink"') : ""}>
   <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if.icons ?? c.if.scope}</a>` : c.if.icons ?? c.if.scope}${c.if.extra ? html`<span class="if-extra">${c.if.extra}</span>` : ""}</td>
   <td class="then">${c.then_text}</td>
   <td>${stateTag(c.state)}</td>
   <td>${streakDots(Math.min(LEARNED_STREAK, c.automatic_streak))}<span class="vh">${c.automatic_streak} of ${LEARNED_STREAK} days</span></td>
-  <td>${gradeBar(c, { icons: true })}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
-  <td class="num muted nowrap">${c.next}</td>
+  <td>${gradeBar(c, { icons: true, count: false })}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
+  <td class="r num muted">${["missed", "late", "applied", "automatic"].reduce((n, k) => n + (c[k] ?? 0), 0) || ""}</td>
 </tr>`)}</tbody></table>`;
 
 // The Cues tab of the profile.
@@ -41,7 +37,7 @@ export async function section(ctx) {
   ${tab("/profile/cues?archived=1", "Archived", archived)}
 </div>${ctx.signedIn && html`<a class="btn" href="/cues/new">New cue</a>`}</div>
 <p class="sub">If-then checks that come up by hero, map and matchup.</p>
-${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: `/cues/${c.id}`, next: nextLabel(c, ctx.user.tz) }))) : html`<div class="empty">No cues here.</div>`}`;
+${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: `/cues/${c.id}` }))) : html`<div class="empty">No cues here.</div>`}`;
   return { body };
 }
 

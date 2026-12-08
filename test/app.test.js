@@ -780,14 +780,14 @@ test("games and cues tables: heroes one per line, no Review link; If and Then co
   grade("G1", "late");
   db.prepare("UPDATE cues SET if_text = 'Orisa has javelin up' WHERE id = ?").run(cueId);
   r = await req("/profile/cues");
-  assert.match(r.text, /<th>If<\/th><th>Then<\/th><th>Status<\/th><th>Automatic days<\/th><th[^>]*>Grades<\/th><th>Next<\/th>/);
+  assert.match(r.text, /<th>If<\/th><th>Then<\/th><th>Status<\/th><th>Automatic days<\/th><th[^>]*>Grades<\/th><th class="r">Seen<\/th>/);
   assert.match(r.text, /<a class="stretch" href="\/cues\/[0-9A-Z]{26}"><span class="if-icons"><span class="if-pic" title="Wuyang"><span class="portrait sm" data-i="W" aria-hidden="true"><img src="\/media\/heroes\/wuyang"[^>]*><\/span><span class="vh">Wuyang<\/span><\/span><span class="if-w">vs\.<\/span><span class="if-pic" title="Orisa">.*?<\/span><\/span><\/a><span class="if-extra">Orisa has javelin up<\/span><\/td>\s*<td class="then">Wait it out<\/td>/, "If is pictures: hero vs. hero; hand-typed if text shows under it");
   db.prepare("UPDATE cues SET if_text = 'Vs Orisa' WHERE id = ?").run(cueId);
   r = await req("/profile/cues");
   assert.doesNotMatch(r.text, /class="if-extra"/, "the old tracker's imported 'Vs Orisa' isn't repeated under the pictures");
   db.prepare("UPDATE cues SET if_text = 'Orisa has javelin up' WHERE id = ?").run(cueId);
   assert.match(r.text, /<div class="gbar ic" role="img" aria-label="Late 1"/);
-  assert.match(r.text, /1 seen/);
+  assert.match(r.text, /<td class="r num muted">1<\/td>/);
   r = await req(`/cues/${cueId}`);
   assert.match(r.text, /<h2>When it came up<\/h2>/);
   assert.match(r.text, /Late <b class="num">1<\/b>/);
