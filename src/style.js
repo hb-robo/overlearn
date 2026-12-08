@@ -416,6 +416,12 @@ a.gi-t:hover { color: var(--accent); }
 .hd-grade { display: inline-grid; place-items: center; width: 30px; height: 26px; border-radius: 4px; background: var(--bg); }
 .hd-grade.on { background: var(--raise); box-shadow: inset 0 -2px 0 var(--accent); }
 .hd-grade .gi { width: 15px; height: 15px; }
+/* home: the deliberate-to-automatic ladder, marked by the grade icons */
+.ladder { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 28px; max-width: 920px; }
+.ladder li { display: flex; flex-direction: column; gap: 8px; }
+.ladder-g { display: flex; gap: 6px; }
+.ladder h3 { margin: 0; font: 600 18px var(--sans); color: var(--text); }
+.ladder p { margin: 0; font-size: 15px; line-height: 1.65; color: var(--muted); }
 .topics { display: flex; flex-wrap: wrap; gap: 10px; }
 .topics { gap: 8px 24px; }
 .topics a { color: var(--accent-2); font-weight: 600; font-size: 15px; text-decoration: underline; text-decoration-color: var(--accent-2-line); text-underline-offset: 4px; }
