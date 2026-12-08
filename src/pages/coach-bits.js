@@ -28,17 +28,23 @@ const pickedRoles = (cp) => cp.picks.filter((p) => p.kind === "role");
 const allRoles = (ctx, cp) => (ctx.gameModule?.roles ?? []).length > 1 && pickedRoles(cp).length === (ctx.gameModule?.roles ?? []).length;
 const roleChip = (r) => html`<span class="role ${r.toLowerCase()}">${raw(ROLE_ICONS[r.toLowerCase()] ?? "")}${r}</span>`;
 
-// The line under the profile banner.
+// The line under the profile banner: a green band, status on the left,
+// who they coach on the right. The game is in the banner above, and roles
+// are icons (names for screen readers and tooltips).
+const roleIcon = (r) => html`<span class="role ${r.toLowerCase()}" title="${r}">${raw(ROLE_ICONS[r.toLowerCase()] ?? "")}<span class="vh">${r}</span></span>`;
 export function coachLine(ctx, ref, cp) {
-  const bits = [
-    html`<span><b>Coaching</b> ${ctx.game.name}</span>`,
+  const left = [
+    html`<b>Coaching</b>`,
     html`<span><b>${cp.students}</b> ${cp.students === 1 ? "student" : "students"}</span>`,
-    cp.accepting_students ? html`<span class="open">Taking students</span>` : html`<span>Not taking students</span>`,
-    ...(allRoles(ctx, cp) ? [html`<span>All roles</span>`] : roles(ref, cp, ctx.gameModule?.roles ?? []).map(roleChip)),
+    cp.accepting_students ? html`<b>Taking students</b>` : html`<span class="off">Not taking students</span>`,
+  ];
+  const right = [
+    allRoles(ctx, cp) ? html`<span>All roles</span>` : roles(ref, cp, ctx.gameModule?.roles ?? []).length ? html`<span class="cl-roles">${roles(ref, cp, ctx.gameModule?.roles ?? []).map(roleIcon)}</span>` : null,
     rankRange(cp) && html`<span>${rankRange(cp)}</span>`,
     cp.languages && html`<span>${cp.languages}</span>`,
   ].filter(Boolean);
-  return html`<div class="coachline">${bits.map((b, i) => html`${i ? html`<span class="sep" aria-hidden="true"></span>` : ""}${b}`)}</div>`;
+  const group = (bits) => bits.map((b, i) => html`${i ? html`<span class="sep" aria-hidden="true"></span>` : ""}${b}`);
+  return html`<div class="coachline"><div class="cl-l">${group(left)}</div>${right.length ? html`<div class="cl-r">${group(right)}</div>` : ""}</div>`;
 }
 
 // Heroes, ranks, languages, links. links: false on the invite page,

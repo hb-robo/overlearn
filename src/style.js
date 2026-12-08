@@ -574,10 +574,13 @@ html:not(.js) .jsonly { display: none !important; }
 .join-form .row { margin-top: 8px; }
 /* The coach profile (src/pages/coach-bits.js): banner line, Coaching tab,
    invite page, and its Settings form. */
-.coachline { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 12px 20px 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); position: relative; }
-.coachline b { color: var(--text); font-weight: 600; }
-.coachline .open { color: var(--good); }
-.coachline .sep { width: 1px; height: 16px; background: var(--line-2); }
+.coachline { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; justify-content: space-between; padding: 10px 20px; border-radius: 0 0 8px 8px; background: var(--good); color: var(--bg); font-size: 13px; position: relative; }
+.coachline b { font-weight: 700; }
+.coachline .off { opacity: .75; }
+.coachline .cl-l, .coachline .cl-r { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.coachline .sep { width: 1px; height: 14px; background: currentColor; opacity: .35; }
+.coachline .cl-roles { display: inline-flex; gap: 6px; }
+.coachline .role .ri { width: 15px; height: 15px; color: inherit; }
 .ch-cols { display: flex; flex-wrap: wrap; gap: 28px 40px; align-items: flex-start; }
 .ch-main { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
 .ch-side { flex: 1 1 260px; display: flex; flex-direction: column; gap: 10px; }
