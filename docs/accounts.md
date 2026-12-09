@@ -51,7 +51,7 @@ codes for the email go too. The only admin can't delete their account.
 ## Badges and the pilot
 
 Profile badges are listed in `src/data/badges.js`. Admin and Coach follow
-from the account; Pilot and Supporter are given out at `/admin/badges`.
+from the account; Pilot and Supporter are given out at `/admin/users`.
 
 While `PILOT_SIGNUPS = "1"` (wrangler.toml, every env), each new account
 gets the Pilot badge, and migration 0021 gave it to every account that
@@ -62,7 +62,7 @@ given stay.
 
 ## Coaching (pilot)
 
-Coaching is turned on per account by an admin: on `/admin/badges`, give the **Coach** badge to a username. That creates the account's coach profile, and the account gets a **Students** link in the header (`/coach`). Removing the Coach badge ends that coach's links and cancels their unused invites.
+Coaching is turned on per account by an admin: on `/admin/users`, give the **Coach** badge to a username. That creates the account's coach profile, and the account gets a **Students** link in the header (`/coach`). Removing the Coach badge ends that coach's links and cancels their unused invites.
 
 - A coach makes an invite link on `/coach`. Each link works once and expires after 7 days.
 - The student opens `/join/<code>`, signs in or signs up, sees what the coach will see, and accepts. Check-in and win/loss summaries are off unless the student ticks them.

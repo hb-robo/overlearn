@@ -8,7 +8,6 @@ import { fmtDate } from "../lib/time.js";
 import { fallbackUsername } from "../lib/textcheck.js";
 import { acceptInvite, activeLink, assignCues, assignGoals, coachOwn, cancelInvite, coachProfile, createInvite, endLink, findInvite, INVITE_DAYS, listInvites, listStudents } from "../data/coaching.js";
 import { coachBio, coachFacts } from "./coach-bits.js";
-import { badgeRow } from "./profile.js";
 import { errorBox, page } from "./layout.js";
 import { goalScopeCell } from "./goal-bits.js";
 import { cueLine } from "./cue-bits.js";
@@ -106,7 +105,7 @@ function coachCard(inv) {
   const p = who(inv);
   return html`<div class="coach-card">${initialPic(p.name, "pic")}<div class="who"><span class="eyebrow">Coach</span>
     <b>${p.name}${p.number ? html`<span class="tagno">#${p.number}</span>` : ""}</b>
-    <span class="handle">@${p.handle} · ${inv.students} student${inv.students === 1 ? "" : "s"}</span>${badgeRow(["coach"])}</div></div>`;
+    <span class="handle">@${p.handle} · ${inv.students} student${inv.students === 1 ? "" : "s"}</span></div></div>`;
 }
 
 function joinShell(ctx, { title, lead, aside, form, status = 200, card = "", about = "" }) {

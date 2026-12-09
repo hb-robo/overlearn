@@ -1531,35 +1531,35 @@ test("profile badges: admin and coach follow the account; pilot and supporter ar
   db.prepare("UPDATE users SET username = 'zero'").run();
   let r = await req("/profile");
   assert.match(r.text, /<ul class="badges" aria-label="Badges"><li class="bdg bdg-admin" title="Runs Overlearn/);
-  assert.match(r.text, /href="\/admin\/badges">Badges</, "admins get the gear link");
+  assert.match(r.text, /href="\/admin\/users">Users</, "admins get the gear link");
 
   db.prepare("INSERT INTO users (id, email, display_name, username, setup_at) VALUES ('01JPLAYER00000000000000000', 'p@example.com', 'Pat', 'pat', '2026-01-01T00:00:00Z')").run();
-  r = await req("/admin/badges", { method: "POST", form: { username: "@nobody", badge: "pilot", note: "" } });
+  r = await req("/admin/users/badge", { method: "POST", form: { username: "@nobody", badge: "pilot", note: "" } });
   assert.equal(r.status, 400);
   assert.match(r.text, /No player has the username @nobody/);
-  r = await req("/admin/badges", { method: "POST", form: { username: "pat", badge: "admin", note: "" } });
+  r = await req("/admin/users/badge", { method: "POST", form: { username: "pat", badge: "admin", note: "" } });
   assert.equal(r.status, 400, "derived badges can't be granted");
-  r = await req("/admin/badges", { method: "POST", form: { username: "@Pat", badge: "pilot", note: "first week" } });
-  assert.equal(r.location, "/admin/badges?saved=granted");
-  await req("/admin/badges", { method: "POST", form: { username: "pat", badge: "supporter", note: "" } });
-  r = await req("/admin/badges");
+  r = await req("/admin/users/badge", { method: "POST", form: { username: "@Pat", badge: "pilot", note: "first week" } });
+  assert.equal(r.location, "/admin/users?saved=granted");
+  await req("/admin/users/badge", { method: "POST", form: { username: "pat", badge: "supporter", note: "" } });
+  r = await req("/admin/users");
   assert.match(r.text, /@pat <span class="faint">Pat<\/span>/);
   assert.match(r.text, /first week <span class="faint">\(by @zero\)/);
-  assert.match(r.text, /From the admin flag/);
+  assert.match(r.text, /Admin/);
 
   await signIn("01JPLAYER00000000000000000");
   db.prepare("INSERT INTO coach_profiles (id, user_id) VALUES ('c1', '01JPLAYER00000000000000000')").run();
   r = await req("/profile");
   const shown = [...r.text.matchAll(/class="bdg bdg-(\w+)"/g)].map((m) => m[1]);
-  assert.deepEqual(shown, ["coach", "pilot", "supporter"], "catalog order, no admin");
-  assert.doesNotMatch(r.text, /href="\/admin\/badges"/);
-  assert.equal((await req("/admin/badges")).status, 404, "non-admins can't see the page");
-  assert.equal((await req("/admin/badges", { method: "POST", form: { username: "pat", badge: "pilot" } })).status, 404);
+  assert.deepEqual(shown, ["pilot", "supporter"], "coach is a status, not a badge; no admin");
+  assert.doesNotMatch(r.text, /href="\/admin\/users"/);
+  assert.equal((await req("/admin/users")).status, 404, "non-admins can't see the page");
+  assert.equal((await req("/admin/users/badge", { method: "POST", form: { username: "pat", badge: "pilot" } })).status, 404);
   assert.deepEqual(JSON.parse((await req("/settings/export")).text).tables.user_badges.map((b) => b.badge).sort(), ["pilot", "supporter"]);
 
   await signIn("01JZERO0000000000000000000");
-  r = await req("/admin/badges/revoke", { method: "POST", form: { user_id: "01JPLAYER00000000000000000", badge: "pilot" } });
-  assert.equal(r.location, "/admin/badges?saved=revoked");
+  r = await req("/admin/users/revoke", { method: "POST", form: { user_id: "01JPLAYER00000000000000000", badge: "pilot" } });
+  assert.equal(r.location, "/admin/users?saved=revoked");
   assert.deepEqual(db.prepare("SELECT badge FROM user_badges").all().map((b) => b.badge), ["supporter"]);
 });
 
@@ -1668,7 +1668,7 @@ test("coaching: admin grants coach, invite link, consent, settings, ending", asy
   assert.doesNotMatch((await s.req("/settings")).text, /href="\/coach"/);
 
   // Admin turns coaching on from the badges page.
-  r = await s.req("/admin/badges", { method: "POST", form: { username: "zero", badge: "coach", note: "" } });
+  r = await s.req("/admin/users/coach", { method: "POST", form: { user_id: "01JZERO0000000000000000000", on: "1" } });
   assert.equal(r.status, 303);
   r = await s.req("/coach");
   assert.equal(r.status, 200);
@@ -1677,7 +1677,7 @@ test("coaching: admin grants coach, invite link, consent, settings, ending", asy
   assert.match(r.text, /Make an invite link/);
 
   // A non-admin can't grant coaching.
-  r = await other("/admin/badges", { method: "POST", form: { username: "kes", badge: "coach", note: "" } });
+  r = await other("/admin/users/coach", { method: "POST", form: { user_id: "01JOTHER000000000000000000", on: "1" } });
   assert.equal(r.status, 404);
   assert.equal((await other("/coach")).status, 404);
 
@@ -1753,7 +1753,7 @@ test("coaching: admin grants coach, invite link, consent, settings, ending", asy
   assert.doesNotMatch((await s.req("/coach")).text, /@kes · since/);
 
   // Removing the Coach badge takes coaching away and voids invites.
-  r = await s.req("/admin/badges/revoke", { method: "POST", form: { user_id: "01JZERO0000000000000000000", badge: "coach" } });
+  r = await s.req("/admin/users/coach", { method: "POST", form: { user_id: "01JZERO0000000000000000000", on: "0" } });
   assert.equal((await s.req("/coach")).status, 404);
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM coach_students WHERE status = 'invited'").get().n, 0);
 });
@@ -1763,7 +1763,7 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   s.db.prepare("UPDATE users SET username = 'zero' WHERE id = ?").run("01JZERO0000000000000000000");
   const other = await asOther(s);
   s.db.prepare("UPDATE users SET username = 'kes' WHERE id = ?").run("01JOTHER000000000000000000");
-  await s.req("/admin/badges", { method: "POST", form: { username: "zero", badge: "coach", note: "" } });
+  await s.req("/admin/users/coach", { method: "POST", form: { user_id: "01JZERO0000000000000000000", on: "1" } });
   const gid = s.db.prepare("SELECT id FROM games LIMIT 1").get().id;
   s.db.prepare("INSERT INTO coach_students (id, coach_id, student_id, game_id, status, started_at) VALUES ('01JLINK0000000000000000001', '01JZERO0000000000000000000', '01JOTHER000000000000000000', ?, 'active', '2026-12-01T00:00:00Z')").run(gid);
   // The coach has a goal and a cue of their own; the student has an active any-hero goal and a queued one.
@@ -1859,7 +1859,7 @@ test("coaching: coach profile in Settings, on the profile and the invite page", 
   assert.doesNotMatch((await s.req("/settings")).text, /id="coach-profile"/);
   assert.equal((await s.req("/settings/coach-profile", { method: "POST", form: { bio: "x" } })).status, 404);
 
-  await s.req("/admin/badges", { method: "POST", form: { username: "zero", badge: "coach", note: "" } });
+  await s.req("/admin/users/coach", { method: "POST", form: { user_id: "01JZERO0000000000000000000", on: "1" } });
   let r = await s.req("/profile/coaching");
   assert.equal(r.status, 200);
   assert.match(r.text, /Nothing here yet/);
