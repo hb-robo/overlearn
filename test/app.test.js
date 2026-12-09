@@ -28,7 +28,7 @@ function setup(extraEnv = {}) {
   const env = { DB: d1(db), ...extraEnv };
   let cookie = "";
   const signIn = async (id) => (cookie = (await startSession(env, id)).split(";")[0]);
-  async function req(path, { method = "GET", form, origin = ORIGIN } = {}) {
+  async function req(path, { method = "GET", form, origin = ORIGIN, exec } = {}) {
     const headers = { cookie };
     let body;
     if (form) {
@@ -36,7 +36,7 @@ function setup(extraEnv = {}) {
       headers["content-type"] = "application/x-www-form-urlencoded";
     }
     if (method === "POST" && origin) headers.origin = origin;
-    const res = await worker.fetch(new Request(ORIGIN + path, { method, headers, body, redirect: "manual" }), env);
+    const res = await worker.fetch(new Request(ORIGIN + path, { method, headers, body, redirect: "manual" }), env, exec);
     const set = res.headers.get("set-cookie");
     if (set) cookie = set.split(";")[0];
     return { status: res.status, location: res.headers.get("location"), text: await res.text(), setCookie: set, headers: res.headers };
@@ -2358,4 +2358,41 @@ test("New players feed on Next up: newest first, finished setup and public only,
   assert.doesNotMatch(t, /hidden_one|NoHandle/, "hidden and unfinished accounts stay out");
   assert.doesNotMatch(t, /href="\/u\/zero/, "not yourself");
   assert.doesNotMatch((await setup().req("/")).text, /New players/, "signed-out home has no feed");
+});
+
+test("private BattleTag: settings steps + Check again, home banner, closable profile notice, auto re-check", async () => {
+  let privacy = "private";
+  const calls = [];
+  const FETCH = async (url) => (calls.push(String(url)), Response.json({ username: "Robo", privacy, ...(privacy === "public" ? { avatar: "https://cdn.example/a.png" } : {}) }));
+  const { req, db } = await signedIn({ FETCH });
+  await req("/settings/accounts", { method: "POST", form: { handle: "ROBO#11428" } });
+  const a = db.prepare("SELECT * FROM game_accounts").get();
+  assert.equal(a.fetch_status, "private");
+
+  let r = await req("/settings");
+  assert.match(r.text, /ROBO#11428 looks private/);
+  assert.match(r.text, /Career Profile Visibility/);
+  assert.match(r.text, new RegExp(`action="/settings/accounts/${a.id}/refresh"[^]*Check again`));
+  assert.match((await req("/")).text, /Your Overwatch profile is private/, "home banner");
+  r = await req("/profile");
+  assert.match(r.text, /Look a little barren\?/);
+  assert.match(r.text, /href="\/settings#accounts"/);
+
+  // The X closes the profile notice for good; the home banner stays.
+  assert.equal((await req("/settings/private-notice/dismiss", { method: "POST" })).status, 303);
+  assert.doesNotMatch((await req("/profile")).text, /Look a little barren/);
+  assert.match((await req("/")).text, /Your Overwatch profile is private/);
+
+  // Re-checked on its own after 15 minutes of browsing, not before.
+  const n = calls.length;
+  await req("/");
+  assert.equal(calls.length, n, "fresh: no re-check");
+  db.prepare("UPDATE game_accounts SET fetched_at = ?").run(new Date(Date.now() - 20 * 60 * 1000).toISOString());
+  privacy = "public";
+  const pending = [];
+  await req("/", { exec: { waitUntil: (p) => pending.push(p) } });
+  await Promise.all(pending);
+  assert.ok(calls.length > n, "stale private profile is looked up again");
+  assert.equal(db.prepare("SELECT fetch_status FROM game_accounts").get().fetch_status, "ok");
+  assert.doesNotMatch((await req("/")).text, /Your Overwatch profile is private/);
 });

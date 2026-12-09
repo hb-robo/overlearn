@@ -120,6 +120,12 @@ export async function removeAccount(db, userId, id) {
   return true;
 }
 
+// A private profile is re-checked soon (the player is probably fixing it);
+// the rest wait the full day.
+export const RECHECK_PRIVATE_MS = 15 * 60 * 1000;
+export const needsRefresh = (a, nowMs = Date.now()) =>
+  isStale(a, nowMs) || (a.fetch_status === "private" && nowMs - Date.parse(a.fetched_at) > RECHECK_PRIVATE_MS);
+
 export const isStale = (a, nowMs = Date.now()) => !a.fetched_at || nowMs - Date.parse(a.fetched_at) > STALE_MS;
 
 // OverFast's player summary, reduced to what the banner shows. Ranks come

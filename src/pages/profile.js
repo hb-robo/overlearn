@@ -17,6 +17,7 @@ import * as goals from "./goals.js";
 import * as progress from "./progress.js";
 import { page } from "./layout.js";
 import { example } from "./example.js";
+import { profileNotice } from "./private-bits.js";
 import { coachProfile } from "../data/coaching.js";
 import { coachingTab, coachLine } from "./coach-bits.js";
 
@@ -79,9 +80,8 @@ export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
   ${extra}
 </section>
 ${ctx.signedIn && !account ? html`<p class="small faint">Add your BattleTag in <a href="/settings">settings</a> to show your icon, namecard and ranks here.</p>` : ""}
-${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "ok" ? html`<p class="small faint">${
-    account.fetch_status === "private" ? "Your Overwatch career profile looks private, so there's no icon, namecard or rank to show. Make it public in the game's social settings."
-    : account.fetch_status === "pick" ? html`Overwatch can't look up ${account.handle} by its number. <a href="/settings#accounts">Pick your profile</a> from the public ones named ${account.name}.`
+${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "ok" && account.fetch_status !== "private" ? html`<p class="small faint">${
+    account.fetch_status === "pick" ? html`Overwatch can't look up ${account.handle} by its number. <a href="/settings#accounts">Pick your profile</a> from the public ones named ${account.name}.`
     : account.fetch_status === "not_found" ? html`Overwatch has no public profile for ${account.handle}. Check the BattleTag in <a href="/settings">settings</a>.`
     : `Couldn't reach the profile source${account.fetched_at ? ` (last tried ${fmtDate(account.fetched_at, ctx.user.tz)})` : ""}. It retries on its own.`
   }</p>` : ""}`;
@@ -122,6 +122,7 @@ function show(tab) {
     ];
     const stat = tabs.find((t) => t[0] === tab)[4];
     const body = html`${banner(ctx, account, ctx.user, badges, cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : "")}
+${profileNotice(ctx, account)}
 ${tabNav(tabs, tab)}
 <section class="psec"><span class="statline">${stat}</span>${sec.body}</section>`;
     const name = account?.name ?? ctx.user.display_name;

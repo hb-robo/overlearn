@@ -3,6 +3,7 @@
 // a review. The pitch stays on the signed-out home and /methods.
 import { html } from "../lib/html.js";
 import { preQueue } from "../data/goals.js";
+import { homeBanner } from "./private-bits.js";
 import { page } from "./layout.js";
 import { goalPanel } from "./goal-bits.js";
 import { newPlayersFeed } from "./players.js";
@@ -11,7 +12,7 @@ import { queueFor, reviewList } from "./review-queue.js";
 export async function nextUp(ctx) {
   const ref = await ctx.ref();
   const [prequeue, queue, feed] = await Promise.all([preQueue(ctx.db, ctx.user.id, ctx.game.id), queueFor(ctx, ref), newPlayersFeed(ctx)]);
-  const body = html`<div class="cols next-up">
+  const body = html`${homeBanner(ctx.me)}<div class="cols next-up">
   <div class="main">
     ${goalPanel(ref, prequeue)}
     <div class="nu-after">
