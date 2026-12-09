@@ -56,6 +56,8 @@ const ROUTES = [
   ["GET", "/coach", coach.students, "user"],
   ["POST", "/coach/invites", coach.newInvite, "user"],
   ["POST", `/coach/invites/${ID}/cancel`, coach.cancel, "user"],
+  ["GET", `/coach/assign/${ID}`, coach.assignForm, "user"],
+  ["POST", `/coach/assign/${ID}`, coach.assign, "user"],
   ["POST", `/coaching/${ID}/end`, coach.end, "user"],
   ["POST", `/settings/coaching/${ID}`, settings.saveSharing, "user"],
   ["POST", "/settings/coach-profile", settings.saveCoach, "user"],

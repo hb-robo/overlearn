@@ -70,6 +70,41 @@ export default {
     { scope: { group: "Support" }, title: "Healbot during first peeks and power spikes", success: "you were healing when the first peek or an enemy power spike hit", failure: "you were shooting, moving or out of sight when it hit" },
     { scope: { hero: "cassidy" }, title: "Dodge roll towards cover, not to advance", success: "the roll ended in or towards cover", failure: "the roll took you forward into the open" },
   ],
+  // Starter packs a coach can assign to a student in one go (/coach/assign).
+  // Same goal shape as starterGoals; scope: null = every hero, { group } = a
+  // role or curated group by name, { hero } = a hero slug. A goal whose
+  // scope this game's reference data doesn't have is left out.
+  starterPacks: [
+    {
+      id: "basics",
+      name: "Fundamentals",
+      blurb: "One goal at every scope: a good first set for someone new to being coached.",
+      goals: [
+        { scope: null, title: "Team check before every engagement", success: "you looked at where your team was before you took the fight", failure: "you started or joined a fight without checking" },
+        { scope: { group: "Support" }, title: "Healbot during first peeks and power spikes", success: "you were healing when the first peek or an enemy power spike hit", failure: "you were shooting, moving or out of sight when it hit" },
+        { scope: { hero: "cassidy" }, title: "Dodge roll towards cover, not to advance", success: "the roll ended in or towards cover", failure: "the roll took you forward into the open" },
+      ],
+    },
+    {
+      id: "positioning",
+      name: "Positioning",
+      blurb: "Where you stand before and during a fight, for any hero or role.",
+      goals: [
+        { scope: null, title: "Stay in reach of a teammate or cover when a fight starts", success: "a teammate or cover was within a few steps when the first shot landed", failure: "you were alone in the open when the fight began" },
+        { scope: { group: "Damage" }, title: "Leave the fight to reset instead of dying for one more shot", success: "you broke line of sight when low and came back healed or with a plan", failure: "you stayed in the open and died" },
+        { scope: { group: "Tank" }, title: "Take space only when your team can follow", success: "your supports and damage were behind you when you advanced", failure: "you advanced alone" },
+      ],
+    },
+    {
+      id: "communication",
+      name: "Cooldowns and calls",
+      blurb: "Tracking what matters and telling the team.",
+      goals: [
+        { scope: null, title: "Check the enemy ult count at every fight", success: "you knew which enemy ults were up before committing", failure: "an enemy ult surprised you" },
+        { scope: { group: "Support" }, title: "Use your defensive cooldown on the first big threat", success: "you used it on the first enemy ult or burst that needed it", failure: "you held it and it was wasted or too late" },
+      ],
+    },
+  ],
   // Curated hero groups (hero_groups kind 'curated'), by hero slug. A
   // partial member counts only in part of a game (an ult, one ability, a
   // perk): the note says when, and the hero still matches a cue's scope

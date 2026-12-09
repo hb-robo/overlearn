@@ -62,6 +62,7 @@ export async function show(ctx) {
   const sum = rows.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
   const checks = await goalCheckHistory(ctx.db, g.id);
   const tz = ctx.user.tz;
+  const coach = g.assigned_by ? await ctx.db.prepare("SELECT username FROM users WHERE id = ?").bind(g.assigned_by).first() : null;
   const notice = ctx.url.searchParams.has("done")
     ? html`<div class="notice ok" role="status">Marked done. It's off Before you queue now, and a review will ask for its count now and then.${ctx.url.searchParams.get("next") ? html` <a href="/goals/${ctx.url.searchParams.get("next")}">Your next goal</a> is active.` : ""}</div>`
     : null;
@@ -78,6 +79,7 @@ export async function show(ctx) {
 ${notice}
 <p class="sub">${goalScopeCell(ref, g)} · target ${g.target_pct}% · <span class="tag">${g.status}</span>${g.archived_at ? html` <span class="tag">archived</span>` : ""}</p>
 ${stands}
+${coach && html`<p class="small muted">Assigned by your coach <a href="/u/${coach.username}">@${coach.username}</a>.</p>`}
 <div class="grid2">
   <section class="panel"><dl class="kv">
     ${g.success_text && html`<dt>Success</dt><dd>${g.success_text}</dd>`}

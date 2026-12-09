@@ -1756,6 +1756,48 @@ test("coaching: admin grants coach, invite link, consent, settings, ending", asy
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM coach_students WHERE status = 'invited'").get().n, 0);
 });
 
+test("coaching: assigning a starter pack puts goals ahead of the student's own, no review", async () => {
+  const s = await signedIn();
+  s.db.prepare("UPDATE users SET username = 'zero' WHERE id = ?").run("01JZERO0000000000000000000");
+  const other = await asOther(s);
+  s.db.prepare("UPDATE users SET username = 'kes' WHERE id = ?").run("01JOTHER000000000000000000");
+  await s.req("/admin/badges", { method: "POST", form: { username: "zero", badge: "coach", note: "" } });
+  const gid = s.db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  s.db.prepare("INSERT INTO coach_students (id, coach_id, student_id, game_id, status, started_at) VALUES ('01JLINK0000000000000000001', '01JZERO0000000000000000000', '01JOTHER000000000000000000', ?, 'active', '2026-12-01T00:00:00Z')").run(gid);
+  // The student already has an active any-hero goal and a queued one.
+  const ins = s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES (?, '01JOTHER000000000000000000', ?, 'all', NULL, ?, 80, ?, ?)");
+  ins.run("01JGOAL0000000000000000001", gid, "Mine active", "active", 1);
+  ins.run("01JGOAL0000000000000000002", gid, "Team check before every engagement", "queued", 2);
+
+  let r = await s.req("/coach/assign/01JLINK0000000000000000001");
+  assert.equal(r.status, 200);
+  assert.match(r.text, /Fundamentals/);
+  // Only the coach of that link may assign.
+  assert.equal((await other("/coach/assign/01JLINK0000000000000000001")).status, 404);
+  assert.equal((await other("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: { g: "basics:0" } })).status, 404);
+  assert.equal((await s.req("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: {} })).status, 400);
+
+  r = await s.req("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: [["g", "basics:0"], ["g", "positioning:0"], ["g", "communication:0"]] });
+  assert.equal(r.location, "/coach?saved=assigned");
+  const rows = s.db.prepare("SELECT title, status, assigned_by, queue_pos FROM goals WHERE user_id = '01JOTHER000000000000000000' ORDER BY queue_pos").all();
+  // basics:0 duplicates the student's queued goal (skipped); the other two
+  // are both any-hero: first active, second queued behind it.
+  assert.deepEqual(rows.map((x) => [x.title, x.status, !!x.assigned_by]), [
+    ["Stay in reach of a teammate or cover when a fight starts", "active", true],
+    ["Check the enemy ult count at every fight", "queued", true],
+    ["Mine active", "queued", false],
+    ["Team check before every engagement", "queued", false],
+  ]);
+  assert.equal(new Set(rows.map((x) => x.queue_pos)).size, 4);
+  // Assigning again changes nothing.
+  r = await s.req("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: { g: ["positioning:0"] } });
+  assert.equal(r.location, "/coach?saved=already");
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JOTHER000000000000000000'").get().n, 4);
+  // The student sees who assigned it.
+  const goal = s.db.prepare("SELECT id FROM goals WHERE assigned_by IS NOT NULL LIMIT 1").get();
+  assert.match((await other(`/goals/${goal.id}`)).text, /Assigned by your coach/);
+});
+
 test("coaching: a stranger can't end someone else's link", async () => {
   const s = await signedIn();
   s.db.prepare("INSERT INTO users (id, email, display_name, tz) VALUES ('01JTHIRD000000000000000000', 't@example.com', 'T', 'UTC')").run();
