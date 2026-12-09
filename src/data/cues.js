@@ -13,7 +13,7 @@ export const STATES = ["suggested", "learning", "learned"];
 export async function listCues(db, userId, gameId, { state = null, archived = false } = {}) {
   const { results } = await db
     .prepare(
-      `SELECT c.*,
+      `SELECT c.*, (SELECT u.username FROM users u WHERE u.id = c.author_id) AS coach_name,
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade != 'not_seen') AS seen,
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'automatic') AS automatic,
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'missed') AS missed,
@@ -31,7 +31,7 @@ export async function listCues(db, userId, gameId, { state = null, archived = fa
 }
 
 export async function getCue(db, userId, id) {
-  return db.prepare("SELECT * FROM cues WHERE id = ? AND user_id = ?").bind(id, userId).first();
+  return db.prepare("SELECT c.*, (SELECT u.username FROM users u WHERE u.id = c.author_id) AS coach_name FROM cues c WHERE c.id = ? AND c.user_id = ?").bind(id, userId).first();
 }
 
 export async function cueHistory(db, cueId) {

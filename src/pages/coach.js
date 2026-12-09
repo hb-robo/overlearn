@@ -6,10 +6,10 @@ import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
 import { fallbackUsername } from "../lib/textcheck.js";
-import { acceptInvite, activeLink, assignGoals, cancelInvite, coachProfile, createInvite, endLink, findInvite, INVITE_DAYS, listInvites, listStudents } from "../data/coaching.js";
+import { acceptInvite, activeLink, cancelInvite, coachProfile, createInvite, endLink, findInvite, INVITE_DAYS, listInvites, listStudents } from "../data/coaching.js";
 import { coachBio, coachFacts } from "./coach-bits.js";
 import { badgeRow } from "./profile.js";
-import { errorBox, page, slotFace } from "./layout.js";
+import { page } from "./layout.js";
 
 // A person as coaching pages show them: the shown BattleTag when there is
 // one, else the display name; the @handle underneath.
@@ -22,7 +22,7 @@ export const initialPic = (name, cls = "pic sm") => html`<div class="${cls}"><sp
 
 const inviteUrl = (ctx, code) => `${ctx.env.APP_ORIGIN || ctx.url.origin}/join/${code}`;
 
-const SAVED = { invite: "New invite link made.", cancelled: "Invite link cancelled.", ended: "Coaching ended.", assigned: "Goals assigned. They're live on the student's account now.", already: "The student already has those goals." };
+const SAVED = { invite: "New invite link made.", cancelled: "Invite link cancelled.", ended: "Coaching ended." };
 
 const requireCoach = (ctx) => {
   if (!ctx.user.is_coach) throw new HttpError(404, "Not found");
@@ -59,7 +59,7 @@ ${invites.length ? html`<section class="panel">
     ? rows.map((r) => {
         const p = who(r);
         return html`<div class="coach-row">${initialPic(p.name)}<div class="grow"><b><a href="/u/${p.handle}">${nameLine(p)}</a></b><span class="small muted">@${p.handle} · since ${fmtDate(r.started_at, tz)}</span></div>
-      <div class="row"><a class="btn sm" href="/coach/assign/${r.id}">Assign goals</a><form method="post" action="/coaching/${r.id}/end"><button class="btn sm danger">End coaching</button></form></div></div>`;
+      <form method="post" action="/coaching/${r.id}/end"><button class="btn sm danger">End coaching</button></form></div>`;
       })
     : html`<p class="small muted">Nobody yet. Send a student the link above.</p>`}
 </section>`;
@@ -182,70 +182,3 @@ export async function accept(ctx) {
 }
 
 export const JOIN_PATH = "/join/[0-9A-Za-z-]{8,9}";
-
-// --- Assigning goals without a review ---
-// A coach hands a student goals from a starter pack straight from the
-// Students page. They're live at once (coach goals are assigned, not
-// suggested); the student can edit, archive or finish them like their own.
-
-// A pack goal's scope as a goal scope, or null when this game's reference
-// data has no such hero or group.
-function packScope(ref, sc) {
-  if (!sc) return { scope_kind: "all", scope_ref: null };
-  if (sc.group) {
-    const g = ref.groups.find((x) => !x.owner_id && x.name === sc.group);
-    return g ? { scope_kind: "group", scope_ref: g.id } : null;
-  }
-  const h = ref.heroes.find((x) => x.slug === sc.hero);
-  return h ? { scope_kind: "hero", scope_ref: h.id } : null;
-}
-
-function packs(ctx, ref) {
-  return (ctx.gameModule?.starterPacks ?? [])
-    .map((p) => ({ ...p, goals: p.goals.map((g, i) => ({ ...g, key: `${p.id}:${i}`, ...packScope(ref, g.scope) })).filter((g) => g.scope_kind) }))
-    .filter((p) => p.goals.length);
-}
-
-async function studentLink(ctx) {
-  requireCoach(ctx);
-  const row = await ctx.db.prepare(`SELECT cs.id, cs.student_id, cs.game_id, u.username, u.display_name,
-      (SELECT a.handle FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = cs.game_id AND a.shown = 1) AS battletag
-    FROM coach_students cs JOIN users u ON u.id = cs.student_id
-    WHERE cs.id = ? AND cs.coach_id = ? AND cs.status = 'active'`).bind(ctx.params.id, ctx.user.id).first();
-  if (!row || row.game_id !== ctx.game.id) throw new HttpError(404, "Not found");
-  return row;
-}
-
-export async function assignForm(ctx) {
-  const link = await studentLink(ctx);
-  const ref = await ctx.ref();
-  return renderAssign(ctx, ref, link, {});
-}
-
-function renderAssign(ctx, ref, link, { errors = [], status = 200 }) {
-  const name = who(link).name;
-  const body = html`<form method="post" action="/coach/assign/${link.id}" class="assign">
-  ${errorBox(errors)}
-  <p class="sub lg">Pick the goals ${name} should start on. They go live at once, with no review needed. For each part of the game, your goal becomes ${name}'s active one and ${name}'s own goal there waits in the queue behind it. Anything ${name} already has with the same wording is skipped.</p>
-  ${packs(ctx, ref).map((p) => html`<section class="panel">
-    <div class="panel-h"><h2>${p.name}</h2><span class="aside">${p.blurb}</span></div>
-    ${p.goals.map((g) => html`<label class="opt"><input type="checkbox" name="g" value="${g.key}"><span>
-      <b>${g.title}</b>
-      <span class="small muted">${slotFace(ref, g.scope_ref ?? "", "sm")} ${g.scope_ref ? ref.name(g.scope_ref) : "Any hero"} · Correct: ${g.success}</span></span></label>`)}
-  </section>`)}
-  <div class="row"><button class="btn accent big">Assign goals</button><a class="btn" href="/coach">Cancel</a></div>
-</form>`;
-  return page(ctx, { title: `Assign goals to ${name}`, heading: `Assign goals to ${name}`, eyebrow: "Coaching", crumb: [["/coach", "Students"]], body, status });
-}
-
-export async function assign(ctx) {
-  const link = await studentLink(ctx);
-  const ref = await ctx.ref();
-  const f = await readForm(ctx.request);
-  const want = new Set(f.getAll("g"));
-  const goals = packs(ctx, ref).flatMap((p) => p.goals).filter((g) => want.has(g.key))
-    .map((g) => ({ scope_kind: g.scope_kind, scope_ref: g.scope_ref, title: g.title, success_text: g.success, failure_text: g.failure, target_pct: g.target ?? 80 }));
-  if (!goals.length) return renderAssign(ctx, ref, link, { errors: ["Pick at least one goal."], status: 400 });
-  const r = await assignGoals(ctx.db, { coachId: ctx.user.id, studentId: link.student_id, gameId: ctx.game.id, goals });
-  return redirect(`/coach?saved=${r.added ? "assigned" : "already"}`);
-}
