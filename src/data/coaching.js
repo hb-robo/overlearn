@@ -214,3 +214,90 @@ export async function saveCoachProfile(db, userId, v) {
     ...v.picks.map((id, i) => db.prepare("INSERT INTO coach_profile_picks (user_id, scope_ref, position) VALUES (?, ?, ?)").bind(userId, id, i)),
   ]);
 }
+
+// --- Assigning goals and cues without a review ---
+
+// What a coach can hand out of their own: current goals and cues, whatever
+// their origin (self-made, from the starter library). The starter library
+// itself is listed by the page.
+export async function coachOwn(db, coachId, gameId) {
+  const [goals, cues] = await db.batch([
+    db.prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status != 'done' ORDER BY created_at").bind(coachId, gameId),
+    db.prepare("SELECT * FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'suggested' ORDER BY created_at").bind(coachId, gameId),
+  ]);
+  return { goals: goals.results, cues: cues.results };
+}
+
+// Assign goals to a student (origin 'coach', assigned_by the coach). Rules
+// (Hayden, 2026-12-07): live at once; per scope the first coach goal is
+// active and later ones queue behind it; all queue ahead of the student's own,
+// so the student's own active goal for that scope steps back to the queue. A
+// goal the student has 1:1 (same scope and title) is skipped.
+// goals: [{ scope_kind, scope_ref, title, success_text, failure_text, target_pct }].
+export async function assignGoals(db, { coachId, studentId, gameId, goals }) {
+  let added = 0;
+  let skipped = 0;
+  for (const g of goals) {
+    const same = await db
+      .prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND scope_kind = ? AND scope_ref IS ? AND lower(title) = lower(?)")
+      .bind(studentId, gameId, g.scope_kind, g.scope_ref, g.title)
+      .first();
+    if (same) {
+      skipped++;
+      continue;
+    }
+    const coachActive = await db
+      .prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status = 'active' AND assigned_by IS NOT NULL AND scope_kind = ? AND scope_ref IS ?")
+      .bind(studentId, gameId, g.scope_kind, g.scope_ref)
+      .first();
+    const stmts = [];
+    if (!coachActive) {
+      stmts.push(
+        db
+          .prepare("UPDATE goals SET status = 'queued', updated_at = ? WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status = 'active' AND assigned_by IS NULL AND scope_kind = ? AND scope_ref IS ?")
+          .bind(nowIso(), studentId, gameId, g.scope_kind, g.scope_ref),
+      );
+    }
+    // Behind earlier coach goals, ahead of everything the student queued:
+    // the student's own goals at or past that spot move down one.
+    const pos = "COALESCE((SELECT MAX(queue_pos) + 1 FROM goals WHERE user_id = ?1 AND game_id = ?2 AND assigned_by IS NOT NULL AND queue_pos IS NOT NULL), (SELECT COALESCE(MIN(queue_pos), 1) FROM goals WHERE user_id = ?1 AND game_id = ?2))";
+    const id = ulid();
+    stmts.push(
+      db
+        .prepare(`INSERT INTO goals (id, user_id, assigned_by, origin, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos)
+          VALUES (?3, ?1, ?4, 'coach', ?2, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ${pos})`)
+        .bind(studentId, gameId, id, coachId, g.scope_kind, g.scope_ref, g.title, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? 80, coachActive ? "queued" : "active"),
+      db.prepare("UPDATE goals SET queue_pos = queue_pos + 1 WHERE user_id = ? AND game_id = ? AND assigned_by IS NULL AND queue_pos >= (SELECT queue_pos FROM goals WHERE id = ?)").bind(studentId, gameId, id),
+    );
+    await db.batch(stmts);
+    added++;
+  }
+  return { added, skipped };
+}
+
+// Assign cues: a copy on the student's account, live at once (coach cues are
+// assigned, not suggested), tagged origin 'coach' with the coach as author.
+// The student can edit or delete it like any cue. A cue the student already
+// has with the same If/Then slots is skipped.
+export async function assignCues(db, { coachId, studentId, gameId, cues }) {
+  let added = 0;
+  let skipped = 0;
+  for (const c of cues) {
+    const same = await db
+      .prepare(`SELECT 1 AS y FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND lower(then_text) = lower(?)
+        AND me_ref IS ? AND map_id IS ? AND part_id IS ? AND ally_ref IS ? AND enemy_ref IS ?`)
+      .bind(studentId, gameId, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref)
+      .first();
+    if (same) {
+      skipped++;
+      continue;
+    }
+    await db
+      .prepare(`INSERT INTO cues (id, user_id, author_id, source_cue_id, origin, game_id, if_text, then_text, me_ref, map_id, part_id, ally_ref, enemy_ref, state)
+        VALUES (?, ?, ?, ?, 'coach', ?, ?, ?, ?, ?, ?, ?, ?, 'learning')`)
+      .bind(ulid(), studentId, coachId, c.id, gameId, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref)
+      .run();
+    added++;
+  }
+  return { added, skipped };
+}

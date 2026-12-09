@@ -186,7 +186,7 @@ export async function done(ctx) {
 // One section for every hero and one per role (Hayden, 2026-12-09). What you
 // add is yours to edit and is tagged "Starter pack" wherever it shows.
 
-function librarySections(ctx, ref) {
+export function librarySections(ctx, ref) {
   return (ctx.gameModule?.starterLibrary ?? [])
     .map((s) => {
       const scope = s.section ? ref.groups.find((g) => !g.owner_id && g.name === s.section) : null;
