@@ -2,7 +2,7 @@ import { html, raw } from "../lib/html.js";
 import { HttpError, redirect } from "../lib/http.js";
 import { fmtDateTime, fmtPlayed } from "../lib/time.js";
 import { deleteMatch, FILTERS, getMatch, listMatches, reviewExpected } from "../data/matches.js";
-import { listPatches, liveToReviewCount, newerGames, nextWipe, replayState } from "../data/patches.js";
+import { listPatches, liveToReviewCount, newerGames, nextWipe, replaySince, replayState } from "../data/patches.js";
 import { replayTag, replayWarn, wipeNotice } from "./patches.js";
 import { cueLine, cueSentence } from "./cue-bits.js";
 import { heroFace, mapImage, meter, modeIcon, page, partTags, portrait, statusTag } from "./layout.js";
@@ -103,8 +103,8 @@ export async function section(ctx) {
   const filter = FILTERS[ctx.url.searchParams.get("f")] ? ctx.url.searchParams.get("f") : "all";
   const before = ctx.url.searchParams.get("before");
   const ref = await ctx.ref();
-  const { rows, more } = await listMatches(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, filter, before });
   const patches = await listPatches(ctx.db, ctx.game.id);
+  const { rows, more } = await listMatches(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, filter, before, liveSince: replaySince(ctx.game, patches) });
   const next = nextWipe(patches);
   const live = next && (filter === "all" || filter === "to_review" || filter === "optional") && !before
     ? await liveToReviewCount(ctx.db, ctx.game, ctx.user.id, patches, FILTERS.to_review) : 0;

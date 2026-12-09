@@ -1984,6 +1984,19 @@ test("Quick Play reviews are optional: never counted as owing a review, still re
   assert.match((await req("/profile?f=reviewed")).text, new RegExp(`/games/${qp}`));
 });
 
+test("Optional review leaves out Quick Play games whose replay has been wiped", async () => {
+  const { req, db } = await signedIn();
+  clearPatches(db);
+  const old = (await req("/log", { method: "POST", form: logForm({ queue: "quickplay", played_at: "2026-12-03T20:15" }) })).location.split("saved=")[1];
+  const fresh = (await req("/log", { method: "POST", form: logForm({ queue: "quickplay", played_at: "2026-12-06T20:15" }) })).location.split("saved=")[1];
+  const game = db.prepare("SELECT game_id FROM matches WHERE id = ?").get(old).game_id;
+  assert.match((await req("/profile?f=optional")).text, new RegExp(`/games/${old}`), "before a wipe both are listed");
+  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, wipes_replays, confirmed) VALUES ('PW', ?, '2026-12-05T05:00:00Z', 'x', 1, 1)").run(game);
+  const list = (await req("/profile?f=optional")).text;
+  assert.doesNotMatch(list, new RegExp(`/games/${old}`), "the wiped game can't be reviewed any more");
+  assert.match(list, new RegExp(`/games/${fresh}`));
+});
+
 test("review habit leaves out unreviewed Quick Play games", async () => {
   const { reviewHabit } = await import("../src/data/progress.js");
   const h = reviewHabit(
