@@ -1,6 +1,6 @@
 # Code, bindings, migrations and secrets are Wrangler's. Long-lived resources
-# (D1, R2, DNS, email domain) are created by Terraform in infra/; paste the ids
-# it outputs below. See docs/plans/03-infrastructure.md.
+# (D1, R2, ...) are created once with wrangler (e.g. `wrangler d1 create
+# overlearn-<env>`); paste the id below. Deploys check the id matches.
 name = "overlearn"
 main = "./src/index.js"
 compatibility_date = "2026-11-01"
