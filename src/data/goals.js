@@ -10,7 +10,7 @@ import { refMatches } from "./ref.js";
 export async function listGoals(db, userId, gameId, { archived = false } = {}) {
   const { results } = await db
     .prepare(
-      `SELECT g.*, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
+      `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = g.assigned_by) AS coach_name, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
        FROM goals g LEFT JOIN goal_results r ON r.goal_id = g.id
        WHERE g.user_id = ? AND g.game_id = ? AND (g.archived_at IS NULL) = ?
        GROUP BY g.id
@@ -44,7 +44,7 @@ export function goalOverlaps(ref, goal, scope) {
 }
 
 export async function getGoal(db, userId, id) {
-  return db.prepare("SELECT * FROM goals WHERE id = ? AND user_id = ?").bind(id, userId).first();
+  return db.prepare("SELECT g.*, (SELECT u.username FROM users u WHERE u.id = g.assigned_by) AS coach_name FROM goals g WHERE g.id = ? AND g.user_id = ?").bind(id, userId).first();
 }
 
 export async function goalResults(db, goalId, limit = 100) {
@@ -98,7 +98,7 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
 
 // Goals with their counts over the last PREQUEUE_GAMES counted games
 // (?1 user, ?2 game, ?3 games), for picking the one furthest along.
-const COUNTED_GOALS = `SELECT g.*, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
+const COUNTED_GOALS = `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = g.assigned_by) AS coach_name, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
          FROM goals g LEFT JOIN (
            SELECT r.id, r.goal_id, r.correct, r.total,
              ROW_NUMBER() OVER (PARTITION BY r.goal_id ORDER BY m.played_at DESC) AS n
@@ -254,4 +254,39 @@ export async function goalCheckHistory(db, goalId) {
     .bind(goalId)
     .all();
   return results;
+}
+
+// ---- Starter library (migration 0034) ----
+
+// Add starter goals to a player's own list, tagged origin 'starter'. A goal
+// they already have (same scope and title) is skipped. It starts active when
+// nothing else of theirs covers that scope, else it queues at the back.
+// goals: [{ scope_kind, scope_ref, title, success_text, failure_text }].
+// Returns { added, skipped }.
+export async function addStarterGoals(db, { userId, gameId, goals }) {
+  let added = 0;
+  let skipped = 0;
+  for (const g of goals) {
+    const has = await db
+      .prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND scope_kind = ? AND scope_ref IS ? AND lower(title) = lower(?)")
+      .bind(userId, gameId, g.scope_kind, g.scope_ref, g.title)
+      .first();
+    if (has) {
+      skipped++;
+      continue;
+    }
+    const covered = await db
+      .prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status = 'active' AND scope_kind = ? AND scope_ref IS ?")
+      .bind(userId, gameId, g.scope_kind, g.scope_ref)
+      .first();
+    await db
+      .prepare(
+        `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos, origin)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 80, ?9, (SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3), 'starter')`,
+      )
+      .bind(ulid(), userId, gameId, g.scope_kind, g.scope_ref, g.title, g.success_text ?? null, g.failure_text ?? null, covered ? "queued" : "active")
+      .run();
+    added++;
+  }
+  return { added, skipped };
 }

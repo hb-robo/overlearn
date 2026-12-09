@@ -111,6 +111,8 @@ const ROUTES = [
   ["POST", `/games/${ID}/delete`, games.remove, "user"],
   ["GET", "/goals", profile.legacy("goals"), "public"],
   ["GET", "/goals/new", goals.form, "user"],
+  ["GET", "/goals/library", goals.library, "user"],
+  ["POST", "/goals/library", goals.addFromLibrary, "user"],
   ["POST", "/goals/new", goals.save, "user"],
   ["GET", `/goals/${ID}`, goals.show, "user"],
   ["GET", `/goals/${ID}/edit`, goals.form, "user"],

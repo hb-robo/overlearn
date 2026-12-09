@@ -1,3 +1,4 @@
+import { originTag } from "./origin-bits.js";
 import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime } from "../lib/time.js";
@@ -17,7 +18,7 @@ export const cuesTable = (cues) => html`<table class="cues">
 <tbody>${cues.map((c) => html`<tr${c.href ? raw(' class="rowlink"') : ""}>
   <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if.icons ?? c.if.scope}</a>` : c.if.icons ?? c.if.scope}${c.if.extra ? html`<span class="if-extra">${c.if.extra}</span>` : ""}</td>
   <td class="then">${c.then_text}</td>
-  <td>${stateTag(c.state)}${c.needs_review ? html` <span class="tag late" title="Only names a hero: nothing in the game triggers it. Add a map, ally or enemy, or make it a goal.">needs review</span>` : ""}${c.older_if ? html` <span class="tag late" title="Its If was typed before the pickers. Open it to move that text into the Then.">older If</span>` : ""}</td>
+  <td>${stateTag(c.state)} ${originTag(c)}${c.needs_review ? html` <span class="tag late" title="Only names a hero: nothing in the game triggers it. Add a map, ally or enemy, or make it a goal.">needs review</span>` : ""}${c.older_if ? html` <span class="tag late" title="Its If was typed before the pickers. Open it to move that text into the Then.">older If</span>` : ""}</td>
   <td>${streakDots(Math.min(LEARNED_STREAK, c.automatic_streak))}<span class="vh">${c.automatic_streak} of ${LEARNED_STREAK} days</span></td>
   <td>${gradeBar(c, { icons: true, count: false })}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
   <td class="r num muted">${["missed", "late", "applied", "automatic"].reduce((n, k) => n + (c[k] ?? 0), 0) || ""}</td>
@@ -154,7 +155,7 @@ export async function show(ctx) {
   const body = html`
 ${ctx.signedIn && !c.archived_at && olderIf(ref, c) && html`<div class="notice" role="status">This cue's If was typed before the pickers. <a href="/cues/${c.id}/edit">Move it into the Then</a></div>`}
 ${owed > 0 && html`<div class="notice" role="status">The wider scope fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} this cue a grade, listed below.</div>`}
-<p class="sub">${cueScope(ref, c)} · ${stateTag(c.state)}${c.archived_at ? html` <span class="tag">archived</span>` : ""}${c.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</p>
+<p class="sub">${cueScope(ref, c)} · ${stateTag(c.state)}${c.archived_at ? html` <span class="tag">archived</span>` : ""}${c.source === "owdb" ? html` <span class="tag">imported</span>` : ""} ${originTag(c)}</p>
 <div class="grid2">
   <section class="panel box"><dl class="kv cue"><dt>If</dt><dd>${ifParts(ref, c).art ?? ifParts(ref, c).scope}${ifParts(ref, c).extra ? html`<span class="if-extra">${ifParts(ref, c).extra}</span>` : ""}</dd><dt>Then</dt><dd>${c.then_text}</dd></dl></section>
   <section class="panel box"><dl class="kv">

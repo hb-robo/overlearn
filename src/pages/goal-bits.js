@@ -6,6 +6,7 @@
 // The design is the home page example's (Hayden, 2026-12-06): a 40px
 // picture for the scope, an amber "Current goal on <scope>" key, the title, the
 // meter, then one faint note line.
+import { originTag } from "./origin-bits.js";
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS, ROLE_ICONS } from "../icons.js";
 import { pickGoal } from "../data/matches.js";
@@ -35,7 +36,7 @@ export function goalItem(ref, g, { note, href } = {}) {
   ${goalFace(ref, g)}
   <div>
     <span class="gi-k">${goalKey(ref, g)}</span>
-    ${href ? html`<a class="gi-t" href="${href}">${g.title}</a>` : html`<span class="gi-t">${g.title}</span>`}
+    ${href ? html`<a class="gi-t" href="${href}">${g.title}</a>` : html`<span class="gi-t">${g.title}</span>`}${originTag(g)}
     <div class="small">${g.total ? meter(g.correct, g.total, g.target_pct, { after: g.games ? html` <span class="muted">over ${g.games} game${g.games === 1 ? "" : "s"}</span>` : "" }) : ""}</div>
     ${note && html`<span class="tiny faint">${note}</span>`}
   </div>
@@ -100,7 +101,7 @@ export function goalsTable(ref, goals, { link = true } = {}) {
   return html`<table class="goals-table">
 <thead><tr><th>Goal</th><th>Scope</th><th>Status</th><th class="r">Games</th><th style="width:180px">All-time vs target</th></tr></thead>
 <tbody>${goals.map((g) => html`<tr>
-  <td>${link ? html`<a href="/goals/${g.id}">${g.title}</a>` : g.title}${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""}</td>
+  <td>${link ? html`<a href="/goals/${g.id}">${g.title}</a>` : g.title}${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""} ${originTag(g)}</td>
   <td>${goalScopeCell(ref, g)}</td>
   <td><span class="tag ${g.status === "active" ? "accent" : ""}">${g.status}</span></td>
   <td class="r num">${g.games}</td>
@@ -128,7 +129,7 @@ export function goalOverview(ref, items, { tz, rule }) {
     const all = rs.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
     return html`<tr>
   <td>${goalScopeCell(ref, g)}</td>
-  <td><a href="/goals/${g.id}">${g.title}</a>${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""}${g.status !== "active" ? html` <span class="tag">${g.status}</span>` : ""}</td>
+  <td><a href="/goals/${g.id}">${g.title}</a>${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""} ${originTag(g)}${g.status !== "active" ? html` <span class="tag">${g.status}</span>` : ""}</td>
   <td>${all[1] ? html`<div class="pbar"><span class="pb-l">Last ${rule.window}</span>${meter(w[0], w[1], g.target_pct)}</div><div class="pbar"><span class="pb-l">All time</span>${meter(all[0], all[1], g.target_pct)}</div>` : html`<span class="faint">no counts</span>`}</td>
   <td>${paceChart(rs, p, tz)}</td>
   <td><div class="pace-n">${g.status === "done" ? html`<span class="pace-k done">${raw(GRADE_ICONS.automatic)}Done${g.done_at ? ` ${fmtDate(g.done_at, tz)}` : ""}</span>` : g.status === "queued" ? html`<span class="faint">Queued behind the active goal</span>` : paceNote(g, p, rule)}</div></td>

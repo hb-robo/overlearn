@@ -1,9 +1,10 @@
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { getGoal, goalCheckHistory, goalCounts, goalOverlaps, goalResults, listGoals, markDone, saveGoal } from "../data/goals.js";
+import { getGoal, goalCheckHistory, goalCounts, goalOverlaps, goalResults, listGoals, markDone, saveGoal, addStarterGoals } from "../data/goals.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalPace, goalProgress, isCompleted, sortByProjection } from "../data/progress.js";
 import { fmtDate } from "../lib/time.js";
+import { originTag } from "./origin-bits.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
 import { goalOverview, goalScopeCell, markDoneButton } from "./goal-bits.js";
@@ -34,7 +35,7 @@ export async function section(ctx) {
 <div class="bar"><div class="tabs"><a href="${link(false)}"${archived ? "" : raw(' class="on"')}>Current</a><a href="${link(true)}"${archived ? raw(' class="on"') : ""}>Archived</a></div></div>
 <div class="cfilter">
   <input type="checkbox" id="cf-toggle" class="vh"${nActive ? raw(" checked") : ""}>
-  <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</label>${ctx.signedIn && html`<a class="btn solid sm" href="/goals/new">+ New goal</a>`}</div>
+  <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</label>${ctx.signedIn && html`<a class="btn sm" href="/goals/library">Starter goals</a><a class="btn solid sm" href="/goals/new">+ New goal</a>`}</div>
   <form method="get" action="/profile/goals" class="cf-panel">
     ${archived && html`<input type="hidden" name="archived" value="1">`}
     <div class="cf-grid"><label>Hero or group<select name="h" data-autosubmit>${scopeSelectOptions(ref, "All heroes", scope)}</select></label></div>
@@ -76,7 +77,7 @@ export async function show(ctx) {
   }
   const body = html`
 ${notice}
-<p class="sub">${goalScopeCell(ref, g)} · target ${g.target_pct}% · <span class="tag">${g.status}</span>${g.archived_at ? html` <span class="tag">archived</span>` : ""}</p>
+<p class="sub">${goalScopeCell(ref, g)} · target ${g.target_pct}% · <span class="tag">${g.status}</span>${g.archived_at ? html` <span class="tag">archived</span>` : ""} ${originTag(g)}</p>
 ${stands}
 <div class="grid2">
   <section class="panel"><dl class="kv">
@@ -179,4 +180,52 @@ export async function done(ctx) {
   const g = await load(ctx);
   const next = await markDone(ctx.db, ctx.user.id, g.id);
   return redirect(`/goals/${g.id}?done=1${next ? `&next=${next}` : ""}`);
+}
+
+// --- The starter library: pick goals, add them to your list ---
+// One section for every hero and one per role (Hayden, 2026-12-09). What you
+// add is yours to edit and is tagged "Starter pack" wherever it shows.
+
+function librarySections(ctx, ref) {
+  return (ctx.gameModule?.starterLibrary ?? [])
+    .map((s) => {
+      const scope = s.section ? ref.groups.find((g) => !g.owner_id && g.name === s.section) : null;
+      if (s.section && !scope) return null;
+      const scope_kind = scope ? "group" : "all";
+      const scope_ref = scope ? scope.id : null;
+      return { ...s, scope_ref, goals: s.goals.map((g, i) => ({ ...g, key: `${s.section ?? "all"}:${i}`, scope_kind, scope_ref, success_text: g.success, failure_text: g.failure })) };
+    })
+    .filter(Boolean);
+}
+
+async function renderLibrary(ctx, { errors = [], status = 200 } = {}) {
+  const ref = await ctx.ref();
+  const mine = await listGoals(ctx.db, ctx.user.id, ctx.game.id);
+  const have = new Set(mine.map((g) => `${g.scope_ref ?? ""}|${g.title.toLowerCase()}`));
+  const body = html`<form method="post" action="/goals/library" class="assign">
+  ${errorBox(errors)}
+  <p class="sub lg">Common goals to start from. Tick the ones you want and they're added to your list, where you can edit them like your own. Each carries a "Starter pack" tag so you can tell it from the ones you wrote. More than one active goal on a hero splits your attention, so a goal for a part of the game you already cover is queued behind your current one.</p>
+  ${librarySections(ctx, ref).map((s) => html`<section class="panel">
+    <div class="panel-h"><h2>${s.label}</h2></div>
+    ${s.goals.map((g) => {
+      const added = have.has(`${g.scope_ref ?? ""}|${g.title.toLowerCase()}`);
+      return html`<label class="opt"><input type="checkbox" name="g" value="${g.key}"${added ? raw(" disabled") : ""}><span>
+      <b>${g.title}</b>${added ? html` <span class="tag">on your list</span>` : ""}
+      <span class="small muted">Correct: ${g.success_text}. A miss: ${g.failure_text}.</span></span></label>`;
+    })}
+  </section>`)}
+  <div class="row"><button class="btn accent big">Add to my goals</button><a class="btn" href="/profile/goals">Cancel</a></div>
+</form>`;
+  return page(ctx, { title: "Starter goals", heading: "Starter goals", eyebrow: "Goals", crumb: [["/profile", "Profile"], ["/profile/goals", "Goals"]], body, status });
+}
+
+export const library = (ctx) => renderLibrary(ctx);
+
+export async function addFromLibrary(ctx) {
+  const ref = await ctx.ref();
+  const want = new Set((await readForm(ctx.request)).getAll("g"));
+  const goals = librarySections(ctx, ref).flatMap((s) => s.goals).filter((g) => want.has(g.key));
+  if (!goals.length) return renderLibrary(ctx, { errors: ["Pick at least one goal."], status: 400 });
+  await addStarterGoals(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, goals });
+  return redirect("/profile/goals");
 }

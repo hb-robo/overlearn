@@ -70,6 +70,49 @@ export default {
     { scope: { group: "Support" }, title: "Healbot during first peeks and power spikes", success: "you were healing when the first peek or an enemy power spike hit", failure: "you were shooting, moving or out of sight when it hit" },
     { scope: { hero: "cassidy" }, title: "Dodge roll towards cover, not to advance", success: "the roll ended in or towards cover", failure: "the roll took you forward into the open" },
   ],
+  // The starter library (/goals/library): goals anyone can add to their own
+  // list, tagged "Starter pack" wherever they show. One section for every
+  // hero and one per role (hero group name); no single-hero goals. They're
+  // common practice, not anyone's property, so no author is credited.
+  starterLibrary: [
+    {
+      section: null,
+      label: "Every hero",
+      goals: [
+        { title: "Team check before every engagement", success: "you looked at where your team was before you took the fight", failure: "you started or joined a fight without checking" },
+        { title: "Stay in reach of a teammate or cover when a fight starts", success: "a teammate or cover was within a few steps when the first shot landed", failure: "you were alone in the open when the fight began" },
+        { title: "Check the enemy ult count at every fight", success: "you knew which enemy ults were up before committing", failure: "an enemy ult surprised you" },
+        { title: "Get to cover before every reload", success: "you reloaded behind cover or out of sight", failure: "you reloaded in the open" },
+      ],
+    },
+    {
+      section: "Tank",
+      label: "Tank",
+      goals: [
+        { title: "Take space only when your team can follow", success: "your supports and damage were behind you when you advanced", failure: "you advanced alone" },
+        { title: "Use your mitigation on the first big threat, not by habit", success: "you used it on the first ult or burst that needed it", failure: "you used it early or held it through a threat" },
+        { title: "Fall back when your cooldowns are gone", success: "you pulled back to your team once your defensive cooldowns were spent", failure: "you stayed in front with nothing left" },
+      ],
+    },
+    {
+      section: "Damage",
+      label: "Damage",
+      goals: [
+        { title: "Leave the fight to reset instead of dying for one more shot", success: "you broke line of sight when low and came back healed or with a plan", failure: "you stayed in the open and died" },
+        { title: "Shoot the target your team is already on", success: "you picked up your team's target or a free kill, not a tank", failure: "you shot something nobody else was fighting" },
+        { title: "Know where your healer is before you peek", success: "you could name where a healer was when you peeked", failure: "you peeked out of range of any healing" },
+      ],
+    },
+    {
+      section: "Support",
+      label: "Support",
+      goals: [
+        { title: "Healbot during first peeks and power spikes", success: "you were healing when the first peek or an enemy power spike hit", failure: "you were shooting, moving or out of sight when it hit" },
+        { title: "Use your defensive cooldown on the first big threat", success: "you used it on the first enemy ult or burst that needed it", failure: "you held it and it was wasted or too late" },
+        { title: "Stay where a teammate can protect you", success: "you were next to a tank or cover, away from flank routes", failure: "you were exposed to a flank with no protection" },
+      ],
+    },
+  ],
   // Curated hero groups (hero_groups kind 'curated'), by hero slug. A
   // partial member counts only in part of a game (an ult, one ability, a
   // perk): the note says when, and the hero still matches a cue's scope

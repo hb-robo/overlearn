@@ -2210,3 +2210,43 @@ test("signed out, other players' profiles ask for a login", async () => {
   assert.equal((await req("/u/anyone")).location, "/login?next=%2Fu%2Fanyone");
   assert.equal((await req("/players")).location, "/login?next=%2Fplayers");
 });
+
+test("starter library: add goals tagged 'Starter pack', skip ones you have, show the tag everywhere", async () => {
+  const s = await signedIn();
+  let r = await s.req("/goals/library");
+  assert.equal(r.status, 200);
+  for (const h of ["Every hero", "Tank", "Damage", "Support"]) assert.match(r.text, new RegExp(`<h2>${h}</h2>`));
+  assert.doesNotMatch(r.text, /Cassidy|Winston/, "no single-hero goals");
+  assert.equal((await s.req("/goals/library", { method: "POST", form: {} })).status, 400);
+  // The student already has one of them by hand, active on any hero.
+  await s.req("/goals/new", { method: "POST", form: { title: "Mine", scope: "", target_pct: "80", status: "active" } });
+  r = await s.req("/goals/library", { method: "POST", form: [["g", "all:0"], ["g", "Support:0"], ["g", "Support:1"]] });
+  assert.equal(r.location, "/profile/goals");
+  const rows = s.db.prepare("SELECT title, scope_kind, status, origin FROM goals ORDER BY created_at, queue_pos").all();
+  assert.equal(rows.length, 4);
+  const by = Object.fromEntries(rows.map((x) => [x.title, x]));
+  assert.equal(by["Team check before every engagement"].origin, "starter");
+  assert.equal(by["Team check before every engagement"].status, "queued", "any-hero already covered");
+  assert.equal(by["Healbot during first peeks and power spikes"].status, "active");
+  assert.equal(by["Use your defensive cooldown on the first big threat"].status, "queued", "second Support goal queues");
+  assert.equal(by.Mine.origin, null);
+  // Again: nothing doubled, and ticked-already goals show as on the list.
+  await s.req("/goals/library", { method: "POST", form: [["g", "all:0"]] });
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM goals").get().n, 4);
+  assert.match((await s.req("/goals/library")).text, /on your list/);
+  // The tag shows in the Goals tab and on the goal page, not on the hand-made one.
+  r = await s.req("/profile/goals");
+  assert.equal((r.text.match(/class="tag origin"/g) ?? []).length, 3);
+  const id = s.db.prepare("SELECT id FROM goals WHERE origin = 'starter' LIMIT 1").get().id;
+  assert.match((await s.req(`/goals/${id}`)).text, /Starter pack/);
+  // A coach-assigned goal names the coach.
+  s.db.prepare("INSERT INTO users (id, email, display_name, username, tz) VALUES ('01JCOACH0000000000000000000', 'c@e.com', 'C', 'tale', 'UTC')").run();
+  s.db.prepare("UPDATE goals SET origin = 'coach', assigned_by = '01JCOACH0000000000000000000' WHERE id = ?").run(id);
+  assert.match((await s.req(`/goals/${id}`)).text, /From coach @tale/);
+  // And a cue does too.
+  await s.req("/cues/new", { method: "POST", form: { then_text: "hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Genji"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
+  const cid = s.db.prepare("SELECT id FROM cues LIMIT 1").get().id;
+  s.db.prepare("UPDATE cues SET origin = 'coach', author_id = '01JCOACH0000000000000000000' WHERE id = ?").run(cid);
+  assert.match((await s.req(`/cues/${cid}`)).text, /From coach @tale/);
+  assert.match((await s.req("/profile/cues")).text, /From coach @tale/);
+});
