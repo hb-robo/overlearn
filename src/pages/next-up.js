@@ -6,13 +6,18 @@ import { preQueue } from "../data/goals.js";
 import { homeBanner } from "./private-bits.js";
 import { page } from "./layout.js";
 import { goalPanel } from "./goal-bits.js";
-import { newPlayersFeed } from "./players.js";
+import { followingFeed, newPlayersFeed } from "./players.js";
 import { queueFor, reviewList } from "./review-queue.js";
 
 export async function nextUp(ctx) {
   const ref = await ctx.ref();
+<<<<<<< HEAD
   const [prequeue, queue, feed] = await Promise.all([preQueue(ctx.db, ctx.user.id, ctx.game.id), queueFor(ctx, ref), newPlayersFeed(ctx)]);
   const body = html`${homeBanner(ctx.me)}<div class="cols next-up">
+=======
+  const [prequeue, queue, feed] = await Promise.all([preQueue(ctx.db, ctx.user.id, ctx.game.id), queueFor(ctx, ref), Promise.all([followingFeed(ctx), newPlayersFeed(ctx)])]);
+  const body = html`<div class="cols next-up">
+>>>>>>> origin/main
   <div class="main">
     ${goalPanel(ref, prequeue)}
     <div class="nu-after">
@@ -20,7 +25,7 @@ export async function nextUp(ctx) {
       <a class="btn" href="/log">Log a game</a>
     </div>
   </div>
-  <aside>${reviewList(ref, queue, ctx.user.tz)}${feed}</aside>
+  <aside>${reviewList(ref, queue, ctx.user.tz)}${feed[0]}${feed[1]}</aside>
 </div>`;
   return page(ctx, { title: "Next up", heading: "Next up", body });
 }

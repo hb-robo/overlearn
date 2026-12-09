@@ -1709,6 +1709,7 @@ test("coaching: admin grants coach, invite link, consent, settings, ending", asy
   assert.equal(link.share_checkins, 1);
   assert.equal(link.share_results, 0);
   assert.equal(link.invite_code, null, "the code is used up");
+  assert.deepEqual(s.db.prepare("SELECT follower_id, followee_id, source FROM follows").all().map((f) => ({ ...f })), [{ follower_id: "01JOTHER000000000000000000", followee_id: "01JZERO0000000000000000000", source: "coach" }], "accepting makes the student follow the coach");
 
   // The code is used up.
   r = await other(`/join/${code}`);
@@ -2360,6 +2361,7 @@ test("New players feed on Next up: newest first, finished setup and public only,
   assert.doesNotMatch((await setup().req("/")).text, /New players/, "signed-out home has no feed");
 });
 
+<<<<<<< HEAD
 test("private BattleTag: settings steps + Check again, home banner, closable profile notice, auto re-check", async () => {
   let privacy = "private";
   const calls = [];
@@ -2395,4 +2397,51 @@ test("private BattleTag: settings steps + Check again, home banner, closable pro
   assert.ok(calls.length > n, "stale private profile is looked up again");
   assert.equal(db.prepare("SELECT fetch_status FROM game_accounts").get().fetch_status, "ok");
   assert.doesNotMatch((await req("/")).text, /Your Overwatch profile is private/);
+=======
+test("Following: button on a profile, recent games on Next up, hidden profiles and results stay out", async () => {
+  const { req, db } = await signedIn();
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const map = db.prepare("SELECT id, mode_id FROM maps LIMIT 1").get();
+  db.prepare("INSERT INTO users (id, email, display_name, tz, username, setup_at, track_results) VALUES ('01JFOLLOW000000000000000A', 'f@example.com', 'Fol', 'UTC', 'fol_low', '2026-01-01T00:00:00Z', 1)").run();
+  db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, result) VALUES ('FM1', '01JFOLLOW000000000000000A', ?, '2026-12-05T20:00:00Z', ?, ?, 'win')").run(game, map.id, map.mode_id);
+  db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('FMH1', 'FM1', (SELECT id FROM heroes WHERE slug = 'ana'))").run();
+  assert.doesNotMatch((await req("/")).text, /players you follow/, "nothing until you follow someone");
+  let r = await req("/u/fol_low");
+  assert.match(r.text, /action="\/u\/fol_low\/follow"/);
+  r = await req("/u/fol_low/follow", { method: "POST" });
+  assert.equal(r.location, "/u/fol_low");
+  assert.match((await req("/u/fol_low")).text, /action="\/u\/fol_low\/unfollow"/);
+  let t = (await req("/")).text;
+  assert.match(t, /players you follow/);
+  assert.match(t, /href="\/u\/fol_low"/);
+  assert.doesNotMatch(t.slice(t.indexOf("players you follow")), /\bwin\b|Victory/i, "no results in the feed");
+  // Hidden profile: drops out of the feed and can't be followed.
+  db.prepare("UPDATE users SET profile_public = 0 WHERE id = '01JFOLLOW000000000000000A'").run();
+  assert.doesNotMatch((await req("/")).text, /players you follow/);
+  assert.equal((await req("/u/fol_low/follow", { method: "POST" })).status, 404);
+  db.prepare("UPDATE users SET profile_public = 1 WHERE id = '01JFOLLOW000000000000000A'").run();
+  await req("/u/fol_low/unfollow", { method: "POST" });
+  assert.doesNotMatch((await req("/")).text, /players you follow/);
+});
+
+test("Followers and Following lists, People you may know, hidden profiles left out", async () => {
+  const { req, db } = await signedIn();
+  const add = (id, un, pub = 1) => db.prepare("INSERT INTO users (id, email, display_name, tz, username, setup_at, profile_public) VALUES (?, ?, ?, 'UTC', ?, '2026-01-01T00:00:00Z', ?)").run(id, `${un}@example.com`, un, un, pub);
+  add("01JLIST00000000000000000A1", "amy"); add("01JLIST00000000000000000B1", "bob"); add("01JLIST00000000000000000C1", "hid", 0);
+  const f = (a, b) => db.prepare("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)").run(a, b);
+  const Z = "01JZERO0000000000000000000", A = "01JLIST00000000000000000A1", B = "01JLIST00000000000000000B1", H = "01JLIST00000000000000000C1";
+  f(Z, A); f(A, B); f(A, H); f(B, A);
+  let t = (await req("/u/amy/followers")).text;
+  assert.match(t, /href="\/u\/bob"/, "bob follows amy");
+  t = (await req("/u/amy/following")).text;
+  assert.match(t, /href="\/u\/bob"/);
+  assert.doesNotMatch(t, /\/u\/hid/, "hidden profile not listed");
+  t = (await req("/players")).text;
+  assert.match(t, /People you may know/);
+  assert.match(t, /action="\/u\/bob\/follow"/);
+  assert.doesNotMatch(t, /\/u\/hid|\/u\/amy\/follow/, "hidden and already-followed stay out");
+  const r = await req("/u/bob/follow", { method: "POST", form: { back: "/players" } });
+  assert.equal(r.location, "/players");
+  assert.equal((await req("/u/bob/follow", { method: "POST", form: { back: "https://evil.example" } })).location, "/u/bob", "back is whitelisted");
+>>>>>>> origin/main
 });

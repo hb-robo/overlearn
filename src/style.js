@@ -576,6 +576,9 @@ html:not(.js) .jsonly { display: none !important; }
 .np-list li:first-child .np-card { border-top: 0; }
 .np-card:hover b { color: var(--accent); }
 .np-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.follow-bar { display: flex; gap: 12px; align-items: center; margin: 10px 0 0; flex-wrap: wrap; }
+.fl-heroes { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.following + .new-players { margin-top: 16px; }
 .new-players > .small { display: inline-block; margin-top: 8px; }
 .opt.inset { padding: 8px 0; border-top: 0; }
 .join-form { display: flex; flex-direction: column; gap: 10px; }
