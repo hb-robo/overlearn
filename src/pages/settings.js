@@ -10,11 +10,13 @@ import { errorBox, page, portrait, slotFace } from "./layout.js";
 import { canDelete, deleteAccount, exportAccount } from "../data/account.js";
 import { BIO_MAX, checkCoachProfile, coachProfile, HOW_MAX, PICK_MAX, LANG_MAX, LINK_MAX, listCoaches, saveCoachProfile, setSharing } from "../data/coaching.js";
 import { initialPic, who } from "./coach.js";
+import { mayView, playerById } from "../data/profile.js";
 import { endSession } from "../lib/auth.js";
 
 const SAVED = {
   profile: "Profile saved.",
   tracking: "Tracking saved.",
+  visibility: "Visibility saved.",
   added: "BattleTag added.",
   shown: "That account now shows on your profile.",
   removed: "BattleTag removed.",
@@ -92,7 +94,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null } 
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 ${errorBox(errors)}
 <div class="set">
-<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a>${coaches.length ? html`<a href="#coaching">Coaching</a>` : ""}<a href="#profile">Profile</a>${cp ? html`<a href="#coach-profile">Coach profile</a>` : ""}<a href="#tracking">Tracking</a><a href="#account">Account</a></nav>
+<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a>${coaches.length ? html`<a href="#coaching">Coaching</a>` : ""}<a href="#profile">Profile</a>${cp ? html`<a href="#coach-profile">Coach profile</a>` : ""}<a href="#visibility">Visibility</a><a href="#tracking">Tracking</a><a href="#account">Account</a></nav>
 <div class="set-main">
 <section class="panel" id="accounts">
   <div class="panel-h"><h2>BattleTags</h2><span class="aside">The one you show becomes your profile name, with its player icon and namecard as your avatar and banner.</span></div>
@@ -138,6 +140,12 @@ ${coaches.length ? html`<section class="panel" id="coaching">
   <div><button class="primary">Save profile</button></div>
 </form>
 ${cp ? coachForm(ctx, ref, cp) : ""}
+
+<form class="panel" id="visibility" method="post" action="/settings/visibility">
+  <div class="panel-h"><h2>Visibility</h2><span class="aside">Who can open your profile.</span></div>
+  <label class="opt"><input type="checkbox" name="profile_public" value="1"${u.profile_public ? raw(" checked") : ""}><span><b>Public profile</b><span class="small muted">Other signed-in players can find you by @username or BattleTag and see your banner, games, goals, cues and progress. Check-ins and win/loss are never shown. A coach you've accepted can always see your profile. Off hides it from everyone else.</span></span></label>
+  <div><button class="primary">Save visibility</button></div>
+</form>
 
 <form class="panel" id="tracking" method="post" action="/settings/tracking">
   <div class="panel-h"><h2>Tracking</h2><span class="aside">What the log asks for.</span></div>
@@ -201,6 +209,12 @@ export async function saveProfile(ctx) {
   return redirect("/settings?saved=profile#profile");
 }
 
+export async function saveVisibility(ctx) {
+  const f = await readForm(ctx.request);
+  await ctx.db.prepare("UPDATE users SET profile_public = ?, updated_at = ? WHERE id = ?").bind(f.get("profile_public") === "1" ? 1 : 0, nowIso(), ctx.user.id).run();
+  return redirect("/settings?saved=visibility#visibility");
+}
+
 export async function saveTracking(ctx) {
   const f = await readForm(ctx.request);
   await ctx.db
@@ -258,7 +272,11 @@ export async function refreshHandle(ctx) {
 export async function media(ctx) {
   const [, , , id, kind, n] = ctx.url.pathname.split("/");
   const a = await getAccount(ctx.db, id);
-  const mine = a && a.user_id === ctx.user.id;
+  const owner = a && (a.user_id === ctx.user.id ? null : await playerById(ctx.db, a.user_id));
+  // Other players' pictures show on the profiles they've left public (or
+  // that a coach has been linked to).
+  const isOwner = a && a.user_id === ctx.user.id;
+  const mine = isOwner || (a && a.shown && kind !== "candidate" && owner && (await mayView(ctx.db, ctx.user.id, owner, a.game_id)));
   const src = !mine ? null
     : kind === "candidate" ? a.candidates[Number(n)]?.avatar
     : kind === "rank" ? a.profile?.ranks?.[n]?.icon

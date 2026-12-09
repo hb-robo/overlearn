@@ -45,7 +45,7 @@ export function page(ctx, { title, eyebrow, crumb, heading, headingInBody = fals
   const path = ctx.url.pathname;
   const owner = ctx.signedIn;
   // Coaches get their students page in the bar.
-  const nav = ctx.user?.is_coach ? [...NAV, ["/coach", "Students"]] : NAV;
+  const nav = ctx.user?.is_coach ? [...NAV, ["/coach", "Students"], ["/players", "Players", ["/u"]]] : NAV;
   const game = ctx.game?.name ?? "";
   const doc = html`<!doctype html>
 <html lang="en">
@@ -209,7 +209,7 @@ export const partTags = (ref, parts = []) => parts.map((id) => html` <span class
 function accountNav(ctx, path) {
   const m = me(ctx);
   const onProfile = PROFILE_PATHS.some((h) => under(path, h));
-  const items = html`<a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/badges">Badges</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
+  const items = html`<a href="/players">Find a player</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/badges">Badges</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
   return html`<a class="btn solid qlog" href="/log">+ Quick log</a>
   <div class="me-chip${onProfile ? " on" : ""}${path === "/settings" ? " set" : ""}">
     <a class="me-link" href="/profile"${onProfile ? html` aria-current="page"` : ""}><span class="me-pic">${m.pic}</span><span class="me-name">${m.name}</span></a>

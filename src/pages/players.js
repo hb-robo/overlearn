@@ -1,0 +1,100 @@
+// Other players' profiles: /u/<username> (the same banner and Games, Goals,
+// Cues and Progress tabs as your own, read-only) and /players, a search by
+// @username or BattleTag. Check-ins and win/loss are never shown here.
+//
+// The tab sections are the owner's own renderers, so they run against a
+// copy of the request context with the player as the user and nobody
+// signed in (no edit buttons). They link to the owner's own pages, so
+// links are pointed at /u/<username> afterwards, and links to a single
+// game, goal or cue (owner-only pages) are dropped.
+import { html, raw } from "../lib/html.js";
+import { HttpError, redirect } from "../lib/http.js";
+import { emblemTiers, isStale, refreshAccount, shownAccount } from "../data/accounts.js";
+import { badgesFor } from "../data/badges.js";
+import { coachProfile } from "../data/coaching.js";
+import { loadRef } from "../data/ref.js";
+import { mayView, playerByUsername, profileCounts, searchPlayers } from "../data/profile.js";
+import * as cues from "./cues.js";
+import * as games from "./games.js";
+import * as goals from "./goals.js";
+import * as progress from "./progress.js";
+import { coachLine } from "./coach-bits.js";
+import { initialPic, who } from "./coach.js";
+import { page } from "./layout.js";
+import { banner } from "./profile.js";
+
+const SECTIONS = { games, goals, cues, progress };
+const LABELS = { games: "Games", goals: "Goals", cues: "Cues", progress: "Progress" };
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const join = (parts) => parts.filter(Boolean).join(" · ");
+
+// Rewrites the section's own-profile links for someone else's page.
+export function retarget(markup, base) {
+  return raw(
+    String(markup)
+      .replace(/(href|action)="\/profile/g, `$1="${base}`)
+      .replace(/ href="\/(?:games|goals|cues)\/[0-9A-Z]{26}[^"]*"/g, ""),
+  );
+}
+
+function view(tab) {
+  return async (ctx) => {
+    const subject = await playerByUsername(ctx.db, ctx.params.id);
+    if (!subject || !(await mayView(ctx.db, ctx.user.id, subject, ctx.game.id))) {
+      throw new HttpError(404, "There's no public profile with that username.");
+    }
+    const base = `/u/${subject.username}`;
+    // Your own profile is the full one.
+    if (subject.id === ctx.user.id) return redirect(`/profile${tab === "games" ? "" : `/${tab}`}`);
+    let ref;
+    const vctx = { ...ctx, user: subject, signedIn: false, ref: () => (ref ??= loadRef(ctx.db, ctx.game.id, ctx.gameModule, subject.id)) };
+    const [counts, account, badges, cp] = await Promise.all([
+      profileCounts(ctx.db, subject.id, ctx.game.id),
+      shownAccount(ctx.db, subject.id, ctx.game.id),
+      badgesFor(ctx.db, subject),
+      subject.is_coach ? coachProfile(ctx.db, subject.id, ctx.game.id) : null,
+    ]);
+    const sec = await SECTIONS[tab].section(vctx);
+    if (account && isStale(account) && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast") {
+      ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
+    }
+    const g = counts.goals, c = counts.cues;
+    const stats = {
+      games: join([plural(counts.games, "game"), "newest first"]),
+      goals: join([`${g.active ?? 0} active`, g.queued && `${g.queued} queued`, g.done && `${g.done} done`]),
+      cues: join([plural(Object.values(c).reduce((a, b) => a + b, 0), "cue"), c.learning && `${c.learning} learning`, c.learned && `${c.learned} learned`]),
+      progress: sec.stat ?? "",
+    };
+    const href = (k) => (k === "games" ? base : `${base}/${k}`);
+    const nav = html`<nav class="ptabs" aria-label="Profile sections">${Object.entries(LABELS).map(([k, label]) => html`<a href="${href(k)}"${k === tab ? raw(' class="on" aria-current="page"') : ""}>${label}</a>`)}</nav>`;
+    const line = cp ? coachLine(vctx, await ctx.ref(), cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : "";
+    const body = html`${banner(vctx, account, subject, badges, line)}
+${nav}
+<section class="psec"><span class="statline">${stats[tab]}</span>${retarget(sec.body, base)}</section>`;
+    const name = account?.name ?? subject.display_name;
+    return page(ctx, { title: tab === "games" ? name : `${name} · ${LABELS[tab]}`, body });
+  };
+}
+
+export const gamesTab = view("games");
+export const goalsTab = view("goals");
+export const cuesTab = view("cues");
+export const progressTab = view("progress");
+
+export async function search(ctx) {
+  const q = (ctx.url.searchParams.get("q") ?? "").trim().replace(/^@/, "").slice(0, 30);
+  const rows = q.length >= 2 ? await searchPlayers(ctx.db, q, ctx.game.id, ctx.user.id) : null;
+  const body = html`
+<form class="panel" method="get" action="/players" role="search">
+  <label class="fields">Username or BattleTag<span class="row"><input class="inp" type="search" name="q" value="${q}" maxlength="30" placeholder="@username or BattleTag" autocomplete="off" spellcheck="false" autofocus><button class="btn solid">Search</button></span>
+    <span class="small faint">Matches the start of a username or a shown BattleTag. Players who turned off Public profile in settings don't appear.</span></label>
+</form>
+${rows && (rows.length
+    ? html`<section class="panel">${rows.map((r) => {
+        const p = who(r);
+        return html`<div class="coach-row">${initialPic(p.name)}<div class="grow"><b><a href="/u/${r.username}">${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}</a></b><span class="small muted">@${r.username}${r.is_coach ? " · Coach" : ""}</span></div></div>`;
+      })}</section>`
+    : html`<div class="empty">No public profiles start with "${q}".</div>`)}
+${q && !rows ? html`<p class="small faint">Type at least 2 characters.</p>` : ""}`;
+  return page(ctx, { title: "Find a player", eyebrow: "Players", heading: "Find a player", body });
+}
