@@ -31,6 +31,8 @@ import * as review from "./pages/review.js";
 import * as profile from "./pages/profile.js";
 import * as players from "./pages/players.js";
 import * as settings from "./pages/settings.js";
+import * as notifications from "./pages/notifications.js";
+import { unreadCount } from "./data/notifications.js";
 import * as patches from "./pages/patches.js";
 import { serveAsset } from "./assets.js";
 import { watchPatches } from "./data/patch-watch.js";
@@ -94,6 +96,8 @@ const ROUTES = [
   ["POST", "/settings/profile", settings.saveProfile, "user"],
   ["POST", "/settings/visibility", settings.saveVisibility, "user"],
   ["POST", "/settings/tracking", settings.saveTracking, "user"],
+  ["GET", "/notifications", notifications.list, "user"],
+  ["POST", "/settings/notifications", notifications.saveEmail, "user"],
   ["GET", "/settings/export", settings.exportData, "user"],
   ["POST", "/settings/delete", settings.deleteSelf, "user"],
   ["POST", "/settings/accounts", settings.addHandle, "user"],
@@ -203,6 +207,8 @@ export default {
         // The header's account chip shows the player's shown BattleTag and
         // icon; a failed lookup only costs the picture.
         if (signed && request.method === "GET") ctx.me = await shownAccount(env.DB, signed.id, ctx.game.id).catch(() => null);
+        // The header shows a count when something is waiting.
+        if (signed && request.method === "GET") ctx.unread = await unreadCount(env.DB, signed.id).catch(() => 0);
       }
       return await route.handler(ctx);
     } catch (e) {
