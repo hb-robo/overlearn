@@ -59,14 +59,6 @@ export async function goalResults(db, goalId, limit = 100) {
   return results;
 }
 
-export async function activeGoals(db, userId, gameId) {
-  const { results } = await db
-    .prepare("SELECT id, title, status FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL ORDER BY status, title")
-    .bind(userId, gameId)
-    .all();
-  return results;
-}
-
 export async function saveGoal(db, { userId, gameId, id, goal }) {
   const now = nowIso();
   const archived = goal.archived ? now : null;

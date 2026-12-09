@@ -20,7 +20,6 @@ export function newInviteCode() {
 }
 export const normalCode = (s) => String(s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^(.{4})(.{4})$/, "$1-$2");
 
-export const isCoach = async (db, userId) => !!(await db.prepare("SELECT 1 AS y FROM coach_profiles WHERE user_id = ?").bind(userId).first());
 
 export async function grantCoach(db, userId) {
   await db.prepare("INSERT INTO coach_profiles (id, user_id) VALUES (?, ?) ON CONFLICT (user_id) DO NOTHING").bind(ulid(), userId).run();
