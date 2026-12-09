@@ -2361,7 +2361,6 @@ test("New players feed on Next up: newest first, finished setup and public only,
   assert.doesNotMatch((await setup().req("/")).text, /New players/, "signed-out home has no feed");
 });
 
-<<<<<<< HEAD
 test("private BattleTag: settings steps + Check again, home banner, closable profile notice, auto re-check", async () => {
   let privacy = "private";
   const calls = [];
@@ -2397,7 +2396,7 @@ test("private BattleTag: settings steps + Check again, home banner, closable pro
   assert.ok(calls.length > n, "stale private profile is looked up again");
   assert.equal(db.prepare("SELECT fetch_status FROM game_accounts").get().fetch_status, "ok");
   assert.doesNotMatch((await req("/")).text, /Your Overwatch profile is private/);
-=======
+
 test("Following: button on a profile, recent games on Next up, hidden profiles and results stay out", async () => {
   const { req, db } = await signedIn();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
@@ -2443,5 +2442,4 @@ test("Followers and Following lists, People you may know, hidden profiles left o
   const r = await req("/u/bob/follow", { method: "POST", form: { back: "/players" } });
   assert.equal(r.location, "/players");
   assert.equal((await req("/u/bob/follow", { method: "POST", form: { back: "https://evil.example" } })).location, "/u/bob", "back is whitelisted");
->>>>>>> origin/main
 });
