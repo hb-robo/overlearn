@@ -8,8 +8,3 @@ ow-data.sql
 *-export.sql
 ow-schema.sql
 import.sql
-# Terraform
-.terraform/
-*.tfstate
-*.tfstate.*
-*.tfvars

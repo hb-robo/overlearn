@@ -15,7 +15,6 @@ docs/plans/     planning docs, snapshots of the live Claude docs (links inside)
 docs/design/    game log + review sketch (Design canvas source)
 src/            Cloudflare Worker (server-rendered)
 migrations/     D1 migrations, from docs/plans/04-data-plan.md
-infra/          Terraform: D1, R2 (state in HCP Terraform, local execution)
 scripts/        player-zero import from the old ow-db
 legacy/         the old hayden.cool/ow tracker, read-only reference
 test/           node --test

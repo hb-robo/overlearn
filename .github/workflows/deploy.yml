@@ -1,7 +1,7 @@
 # Every push to main deploys staging, then prod if the staging deploy
 # (including its /healthz check) succeeded. A v* tag or a manual run with
 # target=prod deploys prod alone, for commits already on main. Each deploy:
-# tests, terraform apply, D1 migrations, wrangler deploy, then a /healthz check.
+# tests, D1 id check, D1 migrations, wrangler deploy, then a /healthz check.
 name: Deploy
 
 on:
