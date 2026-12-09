@@ -1709,6 +1709,7 @@ test("coaching: admin grants coach, invite link, consent, settings, ending", asy
   assert.equal(link.share_checkins, 1);
   assert.equal(link.share_results, 0);
   assert.equal(link.invite_code, null, "the code is used up");
+  assert.deepEqual(s.db.prepare("SELECT follower_id, followee_id, source FROM follows").all().map((f) => ({ ...f })), [{ follower_id: "01JOTHER000000000000000000", followee_id: "01JZERO0000000000000000000", source: "coach" }], "accepting makes the student follow the coach");
 
   // The code is used up.
   r = await other(`/join/${code}`);
@@ -2358,4 +2359,30 @@ test("New players feed on Next up: newest first, finished setup and public only,
   assert.doesNotMatch(t, /hidden_one|NoHandle/, "hidden and unfinished accounts stay out");
   assert.doesNotMatch(t, /href="\/u\/zero/, "not yourself");
   assert.doesNotMatch((await setup().req("/")).text, /New players/, "signed-out home has no feed");
+});
+
+test("Following: button on a profile, recent games on Next up, hidden profiles and results stay out", async () => {
+  const { req, db } = await signedIn();
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const map = db.prepare("SELECT id, mode_id FROM maps LIMIT 1").get();
+  db.prepare("INSERT INTO users (id, email, display_name, tz, username, setup_at, track_results) VALUES ('01JFOLLOW000000000000000A', 'f@example.com', 'Fol', 'UTC', 'fol_low', '2026-01-01T00:00:00Z', 1)").run();
+  db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, result) VALUES ('FM1', '01JFOLLOW000000000000000A', ?, '2026-12-05T20:00:00Z', ?, ?, 'win')").run(game, map.id, map.mode_id);
+  db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('FMH1', 'FM1', (SELECT id FROM heroes WHERE slug = 'ana'))").run();
+  assert.doesNotMatch((await req("/")).text, /players you follow/, "nothing until you follow someone");
+  let r = await req("/u/fol_low");
+  assert.match(r.text, /action="\/u\/fol_low\/follow"/);
+  r = await req("/u/fol_low/follow", { method: "POST" });
+  assert.equal(r.location, "/u/fol_low");
+  assert.match((await req("/u/fol_low")).text, /action="\/u\/fol_low\/unfollow"/);
+  let t = (await req("/")).text;
+  assert.match(t, /players you follow/);
+  assert.match(t, /href="\/u\/fol_low"/);
+  assert.doesNotMatch(t.slice(t.indexOf("players you follow")), /\bwin\b|Victory/i, "no results in the feed");
+  // Hidden profile: drops out of the feed and can't be followed.
+  db.prepare("UPDATE users SET profile_public = 0 WHERE id = '01JFOLLOW000000000000000A'").run();
+  assert.doesNotMatch((await req("/")).text, /players you follow/);
+  assert.equal((await req("/u/fol_low/follow", { method: "POST" })).status, 404);
+  db.prepare("UPDATE users SET profile_public = 1 WHERE id = '01JFOLLOW000000000000000A'").run();
+  await req("/u/fol_low/unfollow", { method: "POST" });
+  assert.doesNotMatch((await req("/")).text, /players you follow/);
 });

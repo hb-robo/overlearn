@@ -92,6 +92,8 @@ const ROUTES = [
   ["GET", "/u/([A-Za-z0-9_]{3,20})/goals", players.goalsTab, "user"],
   ["GET", "/u/([A-Za-z0-9_]{3,20})/cues", players.cuesTab, "user"],
   ["GET", "/u/([A-Za-z0-9_]{3,20})/progress", players.progressTab, "user"],
+  ["POST", "/u/([A-Za-z0-9_]{3,20})/follow", players.followPlayer, "user"],
+  ["POST", "/u/([A-Za-z0-9_]{3,20})/unfollow", players.unfollowPlayer, "user"],
   ["GET", "/settings", settings.show, "user"],
   ["POST", "/settings/profile", settings.saveProfile, "user"],
   ["POST", "/settings/visibility", settings.saveVisibility, "user"],

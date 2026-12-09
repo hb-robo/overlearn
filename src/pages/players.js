@@ -13,6 +13,7 @@ import { emblemTiers, isStale, refreshAccount, shownAccount } from "../data/acco
 import { badgesFor } from "../data/badges.js";
 import { coachProfile } from "../data/coaching.js";
 import { loadRef } from "../data/ref.js";
+import { follow, followCounts, followedGames, isFollowing, unfollow } from "../data/follows.js";
 import { mayView, newestPlayers, playerByUsername, profileCounts, searchPlayers } from "../data/profile.js";
 import * as cues from "./cues.js";
 import * as games from "./games.js";
@@ -21,7 +22,7 @@ import * as progress from "./progress.js";
 import { coachLine } from "./coach-bits.js";
 import { initialPic, who } from "./coach.js";
 import { fmtDate } from "../lib/time.js";
-import { page } from "./layout.js";
+import { heroFace, mapThumb, page } from "./layout.js";
 import { banner } from "./profile.js";
 
 const SECTIONS = { games, goals, cues, progress };
@@ -49,11 +50,13 @@ function view(tab) {
     if (subject.id === ctx.user.id) return redirect(`/profile${tab === "games" ? "" : `/${tab}`}`);
     let ref;
     const vctx = { ...ctx, user: subject, signedIn: false, ref: () => (ref ??= loadRef(ctx.db, ctx.game.id, ctx.gameModule, subject.id)) };
-    const [counts, account, badges, cp] = await Promise.all([
+    const [counts, account, badges, cp, following, fc] = await Promise.all([
       profileCounts(ctx.db, subject.id, ctx.game.id),
       shownAccount(ctx.db, subject.id, ctx.game.id),
       badgesFor(ctx.db, subject),
       subject.is_coach ? coachProfile(ctx.db, subject.id, ctx.game.id) : null,
+      isFollowing(ctx.db, ctx.user.id, subject.id),
+      followCounts(ctx.db, subject.id),
     ]);
     const sec = await SECTIONS[tab].section(vctx);
     if (account && isStale(account) && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast") {
@@ -69,7 +72,11 @@ function view(tab) {
     const href = (k) => (k === "games" ? base : `${base}/${k}`);
     const nav = html`<nav class="ptabs" aria-label="Profile sections">${Object.entries(LABELS).map(([k, label]) => html`<a href="${href(k)}"${k === tab ? raw(' class="on" aria-current="page"') : ""}>${label}</a>`)}</nav>`;
     const line = cp ? coachLine(vctx, await ctx.ref(), cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : "";
+    const followBar = html`<form class="follow-bar" method="post" action="${base}/${following ? "unfollow" : "follow"}">
+  <button class="btn sm${following ? "" : " accent"}">${following ? "Unfollow" : "Follow"}</button>
+  <span class="small muted">${plural(fc.followers, "follower")}${following ? " · you follow them. Their recent games show on your home page." : ""}</span></form>`;
     const body = html`${banner(vctx, account, subject, badges, line)}
+${followBar}
 ${nav}
 <section class="psec"><span class="statline">${stats[tab]}</span>${retarget(sec.body, base)}</section>`;
     const name = account?.name ?? subject.display_name;
@@ -113,5 +120,39 @@ export async function newPlayersFeed(ctx) {
     return html`<li><a class="np-card" href="/u/${r.username}">${initialPic(p.name)}<span class="np-who"><b>${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}</b><span class="small muted">@${r.username}${r.is_coach ? " · Coach" : ""} · joined ${fmtDate(r.created_at, ctx.user.tz)}</span></span></a></li>`;
   })}</ul>
   <a class="small" href="/players">Find a player</a>
+</section>`;
+}
+
+async function target(ctx) {
+  const subject = await playerByUsername(ctx.db, ctx.params.id);
+  if (!subject || !(await mayView(ctx.db, ctx.user.id, subject, ctx.game.id))) throw new HttpError(404, "There's no public profile with that username.");
+  return subject;
+}
+
+export async function followPlayer(ctx) {
+  const subject = await target(ctx);
+  await follow(ctx.db, ctx.user.id, subject.id);
+  return redirect(`/u/${subject.username}`);
+}
+
+export async function unfollowPlayer(ctx) {
+  const subject = await target(ctx);
+  await unfollow(ctx.db, ctx.user.id, subject.id);
+  return redirect(`/u/${subject.username}`);
+}
+
+// Home feed: recent games from players you follow (your coach included),
+// linking to their profile. Renders nothing until you follow someone with
+// a game. Shows the map, heroes and when, never a result or review.
+export async function followingFeed(ctx) {
+  const rows = await followedGames(ctx.db, ctx.user.id, ctx.game.id);
+  if (!rows.length) return "";
+  const ref = await ctx.ref();
+  return html`<section class="panel following" aria-labelledby="fl-h">
+  <h2 class="panel-h" id="fl-h">From players you follow</h2>
+  <ul class="np-list">${rows.map((r) => {
+    const p = who(r);
+    return html`<li><a class="np-card" href="/u/${r.username}">${mapThumb(ref, r.map_id)}<span class="np-who"><b>${p.name}</b><span class="small muted">${ref.name(r.map_id)} · ${fmtDate(r.played_at, ctx.user.tz)}</span><span class="fl-heroes">${r.heroes.map((h) => heroFace(ref, h))}</span></span></a></li>`;
+  })}</ul>
 </section>`;
 }
