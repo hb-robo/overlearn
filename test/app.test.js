@@ -2444,3 +2444,16 @@ test("Followers and Following lists, People you may know, hidden profiles left o
   assert.equal(r.location, "/players");
   assert.equal((await req("/u/bob/follow", { method: "POST", form: { back: "https://evil.example" } })).location, "/u/bob", "back is whitelisted");
 });
+
+test("BattleTag Overwatch has no profile for: its own warning, not the private one", async () => {
+  const { req, db } = await signedIn({ FETCH: async () => new Response("{}", { status: 404 }) });
+  await req("/settings/accounts", { method: "POST", form: { handle: "Nobody#1234" } });
+  assert.equal(db.prepare("SELECT fetch_status FROM game_accounts").get().fetch_status, "not_found");
+  let r = await req("/settings");
+  assert.match(r.text, /Overwatch has no profile for Nobody#1234/);
+  assert.doesNotMatch(r.text, /looks private|Career Profile Visibility/);
+  r = await req("/");
+  assert.match(r.text, /Overwatch has no profile for Nobody#1234/);
+  assert.doesNotMatch(r.text, /profile is private/);
+  assert.doesNotMatch((await req("/profile")).text, /Look a little barren/);
+});
