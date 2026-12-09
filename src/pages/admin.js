@@ -37,12 +37,12 @@ ${errorBox(errors)}
   </form>
   <ul class="small muted" style="margin:10px 0 0;padding-left:18px">${GRANTABLE.map((k) => html`<li><b>${BADGES[k].label}</b>: ${BADGES[k].about}</li>`)}</ul>
 </section>
-<section class="panel"><table>
+<section class="panel" style="overflow-x:auto"><table>
 <thead><tr><th>Player</th><th>Status</th><th>Badges</th><th>Joined</th><th></th></tr></thead>
 <tbody>${rows.map((u) => html`<tr>
   <td>@${handle(u)} <span class="faint">${u.display_name}</span><div class="small faint">${u.email}</div></td>
   <td class="small">${[u.is_admin ? "Admin" : "", u.is_coach ? "Coach" : ""].filter(Boolean).join(", ") || html`<span class="faint">Player</span>`}
-    <form method="post" action="/admin/users/coach" style="margin-top:4px"><input type="hidden" name="user_id" value="${u.id}"><input type="hidden" name="on" value="${u.is_coach ? "0" : "1"}"><button class="btn sm">${u.is_coach ? "End coach status" : "Make coach"}</button></form></td>
+    <form method="post" action="/admin/users/coach" style="margin-top:4px"><input type="hidden" name="user_id" value="${u.id}"><input type="hidden" name="on" value="${u.is_coach ? "0" : "1"}"><button class="btn sm" style="white-space:nowrap">${u.is_coach ? "End coach status" : "Make coach"}</button></form></td>
   <td>${u.badges.map((b) => html`<form method="post" action="/admin/users/revoke" class="row" style="gap:4px;margin-bottom:4px" title="${b.note ?? ""}"><span class="bdg bdg-${BADGES[b.badge].tone}">${raw(BADGE_ICONS[BADGES[b.badge].icon])}<span>${BADGES[b.badge].label}</span></span><input type="hidden" name="user_id" value="${u.id}"><input type="hidden" name="badge" value="${b.badge}"><button class="btn sm">Remove</button>${b.note ? html`<span class="small muted">${b.note}${b.granted_by_name ? html` <span class="faint">(by @${b.granted_by_name})</span>` : ""}</span>` : ""}</form>`)}</td>
   <td class="num">${u.created_at ? fmtDate(u.created_at, ctx.user.tz) : ""}</td>
   <td class="r">${u.id === ctx.user.id || u.is_admin ? html`<span class="small faint">${u.id === ctx.user.id ? "You" : "Admin"}</span>` : html`<details><summary class="btn sm">Delete</summary>
