@@ -62,13 +62,13 @@ export async function pickProfile(db, account, blizzardId) {
 }
 
 function withProfile(row) {
-  let profile = null;
+  let profile;
   try {
     profile = row.profile_json ? JSON.parse(row.profile_json) : null;
   } catch {
     profile = null;
   }
-  let candidates = [];
+  let candidates;
   try {
     candidates = row.candidates_json ? JSON.parse(row.candidates_json) : [];
   } catch {

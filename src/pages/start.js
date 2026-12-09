@@ -2,7 +2,7 @@
 // and 8): /start is the first goal (the normal goal form plus examples at
 // different scopes, skippable), /start/done is shown once after the first
 // review. Home shows the "Your first game" steps in between (about.js).
-import { html, raw } from "../lib/html.js";
+import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { nowIso } from "../lib/time.js";
 import { saveGoal } from "../data/goals.js";

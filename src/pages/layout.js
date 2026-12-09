@@ -47,7 +47,6 @@ export function page(ctx, { title, eyebrow, crumb, heading, headingInBody = fals
   const owner = ctx.signedIn;
   // Coaches get their students page in the bar.
   const nav = ctx.user?.is_coach ? [...NAV, ["/coach", "Students"], ["/players", "Players", ["/u"]]] : NAV;
-  const game = ctx.game?.name ?? "";
   const doc = html`<!doctype html>
 <html lang="en">
 <head>
@@ -86,6 +85,7 @@ const brandUrl = (path) => `${path}?v=${BRAND_V[path.slice(1)]}`;
 
 // Pages search engines may list. Everything else is signed-in only, a form,
 // or the made-up example profile.
+// eslint-disable-next-line security/detect-unsafe-regex -- linear: no nested or overlapping quantifiers
 const INDEXED = /^\/(?:methods|reference(?:\/[a-z]+)?)?$/;
 
 // Favicons, then the link preview (Open Graph, read by Discord, Slack,

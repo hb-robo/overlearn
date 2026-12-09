@@ -2201,7 +2201,7 @@ test("cue order: closest to learned first, then learned, then never seen", async
 });
 
 test("Cues tab filters: collapsed until used, by slot, map, wording and owed grades", async () => {
-  const { req, db } = await signedIn();
+  const { req } = await signedIn();
   const mk = async (then_text, me, enemy) => req("/cues/new", { method: "POST", form: { then_text, me_ref: me, enemy_ref: enemy, map_id: "", ally_ref: "", part_id: "", state: "learning" } });
   await mk("hold sleep for the dive", heroId("Ana"), heroId("Winston"));
   await mk("shield the flank", heroId("Mercy"), heroId("Genji"));

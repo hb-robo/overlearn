@@ -1,0 +1,7 @@
+[sqlfluff]
+dialect = sqlite
+# Migrations are applied history, so layout/capitalisation/alias style is
+# not enforced. Parse errors and the semantic rules (ambiguity, convention,
+# references, structure) are.
+exclude_rules = layout, capitalisation, aliasing, RF01, RF03, RF04, AM05, ST09
+large_file_skip_byte_limit = 0

@@ -28,6 +28,7 @@ export function pageText(page) {
 
 const TITLE = /Overwatch(?: 2)?(?: Retail)? Patch Notes\s*[–—-]\s*([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})/g;
 const WIPED = /Replay codes? (?:have been|has been|were|are being|will be) wiped[^.\n]*\.?/i;
+// eslint-disable-next-line security/detect-unsafe-regex -- linear: no nested or overlapping quantifiers
 const KEPT = /Replay codes? from the ([A-Za-z]+\.? \d{1,2}(?:, \d{4})?) patch (?:are|is|remain)[^.\n]*available[^.\n]*\.?/i;
 
 const iso = (y, monthName, d) => {
@@ -67,6 +68,7 @@ export function parsePatchNotes(page, sourceUrl) {
   // the November 3 patch started a replay version.
   for (const p of out) {
     if (!p.keptFrom) continue;
+// eslint-disable-next-line security/detect-unsafe-regex -- linear: no nested or overlapping quantifiers
     const [, mon, d, y] = /^([A-Za-z]+)\.? (\d{1,2})(?:, (\d{4}))?$/.exec(p.keptFrom) ?? [];
     const target = mon && out.find((q) => q.version === iso(y ?? p.version.slice(0, 4), mon, d));
     if (target && !target.explicit) {

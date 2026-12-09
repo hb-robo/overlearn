@@ -12,7 +12,7 @@ import { GRADE_ICONS, ROLE_ICONS } from "../icons.js";
 import { pickGoal } from "../data/matches.js";
 import { refMatches } from "../data/ref.js";
 import { fmtDate, nowIso } from "../lib/time.js";
-import { heroName, meter, slotFace, tok } from "./layout.js";
+import { meter, slotFace, tok } from "./layout.js";
 
 // "Any hero": the three role icons in a portrait-sized square.
 export const ANY_HERO_FACE = html`<span class="portrait any-sq" aria-hidden="true">${raw(ROLE_ICONS.tank + ROLE_ICONS.damage + ROLE_ICONS.support)}</span>`;

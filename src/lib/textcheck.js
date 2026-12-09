@@ -27,6 +27,7 @@ export function checkBannerGoal(raw) {
 export function checkTwitch(raw) {
   const value = String(raw ?? "")
     .trim()
+// eslint-disable-next-line security/detect-unsafe-regex -- linear: no nested or overlapping quantifiers
     .replace(/^(https?:\/\/)?(www\.|m\.)?twitch\.tv\//i, "")
     .replace(/[/?#].*$/, "");
   if (!value) return { value: null };
