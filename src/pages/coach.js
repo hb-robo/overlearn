@@ -14,6 +14,8 @@ import { goalScopeCell } from "./goal-bits.js";
 import { cueLine } from "./cue-bits.js";
 import { librarySections } from "./goals.js";
 import { originTag } from "./origin-bits.js";
+import { notifyAssigned } from "../data/notifications.js";
+import { assignedEmail } from "../lib/assigned-email.js";
 
 // A person as coaching pages show them: the shown BattleTag when there is
 // one, else the display name; the @handle underneath.
@@ -249,5 +251,10 @@ export async function assign(ctx) {
   if (!gs.length && !cs.length) return renderAssign(ctx, link, { errors: ["Pick at least one goal or cue."], status: 400 });
   const base = { coachId: ctx.user.id, studentId: link.student_id, gameId: ctx.game.id };
   const [g, c] = [await assignGoals(ctx.db, { ...base, goals: gs }), await assignCues(ctx.db, { ...base, cues: cs })];
+  // One notice per assign action, not per item; nothing if it all skipped.
+  if (g.added + c.added) {
+    await notifyAssigned(ctx.db, { ...base, studentId: base.studentId, goals: g.added, cues: c.added });
+    await assignedEmail(ctx, { studentId: link.student_id, coach: ctx.user, goals: g.added, cues: c.added });
+  }
   return redirect(`/coach?saved=${g.added + c.added ? "assigned" : "already"}`);
 }

@@ -1809,6 +1809,32 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   // The student sees where they came from, everywhere.
   assert.match((await other("/profile/goals")).text, /From coach @zero/);
   assert.match((await other("/profile/cues")).text, /From coach @zero/);
+  // One notice for the whole assign (2 goals + 1 cue), none for the all-skipped repeat.
+  const notes = s.db.prepare("SELECT * FROM notifications WHERE user_id = '01JOTHER000000000000000000'").all();
+  assert.equal(notes.length, 1);
+  assert.deepEqual([notes[0].kind, notes[0].goals_n, notes[0].cues_n, notes[0].read_at], ["assigned", 2, 1, null]);
+  assert.match((await other("/")).text, /class="notif-link[^"]*"[^>]*>Notifications <b>1<\/b>/);
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = '01JZERO0000000000000000000'").get().n, 0, "the coach isn't notified");
+  r = await other("/notifications");
+  assert.match(r.text, /Coach @zero<\/b> assigned you 2 goals and 1 cue/);
+  assert.doesNotMatch((await other("/")).text, /notif-link/, "reading clears the count");
+  // Email: sent by default, not when the student opted out.
+  const sent = [];
+  s.env.EMAIL = { send: async (m) => sent.push(m) };
+  s.env.EMAIL_FROM = "Overlearn <x@example.com>";
+  const g2 = s.db.prepare("SELECT id FROM goals WHERE user_id = '01JZERO0000000000000000000'").get().id;
+  s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES ('01JGOAL0000000000000000009', '01JZERO0000000000000000000', ?, 'all', NULL, 'Another goal', 80, 'queued', 9)").run(gid);
+  r = await s.req("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: [["a", "g:01JGOAL0000000000000000009"]] });
+  assert.equal(r.location, "/coach?saved=assigned");
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].subject, /Coach @zero assigned you 1 goal/);
+  assert.equal(sent[0].to, s.db.prepare("SELECT email FROM users WHERE id = '01JOTHER000000000000000000'").get().email);
+  assert.equal((await other("/settings/notifications", { method: "POST", form: {} })).location, "/settings?saved=notifications#notifications");
+  s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES ('01JGOAL000000000000000000A', '01JZERO0000000000000000000', ?, 'all', NULL, 'Yet another', 80, 'queued', 10)").run(gid);
+  await s.req("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: [["a", "g:01JGOAL000000000000000000A"]] });
+  assert.equal(sent.length, 1, "opted out: no email");
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = '01JOTHER000000000000000000'").get().n, 3, "still on-site");
+  void g2;
 });
 
 test("coaching: a stranger can't end someone else's link", async () => {

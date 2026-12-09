@@ -209,8 +209,9 @@ export const partTags = (ref, parts = []) => parts.map((id) => html` <span class
 function accountNav(ctx, path) {
   const m = me(ctx);
   const onProfile = PROFILE_PATHS.some((h) => under(path, h));
-  const items = html`<a href="/players">Find a player</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/badges">Badges</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
-  return html`<a class="btn solid qlog" href="/log">+ Quick log</a>
+  const items = html`<a href="/notifications">Notifications</a><a href="/players">Find a player</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/badges">Badges</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
+  const unread = ctx.unread ?? 0;
+  return html`${unread > 0 && html`<a class="notif-link${path === "/notifications" ? " on" : ""}" href="/notifications" title="${unread} new notification${unread === 1 ? "" : "s"}">Notifications <b>${unread}</b></a>`}<a class="btn solid qlog" href="/log">+ Quick log</a>
   <div class="me-chip${onProfile ? " on" : ""}${path === "/settings" ? " set" : ""}">
     <a class="me-link" href="/profile"${onProfile ? html` aria-current="page"` : ""}><span class="me-pic">${m.pic}</span><span class="me-name">${m.name}</span></a>
     <details class="gear"><summary aria-label="Account menu" title="Account menu">${raw(CARET)}</summary>

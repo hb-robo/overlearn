@@ -501,6 +501,13 @@ html:not(.js) .jsonly { display: none !important; }
    gear menu. Underlined like a nav tab while on the profile pages. */
 .me-pic { width: 26px; height: 26px; border-radius: 4px; background: var(--raise); border: 1px solid var(--line-2); display: grid; place-items: center; overflow: hidden; flex: none; font: 600 13px var(--display); color: var(--accent); }
 .me-pic img { width: 100%; height: 100%; object-fit: cover; }
+.topnav a.notif-link { display: inline-flex; align-items: center; gap: 6px; }
+.topnav a.notif-link b { min-width: 18px; padding: 1px 5px; border-radius: 9px; background: var(--accent); color: var(--bg); font: 600 11px var(--sans); text-align: center; }
+.notes { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.note-row { text-decoration: none; display: flex; justify-content: space-between; gap: 16px; padding: 14px 0 14px 12px; border-bottom: 1px solid var(--line); color: var(--text); border-left: 2px solid transparent; }
+.note-row.new { border-left-color: var(--accent); }
+.note-row:hover { background: var(--panel); }
+.note-row > span:last-child { white-space: nowrap; }
 .me-chip { display: flex; align-items: center; height: 36px; border: 1px solid transparent; border-radius: 4px; }
 .me-chip:hover, .me-chip:has(details[open]) { border-color: var(--line-2); }
 .topnav .me-chip .me-link { display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 4px 0 5px; color: var(--text); font: 600 14px var(--sans); }
