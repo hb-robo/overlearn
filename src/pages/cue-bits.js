@@ -150,7 +150,6 @@ export function cueSentence(c) {
   if (/^(As|On|With|Vs\.?)\s/.test(ifText)) return `${ifText}, ${then}.`;
   return `If ${lead(ifText)}, then ${then}.`;
 }
-export const cueText = (c) => html`<span class="cue-text">${cueSentence(c)}</span>`;
 
 const SOURCE = { owdb: "imported", app: "self" };
 export const cueSource = (c) => (c.author_id && c.author_id !== c.user_id ? "coach" : SOURCE[c.source] ?? "self");

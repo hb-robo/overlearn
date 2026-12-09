@@ -60,14 +60,6 @@ export async function cueHistory(db, cueId) {
   return { grades: grades.results, gaps: gaps.results, lessons: lessons.results };
 }
 
-export async function allCues(db, userId, gameId) {
-  const { results } = await db
-    .prepare("SELECT id, if_text, then_text, state FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL ORDER BY created_at DESC")
-    .bind(userId, gameId)
-    .all();
-  return results;
-}
-
 const SLOTS = ["if_text", "then_text", "me_ref", "map_id", "part_id", "ally_ref", "enemy_ref", "state"];
 
 export async function saveCue(db, { userId, gameId, id, cue }) {
