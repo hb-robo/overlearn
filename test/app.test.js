@@ -28,7 +28,7 @@ function setup(extraEnv = {}) {
   const env = { DB: d1(db), ...extraEnv };
   let cookie = "";
   const signIn = async (id) => (cookie = (await startSession(env, id)).split(";")[0]);
-  async function req(path, { method = "GET", form, origin = ORIGIN, exec } = {}) {
+  async function req(path, { method = "GET", form, origin = ORIGIN, exec, raw = false } = {}) {
     const headers = { cookie };
     let body;
     if (form) {
@@ -39,6 +39,10 @@ function setup(extraEnv = {}) {
     const res = await worker.fetch(new Request(ORIGIN + path, { method, headers, body, redirect: "manual" }), env, exec);
     const set = res.headers.get("set-cookie");
     if (set) cookie = set.split(";")[0];
+    // Signed in, /profile/... forwards to /u/<you>/...; most tests want the page.
+    if (!raw && method === "GET" && path.startsWith("/profile") && res.status === 303 && res.headers.get("location").startsWith("/u/")) {
+      return req(res.headers.get("location"), { exec });
+    }
     return { status: res.status, location: res.headers.get("location"), text: await res.text(), setCookie: set, headers: res.headers };
   }
   return { db, env, req, signIn };
@@ -1204,7 +1208,7 @@ async function asOther(s) {
   const { startSession } = await import("../src/lib/auth.js");
   s.db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at, first_loop_at, results_asked_at, log_hints_left) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0)").run("01JOTHER000000000000000000", "other@example.com", "Other", "UTC");
   const cookie = (await startSession(s.env, "01JOTHER000000000000000000")).split(";")[0];
-  return async (path, { method = "GET", form } = {}) => {
+  const send = async (path, { method = "GET", form } = {}) => {
     const headers = { cookie };
     let body;
     if (form) {
@@ -1214,6 +1218,11 @@ async function asOther(s) {
     }
     const res = await worker.fetch(new Request(ORIGIN + path, { method, headers, body, redirect: "manual" }), s.env);
     return { status: res.status, location: res.headers.get("location"), text: await res.text() };
+  };
+  // /profile/... forwards to /u/<you>/...; follow it like the main helper.
+  return async (path, opts) => {
+    const r = await send(path, opts);
+    return !opts?.method && path.startsWith("/profile") && r.status === 303 && r.location.startsWith("/u/") ? send(r.location) : r;
   };
 }
 
@@ -1856,7 +1865,7 @@ test("coaching: coach profile in Settings, on the profile and the invite page", 
   const other = await asOther(s);
 
   // Not a coach: no Coaching tab, no Settings form, saving is refused.
-  assert.equal((await s.req("/profile/coaching")).location, "/profile");
+  assert.equal((await s.req("/u/zero/coaching")).location, "/u/zero");
   assert.doesNotMatch((await s.req("/settings")).text, /id="coach-profile"/);
   assert.equal((await s.req("/settings/coach-profile", { method: "POST", form: { bio: "x" } })).status, 404);
 
@@ -1895,7 +1904,7 @@ test("coaching: coach profile in Settings, on the profile and the invite page", 
   // The banner line shows on every tab, with the role from the heroes.
   r = await s.req("/profile");
   assert.match(r.text, /class="coachline"[\s\S]*Tank[\s\S]*Support[\s\S]*Gold to Master[\s\S]*Taking students[\s\S]*English, Spanish/);
-  assert.match(r.text, /href="\/profile\/coaching"/);
+  assert.match(r.text, /href="\/u\/zero\/coaching"/);
 
   // "All roles" picks every role and says so.
   const all = new URLSearchParams(form);
@@ -2278,7 +2287,12 @@ test("other players' profiles: public by default, opt out, search, coach link, n
   assert.match(goals.text, /@anaplays/);
   assert.doesNotMatch(goals.text, /\+ New goal|href="\/goals\/[0-9A-Z]{26}|href="\/profile\/(goals|cues|progress)|href="\/profile\?f=/);
   assert.match((await req("/u/AnaPlays")).text, /href="\/u\/anaplays\/goals"/, "tabs stay on her profile, any letter case");
-  assert.equal((await req("/u/zero")).location, "/profile", "your own is the full profile");
+  const own = await req("/u/zero");
+  assert.equal(own.status, 200, "your own is the full profile, at /u/<you>");
+  assert.match(own.text, /href="\/u\/zero\/followers"[^>]*>0 followers/, "your own page links your followers");
+  assert.match(own.text, /href="\/u\/zero\/following"/);
+  assert.doesNotMatch(own.text, /Follow<\/button>/, "no Follow button on yourself");
+  assert.equal((await req("/profile/goals?archived=1", { raw: true })).location, "/u/zero/goals?archived=1", "/profile forwards, keeping the query");
   assert.equal((await req("/u/anaplays/checkins")).status, 404);
 
   const found = await req("/players?q=ana");

@@ -23,7 +23,7 @@ import { coachLine } from "./coach-bits.js";
 import { initialPic, who } from "./coach.js";
 import { fmtDate } from "../lib/time.js";
 import { heroFace, mapThumb, page } from "./layout.js";
-import { banner } from "./profile.js";
+import { banner, ownProfile } from "./profile.js";
 
 const SECTIONS = { games, goals, cues, progress };
 const LABELS = { games: "Games", goals: "Goals", cues: "Cues", progress: "Progress" };
@@ -46,8 +46,12 @@ function view(tab) {
       throw new HttpError(404, "There's no public profile with that username.");
     }
     const base = `/u/${subject.username}`;
-    // Your own profile is the full one.
-    if (subject.id === ctx.user.id) return redirect(`/profile${tab === "games" ? "" : `/${tab}`}`);
+    // Your own profile is the full one, with follower counts instead of a Follow button.
+    if (subject.id === ctx.user.id) {
+      const fc = await followCounts(ctx.db, subject.id);
+      return ownProfile(ctx, tab, html`<p class="follow-bar small muted"><a href="${base}/followers">${plural(fc.followers, "follower")}</a> · <a href="${base}/following">${fc.following} following</a></p>`);
+    }
+    if (tab === "coaching" || tab === "checkins") throw new HttpError(404, "There's no such page.");
     let ref;
     const vctx = { ...ctx, user: subject, signedIn: false, ref: () => (ref ??= loadRef(ctx.db, ctx.game.id, ctx.gameModule, subject.id)) };
     const [counts, account, badges, cp, following, fc] = await Promise.all([
@@ -88,6 +92,9 @@ export const gamesTab = view("games");
 export const goalsTab = view("goals");
 export const cuesTab = view("cues");
 export const progressTab = view("progress");
+// Only your own profile has these; for anyone else view() answers 404.
+export const coachingTab = view("coaching");
+export const checkinsTab = view("checkins");
 
 export async function search(ctx) {
   const q = (ctx.url.searchParams.get("q") ?? "").trim().replace(/^@/, "").slice(0, 30);

@@ -90,44 +90,60 @@ ${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "o
 export const tabNav = (tabs, tab) =>
   html`<nav class="ptabs" aria-label="Profile sections">${tabs.map(([k, label, n, why]) => html`<a href="${PATHS[k]}"${k === tab ? raw(' class="on" aria-current="page"') : ""}>${label}${n ? html`<span class="badge" title="${why}" aria-hidden="true">${n}</span><span class="vh"> (${why})</span>` : ""}</a>`)}</nav>`;
 
+// /profile is only the signed-out example now: signed in, your profile is
+// /u/<username> like everyone else's, and these paths forward there.
+// Accounts that haven't picked a username have no /u page yet and stay on /profile.
+const ownBase = (ctx) => (ctx.user.username ? `/u/${ctx.user.username}` : "/profile");
+
 function show(tab) {
   return async (ctx) => {
     // Signed out: a made-up example, never the owner's data.
     if (!ctx.signedIn) return tab === "checkins" || tab === "progress" ? redirect(PATHS.games) : example(ctx, tab);
-    const withCheckins = !!ctx.user.track_checkins;
-    if (tab === "checkins" && !withCheckins) return redirect(PATHS.games);
-    if (tab === "coaching" && !ctx.user.is_coach) return redirect(PATHS.games);
-    const [counts, account, badges, cp, ref] = await Promise.all([
-      profileCounts(ctx.db, ctx.user.id, ctx.game.id),
-      shownAccount(ctx.db, ctx.user.id, ctx.game.id),
-      badgesFor(ctx.db, ctx.user),
-      ctx.user.is_coach ? coachProfile(ctx.db, ctx.user.id, ctx.game.id) : null,
-      ctx.user.is_coach ? ctx.ref() : null,
-    ]);
-    const sec = tab === "coaching"
-      ? { body: coachingTab(ctx, ref, cp), stat: html`Students see this when they open your invite link · <a href="/settings#coach-profile">Edit</a>` }
-      : await SECTIONS[tab].section(ctx);
-    // Keep the banner fresh without making the page wait for it.
-    if (account && isStale(account) && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast") {
-      ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
-    }
-    const g = counts.goals, c = counts.cues;
-    const tabs = [
-      ...(cp ? [["coaching", "Coaching", 0, "", sec.stat ?? ""]] : []),
-      ["games", "Games", ctx.signedIn ? counts.toReview : 0, ctx.signedIn && counts.toReview ? `${plural(counts.toReview, "game")} to review or owing cue grades` : "", join([plural(counts.games, "game"), "newest first"])],
-      ["goals", "Goals", 0, "", join([`${g.active ?? 0} active`, g.queued && `${g.queued} queued`, g.done && `${g.done} done`])],
-      ["cues", "Cues", 0, "", join([plural(Object.values(c).reduce((a, b) => a + b, 0), "cue"), c.learning && `${c.learning} learning`, c.learned && `${c.learned} learned`, c.suggested && `${c.suggested} suggested`])],
-      ["progress", "Progress", 0, "", sec.stat ?? ""],
-      ...(withCheckins ? [["checkins", "Check-ins", 0, "", join([plural(counts.checkins, "check-in"), "only you see these"])]] : []),
-    ];
-    const stat = tabs.find((t) => t[0] === tab)[4];
-    const body = html`${banner(ctx, account, ctx.user, badges, cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : "")}
+    if (!ctx.user.username) return ownProfile(ctx, tab);
+    return redirect(ownBase(ctx) + PATHS[tab].slice("/profile".length) + ctx.url.search, { "cache-control": "no-store" });
+  };
+}
+
+// Your own profile at /u/<username>: the owner's renderers with edit
+// controls, check-ins and coaching, plus follower counts. The section
+// markup links to /profile/..., so those links are pointed at your /u page.
+export async function ownProfile(ctx, tab, followBar = "") {
+  const base = ownBase(ctx);
+  const withCheckins = !!ctx.user.track_checkins;
+  if (tab === "checkins" && !withCheckins) return redirect(base);
+  if (tab === "coaching" && !ctx.user.is_coach) return redirect(base);
+  const [counts, account, badges, cp, ref] = await Promise.all([
+    profileCounts(ctx.db, ctx.user.id, ctx.game.id),
+    shownAccount(ctx.db, ctx.user.id, ctx.game.id),
+    badgesFor(ctx.db, ctx.user),
+    ctx.user.is_coach ? coachProfile(ctx.db, ctx.user.id, ctx.game.id) : null,
+    ctx.user.is_coach ? ctx.ref() : null,
+  ]);
+  const sec = tab === "coaching"
+    ? { body: coachingTab(ctx, ref, cp), stat: html`Students see this when they open your invite link · <a href="/settings#coach-profile">Edit</a>` }
+    : await SECTIONS[tab].section(ctx);
+  // Keep the banner fresh without making the page wait for it.
+  if (account && isStale(account) && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast") {
+    ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
+  }
+  const g = counts.goals, c = counts.cues;
+  const tabs = [
+    ...(cp ? [["coaching", "Coaching", 0, "", sec.stat ?? ""]] : []),
+    ["games", "Games", ctx.signedIn ? counts.toReview : 0, ctx.signedIn && counts.toReview ? `${plural(counts.toReview, "game")} to review or owing cue grades` : "", join([plural(counts.games, "game"), "newest first"])],
+    ["goals", "Goals", 0, "", join([`${g.active ?? 0} active`, g.queued && `${g.queued} queued`, g.done && `${g.done} done`])],
+    ["cues", "Cues", 0, "", join([plural(Object.values(c).reduce((a, b) => a + b, 0), "cue"), c.learning && `${c.learning} learning`, c.learned && `${c.learned} learned`, c.suggested && `${c.suggested} suggested`])],
+    ["progress", "Progress", 0, "", sec.stat ?? ""],
+    ...(withCheckins ? [["checkins", "Check-ins", 0, "", join([plural(counts.checkins, "check-in"), "only you see these"])]] : []),
+  ];
+  const stat = tabs.find((t) => t[0] === tab)[4];
+  const body = html`${banner(ctx, account, ctx.user, badges, cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : "")}
+${followBar}
 ${profileNotice(ctx, account)}
 ${tabNav(tabs, tab)}
 <section class="psec"><span class="statline">${stat}</span>${sec.body}</section>`;
-    const name = account?.name ?? ctx.user.display_name;
-    return page(ctx, { title: tab === "games" ? name : `${name} · ${tabs.find((t) => t[0] === tab)[1]}`, body });
-  };
+  const name = account?.name ?? ctx.user.display_name;
+  const mine = raw(String(body).replace(/(href|action)="\/profile(?=[/?#"])/g, `$1="${base}`));
+  return page(ctx, { title: tab === "games" ? name : `${name} · ${tabs.find((t) => t[0] === tab)[1]}`, body: mine });
 }
 
 export const gamesTab = show("games");
