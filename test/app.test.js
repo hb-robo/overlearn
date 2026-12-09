@@ -1758,6 +1758,59 @@ test("coaching: admin grants coach, invite link, consent, settings, ending", asy
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM coach_students WHERE status = 'invited'").get().n, 0);
 });
 
+test("coaching: assign goals and cues without a review, tagged from the coach", async () => {
+  const s = await signedIn();
+  s.db.prepare("UPDATE users SET username = 'zero' WHERE id = ?").run("01JZERO0000000000000000000");
+  const other = await asOther(s);
+  s.db.prepare("UPDATE users SET username = 'kes' WHERE id = ?").run("01JOTHER000000000000000000");
+  await s.req("/admin/badges", { method: "POST", form: { username: "zero", badge: "coach", note: "" } });
+  const gid = s.db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  s.db.prepare("INSERT INTO coach_students (id, coach_id, student_id, game_id, status, started_at) VALUES ('01JLINK0000000000000000001', '01JZERO0000000000000000000', '01JOTHER000000000000000000', ?, 'active', '2026-12-01T00:00:00Z')").run(gid);
+  // The coach has a goal and a cue of their own; the student has an active any-hero goal and a queued one.
+  await s.req("/goals/new", { method: "POST", form: { title: "Trade ults with the enemy tank", scope: "", target_pct: "70", status: "active" } });
+  await s.req("/cues/new", { method: "POST", form: { then_text: "hold sleep for the dive", me_ref: heroId("Ana"), enemy_ref: heroId("Genji"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
+  const myGoal = s.db.prepare("SELECT id FROM goals WHERE user_id = '01JZERO0000000000000000000'").get().id;
+  const myCue = s.db.prepare("SELECT id FROM cues WHERE user_id = '01JZERO0000000000000000000'").get().id;
+  const ins = s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES (?, '01JOTHER000000000000000000', ?, 'all', NULL, ?, 80, ?, ?)");
+  ins.run("01JGOAL0000000000000000001", gid, "Mine active", "active", 1);
+  ins.run("01JGOAL0000000000000000002", gid, "Team check before every engagement", "queued", 2);
+
+  let r = await s.req("/coach/assign/01JLINK0000000000000000001");
+  assert.equal(r.status, 200);
+  assert.match(r.text, /Your goals/);
+  assert.match(r.text, /Trade ults with the enemy tank/);
+  assert.match(r.text, /hold sleep for the dive/);
+  assert.match(r.text, /Starter goals: Support/);
+  // Only that link's coach may open or post it.
+  assert.equal((await other("/coach/assign/01JLINK0000000000000000001")).status, 404);
+  assert.equal((await other("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: { a: `g:${myGoal}` } })).status, 404);
+  assert.equal((await s.req("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: {} })).status, 400);
+
+  r = await s.req("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: [["a", `g:${myGoal}`], ["a", `c:${myCue}`], ["a", "s:all:0"], ["a", "s:all:2"]] });
+  assert.equal(r.location, "/coach?saved=assigned");
+  const rows = s.db.prepare("SELECT title, status, origin, assigned_by, queue_pos FROM goals WHERE user_id = '01JOTHER000000000000000000' ORDER BY queue_pos").all();
+  // "Team check..." is the student's already (skipped). The coach's first goal
+  // is active, the second queues behind it, ahead of the student's own.
+  assert.deepEqual(rows.map((x) => [x.title, x.status, x.origin]), [
+    ["Trade ults with the enemy tank", "active", "coach"],
+    ["Check the enemy ult count at every fight", "queued", "coach"],
+    ["Mine active", "queued", null],
+    ["Team check before every engagement", "queued", null],
+  ]);
+  assert.equal(new Set(rows.map((x) => x.queue_pos)).size, 4);
+  assert.equal(rows[0].assigned_by, "01JZERO0000000000000000000");
+  const cue = s.db.prepare("SELECT * FROM cues WHERE user_id = '01JOTHER000000000000000000'").get();
+  assert.deepEqual([cue.origin, cue.author_id, cue.source_cue_id, cue.state, cue.then_text], ["coach", "01JZERO0000000000000000000", myCue, "learning", "hold sleep for the dive"]);
+  // Again: nothing doubled.
+  r = await s.req("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: [["a", `g:${myGoal}`], ["a", `c:${myCue}`]] });
+  assert.equal(r.location, "/coach?saved=already");
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JOTHER000000000000000000'").get().n, 4);
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM cues WHERE user_id = '01JOTHER000000000000000000'").get().n, 1);
+  // The student sees where they came from, everywhere.
+  assert.match((await other("/profile/goals")).text, /From coach @zero/);
+  assert.match((await other("/profile/cues")).text, /From coach @zero/);
+});
+
 test("coaching: a stranger can't end someone else's link", async () => {
   const s = await signedIn();
   s.db.prepare("INSERT INTO users (id, email, display_name, tz) VALUES ('01JTHIRD000000000000000000', 't@example.com', 'T', 'UTC')").run();

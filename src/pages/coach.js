@@ -6,10 +6,14 @@ import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
 import { fallbackUsername } from "../lib/textcheck.js";
-import { acceptInvite, activeLink, cancelInvite, coachProfile, createInvite, endLink, findInvite, INVITE_DAYS, listInvites, listStudents } from "../data/coaching.js";
+import { acceptInvite, activeLink, assignCues, assignGoals, coachOwn, cancelInvite, coachProfile, createInvite, endLink, findInvite, INVITE_DAYS, listInvites, listStudents } from "../data/coaching.js";
 import { coachBio, coachFacts } from "./coach-bits.js";
 import { badgeRow } from "./profile.js";
-import { page } from "./layout.js";
+import { errorBox, page } from "./layout.js";
+import { goalScopeCell } from "./goal-bits.js";
+import { cueLine } from "./cue-bits.js";
+import { librarySections } from "./goals.js";
+import { originTag } from "./origin-bits.js";
 
 // A person as coaching pages show them: the shown BattleTag when there is
 // one, else the display name; the @handle underneath.
@@ -22,7 +26,7 @@ export const initialPic = (name, cls = "pic sm") => html`<div class="${cls}"><sp
 
 const inviteUrl = (ctx, code) => `${ctx.env.APP_ORIGIN || ctx.url.origin}/join/${code}`;
 
-const SAVED = { invite: "New invite link made.", cancelled: "Invite link cancelled.", ended: "Coaching ended." };
+const SAVED = { invite: "New invite link made.", cancelled: "Invite link cancelled.", ended: "Coaching ended.", assigned: "Assigned. It's live on the student's account now.", already: "The student already has those." };
 
 const requireCoach = (ctx) => {
   if (!ctx.user.is_coach) throw new HttpError(404, "Not found");
@@ -59,7 +63,7 @@ ${invites.length ? html`<section class="panel">
     ? rows.map((r) => {
         const p = who(r);
         return html`<div class="coach-row">${initialPic(p.name)}<div class="grow"><b><a href="/u/${p.handle}">${nameLine(p)}</a></b><span class="small muted">@${p.handle} · since ${fmtDate(r.started_at, tz)}</span></div>
-      <form method="post" action="/coaching/${r.id}/end"><button class="btn sm danger">End coaching</button></form></div>`;
+      <div class="row"><a class="btn sm" href="/coach/assign/${r.id}">Assign</a><form method="post" action="/coaching/${r.id}/end"><button class="btn sm danger">End coaching</button></form></div></div>`;
       })
     : html`<p class="small muted">Nobody yet. Send a student the link above.</p>`}
 </section>`;
@@ -182,3 +186,68 @@ export async function accept(ctx) {
 }
 
 export const JOIN_PATH = "/join/[0-9A-Za-z-]{8,9}";
+
+// --- Assigning goals and cues without a review ---
+// The coach spots what a student needs and hands it over directly: their own
+// goals and cues (self-made or adopted), or anything in the starter library.
+// It lands on the student's account tagged "From coach @name"; they can edit
+// or delete it like their own.
+
+async function studentLink(ctx) {
+  requireCoach(ctx);
+  const row = await ctx.db.prepare(`SELECT cs.id, cs.student_id, cs.game_id, u.username, u.display_name,
+      (SELECT a.handle FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = cs.game_id AND a.shown = 1) AS battletag
+    FROM coach_students cs JOIN users u ON u.id = cs.student_id
+    WHERE cs.id = ? AND cs.coach_id = ? AND cs.status = 'active'`).bind(ctx.params.id, ctx.user.id).first();
+  if (!row || row.game_id !== ctx.game.id) throw new HttpError(404, "Not found");
+  return row;
+}
+
+async function renderAssign(ctx, link, { errors = [], status = 200 } = {}) {
+  const ref = await ctx.ref();
+  const own = await coachOwn(ctx.db, ctx.user.id, ctx.game.id);
+  const name = who(link).name;
+  const lib = librarySections(ctx, ref);
+  const goalOpt = (key, g, tag) => html`<label class="opt"><input type="checkbox" name="a" value="${key}"><span>
+    <b>${g.title}</b> ${tag}
+    <span class="small muted">${goalScopeCell(ref, g)} · Correct: ${g.success_text ?? "not written"}</span></span></label>`;
+  const body = html`<form method="post" action="/coach/assign/${link.id}" class="assign">
+  ${errorBox(errors)}
+  <p class="sub lg">Pick what ${name} should work on. It goes live on ${name}'s account at once, tagged with your name. For each part of the game, your goal becomes their active one and their own goal there waits in the queue behind it. Anything they already have with the same wording is skipped.</p>
+  <section class="panel"><div class="panel-h"><h2>Your goals</h2><span class="aside">Goals you made or added to your own list.</span></div>
+    ${own.goals.length ? own.goals.map((g) => goalOpt(`g:${g.id}`, g, originTag({ ...g, origin: g.origin === "coach" ? null : g.origin }))) : html`<p class="small muted">None yet. <a href="/goals/new">Write one</a> or <a href="/goals/library">add from the starter goals</a>.</p>`}
+  </section>
+  <section class="panel"><div class="panel-h"><h2>Your cues</h2><span class="aside">If/Then checks you made.</span></div>
+    ${own.cues.length ? own.cues.map((c) => html`<label class="opt"><input type="checkbox" name="a" value="c:${c.id}"><span><b>${cueLine(ref, c)}</b></span></label>`) : html`<p class="small muted">None yet. <a href="/cues/new">Write one</a>.</p>`}
+  </section>
+  ${lib.map((s) => html`<section class="panel"><div class="panel-h"><h2>Starter goals: ${s.label}</h2></div>
+    ${s.goals.map((g) => goalOpt(`s:${g.key}`, g, originTag({ origin: "starter" })))}
+  </section>`)}
+  <div class="row"><button class="btn accent big">Assign to ${name}</button><a class="btn" href="/coach">Cancel</a></div>
+</form>`;
+  return page(ctx, { title: `Assign to ${name}`, heading: `Assign to ${name}`, eyebrow: "Coaching", crumb: [["/coach", "Students"]], body, status });
+}
+
+export async function assignForm(ctx) {
+  return renderAssign(ctx, await studentLink(ctx));
+}
+
+export async function assign(ctx) {
+  const link = await studentLink(ctx);
+  const ref = await ctx.ref();
+  const picked = (await readForm(ctx.request)).getAll("a");
+  const own = await coachOwn(ctx.db, ctx.user.id, ctx.game.id);
+  const lib = new Map(librarySections(ctx, ref).flatMap((s) => s.goals).map((g) => [`s:${g.key}`, g]));
+  const goals = [];
+  const cues = [];
+  for (const k of picked) {
+    if (k.startsWith("g:")) goals.push(own.goals.find((g) => g.id === k.slice(2)));
+    else if (k.startsWith("c:")) cues.push(own.cues.find((c) => c.id === k.slice(2)));
+    else if (lib.has(k)) goals.push(lib.get(k));
+  }
+  const gs = goals.filter(Boolean), cs = cues.filter(Boolean);
+  if (!gs.length && !cs.length) return renderAssign(ctx, link, { errors: ["Pick at least one goal or cue."], status: 400 });
+  const base = { coachId: ctx.user.id, studentId: link.student_id, gameId: ctx.game.id };
+  const [g, c] = [await assignGoals(ctx.db, { ...base, goals: gs }), await assignCues(ctx.db, { ...base, cues: cs })];
+  return redirect(`/coach?saved=${g.added + c.added ? "assigned" : "already"}`);
+}
