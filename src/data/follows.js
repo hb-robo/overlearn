@@ -34,3 +34,30 @@ export async function followedGames(db, viewerId, gameId, limit = 6) {
   for (const r of results) r.heroes = heroes.filter((h) => h.match_id === r.id).map((h) => h.hero_id);
   return results;
 }
+
+const VISIBLE = `u.username IS NOT NULL AND u.setup_at IS NOT NULL AND (u.profile_public = 1
+  OR EXISTS (SELECT 1 FROM coach_students cs WHERE cs.coach_id = ?1 AND cs.student_id = u.id AND cs.game_id = ?2 AND cs.status = 'active'))`;
+const PERSON = `u.id, u.username, u.display_name,
+  (SELECT a.handle FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ?2 AND a.shown = 1) AS battletag,
+  EXISTS (SELECT 1 FROM coach_profiles c WHERE c.user_id = u.id) AS is_coach,
+  EXISTS (SELECT 1 FROM follows x WHERE x.follower_id = ?1 AND x.followee_id = u.id) AS i_follow`;
+
+// Who follows `userId` ("followers") or whom they follow ("following"),
+// limited to profiles the viewer may open.
+export async function followList(db, viewerId, gameId, userId, dir, limit = 100) {
+  const [self, other] = dir === "followers" ? ["followee_id", "follower_id"] : ["follower_id", "followee_id"];
+  const { results } = await db.prepare(`SELECT ${PERSON} FROM follows f JOIN users u ON u.id = f.${other}
+    WHERE f.${self} = ?3 AND ${VISIBLE} ORDER BY f.created_at DESC LIMIT ?4`).bind(viewerId, gameId, userId, limit).all();
+  return results;
+}
+
+// People followed by the people you follow, most shared first. Never you,
+// anyone you already follow, or a hidden profile.
+export async function suggestions(db, viewerId, gameId, limit = 8) {
+  const { results } = await db.prepare(`SELECT ${PERSON}, COUNT(*) AS shared FROM follows mine
+    JOIN follows f ON f.follower_id = mine.followee_id JOIN users u ON u.id = f.followee_id
+    WHERE mine.follower_id = ?1 AND u.id <> ?1 AND ${VISIBLE}
+      AND NOT EXISTS (SELECT 1 FROM follows x WHERE x.follower_id = ?1 AND x.followee_id = u.id)
+    GROUP BY u.id ORDER BY shared DESC, u.username LIMIT ?3`).bind(viewerId, gameId, limit).all();
+  return results;
+}

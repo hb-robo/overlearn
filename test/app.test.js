@@ -2386,3 +2386,24 @@ test("Following: button on a profile, recent games on Next up, hidden profiles a
   await req("/u/fol_low/unfollow", { method: "POST" });
   assert.doesNotMatch((await req("/")).text, /players you follow/);
 });
+
+test("Followers and Following lists, People you may know, hidden profiles left out", async () => {
+  const { req, db } = await signedIn();
+  const add = (id, un, pub = 1) => db.prepare("INSERT INTO users (id, email, display_name, tz, username, setup_at, profile_public) VALUES (?, ?, ?, 'UTC', ?, '2026-01-01T00:00:00Z', ?)").run(id, `${un}@example.com`, un, un, pub);
+  add("01JLIST00000000000000000A1", "amy"); add("01JLIST00000000000000000B1", "bob"); add("01JLIST00000000000000000C1", "hid", 0);
+  const f = (a, b) => db.prepare("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)").run(a, b);
+  const Z = "01JZERO0000000000000000000", A = "01JLIST00000000000000000A1", B = "01JLIST00000000000000000B1", H = "01JLIST00000000000000000C1";
+  f(Z, A); f(A, B); f(A, H); f(B, A);
+  let t = (await req("/u/amy/followers")).text;
+  assert.match(t, /href="\/u\/bob"/, "bob follows amy");
+  t = (await req("/u/amy/following")).text;
+  assert.match(t, /href="\/u\/bob"/);
+  assert.doesNotMatch(t, /\/u\/hid/, "hidden profile not listed");
+  t = (await req("/players")).text;
+  assert.match(t, /People you may know/);
+  assert.match(t, /action="\/u\/bob\/follow"/);
+  assert.doesNotMatch(t, /\/u\/hid|\/u\/amy\/follow/, "hidden and already-followed stay out");
+  const r = await req("/u/bob/follow", { method: "POST", form: { back: "/players" } });
+  assert.equal(r.location, "/players");
+  assert.equal((await req("/u/bob/follow", { method: "POST", form: { back: "https://evil.example" } })).location, "/u/bob", "back is whitelisted");
+});

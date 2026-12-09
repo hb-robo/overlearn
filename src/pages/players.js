@@ -8,12 +8,12 @@
 // links are pointed at /u/<username> afterwards, and links to a single
 // game, goal or cue (owner-only pages) are dropped.
 import { html, raw } from "../lib/html.js";
-import { HttpError, redirect } from "../lib/http.js";
+import { HttpError, readForm, redirect } from "../lib/http.js";
 import { emblemTiers, isStale, refreshAccount, shownAccount } from "../data/accounts.js";
 import { badgesFor } from "../data/badges.js";
 import { coachProfile } from "../data/coaching.js";
 import { loadRef } from "../data/ref.js";
-import { follow, followCounts, followedGames, isFollowing, unfollow } from "../data/follows.js";
+import { follow, followCounts, followedGames, followList, isFollowing, suggestions, unfollow } from "../data/follows.js";
 import { mayView, newestPlayers, playerByUsername, profileCounts, searchPlayers } from "../data/profile.js";
 import * as cues from "./cues.js";
 import * as games from "./games.js";
@@ -74,7 +74,7 @@ function view(tab) {
     const line = cp ? coachLine(vctx, await ctx.ref(), cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : "";
     const followBar = html`<form class="follow-bar" method="post" action="${base}/${following ? "unfollow" : "follow"}">
   <button class="btn sm${following ? "" : " accent"}">${following ? "Unfollow" : "Follow"}</button>
-  <span class="small muted">${plural(fc.followers, "follower")}${following ? " · you follow them. Their recent games show on your home page." : ""}</span></form>`;
+  <span class="small muted"><a href="${base}/followers">${plural(fc.followers, "follower")}</a> · <a href="${base}/following">${fc.following} following</a>${following ? " · you follow them. Their recent games show on your home page." : ""}</span></form>`;
     const body = html`${banner(vctx, account, subject, badges, line)}
 ${followBar}
 ${nav}
@@ -92,6 +92,7 @@ export const progressTab = view("progress");
 export async function search(ctx) {
   const q = (ctx.url.searchParams.get("q") ?? "").trim().replace(/^@/, "").slice(0, 30);
   const rows = q.length >= 2 ? await searchPlayers(ctx.db, q, ctx.game.id, ctx.user.id) : null;
+  const sugg = q ? [] : await suggestions(ctx.db, ctx.user.id, ctx.game.id);
   const body = html`
 <form class="panel" method="get" action="/players" role="search">
   <label class="fields">Username or BattleTag<span class="row"><input class="inp" type="search" name="q" value="${q}" maxlength="30" placeholder="@username or BattleTag" autocomplete="off" spellcheck="false" autofocus><button class="btn solid">Search</button></span>
@@ -103,7 +104,8 @@ ${rows && (rows.length
         return html`<div class="coach-row">${initialPic(p.name)}<div class="grow"><b><a href="/u/${r.username}">${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}</a></b><span class="small muted">@${r.username}${r.is_coach ? " · Coach" : ""}</span></div></div>`;
       })}</section>`
     : html`<div class="empty">No public profiles start with "${q}".</div>`)}
-${q && !rows ? html`<p class="small faint">Type at least 2 characters.</p>` : ""}`;
+${q && !rows ? html`<p class="small faint">Type at least 2 characters.</p>` : ""}
+${!q && sugg.length ? html`<section class="panel"><div class="panel-h"><h2>People you may know</h2><span class="aside">Followed by players you follow.</span></div>${sugg.map((r) => personRow(r, "/players"))}</section>` : ""}`;
   return page(ctx, { title: "Find a player", eyebrow: "Players", heading: "Find a player", body });
 }
 
@@ -129,16 +131,22 @@ async function target(ctx) {
   return subject;
 }
 
+// Lists post here too, so they send the page to come back to.
+async function back(ctx, subject) {
+  const to = (await readForm(ctx.request).catch(() => null))?.get("back") ?? "";
+  return /^\/(u\/[A-Za-z0-9_]{3,20}(\/(followers|following))?|players)$/.test(to) ? to : `/u/${subject.username}`;
+}
+
 export async function followPlayer(ctx) {
   const subject = await target(ctx);
   await follow(ctx.db, ctx.user.id, subject.id);
-  return redirect(`/u/${subject.username}`);
+  return redirect(await back(ctx, subject));
 }
 
 export async function unfollowPlayer(ctx) {
   const subject = await target(ctx);
   await unfollow(ctx.db, ctx.user.id, subject.id);
-  return redirect(`/u/${subject.username}`);
+  return redirect(await back(ctx, subject));
 }
 
 // Home feed: recent games from players you follow (your coach included),
@@ -156,3 +164,27 @@ export async function followingFeed(ctx) {
   })}</ul>
 </section>`;
 }
+
+const personRow = (r, back) => {
+  const p = who(r);
+  return html`<div class="coach-row">${initialPic(p.name)}<div class="grow"><b><a href="/u/${r.username}">${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}</a></b><span class="small muted">@${r.username}${r.is_coach ? " · Coach" : ""}</span></div>
+  <form method="post" action="/u/${r.username}/${r.i_follow ? "unfollow" : "follow"}"><input type="hidden" name="back" value="${back}"><button class="btn sm${r.i_follow ? "" : " accent"}">${r.i_follow ? "Unfollow" : "Follow"}</button></form></div>`;
+};
+
+function listView(dir) {
+  return async (ctx) => {
+    const subject = await target(ctx);
+    const rows = (await followList(ctx.db, ctx.user.id, ctx.game.id, subject.id, dir)).filter((r) => r.id !== ctx.user.id);
+    const own = subject.id === ctx.user.id;
+    const name = own ? "You" : subject.display_name;
+    const label = dir === "followers" ? "Followers" : "Following";
+    const back = `/u/${subject.username}/${dir}`;
+    const body = html`<p class="small muted"><a href="/u/${subject.username}">Back to ${own ? "your profile" : subject.display_name}</a> · <a href="/u/${subject.username}/${dir === "followers" ? "following" : "followers"}">${dir === "followers" ? "Following" : "Followers"}</a></p>
+${rows.length ? html`<section class="panel">${rows.map((r) => personRow(r, back))}</section>`
+    : html`<div class="empty">${dir === "followers" ? `Nobody follows ${own ? "you" : subject.display_name} yet.` : `${name} ${own ? "aren't" : "isn't"} following anyone yet.`}</div>`}
+<p class="small faint">Players with a hidden profile aren't listed.</p>`;
+    return page(ctx, { title: `${label} · ${subject.display_name}`, eyebrow: "Players", heading: label, body });
+  };
+}
+export const followersList = listView("followers");
+export const followingList = listView("following");
