@@ -2396,6 +2396,7 @@ test("private BattleTag: settings steps + Check again, home banner, closable pro
   assert.ok(calls.length > n, "stale private profile is looked up again");
   assert.equal(db.prepare("SELECT fetch_status FROM game_accounts").get().fetch_status, "ok");
   assert.doesNotMatch((await req("/")).text, /Your Overwatch profile is private/);
+});
 
 test("Following: button on a profile, recent games on Next up, hidden profiles and results stay out", async () => {
   const { req, db } = await signedIn();

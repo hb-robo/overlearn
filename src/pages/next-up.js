@@ -11,13 +11,8 @@ import { queueFor, reviewList } from "./review-queue.js";
 
 export async function nextUp(ctx) {
   const ref = await ctx.ref();
-<<<<<<< HEAD
-  const [prequeue, queue, feed] = await Promise.all([preQueue(ctx.db, ctx.user.id, ctx.game.id), queueFor(ctx, ref), newPlayersFeed(ctx)]);
-  const body = html`${homeBanner(ctx.me)}<div class="cols next-up">
-=======
   const [prequeue, queue, feed] = await Promise.all([preQueue(ctx.db, ctx.user.id, ctx.game.id), queueFor(ctx, ref), Promise.all([followingFeed(ctx), newPlayersFeed(ctx)])]);
-  const body = html`<div class="cols next-up">
->>>>>>> origin/main
+  const body = html`${homeBanner(ctx.me)}<div class="cols next-up">
   <div class="main">
     ${goalPanel(ref, prequeue)}
     <div class="nu-after">
