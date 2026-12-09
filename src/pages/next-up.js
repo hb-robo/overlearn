@@ -5,12 +5,12 @@ import { html } from "../lib/html.js";
 import { preQueue } from "../data/goals.js";
 import { page } from "./layout.js";
 import { goalPanel } from "./goal-bits.js";
-import { newPlayersFeed } from "./players.js";
+import { followingFeed, newPlayersFeed } from "./players.js";
 import { queueFor, reviewList } from "./review-queue.js";
 
 export async function nextUp(ctx) {
   const ref = await ctx.ref();
-  const [prequeue, queue, feed] = await Promise.all([preQueue(ctx.db, ctx.user.id, ctx.game.id), queueFor(ctx, ref), newPlayersFeed(ctx)]);
+  const [prequeue, queue, feed] = await Promise.all([preQueue(ctx.db, ctx.user.id, ctx.game.id), queueFor(ctx, ref), Promise.all([followingFeed(ctx), newPlayersFeed(ctx)])]);
   const body = html`<div class="cols next-up">
   <div class="main">
     ${goalPanel(ref, prequeue)}
@@ -19,7 +19,7 @@ export async function nextUp(ctx) {
       <a class="btn" href="/log">Log a game</a>
     </div>
   </div>
-  <aside>${reviewList(ref, queue, ctx.user.tz)}${feed}</aside>
+  <aside>${reviewList(ref, queue, ctx.user.tz)}${feed[0]}${feed[1]}</aside>
 </div>`;
   return page(ctx, { title: "Next up", heading: "Next up", body });
 }

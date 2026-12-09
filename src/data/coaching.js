@@ -77,7 +77,10 @@ export async function acceptInvite(db, invite, studentId, { checkins = false, re
   const r = await db.prepare(`UPDATE coach_students SET status = 'active', student_id = ?, started_at = ?, invite_code = NULL,
       share_checkins = ?, share_results = ? WHERE id = ? AND status = 'invited' AND expires_at > ?`)
     .bind(studentId, nowIso(), checkins ? 1 : 0, results ? 1 : 0, invite.id, nowIso()).run();
-  return r.meta.changes === 1;
+  if (r.meta.changes !== 1) return false;
+  // The student follows their coach from here on (they can unfollow).
+  await db.prepare("INSERT OR IGNORE INTO follows (follower_id, followee_id, source) VALUES (?, ?, 'coach')").bind(studentId, invite.coach_id).run();
+  return true;
 }
 
 export async function listStudents(db, coachId, gameId) {
