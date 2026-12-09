@@ -566,6 +566,12 @@ html:not(.js) .jsonly { display: none !important; }
 .coach-row { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .panel-h + .coach-row { border-top: 0; }
 .coach-row .grow { display: flex; flex-direction: column; gap: 4px; }
+.np-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.np-card { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+.np-list li:first-child .np-card { border-top: 0; }
+.np-card:hover b { color: var(--accent); }
+.np-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.new-players > .small { display: inline-block; margin-top: 8px; }
 .opt.inset { padding: 8px 0; border-top: 0; }
 .join-form { display: flex; flex-direction: column; gap: 10px; }
 .join-form .row { margin-top: 8px; }
