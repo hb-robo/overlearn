@@ -1,7 +1,8 @@
 // Profile badges: small marks for what someone is on the site, shown under
 // the @handle on the profile banner. Two kinds:
-// - derived: follow from other rows and can't drift from them. Admin is
-//   users.is_admin; coach is having a coach_profiles row.
+// - derived: follows from other data and can't drift from it. Admin is
+//   users.is_admin. (Coach is a status, not a badge: the coaching line
+//   under the banner shows it.)
 // - granted: an admin hands them out at /admin/badges (user_badges).
 // The catalog lives here, not in SQL, so adding a badge is a code change.
 import { nowIso } from "../lib/time.js";
@@ -10,7 +11,6 @@ import { nowIso } from "../lib/time.js";
 // (src/icons.js); tone picks the icon color (src/style.js .bdg-*).
 export const BADGES = {
   admin: { label: "Admin", about: "Runs Overlearn: keeps the patch list and site data", icon: "shield", tone: "admin", derived: true },
-  coach: { label: "Coach", about: "Coaches players on Overlearn", icon: "clipboard", tone: "coach", derived: true },
   pilot: { label: "Pilot", about: "Tried Overlearn during its pilot and helped shape it", icon: "flag", tone: "pilot" },
   supporter: { label: "Supporter", about: "Chips in to keep Overlearn running", icon: "heart", tone: "supporter" },
 };
@@ -20,31 +20,26 @@ const ORDER = Object.keys(BADGES);
 // Badge keys for one user, in display order. Unknown stored keys (a badge
 // since removed from the catalog) are dropped.
 export async function badgesFor(db, user) {
-  const [coach, granted] = await db.batch([
-    db.prepare("SELECT 1 AS y FROM coach_profiles WHERE user_id = ?").bind(user.id),
-    db.prepare("SELECT badge FROM user_badges WHERE user_id = ?").bind(user.id),
-  ]);
+  const granted = await db.prepare("SELECT badge FROM user_badges WHERE user_id = ?").bind(user.id).all();
   const have = new Set(granted.results.map((r) => r.badge));
   if (user.is_admin) have.add("admin");
-  if (coach.results.length) have.add("coach");
   return ORDER.filter((k) => have.has(k));
 }
 
-// Everyone holding a badge, for the admin page: derived ones too, so the
-// page shows the whole picture.
-export async function listBadgeHolders(db) {
-  const [admins, coaches, granted] = await db.batch([
-    db.prepare("SELECT id, username, display_name FROM users WHERE is_admin = 1"),
-    db.prepare("SELECT u.id, u.username, u.display_name FROM coach_profiles c JOIN users u ON u.id = c.user_id"),
-    db.prepare(`SELECT b.badge, b.note, b.granted_at, u.id, u.username, u.display_name, g.username AS granted_by_name
-      FROM user_badges b JOIN users u ON u.id = b.user_id LEFT JOIN users g ON g.id = b.granted_by
-      ORDER BY b.granted_at DESC`),
+// Every account with its badges and coach status, for User management.
+export async function listUsers(db) {
+  const [users, coaches, granted] = await db.batch([
+    db.prepare("SELECT id, username, display_name, email, is_admin, created_at FROM users ORDER BY created_at DESC"),
+    db.prepare("SELECT user_id FROM coach_profiles"),
+    db.prepare(`SELECT b.user_id, b.badge, b.note, g.username AS granted_by_name
+      FROM user_badges b LEFT JOIN users g ON g.id = b.granted_by ORDER BY b.granted_at`),
   ]);
-  return [
-    ...admins.results.map((u) => ({ ...u, badge: "admin" })),
-    ...coaches.results.map((u) => ({ ...u, badge: "coach" })),
-    ...granted.results.filter((r) => BADGES[r.badge]),
-  ].sort((a, b) => ORDER.indexOf(a.badge) - ORDER.indexOf(b.badge));
+  const coachIds = new Set(coaches.results.map((c) => c.user_id));
+  return users.results.map((u) => ({
+    ...u,
+    is_coach: coachIds.has(u.id),
+    badges: granted.results.filter((b) => b.user_id === u.id && BADGES[b.badge]),
+  }));
 }
 
 export const findByUsername = (db, username) =>
