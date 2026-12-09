@@ -58,7 +58,7 @@ ${invites.length ? html`<section class="panel">
   ${rows.length
     ? rows.map((r) => {
         const p = who(r);
-        return html`<div class="coach-row">${initialPic(p.name)}<div class="grow"><b>${nameLine(p)}</b><span class="small muted">@${p.handle} · since ${fmtDate(r.started_at, tz)}</span></div>
+        return html`<div class="coach-row">${initialPic(p.name)}<div class="grow"><b><a href="/u/${p.handle}">${nameLine(p)}</a></b><span class="small muted">@${p.handle} · since ${fmtDate(r.started_at, tz)}</span></div>
       <form method="post" action="/coaching/${r.id}/end"><button class="btn sm danger">End coaching</button></form></div>`;
       })
     : html`<p class="small muted">Nobody yet. Send a student the link above.</p>`}

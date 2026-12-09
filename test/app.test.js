@@ -2167,3 +2167,44 @@ test("rank emblems: saved per tier from any refresh, served publicly, used in th
   assert.match(line, /<img src="\/media\/ranks\/bronze"/);
   assert.match(line, /<svg/, "a tier with no emblem yet keeps the coloured badge");
 });
+
+test("other players' profiles: public by default, opt out, search, coach link, no check-ins", async () => {
+  const { req, db, signIn } = await signedIn();
+  // Zero is the viewer; Ana is the player being looked at.
+  db.prepare("UPDATE users SET username = 'zero' WHERE id = '01JZERO0000000000000000000'").run();
+  db.prepare("INSERT INTO users (id, email, display_name, username, tz, setup_at) VALUES ('01JANA00000000000000000000', 'ana@example.com', 'Ana', 'anaplays', 'UTC', '2026-01-01T00:00:00Z')").run();
+  await signIn("01JANA00000000000000000000");
+  await req("/goals/new", { method: "POST", form: { title: "Ana secret-ish goal", scope: "", target_pct: "80", status: "active" } });
+  await signIn("01JZERO0000000000000000000");
+
+  const goals = await req("/u/anaplays/goals");
+  assert.equal(goals.status, 200);
+  assert.match(goals.text, /Ana secret-ish goal/);
+  assert.match(goals.text, /@anaplays/);
+  assert.doesNotMatch(goals.text, /\+ New goal|href="\/goals\/[0-9A-Z]{26}|href="\/profile\/(goals|cues|progress)|href="\/profile\?f=/);
+  assert.match((await req("/u/AnaPlays")).text, /href="\/u\/anaplays\/goals"/, "tabs stay on her profile, any letter case");
+  assert.equal((await req("/u/zero")).location, "/profile", "your own is the full profile");
+  assert.equal((await req("/u/anaplays/checkins")).status, 404);
+
+  const found = await req("/players?q=ana");
+  assert.match(found.text, /href="\/u\/anaplays"/);
+  assert.match((await req("/players?q=zer")).text, /No public profiles/, "you don't find yourself");
+
+  // Opt out: hidden and unsearchable, but a linked coach still sees it.
+  await signIn("01JANA00000000000000000000");
+  assert.equal((await req("/settings/visibility", { method: "POST", form: {} })).location, "/settings?saved=visibility#visibility");
+  await signIn("01JZERO0000000000000000000");
+  assert.equal((await req("/u/anaplays")).status, 404);
+  assert.match((await req("/players?q=ana")).text, /No public profiles/);
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  db.prepare("INSERT INTO coach_profiles (id, user_id) VALUES ('c1', '01JZERO0000000000000000000')").run();
+  db.prepare("INSERT INTO coach_students (id, coach_id, student_id, game_id, status, started_at) VALUES ('l1', '01JZERO0000000000000000000', '01JANA00000000000000000000', ?, 'active', '2026-12-01T00:00:00Z')").run(game);
+  assert.equal((await req("/u/anaplays/goals")).status, 200, "a linked coach can open a private profile");
+  assert.match((await req("/coach")).text, /href="\/u\/anaplays"/);
+});
+
+test("signed out, other players' profiles ask for a login", async () => {
+  const { req } = setup();
+  assert.equal((await req("/u/anyone")).location, "/login?next=%2Fu%2Fanyone");
+  assert.equal((await req("/players")).location, "/login?next=%2Fplayers");
+});

@@ -29,6 +29,7 @@ import * as about from "./pages/about.js";
 import * as reference from "./pages/reference.js";
 import * as review from "./pages/review.js";
 import * as profile from "./pages/profile.js";
+import * as players from "./pages/players.js";
 import * as settings from "./pages/settings.js";
 import * as patches from "./pages/patches.js";
 import { serveAsset } from "./assets.js";
@@ -82,8 +83,14 @@ const ROUTES = [
   ["GET", "/profile/progress", profile.progressTab, "public"],
   ["GET", "/profile/coaching", profile.coachingPage, "public"],
   ["GET", "/profile/checkins", profile.checkinsTab, "user"],
+  ["GET", "/players", players.search, "user"],
+  ["GET", "/u/([A-Za-z0-9_]{3,20})", players.gamesTab, "user"],
+  ["GET", "/u/([A-Za-z0-9_]{3,20})/goals", players.goalsTab, "user"],
+  ["GET", "/u/([A-Za-z0-9_]{3,20})/cues", players.cuesTab, "user"],
+  ["GET", "/u/([A-Za-z0-9_]{3,20})/progress", players.progressTab, "user"],
   ["GET", "/settings", settings.show, "user"],
   ["POST", "/settings/profile", settings.saveProfile, "user"],
+  ["POST", "/settings/visibility", settings.saveVisibility, "user"],
   ["POST", "/settings/tracking", settings.saveTracking, "user"],
   ["GET", "/settings/export", settings.exportData, "user"],
   ["POST", "/settings/delete", settings.deleteSelf, "user"],
