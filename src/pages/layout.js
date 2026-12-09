@@ -17,6 +17,7 @@ const NAV = [
   ["/", "Home"],
   ["/methods", "Methods"],
 ];
+const BELL = '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8Z"/><path d="M8.2 16.5a2 2 0 0 0 3.6 0"/></svg>';
 const CARET = '<svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
 
 // The player's face for the header: the shown BattleTag's icon and name,
@@ -211,7 +212,7 @@ function accountNav(ctx, path) {
   const onProfile = PROFILE_PATHS.some((h) => under(path, h));
   const items = html`<a href="/notifications">Notifications</a><a href="/players">Find a player</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/badges">Badges</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
   const unread = ctx.unread ?? 0;
-  return html`${unread > 0 && html`<a class="notif-link${path === "/notifications" ? " on" : ""}" href="/notifications" title="${unread} new notification${unread === 1 ? "" : "s"}">Notifications <b>${unread}</b></a>`}<a class="btn solid qlog" href="/log">+ Quick log</a>
+  return html`<a class="notif-link${path === "/notifications" ? " on" : ""}" href="/notifications" aria-label="${unread > 0 ? `${unread} new notification${unread === 1 ? "" : "s"}` : "Notifications"}" title="Notifications">${raw(BELL)}${unread > 0 && html`<b>${unread}</b>`}</a><a class="btn solid qlog" href="/log">+ Quick log</a>
   <div class="me-chip${onProfile ? " on" : ""}${path === "/settings" ? " set" : ""}">
     <a class="me-link" href="/profile"${onProfile ? html` aria-current="page"` : ""}><span class="me-pic">${m.pic}</span><span class="me-name">${m.name}</span></a>
     <details class="gear"><summary aria-label="Account menu" title="Account menu">${raw(CARET)}</summary>

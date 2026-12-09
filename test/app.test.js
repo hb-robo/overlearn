@@ -676,7 +676,7 @@ test("old list URLs land on the profile tabs, query kept", async () => {
 test("header: Home, Methods, Quick log and the account chip; tabs badge only what needs action", async () => {
   const { req, db } = await signedIn();
   let r = await req("/profile");
-  assert.match(r.text, /<a href="\/"[^>]*>Home<\/a><a href="\/methods"[^>]*>Methods<\/a>\s*<a class="btn solid qlog" href="\/log">\+ Quick log/);
+  assert.match(r.text, /<a href="\/"[^>]*>Home<\/a><a href="\/methods"[^>]*>Methods<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
   assert.doesNotMatch(r.text, />Profile<\/a>\s*<a class="btn solid qlog"/, "no Profile tab when signed in");
   // No BattleTag yet: the chip falls back to the @handle and its initial.
   assert.match(r.text, /<div class="me-chip on">\s*<a class="me-link" href="\/profile" aria-current="page"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
@@ -1813,11 +1813,11 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   const notes = s.db.prepare("SELECT * FROM notifications WHERE user_id = '01JOTHER000000000000000000'").all();
   assert.equal(notes.length, 1);
   assert.deepEqual([notes[0].kind, notes[0].goals_n, notes[0].cues_n, notes[0].read_at], ["assigned", 2, 1, null]);
-  assert.match((await other("/")).text, /class="notif-link[^"]*"[^>]*>Notifications <b>1<\/b>/);
+  assert.match((await other("/")).text, /class="notif-link[^"]*"[^>]*aria-label="1 new notification"[^>]*><svg[^>]*>.*<\/svg><b>1<\/b>/);
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = '01JZERO0000000000000000000'").get().n, 0, "the coach isn't notified");
   r = await other("/notifications");
   assert.match(r.text, /Coach @zero<\/b> assigned you 2 goals and 1 cue/);
-  assert.doesNotMatch((await other("/")).text, /notif-link/, "reading clears the count");
+  assert.doesNotMatch((await other("/")).text, /notif-link[^>]*>[^]*?<\/svg><b>/, "reading clears the count");
   // Email: sent by default, not when the student opted out.
   const sent = [];
   s.env.EMAIL = { send: async (m) => sent.push(m) };
