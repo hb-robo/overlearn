@@ -1119,6 +1119,7 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
     calls.push(url);
     if (url.endsWith("/roles")) return Response.json([{ key: "tank", icon: "https://cdn.test/Tank.svg" }]);
     if (url.endsWith("/heroes")) return Response.json([{ key: "ana", portrait: "https://cdn.test/ana.png" }, { key: "dmon", portrait: "https://cdn.test/dmon.png" }]);
+    if (url.endsWith("/heroes/hudson")) return Response.json({ portrait: "https://cdn.test/hudson.png" });
     if (url.startsWith("https://cdn.test/") || url.includes("/static/maps/busan.jpg") || url.endsWith("/static/gamemodes/control-icon.svg")) return new Response("img", { headers: { "content-type": url.endsWith(".png") ? "image/png" : url.endsWith(".svg") ? "image/svg+xml" : "image/jpeg" } });
     return new Response("nope", { status: 404 });
   };
@@ -1132,6 +1133,7 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   assert.equal(r.text, "img");
   assert.equal((await req("/media/heroes/d-mon")).status, 200, "our slug d-mon is OverFast's dmon");
   assert.equal(calls.filter((u) => u.endsWith("/heroes")).length, 1, "the hero list is fetched once");
+  assert.equal((await req("/media/heroes/hudson")).status, 200, "a hero missing from the list falls back to their own page");
   assert.equal((await req("/media/heroes/mercy")).status, 404, "seeded but the source has no portrait");
   r = await req("/media/modes/control");
   assert.deepEqual([r.status, r.headers.get("content-type")], [200, "image/svg+xml"]);

@@ -23,6 +23,18 @@ async function indexUrl(url, field, key, doFetch) {
   return l.byKey.get(key) ?? null;
 }
 
+// A brand-new hero can have a page at the source before it is in the list
+// (the list is also edge-cached for a day), so fall back to the hero's own page.
+async function heroPortrait(media, slug, doFetch) {
+  const key = media.key(slug);
+  const fromList = await indexUrl(media.heroIndex, "portrait", key, doFetch);
+  if (fromList) return fromList;
+  const res = await doFetch(`${media.heroIndex}/${encodeURIComponent(key)}`, { cf: { cacheEverything: true, cacheTtl: 3600 }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) return null;
+  const hero = await res.json();
+  return typeof hero.portrait === "string" ? hero.portrait : null;
+}
+
 // Test hook: forget the cached lists.
 export const resetMediaCache = () => { for (const k of Object.keys(lists)) delete lists[k]; };
 
@@ -36,7 +48,7 @@ export async function refImage(env, mod, ref, kind, slug) {
   const doFetch = env.FETCH ?? fetch;
   let src;
   try {
-    src = kind === "heroes" ? await indexUrl(media.heroIndex, "portrait", media.key(slug), doFetch)
+    src = kind === "heroes" ? await heroPortrait(media, slug, doFetch)
       : kind === "roles" ? await indexUrl(media.roleIndex, "icon", slug, doFetch)
       : kind === "modes" ? media.mode?.(slug)
       : media.map(media.key(slug));
