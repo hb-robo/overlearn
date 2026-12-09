@@ -2342,3 +2342,20 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   assert.match((await s.req(`/cues/${cid}`)).text, /From coach @tale/);
   assert.match((await s.req("/profile/cues")).text, /From coach @tale/);
 });
+
+test("New players feed on Next up: newest first, finished setup and public only, never yourself", async () => {
+  const { req, db } = await signedIn();
+  assert.doesNotMatch((await req("/")).text, /New players/, "no feed while nobody else qualifies");
+  const add = (id, name, username, at, extra = "") => db.prepare(`INSERT INTO users (id, email, display_name, tz, username, setup_at, created_at ${extra ? ", profile_public" : ""}) VALUES (?, ?, ?, 'UTC', ?, ?, ? ${extra ? ", 0" : ""})`).run(id, `${id}@example.com`, name, username, at, at);
+  add("01JNEW0000000000000000001A", "Older", "older_one", "2026-12-01T10:00:00Z");
+  add("01JNEW0000000000000000002A", "Newer", "newer_one", "2026-12-05T10:00:00Z");
+  add("01JNEW0000000000000000003A", "Hidden", "hidden_one", "2026-12-06T10:00:00Z", "hide");
+  db.prepare("INSERT INTO users (id, email, display_name, tz, created_at) VALUES ('01JNEW0000000000000000004A', 'x@example.com', 'NoHandle', 'UTC', '2026-12-07T10:00:00Z')").run();
+  const t = (await req("/")).text;
+  assert.match(t, /New players/);
+  assert.ok(t.indexOf("newer_one") > 0 && t.indexOf("newer_one") < t.indexOf("older_one"), "newest first");
+  assert.match(t, /href="\/u\/newer_one"/, "card links to the profile");
+  assert.doesNotMatch(t, /hidden_one|NoHandle/, "hidden and unfinished accounts stay out");
+  assert.doesNotMatch(t, /href="\/u\/zero/, "not yourself");
+  assert.doesNotMatch((await setup().req("/")).text, /New players/, "signed-out home has no feed");
+});

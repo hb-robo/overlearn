@@ -52,3 +52,15 @@ export async function searchPlayers(db, q, gameId, selfId, limit = 20) {
 }
 
 export const playerById = (db, id) => db.prepare("SELECT * FROM users WHERE id = ?").bind(id).first();
+
+// The newest players who finished setup and left Public profile on, for the
+// home page's "New players" feed. Never includes the viewer.
+export async function newestPlayers(db, gameId, selfId, limit = 8) {
+  const { results } = await db.prepare(`SELECT u.id, u.username, u.display_name, u.created_at,
+      (SELECT a.handle FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ? AND a.shown = 1) AS battletag,
+      EXISTS (SELECT 1 FROM coach_profiles c WHERE c.user_id = u.id) AS is_coach
+    FROM users u
+    WHERE u.id <> ? AND u.username IS NOT NULL AND u.setup_at IS NOT NULL AND u.profile_public = 1
+    ORDER BY u.created_at DESC, u.id DESC LIMIT ?`).bind(gameId, selfId, limit).all();
+  return results;
+}

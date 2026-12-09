@@ -13,13 +13,14 @@ import { emblemTiers, isStale, refreshAccount, shownAccount } from "../data/acco
 import { badgesFor } from "../data/badges.js";
 import { coachProfile } from "../data/coaching.js";
 import { loadRef } from "../data/ref.js";
-import { mayView, playerByUsername, profileCounts, searchPlayers } from "../data/profile.js";
+import { mayView, newestPlayers, playerByUsername, profileCounts, searchPlayers } from "../data/profile.js";
 import * as cues from "./cues.js";
 import * as games from "./games.js";
 import * as goals from "./goals.js";
 import * as progress from "./progress.js";
 import { coachLine } from "./coach-bits.js";
 import { initialPic, who } from "./coach.js";
+import { fmtDate } from "../lib/time.js";
 import { page } from "./layout.js";
 import { banner } from "./profile.js";
 
@@ -97,4 +98,20 @@ ${rows && (rows.length
     : html`<div class="empty">No public profiles start with "${q}".</div>`)}
 ${q && !rows ? html`<p class="small faint">Type at least 2 characters.</p>` : ""}`;
   return page(ctx, { title: "Find a player", eyebrow: "Players", heading: "Find a player", body });
+}
+
+// Home feed: the newest players as small profile cards linking to /u/<handle>.
+// Signed-in only, because profiles can't be opened signed out. Renders
+// nothing when nobody else qualifies.
+export async function newPlayersFeed(ctx) {
+  const rows = await newestPlayers(ctx.db, ctx.game.id, ctx.user.id);
+  if (!rows.length) return "";
+  return html`<section class="panel new-players" aria-labelledby="np-h">
+  <h2 class="panel-h" id="np-h">New players</h2>
+  <ul class="np-list">${rows.map((r) => {
+    const p = who(r);
+    return html`<li><a class="np-card" href="/u/${r.username}">${initialPic(p.name)}<span class="np-who"><b>${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}</b><span class="small muted">@${r.username}${r.is_coach ? " · Coach" : ""} · joined ${fmtDate(r.created_at, ctx.user.tz)}</span></span></a></li>`;
+  })}</ul>
+  <a class="small" href="/players">Find a player</a>
+</section>`;
 }
