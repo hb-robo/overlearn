@@ -13,7 +13,7 @@ import { currentUser } from "./lib/auth.js";
 import { html } from "./lib/html.js";
 import { HttpError, redirect, sameOrigin } from "./lib/http.js";
 import { currentGame, loadRef } from "./data/ref.js";
-import { shownAccount } from "./data/accounts.js";
+import { needsRefresh, refreshAccount, shownAccount } from "./data/accounts.js";
 import { page } from "./pages/layout.js";
 import * as admin from "./pages/admin.js";
 import * as checkins from "./pages/checkins.js";
@@ -112,6 +112,7 @@ const ROUTES = [
   ["POST", `/settings/accounts/${ID}/remove`, settings.removeHandle, "user"],
   ["POST", `/settings/accounts/${ID}/refresh`, settings.refreshHandle, "user"],
   ["POST", `/settings/accounts/${ID}/pick`, settings.pickHandle, "user"],
+  ["POST", "/settings/private-notice/dismiss", settings.dismissPrivateNotice, "user"],
   ["GET", `/media/accounts/${ID}/(?:avatar|namecard|candidate/\\d{1,2}|rank/(?:tank|damage|support|open)|role/open)`, settings.media, "user"],
   ["GET", "/media/ranks/[a-z]{3,12}", reference.rankEmblem, "public"],
   ["GET", "/media/(heroes|maps|modes|roles)/[a-z0-9-]{1,40}", reference.image, "public"],
@@ -215,6 +216,11 @@ export default {
         // The header's account chip shows the player's shown BattleTag and
         // icon; a failed lookup only costs the picture.
         if (signed && request.method === "GET") ctx.me = await shownAccount(env.DB, signed.id, ctx.game.id).catch(() => null);
+        // A private profile is checked again every 15 minutes while the
+        // player browses, so the warnings clear once it's public.
+        if (ctx.me?.fetch_status === "private" && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast" && needsRefresh(ctx.me)) {
+          ctx.waitUntil(refreshAccount(env.DB, ctx.me, { gameId: ctx.game.id, base: env.OVERFAST_URL || undefined, fetchImpl: env.FETCH }));
+        }
         // The header shows a count when something is waiting.
         if (signed && request.method === "GET") ctx.unread = await unreadCount(env.DB, signed.id).catch(() => 0);
       }

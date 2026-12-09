@@ -6,6 +6,7 @@ import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
 import { addAccount, getAccount, listAccounts, parseBattleTag, pickProfile, refreshAccount, removeAccount, showAccount } from "../data/accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
+import { settingsBox } from "./private-bits.js";
 import { errorBox, page, portrait, slotFace } from "./layout.js";
 import { canDelete, deleteAccount, exportAccount } from "../data/account.js";
 import { BIO_MAX, checkCoachProfile, coachProfile, HOW_MAX, PICK_MAX, LANG_MAX, LINK_MAX, listCoaches, saveCoachProfile, setSharing } from "../data/coaching.js";
@@ -99,6 +100,7 @@ ${errorBox(errors)}
 <div class="set-main">
 <section class="panel" id="accounts">
   <div class="panel-h"><h2>BattleTags</h2><span class="aside">The one you show becomes your profile name, with its player icon and namecard as your avatar and banner.</span></div>
+  ${settingsBox(accounts)}
   ${accounts.map((a) => html`<div class="acct">${pic(a)}<div class="grow"><b>${a.name}<span class="faint mono" style="font-weight:400">#${a.number}</span></b>
     <span class="small muted">${a.fetch_status ? STATUS[a.fetch_status] ?? "" : "Not fetched yet"}${a.fetched_at ? ` · ${fmtDateTime(a.fetched_at, u.tz)}` : ""}</span></div>
     ${a.shown ? html`<span class="tag good">shown on profile</span>` : post(`/settings/accounts/${a.id}/show`, "Show on profile")}
@@ -266,6 +268,11 @@ export async function pickHandle(ctx) {
   if (!(await pickProfile(ctx.db, a, String(f.get("blizzard_id") ?? "")))) throw new HttpError(400, "That profile isn't in the list.");
   if (ctx.gameModule?.profileSource === "overfast") await refreshAccount(ctx.db, await getAccount(ctx.db, a.id), fetchOpts(ctx));
   return redirect("/settings?saved=picked#accounts");
+}
+
+export async function dismissPrivateNotice(ctx) {
+  await ctx.db.prepare("UPDATE users SET private_notice_dismissed_at = COALESCE(private_notice_dismissed_at, ?) WHERE id = ?").bind(nowIso(), ctx.user.id).run();
+  return redirect("/profile");
 }
 
 export async function refreshHandle(ctx) {
