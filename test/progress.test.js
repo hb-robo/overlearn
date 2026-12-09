@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { startSession } from "../src/lib/auth.js";
-import { cueFlags, cueLadder, goalPace, narrow, gradeMix, learnedAt, rankSeries, reviewHabit, sessionCurve, slipContexts, timeToAutomatic } from "../src/data/progress.js";
+import { cueFlags, cueLadder, goalPace, gradeMix, learnedAt, rankSeries, reviewHabit, sessionCurve, slipContexts, timeToAutomatic } from "../src/data/progress.js";
 import ow2 from "../src/games/ow2.js";
 import { d1, migratedDb } from "./helpers/d1.js";
 

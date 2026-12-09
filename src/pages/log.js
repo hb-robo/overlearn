@@ -10,7 +10,7 @@ import { fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
 import { goalsForPicking } from "../data/goals.js";
 import { carriedCheckin, fillComingIn, getMatch, lastLogged, pickGoal, saveMatch } from "../data/matches.js";
 import { queueFor, reviewList } from "./review-queue.js";
-import { errorBox, heroName, mapThumb, page, partTag, partTags, portrait } from "./layout.js";
+import { errorBox, mapThumb, page, partTag, portrait } from "./layout.js";
 import { formRow as panel, seg } from "./form-bits.js";
 import { CONTROL, isSpike, moodGrid, moodText, parseMood } from "./mood.js";
 

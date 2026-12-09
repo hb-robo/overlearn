@@ -26,6 +26,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       # Bundles the Worker and checks wrangler.toml for both envs without
       # talking to Cloudflare, so config mistakes fail here, not at deploy.
@@ -33,3 +34,36 @@ jobs:
         run: |
           npx wrangler deploy --dry-run --env staging --outdir dist/staging
           npx wrangler deploy --dry-run --env prod --outdir dist/prod
+
+  # Lint the D1 migrations (SQLite dialect). Config in .sqlfluff.
+  sql:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install sqlfluff==4.6.0
+      - run: sqlfluff lint migrations
+
+  # Known-vulnerable dependencies (high and critical fail the build).
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm audit --audit-level=high
+
+  # Committed secrets, across full history.
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks detect --source . --redact --verbose

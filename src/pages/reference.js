@@ -97,7 +97,7 @@ export async function rankEmblem(ctx) {
   let res = null;
   try {
     if (row) res = await (ctx.env.FETCH ?? fetch)(row.icon_url, { cf: { cacheEverything: true, cacheTtl: 7 * 86400 }, signal: AbortSignal.timeout(8000) });
-  } catch {}
+  } catch { /* upstream fetch failed: fall through to 404 */ }
   const type = res?.headers.get("content-type") ?? "";
   if (!res?.ok || !type.startsWith("image/")) return new Response("Not found", { status: 404, headers: { "cache-control": "public, max-age=3600" } });
   return new Response(res.body, { headers: { "content-type": type, "cache-control": "public, max-age=86400, stale-while-revalidate=604800", "x-content-type-options": "nosniff" } });

@@ -2,7 +2,7 @@
 // self-reports alone: no counts, grades or results beside them.
 import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { fmtDateTime, fmtPlayed, fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
+import { fmtDateTime, fmtPlayed, fromLocalInput, toLocalInput } from "../lib/time.js";
 import { deleteCheckin, getCheckin, listCheckins, saveCheckin } from "../data/checkins.js";
 import { recentMatches } from "../data/matches.js";
 import { errorBox, mapThumb, page, tok } from "./layout.js";
@@ -15,7 +15,7 @@ const sign = (n) => (n > 0 ? `+${n}` : String(n));
 
 // One mood as a small 5x5 grid with the picked square lit, and the two
 // words under it. The whole cell links to the check-in's edit page.
-function moodCell(c, label, { control = false } = {}) {
+function moodCell(c, label) {
   if (!c) return html`<div class="ck-cell none"><span class="ck-ph">${label}</span><span class="faint">—</span></div>`;
   const cells = [];
   for (let a = 2; a >= -2; a--) for (let v = -2; v <= 2; v++) cells.push(html`<i${c.valence === v && c.arousal === a ? raw(' class="on"') : ""}></i>`);
@@ -46,7 +46,7 @@ export async function section(ctx) {
 <p class="sub">How you felt coming in and after each game. Only you see these. Check-ins are added from a game's page or when you log one. A game that drops two or more steps is flagged as tilt, and only then do we ask whether the cause was in your control.</p>
 ${groups.length ? html`<div class="ck-list">${groups.map((g) => html`<div class="ck-row${g.now?.tilt_flag ? " tilt" : ""}">
   <div class="ck-game">${g.now?.tilt_flag ? html`<span class="ck-tilt" title="Feeling dropped two or more steps from coming in">Tilt game${g.now.in_control ? html`: ${TILT_CAUSE[g.now.in_control]}` : ""}</span>` : ""}${g.match_id ? html`<a href="/games/${g.match_id}">${tok(mapThumb(ref, g.map_id), ref.name(g.map_id))}</a>` : html`<span class="faint">No game</span>`}<span class="ck-when"><b>${fmtPlayed(g.at, ctx.user.tz).day}</b><span>${fmtPlayed(g.at, ctx.user.tz).time}</span></span></div>
-  ${moodCell(g.coming_in, "Coming in")}${moodCell(g.now, "After the game", { control: !!g.now?.tilt_flag })}
+  ${moodCell(g.coming_in, "Coming in")}${moodCell(g.now, "After the game")}
 </div>`)}</div>` : html`<div class="empty">No check-ins yet.</div>`}`;
   return { body };
 }

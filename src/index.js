@@ -130,6 +130,7 @@ const ROUTES = [
   ["GET", `/checkins/${ID}/edit`, checkins.form, "user"],
   ["POST", `/checkins/${ID}/edit`, checkins.save, "user"],
   ["POST", `/checkins/${ID}/delete`, checkins.remove, "user"],
+// eslint-disable-next-line security/detect-non-literal-regexp -- route patterns are literals in this file
 ].map(([method, path, handler, access]) => ({ method, re: new RegExp(`^${path}$`), handler, access }));
 
 function match(method, pathname) {

@@ -7,6 +7,7 @@
 // sandboxing CSP.
 const MAX = 64 * 1024;
 
+// eslint-disable-next-line security/detect-non-literal-regexp -- name is always a literal from this file
 const attr = (tag, name) => tag.match(new RegExp(`\\s${name}\\s*=\\s*"([^"]*)"`))?.[1] ?? null;
 
 function viewBoxOf(tag) {
@@ -24,7 +25,9 @@ export function standaloneIcon(text, id = "icon") {
     .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, "");
   const root = clean.match(/<svg\b[^>]*>/i)?.[0];
   if (!root) return null;
-  const target = clean.match(new RegExp(`<(symbol|g|svg)\\b[^>]*\\sid\\s*=\\s*"${id}"[^>]*>`, "i"));
+  const safeId = String(id).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // eslint-disable-next-line security/detect-non-literal-regexp -- id is regex-escaped above
+  const target = clean.match(new RegExp(`<(symbol|g|svg)\\b[^>]*\\sid\\s*=\\s*"${safeId}"[^>]*>`, "i"));
   let inner, vb;
   if (target && target.index > clean.indexOf(root)) {
     const name = target[1].toLowerCase();
