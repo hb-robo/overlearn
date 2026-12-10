@@ -2627,3 +2627,13 @@ test("signed-in nav never links to a profile tab; the profile is identity plus w
     assert.doesNotMatch(t, /<nav class="topnav">[^]*?href="\/(?:profile|u\/)[^"]*"[^>]*>(?:Games|Goals|Cues)<[^]*?notif-link/, `${path}: bar has no profile tab`);
   }
 });
+
+test("coaches get Students in the bar, but Players (find a player) lives in the account menu", async () => {
+  const { req, db } = await signedIn();
+  db.prepare("INSERT INTO coach_profiles (id, user_id) VALUES ('c9', '01JZERO0000000000000000000')").run();
+  const r = await req("/games");
+  const bar = r.text.match(/<nav class="topnav">([\s\S]*?)<a class="notif-link/)[1];
+  assert.match(bar, /href="\/coach">Students</);
+  assert.doesNotMatch(bar, /href="\/players"/);
+  assert.match(r.text, /<div class="menu">[\s\S]*href="\/players">Find a player/);
+});

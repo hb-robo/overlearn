@@ -53,7 +53,7 @@ export function page(ctx, { title, eyebrow, crumb, heading, headingInBody = fals
   const owner = ctx.signedIn;
   // Coaches get their students page in the bar.
   const base = owner ? signedInNav() : NAV;
-  const nav = ctx.user?.is_coach ? [...base, ["/coach", "Students"], ["/players", "Players", ["/u"]]] : base;
+  const nav = ctx.user?.is_coach ? [...base, ["/coach", "Students"]] : base;
   const doc = html`<!doctype html>
 <html lang="en">
 <head>
