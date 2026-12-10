@@ -154,8 +154,8 @@ export async function unfollowPlayer(ctx) {
 // Home feed: recent games from players you follow (your coach included),
 // linking to their profile. Renders nothing until you follow someone with
 // a game. Shows the map, heroes and when, never a result or review.
-export async function followingFeed(ctx) {
-  const rows = await followedGames(ctx.db, ctx.user.id, ctx.game.id);
+export async function followingFeed(ctx, limit = 6) {
+  const rows = await followedGames(ctx.db, ctx.user.id, ctx.game.id, limit);
   if (!rows.length) return "";
   const ref = await ctx.ref();
   return html`<section class="panel following" aria-labelledby="fl-h">
