@@ -86,13 +86,15 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
     const general = goals.find((g) => g.scope_kind === "all");
     shown = general ? [general] : goals;
   }
-  const waiting = heroes.length ? goals.filter((g) => !shown.includes(g) && (g.scope_kind === "all" || heroes.some((h) => refMatches(ref, g.scope_ref, [h], at, { full: true }) || g.scope_ref === h))) : [];
+  const waitingAll = heroes.length ? goals.filter((g) => !shown.includes(g) && (g.scope_kind === "all" || heroes.some((h) => refMatches(ref, g.scope_ref, [h], at, { full: true }) || g.scope_ref === h))) : [];
+  // Only the next one (Hayden, 2026-12-10): a longer list is a distraction.
+  const waiting = waitingAll.slice(0, 1);
   const gaps = gapLine ? heroes.filter((h) => !picked.get(h)) : [];
   return html`<section class="goal-panel" aria-labelledby="pq-h">
   ${head}
   <div class="pq-body" id="pq-body">
     <div class="gp-goals">${shown.map((g) => planActiveRow(ref, progress?.get(g.id) ?? { goal: g, rows: [], pace: goalPace(g, [], tz) }, { tz, rule: rule ?? { window: GOAL_WINDOW, days: GOAL_DAYS }, focus: true, link: !demo }))}</div>
-    ${waiting.length ? html`<div class="pq-wait"><span class="tiny faint">Waiting behind it. These count once it's done, so keep to one thing per game.</span><ul>${waiting.map((g) => html`<li>${goalScopeCell(ref, g)}${demo ? html`<span class="pq-wt">${g.title}</span>` : html`<a class="pq-wt" href="/goals/${g.id}">${g.title}</a>`}</li>`)}</ul></div>` : ""}
+    ${waiting.length ? html`<div class="pq-wait"><span class="tiny faint">Next, once this one is done. Keep to one thing per game.</span><ul>${waiting.map((g) => html`<li>${goalScopeCell(ref, g)}${demo ? html`<span class="pq-wt">${g.title}</span>` : html`<a class="pq-wt" href="/goals/${g.id}">${g.title}</a>`}</li>`)}</ul></div>` : ""}
     ${gaps.length ? html`<p class="small muted pq-gapline">No goal of ${gaps.length === 1 ? "its" : "their"} own yet: ${gaps.map((h, i) => html`${i ? (i === gaps.length - 1 ? " and " : ", ") : ""}<a href="/goals/new?scope=${h}">${ref.name(h)}</a>`)}.</p>` : ""}
   </div>
   ${extra}
