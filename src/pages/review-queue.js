@@ -33,6 +33,6 @@ export function reviewList(ref, queue, tz, { title = "To review" } = {}) {
     <span class="q-sub"><span class="muted">${it.m.heroes.map((h, i) => `${i ? " → " : ""}${ref.name(h.hero_id)}`).join("")}${it.m.source === "owdb" ? " · imported" : ""}</span>${progress(it)}</span>
     <span class="q-go">Review →</span>
   </a>`)}</div>` : html`<div class="empty">Nothing waiting. Log a game and it shows up here.</div>`}
-  ${queue.total > queue.items.length && html`<a class="small" href="/profile?f=to_review">All ${queue.total} →</a>`}
+  ${queue.total > queue.items.length && html`<a class="small" href="/games?f=to_review">All ${queue.total} →</a>`}
 </section>`;
 }

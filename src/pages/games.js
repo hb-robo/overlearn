@@ -99,7 +99,33 @@ export const queueMeta = (ref, m) => {
   return html`${bits.map((b, i) => html`${i ? " · " : ""}${b}`)}`;
 };
 
-// The Games tab of the profile.
+// The rows of a games table, from listMatches rows.
+function gameRows(ctx, ref, patches, rows) {
+  const tz = ctx.user.tz;
+  return rows.map((m) => ({
+    href: `/games/${m.id}`,
+    played: fmtPlayed(m.played_at, tz),
+    map: ref.name(m.map_id),
+    mapImg: mapImage(ref, m.map_id),
+    mode: ref.name(m.mode_id),
+    modeIcon: modeIcon(ref, m.mode_id),
+    ...queueCell(ref, m),
+    heroes: m.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts), goal: h.total ? { correct: h.correct, total: h.total, target: h.target_pct } : null, counts: h.total != null ? `${h.correct}/${h.total}` : null })),
+    tags: statusTags(m, replayState(ctx.game, patches, m), tz, { strip: true }),
+    cues: m.reviewed_at ? m.grades.map((g) => ({ grade: g.grade, text: cueSentence(g) })) : null,
+    lessons: m.reviewed_at ? { added: m.lesson_counts.new, sharpened: m.lesson_counts.sharpen, goals: m.lesson_counts.goal } : null,
+  }));
+}
+
+// The newest few games, for the profile page (no filters, no paging).
+export async function recent(ctx, n = 5) {
+  const ref = await ctx.ref();
+  const patches = await listPatches(ctx.db, ctx.game.id);
+  const { rows } = await listMatches(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, filter: "all", liveSince: replaySince(ctx.game, patches) });
+  return rows.length ? gamesTable(gameRows(ctx, ref, patches, rows.slice(0, n))) : html`<div class="empty">No games yet.</div>`;
+}
+
+// The Games list: /games for you, /u/<name>/games for others.
 export async function section(ctx) {
   const filter = FILTERS[ctx.url.searchParams.get("f")] ? ctx.url.searchParams.get("f") : "all";
   const before = ctx.url.searchParams.get("before");
@@ -117,19 +143,7 @@ export async function section(ctx) {
 ${done && html`<div class="notice ok" role="status">Review saved for ${ref.name(done.map_id)}.${filter === "to_review" && !rows.length ? " Nothing else to review." : ""}</div>`}
 ${wipeNotice(next, live, tz)}
 <div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => html`<a href="/profile?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>
-${rows.length ? html`${gamesTable(rows.map((m) => ({
-    href: `/games/${m.id}`,
-    played: fmtPlayed(m.played_at, tz),
-    map: ref.name(m.map_id),
-    mapImg: mapImage(ref, m.map_id),
-    mode: ref.name(m.mode_id),
-    modeIcon: modeIcon(ref, m.mode_id),
-    ...queueCell(ref, m),
-    heroes: m.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts), goal: h.total ? { correct: h.correct, total: h.total, target: h.target_pct } : null, counts: h.total != null ? `${h.correct}/${h.total}` : null })),
-    tags: statusTags(m, replayState(ctx.game, patches, m), tz, { strip: true }),
-    cues: m.reviewed_at ? m.grades.map((g) => ({ grade: g.grade, text: cueSentence(g) })) : null,
-    lessons: m.reviewed_at ? { added: m.lesson_counts.new, sharpened: m.lesson_counts.sharpen, goals: m.lesson_counts.goal } : null,
-  })))}` : html`<div class="empty">No games here.</div>`}
+${rows.length ? gamesTable(gameRows(ctx, ref, patches, rows)) : html`<div class="empty">No games here.</div>`}
 ${more && html`<a class="small" href="/profile?f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
   return { body, stat: "newest first" };
 }
@@ -216,7 +230,7 @@ ${ctx.signedIn && html`<form method="post" action="/games/${m.id}/delete" class=
     // The map name and mode sit on the banner art (body), not over it.
     heading: ref.name(m.map_id),
     headingInBody: true,
-    crumb: [["/profile", "Profile"], ["/profile", "Games"]],
+    crumb: [["/games", "Games"]],
     actions: ctx.signedIn && html`<a class="btn" href="/games/${m.id}/edit">Edit</a><a class="btn solid" href="/games/${m.id}/review">Review</a>`,
     body,
   });
@@ -225,5 +239,5 @@ ${ctx.signedIn && html`<form method="post" action="/games/${m.id}/delete" class=
 export async function remove(ctx) {
   await loadMatch(ctx);
   await deleteMatch(ctx.db, ctx.user.id, ctx.params.id);
-  return redirect("/profile");
+  return redirect("/games");
 }

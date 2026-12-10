@@ -1,43 +1,33 @@
-// Other players' profiles: /u/<username> (the same banner and Games, Goals,
-// Cues and Progress tabs as your own, read-only) and /players, a search by
-// @username or BattleTag. Check-ins and win/loss are never shown here.
+// Other players' profiles: /u/<username> is one page (banner, Follow,
+// what they're practicing now, recent games) with full /games and /progress
+// pages behind it, and /players is a search by @username or BattleTag.
+// Check-ins and win/loss are never shown here.
 //
-// The tab sections are the owner's own renderers, so they run against a
-// copy of the request context with the player as the user and nobody
-// signed in (no edit buttons). They link to the owner's own pages, so
-// links are pointed at /u/<username> afterwards, and links to a single
-// game, goal or cue (owner-only pages) are dropped.
-import { html, raw } from "../lib/html.js";
+// The sections are the owner's own renderers, so they run against a copy
+// of the request context with the player as the user and nobody signed in
+// (no edit buttons). They link to the owner's own pages, so links are
+// pointed at /u/<username> afterwards, and links to a single game, goal or
+// cue (owner-only pages) are dropped.
+import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { emblemTiers, isStale, refreshAccount, shownAccount } from "../data/accounts.js";
 import { badgesFor } from "../data/badges.js";
 import { coachProfile } from "../data/coaching.js";
 import { loadRef } from "../data/ref.js";
 import { follow, followCounts, followedGames, followList, isFollowing, suggestions, unfollow } from "../data/follows.js";
-import { mayView, newestPlayers, playerByUsername, profileCounts, searchPlayers } from "../data/profile.js";
-import * as cues from "./cues.js";
+import { mayView, newestPlayers, playerByUsername, searchPlayers } from "../data/profile.js";
 import * as games from "./games.js";
-import * as goals from "./goals.js";
 import * as progress from "./progress.js";
 import { coachLine } from "./coach-bits.js";
 import { initialPic, who } from "./coach.js";
 import { fmtDate } from "../lib/time.js";
 import { heroFace, mapThumb, page } from "./layout.js";
-import { banner, ownProfile } from "./profile.js";
+import { banner, overview, ownProfile, retarget } from "./profile.js";
+export { retarget };
 
-const SECTIONS = { games, goals, cues, progress };
-const LABELS = { games: "Games", goals: "Goals", cues: "Cues", progress: "Progress" };
+const SECTIONS = { games, progress };
+const LABELS = { games: "Games", progress: "Progress" };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const join = (parts) => parts.filter(Boolean).join(" · ");
-
-// Rewrites the section's own-profile links for someone else's page.
-export function retarget(markup, base) {
-  return raw(
-    String(markup)
-      .replace(/(href|action)="\/profile/g, `$1="${base}`)
-      .replace(/ href="\/(?:games|goals|cues)\/[0-9A-Z]{26}[^"]*"/g, ""),
-  );
-}
 
 function view(tab) {
   return async (ctx) => {
@@ -46,45 +36,44 @@ function view(tab) {
       throw new HttpError(404, "There's no public profile with that username.");
     }
     const base = `/u/${subject.username}`;
-    // Your own profile is the full one, with follower counts instead of a Follow button.
-    if (subject.id === ctx.user.id) {
-      const fc = await followCounts(ctx.db, subject.id);
-      return ownProfile(ctx, tab, html`<p class="follow-bar small muted"><a href="${base}/followers">${plural(fc.followers, "follower")}</a> · <a href="${base}/following">${fc.following} following</a></p>`);
-    }
+    const own = subject.id === ctx.user.id;
+    // Your own goals, cues, games and progress live at /plan, /games and /progress.
+    if (own && tab === "coaching") return ownProfile(ctx, "coaching");
+    if (own && tab === "checkins") return ownProfile(ctx, "checkins");
+    if (own && tab !== "home") return redirect({ goals: "/plan", cues: "/plan", games: "/games", progress: "/progress" }[tab] + ctx.url.search);
+    // Everyone else's goals and cues are on their one profile page.
+    if (tab === "goals" || tab === "cues") return redirect(base);
     if (tab === "coaching" || tab === "checkins") throw new HttpError(404, "There's no such page.");
+    if (own) {
+      const q = ctx.url.searchParams;
+      return q.has("f") || q.has("before") ? redirect(`/games${ctx.url.search}`) : ownProfile(ctx, "home");
+    }
     let ref;
     const vctx = { ...ctx, user: subject, signedIn: false, ref: () => (ref ??= loadRef(ctx.db, ctx.game.id, ctx.gameModule, subject.id)) };
-    const [counts, account, badges, cp, following, fc] = await Promise.all([
-      profileCounts(ctx.db, subject.id, ctx.game.id),
+    const [account, badges, cp, following, fc] = await Promise.all([
       shownAccount(ctx.db, subject.id, ctx.game.id),
       badgesFor(ctx.db, subject),
       subject.is_coach ? coachProfile(ctx.db, subject.id, ctx.game.id) : null,
       isFollowing(ctx.db, ctx.user.id, subject.id),
       followCounts(ctx.db, subject.id),
     ]);
-    const sec = await SECTIONS[tab].section(vctx);
     if (account && isStale(account) && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast") {
       ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
     }
-    const g = counts.goals, c = counts.cues;
-    const stats = {
-      games: join([plural(counts.games, "game"), "newest first"]),
-      goals: join([`${g.active ?? 0} active`, g.queued && `${g.queued} queued`, g.done && `${g.done} done`]),
-      cues: join([plural(Object.values(c).reduce((a, b) => a + b, 0), "cue"), c.learning && `${c.learning} learning`, c.learned && `${c.learned} learned`]),
-      progress: sec.stat ?? "",
-    };
-    const href = (k) => (k === "games" ? base : `${base}/${k}`);
-    const nav = html`<nav class="ptabs" aria-label="Profile sections">${Object.entries(LABELS).map(([k, label]) => html`<a href="${href(k)}"${k === tab ? raw(' class="on" aria-current="page"') : ""}>${label}</a>`)}</nav>`;
+    const name = account?.name ?? subject.display_name;
+    // Full games and progress pages are still there for other players.
+    if (tab !== "home") {
+      const sec = await SECTIONS[tab].section(vctx);
+      return page(ctx, { title: `${name} · ${LABELS[tab]}`, heading: LABELS[tab], crumb: [[base, name]], body: retarget(sec.body, base) });
+    }
     const line = cp ? coachLine(vctx, await ctx.ref(), cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : "";
     const followBar = html`<form class="follow-bar" method="post" action="${base}/${following ? "unfollow" : "follow"}">
   <button class="btn sm${following ? "" : " accent"}">${following ? "Unfollow" : "Follow"}</button>
   <span class="small muted"><a href="${base}/followers">${plural(fc.followers, "follower")}</a> · <a href="${base}/following">${fc.following} following</a>${following ? " · you follow them. Their recent games show on your home page." : ""}</span></form>`;
     const body = html`${banner(vctx, account, subject, badges, line)}
 ${followBar}
-${nav}
-<section class="psec"><span class="statline">${stats[tab]}</span>${retarget(sec.body, base)}</section>`;
-    const name = account?.name ?? subject.display_name;
-    return page(ctx, { title: tab === "games" ? name : `${name} · ${LABELS[tab]}`, body });
+${await overview(vctx, base, false)}`;
+    return page(ctx, { title: name, body });
   };
 }
 
@@ -92,6 +81,7 @@ export const gamesTab = view("games");
 export const goalsTab = view("goals");
 export const cuesTab = view("cues");
 export const progressTab = view("progress");
+export const homeTab = view("home");
 // Only your own profile has these; for anyone else view() answers 404.
 export const coachingTab = view("coaching");
 export const checkinsTab = view("checkins");

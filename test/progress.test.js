@@ -100,10 +100,10 @@ test("progress tab: signed in shows growth sections; signed out goes to the exam
   }
   const env = { DB: d1(db) };
   const get = (path, cookie = "") => worker.fetch(new Request("https://overlearn.test" + path, { headers: { cookie }, redirect: "manual" }), env);
-  const out = await get("/profile/progress");
+  const out = await get("/progress");
   assert.equal(out.status, 303);
   const cookie = (await startSession(env, uid)).split(";")[0];
-  const res = await get("/profile/progress", cookie);
+  const res = await get("/progress", cookie);
   assert.equal(res.status, 200);
   const text = await res.text();
   for (const part of ["Cue grades over time", "Cues to look at", "Where cues slip", "By game of the sitting", "Time to automatic", "active goals completed", "Review habit", "Last 20 games"]) assert.ok(text.includes(part), part);
@@ -111,15 +111,15 @@ test("progress tab: signed in shows growth sections; signed out goes to the exam
   assert.doesNotMatch(text, /class="ladder"|pace-table|Sleep the dive/);
   // Ground rules: no results, no mood here.
   assert.doesNotMatch(text, /\bwin\b|\bloss\b|Coming in|mood/i);
-  assert.match(text, />Progress</, "a Progress tab in the profile row");
-  assert.equal((await get("/profile/progress?p=all", cookie)).status, 200);
+  assert.match(text, /<h1>Progress<\/h1>/, "its own page, not a profile tab"); assert.doesNotMatch(text, /class="ptabs"|class="ident"/);
+  assert.equal((await get("/progress?p=all", cookie)).status, 200);
   // Narrowed to a hero or group: the picker keeps the choice, links keep it too.
   const support = db.prepare("SELECT id FROM hero_groups WHERE kind = 'role' AND name = 'Support'").get().id;
-  const narrowed = await (await get(`/profile/progress?h=${support}`, cookie)).text();
+  const narrowed = await (await get(`/progress?h=${support}`, cookie)).text();
   assert.match(narrowed, new RegExp(`value="${support}" selected`));
   assert.match(narrowed, /8 games on Support/);
-  assert.match(narrowed, new RegExp(`href="/profile/progress\\?p=all&amp;h=${support}"`));
-  const tank = await (await get(`/profile/progress?h=${db.prepare("SELECT id FROM heroes WHERE slug = 'reinhardt'").get().id}`, cookie)).text();
+  assert.match(narrowed, new RegExp(`href="/progress\\?p=all&amp;h=${support}"`));
+  const tank = await (await get(`/progress?h=${db.prepare("SELECT id FROM heroes WHERE slug = 'reinhardt'").get().id}`, cookie)).text();
   assert.match(tank, /0 games on Reinhardt/);
   assert.match(tank, /none with counts on Reinhardt/);
 });

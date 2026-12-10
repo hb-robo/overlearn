@@ -334,7 +334,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   // the game's edit form, which comes back here.
   return page(ctx, {
     title: `Review ${ref.name(m.map_id)}`,
-    crumb: [["/profile", "Profile"], ["/profile?f=to_review", "To review"]],
+    crumb: [["/games", "Games"], ["/games?f=to_review", "To review"]],
     heading: html`<span class="rv-map">${mapThumb(ref, m.map_id, "lg")}${ref.name(m.map_id)}</span>`,
     actions: html`<button class="btn" form="rv-form" name="action" value="edit">Edit game</button>`,
     body,
@@ -497,6 +497,6 @@ export async function save(ctx) {
   }
   if (f.get("action") === "lesson") return redirect(`/games/${m.id}/review?lesson=1${owed ? `&owed=${owed}` : ""}#lessons`);
   if (f.get("action") === "edit") return redirect(`/games/${m.id}/edit?back=review`);
-  if (finish && !missing.length) return redirect(ctx.user.first_loop_at ? `/profile?f=to_review&reviewed=${m.id}` : "/start/done");
+  if (finish && !missing.length) return redirect(ctx.user.first_loop_at ? `/games?f=to_review&reviewed=${m.id}` : "/start/done");
   return redirect(`/games/${m.id}/review?saved=1`);
 }

@@ -47,6 +47,14 @@ ${items.length ? goalOverview(ref, items, { tz: ctx.user.tz, rule: { window: GOA
   return { body };
 }
 
+// The profile's "Practicing now": the goals being worked on, read-only.
+export async function practicing(ctx) {
+  const ref = await ctx.ref();
+  const [goals, counts] = await Promise.all([listGoals(ctx.db, ctx.user.id, ctx.game.id, {}), goalCounts(ctx.db, ctx.user.id, ctx.game.id, {})]);
+  const items = sortByProjection(goalProgress(goals.filter((g) => g.status === "active"), counts, ctx.user.tz));
+  return items.length ? goalOverview(ref, items, { tz: ctx.user.tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS } }) : "";
+}
+
 async function load(ctx) {
   const g = await getGoal(ctx.db, ctx.user.id, ctx.params.id);
   if (!g || g.game_id !== ctx.game.id) throw new HttpError(404, "No such goal.");
@@ -107,7 +115,7 @@ ${checks.map((r) => {
   <td class="gcount">${r.total ? html`${met ? html`<span class="met-k" title="Held the ${g.target_pct}% target">${raw(GRADE_ICONS.applied)}<span class="vh">Held</span></span>` : ""}${meter(r.correct, r.total, g.target_pct)}` : html`<span class="faint">didn't come up</span>`}</td>
 </tr>`;
 })}</tbody></table>` : ""}`;
-  return page(ctx, { title: g.title, heading: g.title, crumb: [["/profile", "Profile"], ["/profile/goals", "Goals"]], actions: ctx.signedIn && html`${g.status === "queued" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/activate" class="inline-form"><button class="btn">Make active</button></form>`}<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
+  return page(ctx, { title: g.title, heading: g.title, crumb: [["/plan", "Plan"]], actions: ctx.signedIn && html`${g.status === "queued" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/activate" class="inline-form"><button class="btn">Make active</button></form>`}<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
 }
 
 // New and edit goal: the same one-panel layout as /log. "For" shows the
@@ -130,10 +138,10 @@ ${errorBox(errors)}
     ${editing && html`<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label>`}</div>
   <span class="tiny faint">${editing ? "A queued goal turns active when the active goal for its hero or group is marked done." : "If its hero or group already has an active goal, a new goal joins the back of the line and moves up on its own. Tick this to take over now; the current goal goes to the front of the line."}</span>`)}
 </div>
-${formActions(editing ? "Save changes" : "Save goal", editing ? `/goals/${ctx.params.id}` : "/profile/goals")}
+${formActions(editing ? "Save changes" : "Save goal", editing ? `/goals/${ctx.params.id}` : "/plan")}
 ${faceTemplate(ref)}
 </form>`;
-  return page(ctx, { title, heading: title, crumb: [["/profile", "Profile"], ["/profile/goals", "Goals"]], body, status: errors?.length ? 400 : 200 });
+  return page(ctx, { title, heading: title, crumb: [["/plan", "Plan"]], body, status: errors?.length ? 400 : 200 });
 }
 
 export async function form(ctx) {
@@ -224,9 +232,9 @@ async function renderLibrary(ctx, { errors = [], status = 200 } = {}) {
       <span class="small muted">Correct: ${g.success_text}. A miss: ${g.failure_text}.</span></span></label>`;
     })}
   </section>`)}
-  <div class="row"><button class="btn accent big">Add to my goals</button><a class="btn" href="/profile/goals">Cancel</a></div>
+  <div class="row"><button class="btn accent big">Add to my goals</button><a class="btn" href="/plan">Cancel</a></div>
 </form>`;
-  return page(ctx, { title: "Starter goals", heading: "Starter goals", eyebrow: "Goals", crumb: [["/profile", "Profile"], ["/profile/goals", "Goals"]], body, status });
+  return page(ctx, { title: "Starter goals", heading: "Starter goals", eyebrow: "Goals", crumb: [["/plan", "Plan"]], body, status });
 }
 
 export const library = (ctx) => renderLibrary(ctx);
@@ -237,5 +245,5 @@ export async function addFromLibrary(ctx) {
   const goals = librarySections(ctx, ref).flatMap((s) => s.goals).filter((g) => want.has(g.key));
   if (!goals.length) return renderLibrary(ctx, { errors: ["Pick at least one goal."], status: 400 });
   await addStarterGoals(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, goals });
-  return redirect("/profile/goals");
+  return redirect("/plan");
 }

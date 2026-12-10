@@ -19,10 +19,9 @@ const NAV = [
 ];
 // Signed in, the bar reaches the pages used every day: the next game, the
 // games, the practice plan and progress. The profile itself is "My profile"
-// in the account menu. The Games and Progress tabs live under the own profile.
-function signedInNav(ctx) {
-  const mine = ctx.user?.username ? `/u/${ctx.user.username}` : "/profile";
-  return [["/", "Next up"], [mine, "Games", [], (p) => !p.endsWith("/progress") && !under(p, "/plan") && p.toLowerCase().startsWith(mine.toLowerCase())], ["/plan", "Plan", ["/goals", "/cues"]], [`${mine}/progress`, "Progress"], ["/methods", "Methods"]];
+// in the account menu, with Methods beside it.
+function signedInNav() {
+  return [["/", "Next up"], ["/games", "Games"], ["/plan", "Plan", ["/goals", "/cues"]], ["/progress", "Progress"]];
 }
 const BELL = '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8Z"/><path d="M8.2 16.5a2 2 0 0 0 3.6 0"/></svg>';
 const CARET = '<svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
@@ -53,7 +52,7 @@ export function page(ctx, { title, eyebrow, crumb, heading, headingInBody = fals
   const path = ctx.url.pathname;
   const owner = ctx.signedIn;
   // Coaches get their students page in the bar.
-  const base = owner ? signedInNav(ctx) : NAV;
+  const base = owner ? signedInNav() : NAV;
   const nav = ctx.user?.is_coach ? [...base, ["/coach", "Students"], ["/players", "Players", ["/u"]]] : base;
   const doc = html`<!doctype html>
 <html lang="en">
@@ -218,11 +217,8 @@ export const partTags = (ref, parts = []) => parts.map((id) => html` <span class
 function accountNav(ctx, path) {
   const m = me(ctx);
   const mine = ctx.user?.username ? `/u/${ctx.user.username}` : "/profile";
-  // Games and Progress have their own bar items, so the chip only lights on
-  // the rest of the profile (check-ins, coaching, followers).
-  const lower = path.toLowerCase();
-  const onProfile = under(lower, mine.toLowerCase()) && lower !== mine.toLowerCase() && !lower.endsWith("/progress");
-  const items = html`<a href="/notifications">Notifications</a><a href="/players">Find a player</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/users">Users</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
+  const onProfile = under(path.toLowerCase(), mine.toLowerCase());
+  const items = html`<a href="/notifications">Notifications</a><a href="/players">Find a player</a><a href="/methods">Methods</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/users">Users</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
   const unread = ctx.unread ?? 0;
   return html`<a class="notif-link${path === "/notifications" ? " on" : ""}" href="/notifications" aria-label="${unread > 0 ? `${unread} new notification${unread === 1 ? "" : "s"}` : "Notifications"}" title="Notifications">${raw(BELL)}${unread > 0 && html`<b>${unread}</b>`}</a><a class="btn solid qlog" href="/log">+ Quick log</a>
   <div class="me-chip${onProfile ? " on" : ""}${path === "/settings" ? " set" : ""}">

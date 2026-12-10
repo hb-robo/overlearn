@@ -39,8 +39,8 @@ function setup(extraEnv = {}) {
     const res = await worker.fetch(new Request(ORIGIN + path, { method, headers, body, redirect: "manual" }), env, exec);
     const set = res.headers.get("set-cookie");
     if (set) cookie = set.split(";")[0];
-    // Signed in, /profile/... forwards to /u/<you>/...; most tests want the page.
-    if (!raw && method === "GET" && path.startsWith("/profile") && res.status === 303 && res.headers.get("location").startsWith("/u/")) {
+    // Signed in, /profile/... forwards to where each page lives now; most tests want the page.
+    if (!raw && method === "GET" && path.startsWith("/profile") && res.status === 303 && /^\/(u\/|games|plan|progress)/.test(res.headers.get("location"))) {
       return req(res.headers.get("location"), { exec });
     }
     return { status: res.status, location: res.headers.get("location"), text: await res.text(), setCookie: set, headers: res.headers };
@@ -254,7 +254,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
     method: "POST",
     form: { ...base, [`g_${cueId}`]: "automatic", if_me: heroId("Wuyang"), if_map: "1", if_enemy: heroId("Kiriko"), then: "Hold sleep for her TP.", action: "finish" },
   });
-  assert.equal(r.location, `/profile?f=to_review&reviewed=${gameId}`);
+  assert.equal(r.location, `/games?f=to_review&reviewed=${gameId}`);
   const done = db.prepare("SELECT reviewed_at, replay_code FROM matches WHERE id = ?").get(gameId);
   assert.ok(done.reviewed_at);
   assert.equal(done.replay_code, "AB12CD");
@@ -277,7 +277,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   // The games list shows what the review found instead of a "reviewed"
   // tag: the grade icons of cues that came up, the lessons, and the goal
   // count against its target in its own column.
-  r = await req("/profile?f=reviewed");
+  r = await req("/games?f=reviewed");
   assert.match(r.text, /<th class="goals">Goal counts<\/th>/);
   assert.match(r.text, /<div class="cstrip" role="img" aria-label="Automatic: As Wuyang[^"]*"[^>]*><span class="cg-automatic"><svg class="gi"/);
   assert.match(r.text, /<span class="lesson-note">\+1 cue · 1 sharpened<\/span>/);
@@ -387,7 +387,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   db.prepare("UPDATE game_patches SET released_at = '2026-12-04T19:00:00Z', version = '2026-12-04', confirmed = 1 WHERE id = 'P9'").run();
   r = await req(`/games/${gameId}`);
   assert.match(r.text, /<span class="rp-warn bad" title="Wiped by Season 99 on 4 Dec( 2026)?\.">.*?Wiped 4 Dec( 2026)?<\/span>/);
-  r = await req("/profile/goals");
+  r = await req("/goals");
   assert.match(r.text, /7\/9/);
 
   r = await req(`/games/${gameId}/delete`, { method: "POST" });
@@ -603,7 +603,7 @@ test("imported games follow the same review rules", async () => {
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const map = db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
   db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
-  let r = await req("/profile?f=to_review");
+  let r = await req("/games?f=to_review");
   assert.match(r.text, /<div class="tag-stack"><span class="tag st" title="imported"><svg[^>]*>.*?<\/svg><span class="st-l">imported<\/span><span class="st-s" aria-hidden="true">imported<\/span><\/span><span class="tag st accent" title="to review"><svg[^>]*>.*?<\/svg><span class="st-l">to review<\/span><span class="st-s" aria-hidden="true">review<\/span><\/span><span class="tag st" title="A patch wiped this replay"><svg[^>]*>.*?<\/svg><span class="st-l">replay wiped<\/span><span class="st-s" aria-hidden="true">wiped<\/span><\/span><\/div>/, "seeded patches wiped its replay long ago");
   r = await req("/log");
   assert.match(r.text, /<b>Busan<\/b>[\s\S]*?· imported/, "incomplete imported games sit in the review queue too");
@@ -669,36 +669,42 @@ test("home and methods pages are public and cite their sources", async () => {
   for (const u of hrefs) assert.match(u, /^https:\/\//);
 });
 
-test("old list URLs land on the profile tabs, query kept", async () => {
-  const { req } = await signedIn();
-  assert.equal((await req("/games?f=to_review")).location, "/profile?f=to_review");
-  assert.equal((await req("/goals?archived=1")).location, "/profile/goals?archived=1");
-  assert.equal((await req("/cues")).location, "/profile/cues");
+test("old profile tab URLs forward to the pages that replaced them, query kept", async () => {
+  const { req, db } = await signedIn();
+  db.prepare("UPDATE users SET username = 'zero'").run();
+  assert.equal((await req("/profile?f=to_review", { raw: true })).location, "/games?f=to_review");
+  assert.equal((await req("/profile/goals?archived=1", { raw: true })).location, "/plan?archived=1");
+  assert.equal((await req("/profile/cues", { raw: true })).location, "/plan");
+  assert.equal((await req("/profile/progress?p=all", { raw: true })).location, "/progress?p=all");
+  assert.equal((await req("/profile", { raw: true })).location, "/u/zero");
+  assert.equal((await req("/profile/checkins", { raw: true })).location, "/u/zero/checkins");
   assert.equal((await req("/checkins")).location, "/profile/checkins");
+  // The profile has no tabs of its own for your own games, goals, cues or progress.
+  for (const [tab, to] of [["goals", "/plan"], ["cues", "/plan"], ["games", "/games"], ["progress", "/progress"]]) assert.equal((await req(`/u/zero/${tab}`, { raw: true })).location, to);
 });
 
-test("header: Home, Methods, Quick log and the account chip; tabs badge only what needs action", async () => {
+test("header: Next up, Games, Plan, Progress, Quick log and the account chip (Methods in its menu)", async () => {
   const { req, db } = await signedIn();
-  let r = await req("/profile");
-  assert.match(r.text, /<a href="\/"[^>]*>Next up<\/a><a href="\/profile" class="on" aria-current="page">Games<\/a><a href="\/plan"[^>]*>Plan<\/a><a href="\/profile\/progress"[^>]*>Progress<\/a><a href="\/methods"[^>]*>Methods<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
+  let r = await req("/games");
+  assert.match(r.text, /<a href="\/"[^>]*>Next up<\/a><a href="\/games" class="on" aria-current="page">Games<\/a><a href="\/plan"[^>]*>Plan<\/a><a href="\/progress"[^>]*>Progress<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
   assert.doesNotMatch(r.text, />Profile<\/a>\s*<a class="btn solid qlog"/, "no Profile tab when signed in");
   // No BattleTag yet: the chip falls back to the @handle and its initial.
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
-  assert.match(r.text, /<details class="gear">[\s\S]*<b>zero<\/b><span>@zero<\/span>[\s\S]*href="\/profile">My profile[\s\S]*href="\/settings">Settings[\s\S]*action="\/logout"/);
+  assert.match(r.text, /<details class="gear">[\s\S]*<b>zero<\/b><span>@zero<\/span>[\s\S]*href="\/profile">My profile[\s\S]*href="\/methods">Methods[\s\S]*href="\/settings">Settings[\s\S]*action="\/logout"/);
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown, profile_json, fetched_at) VALUES ('01JACC00000000000000000000', '01JZERO0000000000000000000', ?, 'ROBO#11428', 1, ?, '2026-12-06T00:00:00Z')").run(gid, JSON.stringify({ avatar: "https://cdn.example/a.png" }));
   r = await req("/methods");
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><img src="\/media\/accounts\/01JACC00000000000000000000\/avatar\?v=[^"]+" alt=""><\/span><span class="me-name">ROBO<\/span>/);
   assert.match(r.text, /<b>ROBO#11428<\/b><span>@zero<\/span>/);
-  r = await req("/profile");
-  assert.doesNotMatch(r.text, /class="badge"/, "nothing to review yet");
-  assert.match(r.text, /0 games · newest first/);
+  r = await req("/games");
+  assert.match(r.text, /<h1>Games<\/h1>/, "a plain Games page: no banner, no tab strip");
+  assert.doesNotMatch(r.text, /class="ident"|class="ptabs"|class="badge"/);
+  assert.doesNotMatch(r.text, /<nav class="topnav">[^]*?href="\/methods"[^]*?<a class="notif-link/, "Methods is in the account menu, not the bar");
   await req("/log", { method: "POST", form: logForm({ played_at: "" }) });
-  r = await req("/profile/goals");
-  assert.match(r.text, /Games<span class="badge"[^>]*>1<\/span><span class="vh"> \(1 game to review or owing cue grades\)/);
-  assert.match(r.text, /<a href="\/profile\/goals" class="on"/);
+  r = await req("/goals");
+  assert.match(r.text, /<a href="\/plan" class="on"/, "the full goal list sits under Plan");
   r = await req(`/games/${(await req("/profile")).text.match(/href="\/games\/([0-9A-Z]{26})"/)[1]}`);
-  assert.match(r.text, /<nav class="crumb" aria-label="Back to"><a href="\/profile">Profile<\/a> \/ <a href="\/profile">Games<\/a><\/nav>/);
+  assert.match(r.text, /<nav class="crumb" aria-label="Back to"><a href="\/games">Games<\/a><\/nav>/);
 });
 
 test("settings: username, banner goal and Twitch are checked; tracking saves both toggles", async () => {
@@ -813,11 +819,11 @@ test("games and cues tables: heroes one per line, no Review link; If and Then co
   const grade = (id, g) => db.prepare("INSERT INTO cue_grades (id, cue_id, match_id, grade, graded_at) VALUES (?, ?, ?, ?, '2026-12-04T00:00:00Z')").run(id, cueId, gameId, g);
   grade("G1", "late");
   db.prepare("UPDATE cues SET if_text = 'Orisa has javelin up' WHERE id = ?").run(cueId);
-  r = await req("/profile/cues");
+  r = await req("/cues");
   assert.match(r.text, /<th>If<\/th><th>Then<\/th><th>Status<\/th><th>Automatic days<\/th><th[^>]*>Grades<\/th><th class="r">Seen<\/th>/);
   assert.match(r.text, /<a class="stretch" href="\/cues\/[0-9A-Z]{26}"><span class="if-icons"><span class="if-pic" title="Wuyang"><span class="portrait sm" data-i="W" aria-hidden="true"><img src="\/media\/heroes\/wuyang"[^>]*><\/span><span class="vh">Wuyang<\/span><\/span><span class="if-w">vs\.<\/span><span class="if-pic" title="Orisa">.*?<\/span><\/span><\/a><span class="if-extra">Orisa has javelin up<\/span><\/td>\s*<td class="then">Wait it out<\/td>/, "If is pictures: hero vs. hero; hand-typed if text shows under it");
   db.prepare("UPDATE cues SET if_text = 'Vs Orisa' WHERE id = ?").run(cueId);
-  r = await req("/profile/cues");
+  r = await req("/cues");
   assert.doesNotMatch(r.text, /class="if-extra"/, "the old tracker's imported 'Vs Orisa' isn't repeated under the pictures");
   db.prepare("UPDATE cues SET if_text = 'Orisa has javelin up' WHERE id = ?").run(cueId);
   assert.match(r.text, /<div class="gbar ic" role="img" aria-label="Late 1"/);
@@ -864,10 +870,10 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   db.prepare("UPDATE cues SET if_text = 'Winston jumps the backline' WHERE id = ?").run(id);
   // Guided cleanup: the Cues tab points at it, Needs review links to its
   // edit form, which opens with the situation moved into the Then.
-  r = await req("/profile/cues");
+  r = await req("/cues");
   assert.match(r.text, /1 cue still has If text typed before the pickers/);
   assert.match(r.text, />Needs review<span class="tab-dot bad"/);
-  r = await req("/profile/cues?review=1");
+  r = await req("/cues?review=1");
   assert.match(r.text, new RegExp(`href="/cues/${id}/edit">`));
   assert.match(r.text, /tag late[^>]*>older If/);
   assert.match((await req(`/cues/${id}`)).text, /Move it into the Then/);
@@ -877,7 +883,7 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   assert.match(r.text, /<textarea class="field" id="c-then" name="then_text"[^>]*>when Winston jumps the backline, hold sleep<\/textarea>/);
   await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, then_text: "when Winston jumps the backline, hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), was_if: "Winston jumps the backline" } });
   assert.deepEqual({ ...db.prepare("SELECT if_text, then_text FROM cues WHERE id = ?").get(id) }, { if_text: "As Ana, vs. Winston", then_text: "when Winston jumps the backline, hold sleep" });
-  assert.doesNotMatch((await req("/profile/cues")).text, /typed before the pickers/);
+  assert.doesNotMatch((await req("/cues")).text, /typed before the pickers/);
   r = await setup().req("/");
   const ifLine = r.text.match(/<div class="cue-demo"><span class="k">If<\/span>(.*?)<\/div>/)[1].replace(/<[^>]+>/g, "");
   assert.equal(ifLine, "As Ana, with Genji", "home mock uses a picker-built If");
@@ -1098,7 +1104,7 @@ test("a coming wipe shows over the review queue and on games to review", async (
   assert.match(r.text, /<div class="notice due" role="status">Season 6 \(expected\) wipes replays [^<]+\. 1 game to review is still watchable until then\.<\/div>/);
   assert.match(r.text, /replay wiped/);
   assert.doesNotMatch(r.text, /review by /, "queue rows tag only wiped replays; the notice gives the date once");
-  r = await req("/profile?f=to_review");
+  r = await req("/games?f=to_review");
   assert.match(r.text, /1 game to review is still watchable/);
   assert.match(r.text, /<span class="tag st late" title="[^"]+"><svg[^>]*>.*?<\/svg><span class="st-l">review by \d+ \w+<\/span><span class="st-s" aria-hidden="true">by \d+ \w+<\/span>/, "the games list tags each live game");
   r = await req(`/games/${fresh}/review`);
@@ -1629,7 +1635,7 @@ test("the signed-out home's goal example is the Next up panel, item for item", a
   for (const part of ['class="gp-h"', 'class="gp-goals"', 'class="gp-foot"', "Before you queue", "Current goal on any hero"]) {
     assert.ok(home.text.includes(part) && live.text.includes(part), `${part} on both`);
   }
-  const table = (await req("/profile/goals")).text;
+  const table = (await req("/goals")).text;
   assert.match(table, /class="goals-table pace-table overview"/);
   assert.match(table, /portrait any-sq sm[^]*?Any hero/, "the table names and pictures the scope the same way");
 });
@@ -1818,8 +1824,8 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JOTHER000000000000000000'").get().n, 4);
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM cues WHERE user_id = '01JOTHER000000000000000000'").get().n, 1);
   // The student sees where they came from, everywhere.
-  assert.match((await other("/profile/goals")).text, /From coach @zero/);
-  assert.match((await other("/profile/cues")).text, /From coach @zero/);
+  assert.match((await other("/plan")).text, /From coach @zero/);
+  assert.match((await other("/plan")).text, /From coach @zero/);
   // One notice for the whole assign (2 goals + 1 cue), none for the all-skipped repeat.
   const notes = s.db.prepare("SELECT * FROM notifications WHERE user_id = '01JOTHER000000000000000000'").all();
   assert.equal(notes.length, 1);
@@ -2008,18 +2014,17 @@ test("Quick Play reviews are optional: never counted as owing a review, still re
   clearPatches(db);
   const qp = (await req("/log", { method: "POST", form: logForm({ queue: "quickplay", played_at: "2026-12-03T20:15" }) })).location.split("saved=")[1];
   const comp = (await req("/log", { method: "POST", form: logForm({ played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1];
-  const list = (await req("/profile?f=to_review")).text;
+  const list = (await req("/games?f=to_review")).text;
   assert.match(list, new RegExp(`/games/${comp}`));
   assert.doesNotMatch(list, new RegExp(`/games/${qp}`), "Quick Play isn't in To review");
-  assert.match(list, /1 game to review or owing cue grades/);
-  const all = (await req("/profile?f=all")).text;
+  const all = (await req("/games?f=all")).text;
   assert.match(all, /review optional/);
   const nextUp = (await req("/")).text;
   assert.match(nextUp, new RegExp(`/games/${comp}/review`));
   assert.doesNotMatch(nextUp, new RegExp(`/games/${qp}/review`), "not in the review queue");
   assert.equal((await req(`/games/${qp}/review`)).status, 200, "still reviewable");
   db.prepare("UPDATE matches SET reviewed_at = '2026-12-04T03:00:00Z' WHERE id = ?").run(qp);
-  assert.match((await req("/profile?f=reviewed")).text, new RegExp(`/games/${qp}`));
+  assert.match((await req("/games?f=reviewed")).text, new RegExp(`/games/${qp}`));
 });
 
 test("Optional review leaves out Quick Play games whose replay has been wiped", async () => {
@@ -2028,12 +2033,12 @@ test("Optional review leaves out Quick Play games whose replay has been wiped", 
   const old = (await req("/log", { method: "POST", form: logForm({ queue: "quickplay", played_at: "2026-12-03T20:15" }) })).location.split("saved=")[1];
   const fresh = (await req("/log", { method: "POST", form: logForm({ queue: "quickplay", played_at: "2026-12-06T20:15" }) })).location.split("saved=")[1];
   const game = db.prepare("SELECT game_id FROM matches WHERE id = ?").get(old).game_id;
-  assert.match((await req("/profile?f=optional")).text, new RegExp(`/games/${old}`), "before a wipe both are listed");
+  assert.match((await req("/games?f=optional")).text, new RegExp(`/games/${old}`), "before a wipe both are listed");
   db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, wipes_replays, confirmed) VALUES ('PW', ?, '2026-12-05T05:00:00Z', 'x', 1, 1)").run(game);
-  const list = (await req("/profile?f=optional")).text;
+  const list = (await req("/games?f=optional")).text;
   assert.doesNotMatch(list, new RegExp(`/games/${old}`), "the wiped game can't be reviewed any more");
   assert.match(list, new RegExp(`/games/${fresh}`));
-  const all = (await req("/profile?f=all")).text;
+  const all = (await req("/games?f=all")).text;
   const rowOf = (id) => all.split(`/games/${id}`)[1].split("</tr>")[0];
   assert.doesNotMatch(rowOf(old), /optional/, "no Optional tag once the replay is gone");
   assert.match(rowOf(fresh), /optional/);
@@ -2190,15 +2195,15 @@ test("Goals tab: hero filter, hide completed, soonest-to-complete first, done la
   const done = await mk("Finished goal", heroId("Ana"));
   db.prepare("UPDATE goals SET status = 'done', done_at = '2026-01-01T00:00:00Z' WHERE id = ?").run(done);
   const at = (t) => t.indexOf("Finished goal");
-  let t = (await req("/profile/goals")).text;
+  let t = (await req("/goals")).text;
   assert.ok(t.indexOf("Any goal") < at(t) && t.indexOf("Ana goal") < at(t), "done goals last");
-  t = (await req("/profile/goals?hc=1")).text;
+  t = (await req("/goals?hc=1")).text;
   assert.doesNotMatch(t, /Finished goal/, "hide completed");
   assert.match(t, /Any goal/);
-  t = (await req(`/profile/goals?h=${heroId("Mercy")}`)).text;
+  t = (await req(`/goals?h=${heroId("Mercy")}`)).text;
   assert.match(t, /Any goal/, "an any-hero goal fits every filter");
   assert.doesNotMatch(t, /Ana goal/, "a goal on another hero is filtered out");
-  t = (await req(`/profile/goals?h=${heroId("Ana")}`)).text;
+  t = (await req(`/goals?h=${heroId("Ana")}`)).text;
   assert.match(t, /Ana goal/);
 });
 
@@ -2224,39 +2229,39 @@ test("Cues tab filters: collapsed until used, by slot, map, wording and owed gra
   const mk = async (then_text, me, enemy) => req("/cues/new", { method: "POST", form: { then_text, me_ref: me, enemy_ref: enemy, map_id: "", ally_ref: "", part_id: "", state: "learning" } });
   await mk("hold sleep for the dive", heroId("Ana"), heroId("Winston"));
   await mk("shield the flank", heroId("Mercy"), heroId("Genji"));
-  let t = (await req("/profile/cues")).text;
+  let t = (await req("/cues")).text;
   assert.match(t, /id="cf-toggle" class="vh">/, "closed with no filter");
   assert.match(t, /hold sleep/); assert.match(t, /shield the flank/);
-  t = (await req(`/profile/cues?me=${heroId("Ana")}`)).text;
+  t = (await req(`/cues?me=${heroId("Ana")}`)).text;
   assert.match(t, /id="cf-toggle" class="vh" checked>/, "open once a filter is on");
   assert.match(t, /hold sleep/); assert.doesNotMatch(t, /shield the flank/);
-  t = (await req(`/profile/cues?vs=${heroId("Genji")}`)).text;
+  t = (await req(`/cues?vs=${heroId("Genji")}`)).text;
   assert.match(t, /shield the flank/); assert.doesNotMatch(t, /hold sleep/);
-  t = (await req("/profile/cues?q=FLANK")).text;
+  t = (await req("/cues?q=FLANK")).text;
   assert.match(t, /shield the flank/); assert.doesNotMatch(t, /hold sleep/);
-  t = (await req("/profile/cues?owes=1")).text;
+  t = (await req("/cues?owes=1")).text;
   assert.match(t, /No cues match these filters/);
-  t = (await req("/profile/cues?me=nonsense")).text;
+  t = (await req("/cues?me=nonsense")).text;
   assert.match(t, /hold sleep/, "unknown values are ignored");
 });
 
 test("Cues tab: Suggested and Needs review tabs show only when something is in them", async () => {
   const { req, db } = await signedIn();
   await req("/cues/new", { method: "POST", form: { then_text: "hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
-  let t = (await req("/profile/cues")).text;
+  let t = (await req("/cues")).text;
   assert.doesNotMatch(t, />Suggested/); assert.doesNotMatch(t, />Needs review/);
   const id = db.prepare("SELECT id FROM cues").get().id;
   // Hero-only cues come from imports; the form refuses them.
   db.prepare("UPDATE cues SET state = 'suggested' WHERE id = ?").run(id);
-  t = (await req("/profile/cues")).text;
+  t = (await req("/cues")).text;
   assert.match(t, />Suggested<span class="tab-dot good"[^>]*>1</);
   db.prepare("UPDATE cues SET state = 'learning', enemy_ref = NULL WHERE id = ?").run(id);
-  t = (await req("/profile/cues")).text;
+  t = (await req("/cues")).text;
   assert.match(t, />Needs review<span class="tab-dot bad"[^>]*>1</); assert.match(t, /tag late[^>]*>needs review/);
-  t = (await req("/profile/cues?review=1")).text;
+  t = (await req("/cues?review=1")).text;
   assert.match(t, /hold sleep/);
   db.prepare("UPDATE cues SET enemy_ref = ? WHERE id = ?").run(heroId("Winston"), id);
-  t = (await req("/profile/cues?review=1")).text;
+  t = (await req("/cues?review=1")).text;
   assert.doesNotMatch(t, /hold sleep/);
 });
 
@@ -2290,18 +2295,25 @@ test("other players' profiles: public by default, opt out, search, coach link, n
   await req("/goals/new", { method: "POST", form: { title: "Ana secret-ish goal", scope: "", target_pct: "80", status: "active" } });
   await signIn("01JZERO0000000000000000000");
 
-  const goals = await req("/u/anaplays/goals");
-  assert.equal(goals.status, 200);
-  assert.match(goals.text, /Ana secret-ish goal/);
-  assert.match(goals.text, /@anaplays/);
-  assert.doesNotMatch(goals.text, /\+ New goal|href="\/goals\/[0-9A-Z]{26}|href="\/profile\/(goals|cues|progress)|href="\/profile\?f=/);
-  assert.match((await req("/u/AnaPlays")).text, /href="\/u\/anaplays\/goals"/, "tabs stay on her profile, any letter case");
+  // One page, no tabs: banner, Follow, what she's practicing now, recent games.
+  const page = await req("/u/anaplays");
+  assert.equal(page.status, 200);
+  assert.match(page.text, /Ana secret-ish goal/);
+  assert.match(page.text, /@anaplays/);
+  assert.match(page.text, /Practicing now/);
+  assert.doesNotMatch(page.text, /class="ptabs"|\+ New goal|href="\/goals\/[0-9A-Z]{26}|href="\/profile\/(goals|cues|progress)|href="\/profile\?f=/);
+  assert.match(page.text, /href="\/u\/anaplays\/games"/, "full games and progress stay one link away, on her profile");
+  assert.match((await req("/u/AnaPlays")).text, /href="\/u\/anaplays\/progress"/, "links stay on her profile, any letter case");
+  assert.equal((await req("/u/anaplays/goals", { raw: true })).location, "/u/anaplays", "her old goals and cues tabs forward to her page");
+  assert.equal((await req("/u/anaplays/cues", { raw: true })).location, "/u/anaplays");
+  assert.equal((await req("/u/anaplays/games")).status, 200);
+  assert.equal((await req("/u/anaplays/progress")).status, 200);
   const own = await req("/u/zero");
   assert.equal(own.status, 200, "your own is the full profile, at /u/<you>");
   assert.match(own.text, /href="\/u\/zero\/followers"[^>]*>0 followers/, "your own page links your followers");
   assert.match(own.text, /href="\/u\/zero\/following"/);
   assert.doesNotMatch(own.text, /Follow<\/button>/, "no Follow button on yourself");
-  assert.equal((await req("/profile/goals?archived=1", { raw: true })).location, "/u/zero/goals?archived=1", "/profile forwards, keeping the query");
+  assert.equal((await req("/profile/goals?archived=1", { raw: true })).location, "/plan?archived=1", "/profile forwards, keeping the query");
   assert.equal((await req("/u/anaplays/checkins")).status, 404);
 
   const found = await req("/players?q=ana");
@@ -2317,7 +2329,7 @@ test("other players' profiles: public by default, opt out, search, coach link, n
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   db.prepare("INSERT INTO coach_profiles (id, user_id) VALUES ('c1', '01JZERO0000000000000000000')").run();
   db.prepare("INSERT INTO coach_students (id, coach_id, student_id, game_id, status, started_at) VALUES ('l1', '01JZERO0000000000000000000', '01JANA00000000000000000000', ?, 'active', '2026-12-01T00:00:00Z')").run(game);
-  assert.equal((await req("/u/anaplays/goals")).status, 200, "a linked coach can open a private profile");
+  assert.equal((await req("/u/anaplays")).status, 200, "a linked coach can open a private profile");
   assert.match((await req("/coach")).text, /href="\/u\/anaplays"/);
 });
 
@@ -2337,7 +2349,7 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   // The student already has one of them by hand, active on any hero.
   await s.req("/goals/new", { method: "POST", form: { title: "Mine", scope: "", target_pct: "80", status: "active" } });
   r = await s.req("/goals/library", { method: "POST", form: [["g", "all:0"], ["g", "Support:0"], ["g", "Support:1"]] });
-  assert.equal(r.location, "/profile/goals");
+  assert.equal(r.location, "/plan");
   const rows = s.db.prepare("SELECT title, scope_kind, status, origin FROM goals ORDER BY created_at, queue_pos").all();
   assert.equal(rows.length, 4);
   const by = Object.fromEntries(rows.map((x) => [x.title, x]));
@@ -2351,7 +2363,7 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM goals").get().n, 4);
   assert.match((await s.req("/goals/library")).text, /on your list/);
   // The tag shows in the Goals tab and on the goal page, not on the hand-made one.
-  r = await s.req("/profile/goals");
+  r = await s.req("/goals");
   assert.equal((r.text.match(/class="tag origin"/g) ?? []).length, 3);
   const id = s.db.prepare("SELECT id FROM goals WHERE origin = 'starter' LIMIT 1").get().id;
   assert.match((await s.req(`/goals/${id}`)).text, /Starter pack/);
@@ -2364,7 +2376,7 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   const cid = s.db.prepare("SELECT id FROM cues LIMIT 1").get().id;
   s.db.prepare("UPDATE cues SET origin = 'coach', author_id = '01JCOACH0000000000000000000' WHERE id = ?").run(cid);
   assert.match((await s.req(`/cues/${cid}`)).text, /From coach @tale/);
-  assert.match((await s.req("/profile/cues")).text, /From coach @tale/);
+  assert.match((await s.req("/cues")).text, /From coach @tale/);
 });
 
 test("New players feed on Next up: newest first, finished setup and public only, never yourself", async () => {
@@ -2524,7 +2536,7 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   await mk("Say the ult out loud", "");
   let r = await req(`/plan?h=${heroId("Kiriko")}`);
   assert.equal(r.status, 200);
-  assert.match((await req("/profile/goals")).text, /href="\/plan"/, "the Goals tab links to the plan outside /profile, which is rewritten to /u/<you>");
+  assert.match((await req("/goals")).text, /href="\/plan"/, "the Goals tab links to the plan outside /profile, which is rewritten to /u/<you>");
   assert.match(r.text, /Active now/);
   assert.match(r.text, /Rush with the tank[^]*Up next[^]*Suzu the dive[^]*Swift Step first/);
   assert.match(r.text, /Say the ult out loud/, "Any hero goals apply to every hero");
@@ -2596,4 +2608,21 @@ test("Practice plan for a student: the coach edits it, the student can't move co
   assert.equal(s.db.prepare("SELECT status FROM goals WHERE id = '01JGOAL0000000000000000001'").get().status, "active");
   r = await other("/plan?h=all");
   assert.match(r.text, /from your coach/);
+});
+
+test("signed-in nav never links to a profile tab; the profile is identity plus what you're practicing now", async () => {
+  const { req, db } = await signedIn();
+  db.prepare("UPDATE users SET username = 'zero'").run();
+  await req("/goals/new", { method: "POST", form: { title: "Count the first fight", scope: "", target_pct: "80", status: "active" } });
+  const r = await req("/u/zero");
+  const bar = r.text.match(/<nav class="topnav">([\s\S]*?)<a class="notif-link/)[1];
+  assert.deepEqual([...bar.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ["/", "/games", "/plan", "/progress"]);
+  assert.match(r.text, /Practicing now/);
+  assert.match(r.text, /Count the first fight/);
+  assert.doesNotMatch(r.text, /class="ptabs"|href="\/u\/zero\/(goals|cues|games|progress)"/, "no own-profile tabs");
+  assert.match(r.text, /href="\/games">All games/);
+  for (const path of ["/games", "/progress", "/plan", "/goals", "/cues"]) {
+    const t = (await req(path)).text;
+    assert.doesNotMatch(t, /<nav class="topnav">[^]*?href="\/(?:profile|u\/)[^"]*"[^>]*>(?:Games|Progress|Goals|Cues)<[^]*?notif-link/, `${path}: bar has no profile tab`);
+  }
 });
