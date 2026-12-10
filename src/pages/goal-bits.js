@@ -56,7 +56,8 @@ const list = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice
 // to add one. No recent heroes: every active goal, in the order given.
 //
 // demo: a static copy (home page, first run): no links.
-export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emptyHref = "/goals/new" } = {}) {
+// extra: markup between the goals and the footer line (Next up's reminder).
+export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emptyHref = "/goals/new", extra = "" } = {}) {
   const heroes = demo ? [] : recentHeroes;
   const head = html`<div class="gp-h"><h2 class="eyebrow" id="pq-h">Before you queue</h2>${heroes.length ? html`<span class="small faint">your last ${heroes.length === 1 ? "hero" : `${heroes.length} heroes`} played</span>` : ""}</div>`;
   const foot = html`<div class="gp-foot"><p class="small muted">Your cues stay out of sight here. The game brings them up, and you grade them in the replay.</p></div>`;
@@ -98,6 +99,7 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
     ${waiting.length ? html`<div class="pq-wait"><span class="tiny faint">Waiting behind it. These count once it's done, so keep to one thing per game.</span><ul>${waiting.map((g) => html`<li>${goalScopeCell(ref, g)}<span class="pq-wt">${g.title}</span></li>`)}</ul></div>` : ""}
     ${gaps.length ? html`<p class="small muted pq-gapline">No goal of ${gaps.length === 1 ? "its" : "their"} own yet: ${gaps.map((h, i) => html`${i ? (i === gaps.length - 1 ? " and " : ", ") : ""}<a href="/goals/new?scope=${h}">${ref.name(h)}</a>`)}.</p>` : ""}
   </div>
+  ${extra}
   ${foot}
 </section>`;
 }

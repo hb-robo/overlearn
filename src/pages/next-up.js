@@ -6,6 +6,7 @@ import { preQueue } from "../data/goals.js";
 import { homeBanner } from "./private-bits.js";
 import { page } from "./layout.js";
 import { goalPanel } from "./goal-bits.js";
+import { reminderRow } from "./reminder-bits.js";
 import { followingFeed, newPlayersFeed } from "./players.js";
 import { queueFor, reviewList } from "./review-queue.js";
 
@@ -14,7 +15,7 @@ export async function nextUp(ctx) {
   const [prequeue, queue, feed] = await Promise.all([preQueue(ctx.db, ctx.user.id, ctx.game.id), queueFor(ctx, ref), Promise.all([followingFeed(ctx), newPlayersFeed(ctx)])]);
   const body = html`${homeBanner(ctx.me)}<p class="notice ok ld-note" role="status" data-ld-note hidden></p><div class="cols next-up">
   <div class="main">
-    ${goalPanel(ref, prequeue)}
+    ${goalPanel(ref, prequeue, { extra: prequeue.goals.length ? reminderRow() : "" })}
     <p class="small muted">Change what comes next in your <a href="/plan">practice plan</a>, or add from the <a href="/goals/library">starter goals</a>.</p>
     <div class="nu-after">
       <div><b>After the game</b><span class="small muted">Log the map and heroes now. Goal counts and cues wait for the replay.</span></div>
