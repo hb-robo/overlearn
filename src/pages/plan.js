@@ -86,6 +86,7 @@ function render(ctx, sub, { scope, p }) {
   // A player can't move a coach's goals, or put their own above one.
   const canMove = (l) => sub.coach || !l.goal.assigned_by;
   const upOk = (l, i) => i > 0 && (sub.coach || (canMove(l) && !p.line[i - 1].goal.assigned_by));
+  const focusId = (p.counted ?? p.active[0]?.goal)?.id;
   const body = html`
 ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their own goals stay theirs to reorder; yours stay ahead of them.</p>`}
 <div class="pp-top">${selector}${tabs}</div>
@@ -95,7 +96,7 @@ ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their 
   <p class="lead">Each game has one focus: the widest active goal that fits the hero, Any hero first, then its group, then the hero. Narrower goals wait behind it and take over when it is done. Goals of the same scope queue behind each other.</p>
   ${p.counted && html`<p class="pp-note">Focus for the next ${scopeName} game: <strong>${p.counted.title}</strong>. Other active goals wait behind it and count once it's done.</p>`}
   <div class="pp-sub">Active now <span>widest first; only the focus counts</span></div>
-  <div>${p.active.length ? p.active.map((it) => planActiveRow(ref, it, { tz: ctx.user.tz, rule: RULE, focus: it.goal.id === (p.counted ?? p.active[0]?.goal)?.id })) : html`<p class="faint">No active goal${scope ? ` for ${scopeName}` : ""}. <a href="/goals/new${scope ? `?scope=${scope}` : ""}">Add one</a>.</p>`}</div>
+  <div class="pa-list">${p.active.length ? [...p.active].sort((a, b) => (b.goal.id === focusId) - (a.goal.id === focusId)).map((it) => planActiveRow(ref, it, { tz: ctx.user.tz, rule: RULE, focus: it.goal.id === focusId })) : html`<p class="faint">No active goal${scope ? ` for ${scopeName}` : ""}. <a href="/goals/new${scope ? `?scope=${scope}` : ""}">Add one</a>.</p>`}</div>
   ${p.line.length ? html`<div class="pp-sub">Up next <span>moves up when the goal ahead of it, in the same scope, is done</span></div>
   <div>${p.line.map((l, i) => {
     const g = l.goal;
@@ -103,7 +104,7 @@ ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their 
     const canActivate = sub.coach || !l.front?.assigned_by;
     const controls = html`${canActivate && l.first && post(`${sub.base}/activate`, { g: g.id, h: hq(scope) }, "Make active")}
       ${canMove(l) || sub.coach ? html`<span class="mv">${arrow(sub, scope, g.id, "up", i > 0 && upOk(l, i))}${arrow(sub, scope, g.id, "down", i < p.line.length - 1 && canMove(l))}</span>` : html`<span class="tiny faint">from your coach</span>`}`;
-    return planQueueRow(ref, g, { state: l.first ? `Next on ${g.scope_kind === "all" ? "Any hero" : ref.name(g.scope_ref)}` : "Queued", why, controls });
+    return planQueueRow(ref, g, { item: l.item, tz: ctx.user.tz, rule: RULE, state: l.first ? `Next on ${g.scope_kind === "all" ? "Any hero" : ref.name(g.scope_ref)}` : "Queued", why, controls });
   })}</div>` : ""}
   <p class="small muted">Done goals leave this list and come back as spot checks in reviews. A spot check below target puts the goal back at the front of its line.</p>
 </section>

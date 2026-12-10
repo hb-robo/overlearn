@@ -155,8 +155,24 @@ function whereItStands(g, p, rule, tz) {
 // tab's bars, mini-plot and projection; a queued one says what it waits
 // behind. controls: markup for the right-hand end (move arrows, Make active).
 export function planActiveRow(ref, { goal: g, rows, pace }, { tz, rule, controls = "", focus = false }) {
+  // The focus goal is the one this game counts toward: a larger panel with
+  // a big title, bars and plot. Goals waiting behind it are compact rows.
+  if (focus) {
+    return html`<div class="pa-focus">
+  <div class="pa-top">
+    <div class="sc">${goalScopeCell(ref, g)}<span class="tag accent">Focus</span></div>
+    <div class="ti"><a href="/goals/${g.id}">${g.title}</a><div class="meta">${originTag(g)}</div></div>
+    ${controls && html`<div class="rt">${controls}</div>`}
+  </div>
+  <div class="pa-body">
+    <div class="pgm">${progressBars(rows, g, rule)}</div>
+    <div class="pgc">${paceChart(rows, pace, tz)}</div>
+    <div class="pgn">${whereItStands(g, pace, rule, tz)}</div>
+  </div>
+</div>`;
+  }
   return html`<div class="pg pa">
-  <div class="sc">${goalScopeCell(ref, g)}${focus ? html`<span class="tag accent">Focus</span>` : html`<span class="tag">Waiting</span>`}</div>
+  <div class="sc">${goalScopeCell(ref, g)}<span class="tag">Waiting</span></div>
   <div class="ti"><a href="/goals/${g.id}">${g.title}</a><div class="meta">${originTag(g)}</div></div>
   <div class="pgm">${progressBars(rows, g, rule)}</div>
   <div class="pgc">${paceChart(rows, pace, tz)}</div>
@@ -164,10 +180,14 @@ export function planActiveRow(ref, { goal: g, rows, pace }, { tz, rule, controls
   ${controls && html`<div class="rt">${controls}</div>`}
 </div>`;
 }
-export function planQueueRow(ref, g, { state, why, controls = "" }) {
-  return html`<div class="pg">
+// A queued goal keeps its bars and plot when it has counts (one that was
+// active before, or came back from a spot check).
+export function planQueueRow(ref, g, { state, why, controls = "", item = null, tz, rule }) {
+  const counted = item?.rows.length;
+  return html`<div class="pg${counted ? " pq" : ""}">
   <div class="sc">${goalScopeCell(ref, g)}<span class="tag">${state}</span></div>
   <div class="ti"><a href="/goals/${g.id}">${g.title}</a><div class="meta">${originTag(g)}</div>${why && html`<div class="tiny faint">${why}</div>`}</div>
+  ${counted ? html`<div class="pgm">${progressBars(item.rows, g, rule)}</div><div class="pgc">${paceChart(item.rows, item.pace, tz)}</div>` : ""}
   <div class="rt">${controls}</div>
 </div>`;
 }

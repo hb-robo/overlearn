@@ -3,7 +3,7 @@
 // change goals are in goals.js.
 import { goalCounts, goalOverlaps, listGoals } from "./goals.js";
 import { nowIso } from "../lib/time.js";
-import { listCues } from "./cues.js";
+import { listCues, sortByProgress } from "./cues.js";
 import { goalProgress } from "./progress.js";
 import { pickGoal } from "./matches.js";
 import { refsOverlap } from "./ref.js";
@@ -83,14 +83,15 @@ export async function loadPlan(db, { userId, gameId, ref, scope, tz, cp = 1, bp 
     const ahead = seen.get(key(g)) ?? 0;
     seen.set(key(g), ahead + 1);
     const front = active.find((it) => key(it.goal) === key(g));
-    return { goal: g, first: ahead === 0, behind: ahead + (front ? 1 : 0), front: front?.goal ?? null };
+    return { goal: g, item: items.find((it) => it.goal.id === g.id), first: ahead === 0, behind: ahead + (front ? 1 : 0), front: front?.goal ?? null };
   });
   // The goal the next game on this hero counts toward.
   const counted = scope ? pickGoal(goals.filter((g) => g.status === "active"), ref, scope, null) : null;
 
   const mine = (c) => (scope ? !c.me_ref || refsOverlap(ref, scope, c.me_ref) : !c.me_ref);
   const scoped = cues.filter(mine);
-  const live = scoped.filter((c) => c.state !== "suggested");
+  // Live cues in the Cues tab's order: closest to learned first.
+  const live = sortByProgress(scoped.filter((c) => c.state !== "suggested"));
   const backlog = scoped.filter((c) => c.state === "suggested");
   const page = (list, n) => {
     const pages = Math.max(1, Math.ceil(list.length / PLAN_PAGE));

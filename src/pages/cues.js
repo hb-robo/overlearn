@@ -2,7 +2,9 @@ import { originTag } from "./origin-bits.js";
 import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime } from "../lib/time.js";
-import { cueHistory, getCue, listCues, saveCue, STATES } from "../data/cues.js";
+import { cueHistory, getCue, listCues, saveCue, sortByProgress, STATES } from "../data/cues.js";
+
+export { sortByProgress };
 import { LEARNED_STREAK } from "../data/schedule.js";
 import { owedAfterWidening } from "../data/matches.js";
 import { refsOverlap } from "../data/ref.js";
@@ -23,17 +25,6 @@ export const cuesTable = (cues) => html`<table class="cues">
   <td>${gradeBar(c, { icons: true, count: false })}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
   <td class="r num muted">${["missed", "late", "applied", "automatic"].reduce((n, k) => n + (c[k] ?? 0), 0) || ""}</td>
 </tr>`)}</tbody></table>`;
-
-// Learning cues first, closest to learned on top (most Automatic days, then
-// most Automatic grades, then most seen); then learned ones; cues that
-// haven't come up at all (suggested ones too) last.
-export function sortByProgress(cues) {
-  const rank = (c) => (!c.seen ? 2 : c.state === "learned" ? 1 : 0);
-  return cues
-    .map((c, i) => ({ c, i }))
-    .sort((a, b) => rank(a.c) - rank(b.c) || (rank(a.c) === 0 ? b.c.automatic_streak - a.c.automatic_streak || b.c.automatic - a.c.automatic || b.c.seen - a.c.seen : 0) || a.i - b.i)
-    .map(({ c }) => c);
-}
 
 // "As Ana" and nothing else: no map, ally or enemy triggers it, so it reads
 // like a goal and is flagged for review (the form refuses new ones).
