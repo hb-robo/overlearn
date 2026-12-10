@@ -1687,16 +1687,17 @@ test("the signed-out home's goal example is the Next up panel, item for item", a
   const item = (text) => {
     const at = text.indexOf('<div class="pa-focus"');
     assert.ok(at >= 0, "the focus goal row is shown");
-    return text.slice(at, text.indexOf('<div class="pgn">', at));
+    return text.slice(at, text.indexOf("</p>", at)); // no counts yet: the row ends at its one line
   };
   // Tags and classes in order, minus the meter and the note (both depend
   // on counts) and the attributes that only make sense live (links, the
   // picker's data-for).
-  const skeleton = (h) => [...h.replace(/<div class="pgm">[^]*$/, "").matchAll(/<(\w+)(?: class="([^"]*)")?/g)].map((m) => `${m[1] === "a" ? "span" : m[1]}.${m[2] ?? ""}`).join(" ");
+  const skeleton = (h) => [...h.matchAll(/<(\w+)(?: class="([^"]*)")?/g)].map((m) => `${m[1] === "a" ? "span" : m[1]}.${m[2] ?? ""}`).join(" ");
   const live = await req("/");
   const home = await setup().req("/");
   const panel = (t) => t.slice(t.indexOf('<section class="goal-panel"'));
   assert.equal(skeleton(item(panel(home.text))), skeleton(item(panel(live.text))));
+  assert.match(item(panel(live.text)), /class="pg-none/, "no counts yet: one quiet line, no empty bars or plot");
   for (const part of ['class="gp-h"', 'class="gp-goals"', 'class="gp-foot"', "Before you queue", "Any hero"]) {
     assert.ok(home.text.includes(part) && live.text.includes(part), `${part} on both`);
   }
