@@ -601,6 +601,10 @@ table.games td.player { width: 1%; white-space: nowrap; }
 .who:hover b { color: var(--accent); }
 .next-up .gp-foot { justify-content: flex-start; }
 .next-up .gp-goals .goal-item + .goal-item { border-top: 0; }
+.gp-who { display: flex; align-items: center; gap: 10px; margin: 0; }
+.gp-who .sp { min-width: 180px; }
+.gi-chart { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 6px; }
+.gi-chart .pace-chart { width: 200px; height: auto; }
 .gp-plan { margin: 0; padding: 8px 0 12px; }
 .fl-heroes { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .following + .new-players { margin-top: 16px; }

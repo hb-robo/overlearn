@@ -31,7 +31,7 @@ export const goalKey = (ref, g) => (g.scope_kind === "all" ? "Current goal on an
 export const goalScopeCell = (ref, g) => tok(goalFace(ref, g, "sm"), goalScopeName(ref, g));
 
 // One goal. href links the title.
-export function goalItem(ref, g, { note, href } = {}) {
+export function goalItem(ref, g, { note, href, pace = null, tz = "UTC", rule = null } = {}) {
   return html`<div class="goal-item">
   ${goalFace(ref, g)}
   <div>
@@ -39,6 +39,7 @@ export function goalItem(ref, g, { note, href } = {}) {
     ${href ? html`<a class="gi-t" href="${href}">${g.title}</a>` : html`<span class="gi-t">${g.title}</span>`}${originTag(g)}
     <div class="small">${g.total ? meter(g.correct, g.total, g.target_pct, { after: g.games ? html` <span class="muted">over ${g.games} game${g.games === 1 ? "" : "s"}</span>` : "" }) : ""}</div>
     ${note && html`<span class="tiny faint">${note}</span>`}
+    ${pace ? html`<div class="gi-chart">${paceChart(pace.rows, pace.pace, tz)}<div class="pgn">${paceNote(g, pace.pace, rule)}</div></div>` : ""}
   </div>
 </div>`;
 }
@@ -57,10 +58,12 @@ const list = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice
 //
 // demo: a static copy (home page, first run): no links.
 // extra: markup between the goals and the footer line.
+// filter: markup on the right of the header (Next up's hero selector).
+// progress: Map of goal id to { rows, pace }; the focus goal shows its chart.
 // footer: replaces the footer line (Next up puts the Log a game button there).
-export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emptyHref = "/goals/new", extra = "", footer = null } = {}) {
+export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emptyHref = "/goals/new", extra = "", footer = null, filter = "", progress = null, tz = "UTC", rule = null, gapLine = true } = {}) {
   const heroes = demo ? [] : recentHeroes;
-  const head = html`<div class="gp-h"><h2 id="pq-h">Before you queue</h2></div>`;
+  const head = html`<div class="gp-h"><h2 id="pq-h">Before you queue</h2>${filter}</div>`;
   const foot = footer ?? html`<div class="gp-foot"><p class="small muted">Your cues stay out of sight here. The game brings them up, and you grade them in the replay.</p></div>`;
   if (!goals.length) {
     return html`<section class="goal-panel" aria-labelledby="pq-h">${head}
@@ -85,7 +88,7 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
     shown = general ? [general] : goals;
   }
   const waiting = heroes.length ? goals.filter((g) => !shown.includes(g) && (g.scope_kind === "all" || heroes.some((h) => refMatches(ref, g.scope_ref, [h], at, { full: true }) || g.scope_ref === h))) : [];
-  const gaps = heroes.filter((h) => !picked.get(h));
+  const gaps = gapLine ? heroes.filter((h) => !picked.get(h)) : [];
   const covers = (g) => (g.scope_kind === "group" ? heroes.filter((h) => picked.get(h)?.id === g.id).map((h) => ref.name(h)) : []);
   const note = (g) => {
     const bits = g.games ? [] : ["not counted yet"];
@@ -96,7 +99,7 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
   return html`<section class="goal-panel" aria-labelledby="pq-h">
   ${head}
   <div class="pq-body" id="pq-body">
-    <div class="gp-goals">${shown.map((g) => goalItem(ref, g, { note: note(g), href: demo ? null : `/goals/${g.id}` }))}</div>
+    <div class="gp-goals">${shown.map((g) => goalItem(ref, g, { note: note(g), href: demo ? null : `/goals/${g.id}`, pace: progress?.get(g.id) ?? null, tz, rule }))}</div>
     ${waiting.length ? html`<div class="pq-wait"><span class="tiny faint">Waiting behind it. These count once it's done, so keep to one thing per game.</span><ul>${waiting.map((g) => html`<li>${goalScopeCell(ref, g)}${demo ? html`<span class="pq-wt">${g.title}</span>` : html`<a class="pq-wt" href="/goals/${g.id}">${g.title}</a>`}</li>`)}</ul></div>` : ""}
     ${gaps.length ? html`<p class="small muted pq-gapline">No goal of ${gaps.length === 1 ? "its" : "their"} own yet: ${gaps.map((h, i) => html`${i ? (i === gaps.length - 1 ? " and " : ", ") : ""}<a href="/goals/new?scope=${h}">${ref.name(h)}</a>`)}.</p>` : ""}
   </div>
