@@ -98,3 +98,14 @@ export async function removeCue(db, userId, id, now = nowIso()) {
   const r = await db.prepare("UPDATE cues SET archived_at = ?1, updated_at = ?1 WHERE id = ?2 AND user_id = ?3 AND state = 'suggested' AND archived_at IS NULL").bind(now, id, userId).run();
   return r.meta?.changes > 0;
 }
+
+// Learning cues first, closest to learned on top (most Automatic days, then
+// most Automatic grades, then most seen); then learned ones; cues that
+// haven't come up at all (suggested ones too) last.
+export function sortByProgress(cues) {
+  const rank = (c) => (!c.seen ? 2 : c.state === "learned" ? 1 : 0);
+  return cues
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => rank(a.c) - rank(b.c) || (rank(a.c) === 0 ? b.c.automatic_streak - a.c.automatic_streak || b.c.automatic - a.c.automatic || b.c.seen - a.c.seen : 0) || a.i - b.i)
+    .map(({ c }) => c);
+}
