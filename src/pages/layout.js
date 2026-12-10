@@ -12,11 +12,18 @@ import { BRAND_V } from "../brand-version.js";
 // opens from the Quick log button. Signed in, the profile link is the
 // account chip at the right (icon + name), which also holds settings and
 // log out. Signed out, Profile stays a plain tab and shows the example.
-const PROFILE_PATHS = ["/profile", "/games", "/goals", "/cues", "/checkins"];
+const PROFILE_PATHS = ["/profile", "/plan", "/games", "/goals", "/cues", "/checkins"]; // signed out
 const NAV = [
   ["/", "Home"],
   ["/methods", "Methods"],
 ];
+// Signed in, the bar reaches the pages used every day: the next game, the
+// games, the practice plan and progress. The profile itself is "My profile"
+// in the account menu. The Games and Progress tabs live under the own profile.
+function signedInNav(ctx) {
+  const mine = ctx.user?.username ? `/u/${ctx.user.username}` : "/profile";
+  return [["/", "Next up"], [mine, "Games", [], (p) => !p.endsWith("/progress") && !under(p, "/plan") && p.toLowerCase().startsWith(mine.toLowerCase())], ["/plan", "Plan", ["/goals", "/cues"]], [`${mine}/progress`, "Progress"], ["/methods", "Methods"]];
+}
 const BELL = '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8Z"/><path d="M8.2 16.5a2 2 0 0 0 3.6 0"/></svg>';
 const CARET = '<svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
 
@@ -46,7 +53,8 @@ export function page(ctx, { title, eyebrow, crumb, heading, headingInBody = fals
   const path = ctx.url.pathname;
   const owner = ctx.signedIn;
   // Coaches get their students page in the bar.
-  const nav = ctx.user?.is_coach ? [...NAV, ["/coach", "Students"], ["/players", "Players", ["/u"]]] : NAV;
+  const base = owner ? signedInNav(ctx) : NAV;
+  const nav = ctx.user?.is_coach ? [...base, ["/coach", "Students"], ["/players", "Players", ["/u"]]] : base;
   const doc = html`<!doctype html>
 <html lang="en">
 <head>
@@ -63,7 +71,7 @@ ${headTags(ctx, title, share, status)}
 <div class="wrap">
 <div class="topbar">
   <a class="brand" href="/">${raw(MARK_SVG)}<span>Over<b>learn</b></span></a>
-  ${!bare && html`<nav class="topnav">${nav.map(([href, label, also = []]) => html`<a href="${href}"${[href, ...also].some((h) => under(path, h)) ? html` class="on" aria-current="page"` : ""}>${label}</a>`)}
+  ${!bare && html`<nav class="topnav">${nav.map(([href, label, also = [], match]) => html`<a href="${href}"${(match ? match(path) : [href, ...also].some((h) => under(path, h))) ? html` class="on" aria-current="page"` : ""}>${label}</a>`)}
   ${owner ? accountNav(ctx, path) : html`<a href="/profile"${PROFILE_PATHS.some((h) => under(path, h)) ? html` class="on" aria-current="page"` : ""}>Profile</a>
   <a href="/login?next=${encodeURIComponent(path + ctx.url.search)}">Log in</a>`}</nav>`}
 </div>
@@ -210,14 +218,17 @@ export const partTags = (ref, parts = []) => parts.map((id) => html` <span class
 function accountNav(ctx, path) {
   const m = me(ctx);
   const mine = ctx.user?.username ? `/u/${ctx.user.username}` : "/profile";
-  const onProfile = PROFILE_PATHS.some((h) => under(path, h)) || under(path.toLowerCase(), mine.toLowerCase());
+  // Games and Progress have their own bar items, so the chip only lights on
+  // the rest of the profile (check-ins, coaching, followers).
+  const lower = path.toLowerCase();
+  const onProfile = under(lower, mine.toLowerCase()) && lower !== mine.toLowerCase() && !lower.endsWith("/progress");
   const items = html`<a href="/notifications">Notifications</a><a href="/players">Find a player</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/users">Users</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
   const unread = ctx.unread ?? 0;
   return html`<a class="notif-link${path === "/notifications" ? " on" : ""}" href="/notifications" aria-label="${unread > 0 ? `${unread} new notification${unread === 1 ? "" : "s"}` : "Notifications"}" title="Notifications">${raw(BELL)}${unread > 0 && html`<b>${unread}</b>`}</a><a class="btn solid qlog" href="/log">+ Quick log</a>
   <div class="me-chip${onProfile ? " on" : ""}${path === "/settings" ? " set" : ""}">
     <a class="me-link" href="${mine}"${onProfile ? html` aria-current="page"` : ""}><span class="me-pic">${m.pic}</span><span class="me-name">${m.name}</span></a>
     <details class="gear"><summary aria-label="Account menu" title="Account menu">${raw(CARET)}</summary>
-      <div class="menu"><div class="me-who"><b>${m.tag ?? m.name}</b><span>@${m.handle}</span></div><a href="${mine}">Profile</a>${items}</div>
+      <div class="menu"><div class="me-who"><b>${m.tag ?? m.name}</b><span>@${m.handle}</span></div><a href="${mine}">My profile</a>${items}</div>
     </details>
   </div>`;
 }

@@ -1032,7 +1032,7 @@ ol.slip li:first-child { border-top: 0; }
 table.sitting { max-width: 760px; } table.sitting tr.faint td { color: var(--faint); }
 .lad-g .gr-missed { color: var(--bad); } .lad-g .gr-late { color: var(--late); } .lad-g .gr-applied { color: var(--text); } .lad-g .gr-automatic { color: var(--good); }
 table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
-/* Practice plan (/profile/plan): goal lines, live cues, backlog. */
+/* Practice plan (/plan): goal lines, live cues, backlog. */
 .pp { display: flex; flex-direction: column; gap: 32px; }
 .pp-sec { display: flex; flex-direction: column; gap: 10px; }
 .pp-sec h2 .count { font: 500 14px var(--mono); color: var(--faint); margin-left: 6px; }

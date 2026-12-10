@@ -19,7 +19,7 @@ const RULE = { window: GOAL_WINDOW, days: GOAL_DAYS };
 
 // Who the page is for: the signed-in player, or a coach's student.
 async function subject(ctx) {
-  if (!ctx.params.id) return { userId: ctx.user.id, coach: false, base: "/profile/plan", ref: await ctx.ref(), name: null };
+  if (!ctx.params.id) return { userId: ctx.user.id, coach: false, base: "/plan", ref: await ctx.ref(), name: null };
   const link = await studentLink(ctx);
   const ref = await loadRef(ctx.db, ctx.game.id, ctx.gameModule, link.student_id);
   return { userId: link.student_id, coach: true, base: `/coach/plan/${link.id}`, ref, name: link.display_name || link.username, link };
@@ -105,7 +105,7 @@ ${tabs}
 <section class="pp-sec">
   <h2>Backlog <span class="count">${p.backlog.total}</span></h2>
   <p class="lead">Suggested cues you haven't started. Nothing here comes up in a review until you start it.</p>
-  <div>${p.backlog.rows.length ? p.backlog.rows.map((c) => html`<div class="pp-cue"><span class="a">${stateTag(c.state)}</span><span class="tx">${cueLine(ref, c)}</span><span class="act">${own && html`${post("/profile/plan/cue", { c: c.id, do: "start", h: hq(scope) }, "Start")}${post("/profile/plan/cue", { c: c.id, do: "remove", h: hq(scope) }, "Remove")}`}</span></div>`) : html`<p class="faint">Nothing waiting.</p>`}</div>
+  <div>${p.backlog.rows.length ? p.backlog.rows.map((c) => html`<div class="pp-cue"><span class="a">${stateTag(c.state)}</span><span class="tx">${cueLine(ref, c)}</span><span class="act">${own && html`${post("/plan/cue", { c: c.id, do: "start", h: hq(scope) }, "Start")}${post("/plan/cue", { c: c.id, do: "remove", h: hq(scope) }, "Remove")}`}</span></div>`) : html`<p class="faint">Nothing waiting.</p>`}</div>
   ${pager(sub, scope, p.backlog, "bp", { key: "cp", n: p.live.at })}
 </section>
 
@@ -119,7 +119,7 @@ ${tabs}
   const title = sub.coach ? `${sub.name}'s practice plan` : "Practice plan";
   return page(ctx, {
     title, heading: title, eyebrow: undefined,
-    crumb: sub.coach ? [["/coach", "Students"]] : [["/profile", "Profile"], ["/profile/goals", "Goals"]],
+    crumb: sub.coach ? [["/coach", "Students"]] : null,
     actions: sub.coach ? html`<a class="btn accent" href="/coach/assign/${sub.link.id}">Assign goals and cues</a>` : html`<a class="btn solid" href="/goals/new${scope ? `?scope=${scope}` : ""}">+ New goal</a>`,
     body,
   });
@@ -156,5 +156,5 @@ export async function cueAction(ctx) {
   const id = f.get("c");
   if (f.get("do") === "start") await startCue(ctx.db, ctx.user.id, id);
   else if (f.get("do") === "remove") await removeCue(ctx.db, ctx.user.id, id);
-  return back({ base: "/profile/plan" }, f.get("h"));
+  return back({ base: "/plan" }, f.get("h"));
 }
