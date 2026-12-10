@@ -45,8 +45,6 @@ export function goalItem(ref, g, { note, href, pace = null, tz = "UTC", rule = n
 </div>`;
 }
 
-const list = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
-
 // "Before you queue": the goals to carry into the next match.
 // Cues are left out on purpose: showing a cue before the game primes it,
 // and a cue has to be brought back by the game, not by this page.
@@ -90,13 +88,6 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
   }
   const waiting = heroes.length ? goals.filter((g) => !shown.includes(g) && (g.scope_kind === "all" || heroes.some((h) => refMatches(ref, g.scope_ref, [h], at, { full: true }) || g.scope_ref === h))) : [];
   const gaps = gapLine ? heroes.filter((h) => !picked.get(h)) : [];
-  const covers = (g) => (g.scope_kind === "group" ? heroes.filter((h) => picked.get(h)?.id === g.id).map((h) => ref.name(h)) : []);
-  const note = (g) => {
-    const bits = g.games ? [] : ["not counted yet"];
-    if (covers(g).length) bits.push(`covers ${list(covers(g))}`);
-    else if (g.scope_kind === "hero") bits.push(`when you play ${goalScopeName(ref, g)}`);
-    return bits.join(" · ");
-  };
   return html`<section class="goal-panel" aria-labelledby="pq-h">
   ${head}
   <div class="pq-body" id="pq-body">
