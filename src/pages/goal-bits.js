@@ -160,7 +160,7 @@ export function planActiveRow(ref, { goal: g, rows, pace }, { tz, rule, controls
   if (focus) {
     return html`<div class="pa-focus">
   <div class="pa-top">
-    <div class="sc">${goalScopeCell(ref, g)}<span class="tag accent">Focus</span></div>
+    <div class="sc">${goalScopeCell(ref, g)}<span class="tag accent">Active</span></div>
     <div class="ti"><a href="/goals/${g.id}">${g.title}</a><div class="meta">${originTag(g)}</div></div>
     ${controls && html`<div class="rt">${controls}</div>`}
   </div>
@@ -185,7 +185,7 @@ export function planActiveRow(ref, { goal: g, rows, pace }, { tz, rule, controls
 export function planQueueRow(ref, g, { state, why, controls = "", item = null, tz, rule }) {
   const counted = item?.rows.length;
   return html`<div class="pg${counted ? " pq" : ""}">
-  <div class="sc">${goalScopeCell(ref, g)}<span class="tag">${state}</span></div>
+  <div class="sc">${goalScopeCell(ref, g)}${state && html`<span class="tag">${state}</span>`}</div>
   <div class="ti"><a href="/goals/${g.id}">${g.title}</a><div class="meta">${originTag(g)}</div>${why && html`<div class="tiny faint">${why}</div>`}</div>
   ${counted ? html`<div class="pgm">${progressBars(item.rows, g, rule)}</div><div class="pgc">${paceChart(item.rows, item.pace, tz)}</div>` : ""}
   <div class="rt">${controls}</div>

@@ -2578,9 +2578,8 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   let r = await req(`/plan?h=${heroId("Kiriko")}`);
   assert.equal(r.status, 200);
   assert.match((await req("/goals")).text, /href="\/plan"/, "the Goals tab links to the plan outside /profile, which is rewritten to /u/<you>");
-  assert.match(r.text, /Active now/);
-  assert.match(r.text, /Rush with the tank[^]*Up next[^]*Suzu the dive[^]*Swift Step first/);
-  assert.match(r.text, /Say the ult out loud/, "Any hero goals apply to every hero");
+  assert.match(r.text, /class="pa-focus"[^]*Say the ult out loud[^]*Up next[^]*Rush with the tank[^]*Suzu the dive[^]*Swift Step first/, "the widest goal is the one active goal; the rest are up next, in order");
+  assert.doesNotMatch(r.text, /Active now|Waiting/);
   assert.match(r.text, /Waits behind Rush with the tank/);
   // Reorder: Swift Step above Suzu; a cap at the ends.
   await req("/plan/move", { method: "POST", form: { g: c, dir: "up", h: heroId("Kiriko") } });
@@ -2782,11 +2781,24 @@ test("Practice plan: live cues in the Cues tab's order; the focus goal is the la
   const page = (await req(`/plan?h=${heroId("Wuyang")}`)).text;
   assert.match(page, /class="pa-focus"[^]*Everywhere goal/);
   assert.equal((page.match(/class="pa-focus"/g) ?? []).length, 1, "one large panel");
-  assert.match(page, /class="pg pa"[^]*Hero goal/);
+  assert.match(page, /Up next[^]*Hero goal/, "a narrower goal that is still active is up next, not a second active goal");
+  assert.doesNotMatch(page, /class="pg pa"/);
   // A queued goal with counts shows its bars and plot.
   const q = await mk("Queued with counts", heroId("Wuyang"));
   const mh = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(game).id;
   db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('01JRQ00000000000000000000A', ?, ?, 3, 5)").run(mh, q);
   assert.match((await req(`/plan?h=${heroId("Wuyang")}`)).text, /class="pg pq"[^]*Queued with counts[^]*Last 10/);
   assert.ok(hero);
+});
+
+test("Practice plan: one active goal, then the next three in general", async () => {
+  const { req } = await signedIn();
+  const mk = async (title, scope) => (await req("/goals/new", { method: "POST", form: { title, scope, target_pct: "80" } })).location.split("/").pop();
+  await mk("Focus goal", "");
+  for (const n of [1, 2, 3, 4, 5]) await mk(`Kiriko goal ${n}`, heroId("Kiriko"));
+  const r = (await req(`/plan?h=${heroId("Kiriko")}`)).text;
+  assert.equal((r.match(/class="pa-focus"/g) ?? []).length, 1);
+  assert.match(r, /Up next[^]*3 of 5/);
+  assert.equal((r.match(/<a href="\/goals\/[^"]+">Kiriko goal \d/g) ?? []).length, 3, "three rows, whatever their scope");
+  assert.match(r, /2 more in line/);
 });

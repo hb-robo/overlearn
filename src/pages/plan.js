@@ -16,6 +16,7 @@ import { studentLink } from "./coach.js";
 // player edits their own; a coach edits a student's from /coach/plan/<link>.
 // Queue rules live in src/data/goals.js.
 
+const UP_NEXT = 3;
 const RULE = { window: GOAL_WINDOW, days: GOAL_DAYS };
 
 // Who the page is for: the signed-in player, or a coach's student.
@@ -86,26 +87,35 @@ function render(ctx, sub, { scope, p }) {
   // A player can't move a coach's goals, or put their own above one.
   const canMove = (l) => sub.coach || !l.goal.assigned_by;
   const upOk = (l, i) => i > 0 && (sub.coach || (canMove(l) && !p.line[i - 1].goal.assigned_by));
+  // One goal is active: the focus. Every other goal, the active ones
+  // waiting behind it first, then the queue, is "up next"; show three.
   const focusId = (p.counted ?? p.active[0]?.goal)?.id;
+  const focus = p.active.find((it) => it.goal.id === focusId) ?? p.active[0] ?? null;
+  const focusGoal = focus?.goal;
+  const waiting = p.active.filter((it) => it !== focus).map((it) => ({ goal: it.goal, item: it, waiting: true, why: focusGoal ? `Counts once ${focusGoal.title} is done` : "" }));
+  for (const l of p.line) l.why = l.front ? `Waits behind ${l.behind === 1 ? l.front.title : `${l.behind} goals`}` : l.behind ? `Waits behind ${l.behind} goal${l.behind === 1 ? "" : "s"}` : "";
+  const all = [...waiting, ...p.line];
+  const upNext = all.slice(0, UP_NEXT);
+  const upTotal = all.length;
+  const canActivate = (l) => sub.coach || !l.front?.assigned_by;
   const body = html`
 ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their own goals stay theirs to reorder; yours stay ahead of them.</p>`}
 <div class="pp-top">${selector}${tabs}</div>
 <div class="pp">
 <section class="pp-sec">
   <h2>Goals</h2>
-  <p class="lead">Each game has one focus: the widest active goal that fits the hero, Any hero first, then its group, then the hero. Narrower goals wait behind it and take over when it is done. Goals of the same scope queue behind each other.</p>
-  ${p.counted && html`<p class="pp-note">Focus for the next ${scopeName} game: <strong>${p.counted.title}</strong>. Other active goals wait behind it and count once it's done.</p>`}
-  <div class="pp-sub">Active now <span>widest first; only the focus counts</span></div>
-  <div class="pa-list">${p.active.length ? [...p.active].sort((a, b) => (b.goal.id === focusId) - (a.goal.id === focusId)).map((it) => planActiveRow(ref, it, { tz: ctx.user.tz, rule: RULE, focus: it.goal.id === focusId })) : html`<p class="faint">No active goal${scope ? ` for ${scopeName}` : ""}. <a href="/goals/new${scope ? `?scope=${scope}` : ""}">Add one</a>.</p>`}</div>
-  ${p.line.length ? html`<div class="pp-sub">Up next <span>moves up when the goal ahead of it, in the same scope, is done</span></div>
-  <div>${p.line.map((l, i) => {
+  <p class="lead">One goal is active for a game: the widest unfinished goal that fits the hero, Any hero first, then its group, then the hero. The next three wait behind it, in order, and move up as goals are done.</p>
+  <div class="pp-sub">Active</div>
+  <div class="pa-list">${focus ? planActiveRow(ref, focus, { tz: ctx.user.tz, rule: RULE, focus: true }) : html`<p class="faint">No active goal${scope ? ` for ${scopeName}` : ""}. <a href="/goals/new${scope ? `?scope=${scope}` : ""}">Add one</a>.</p>`}</div>
+  ${upNext.length ? html`<div class="pp-sub">Up next <span>${upTotal > upNext.length ? `${upNext.length} of ${upTotal}` : "in order"}</span></div>
+  <div>${upNext.map((l) => {
     const g = l.goal;
-    const why = l.front ? `Waits behind ${l.behind === 1 ? l.front.title : `${l.behind} goals`}` : l.behind ? `Waits behind ${l.behind} goal${l.behind === 1 ? "" : "s"}` : "";
-    const canActivate = sub.coach || !l.front?.assigned_by;
-    const controls = html`${canActivate && l.first && post(`${sub.base}/activate`, { g: g.id, h: hq(scope) }, "Make active")}
+    const i = p.line.indexOf(l);
+    const controls = l.waiting ? "" : html`${canActivate(l) && l.first && post(`${sub.base}/activate`, { g: g.id, h: hq(scope) }, "Make active")}
       ${canMove(l) || sub.coach ? html`<span class="mv">${arrow(sub, scope, g.id, "up", i > 0 && upOk(l, i))}${arrow(sub, scope, g.id, "down", i < p.line.length - 1 && canMove(l))}</span>` : html`<span class="tiny faint">from your coach</span>`}`;
-    return planQueueRow(ref, g, { item: l.item, tz: ctx.user.tz, rule: RULE, state: l.first ? `Next on ${g.scope_kind === "all" ? "Any hero" : ref.name(g.scope_ref)}` : "Queued", why, controls });
-  })}</div>` : ""}
+    return planQueueRow(ref, g, { item: l.item, tz: ctx.user.tz, rule: RULE, why: l.why, controls });
+  })}</div>
+  ${upTotal > upNext.length && html`<p class="small muted">${upTotal - upNext.length} more in line. <a href="/profile/goals">All goals</a></p>`}` : ""}
   <p class="small muted">Done goals leave this list and come back as spot checks in reviews. A spot check below target puts the goal back at the front of its line.</p>
 </section>
 
@@ -124,8 +134,8 @@ ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their 
 </section>
 
 <details class="rules" open><summary>How goals queue</summary><ol class="small muted">
-<li>A new goal is active if nothing else is active for its hero, group or Any hero. Otherwise it joins the back of the line.</li>
-<li>When the active goal is marked done, the first goal in line for that same scope becomes active.</li>
+<li>A new goal joins the back of the line unless nothing else is active for its hero, group or Any hero.</li>
+<li>When the active goal is marked done, the next goal in line takes over.</li>
 <li>Coach goals go ahead of your own, in the order they were assigned.</li>
 <li>A done goal that fails a spot check goes to the front of its line.</li>
 </ol></details>
