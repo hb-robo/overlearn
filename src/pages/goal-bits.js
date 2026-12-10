@@ -13,6 +13,7 @@ import { pickGoal } from "../data/matches.js";
 import { refMatches } from "../data/ref.js";
 import { fmtDate, nowIso } from "../lib/time.js";
 import { meter, slotFace, tok } from "./layout.js";
+import { GOAL_DAYS, GOAL_WINDOW, goalPace } from "../data/progress.js";
 
 // "Any hero": the three role icons in a portrait-sized square.
 export const ANY_HERO_FACE = html`<span class="portrait any-sq" aria-hidden="true">${raw(ROLE_ICONS.tank + ROLE_ICONS.damage + ROLE_ICONS.support)}</span>`;
@@ -99,7 +100,7 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
   return html`<section class="goal-panel" aria-labelledby="pq-h">
   ${head}
   <div class="pq-body" id="pq-body">
-    <div class="gp-goals">${shown.map((g) => goalItem(ref, g, { note: note(g), href: demo ? null : `/goals/${g.id}`, pace: progress?.get(g.id) ?? null, tz, rule }))}</div>
+    <div class="gp-goals">${shown.map((g) => planActiveRow(ref, progress?.get(g.id) ?? { goal: g, rows: [], pace: goalPace(g, [], tz) }, { tz, rule: rule ?? { window: GOAL_WINDOW, days: GOAL_DAYS }, focus: true, link: !demo }))}</div>
     ${waiting.length ? html`<div class="pq-wait"><span class="tiny faint">Waiting behind it. These count once it's done, so keep to one thing per game.</span><ul>${waiting.map((g) => html`<li>${goalScopeCell(ref, g)}${demo ? html`<span class="pq-wt">${g.title}</span>` : html`<a class="pq-wt" href="/goals/${g.id}">${g.title}</a>`}</li>`)}</ul></div>` : ""}
     ${gaps.length ? html`<p class="small muted pq-gapline">No goal of ${gaps.length === 1 ? "its" : "their"} own yet: ${gaps.map((h, i) => html`${i ? (i === gaps.length - 1 ? " and " : ", ") : ""}<a href="/goals/new?scope=${h}">${ref.name(h)}</a>`)}.</p>` : ""}
   </div>
@@ -160,14 +161,25 @@ function whereItStands(g, p, rule, tz) {
 // Practice plan rows (src/pages/plan.js). An active goal shows the Goals
 // tab's bars, mini-plot and projection; a queued one says what it waits
 // behind. controls: markup for the right-hand end (move arrows, Make active).
-export function planActiveRow(ref, { goal: g, rows, pace }, { tz, rule, controls = "", focus = false }) {
+// Group goals: the heroes the counted games were played on, most used first
+// (Hayden, 2026-12-10), under the scope icon with a down-then-right arrow.
+function practicedOn(ref, g, rows) {
+  if (g.scope_kind !== "group") return "";
+  const n = new Map();
+  for (const r of rows) if (r.hero_id && ref.byId.has(r.hero_id)) n.set(r.hero_id, (n.get(r.hero_id) ?? 0) + 1);
+  const ids = [...n].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  if (!ids.length) return "";
+  return html`<span class="pa-via"><span class="pa-arrow" aria-hidden="true">↳</span><span class="small muted">Practiced on</span><span class="pa-faces">${ids.map((id) => html`<span class="pa-hero" title="${ref.name(id)}" aria-label="${ref.name(id)}" role="img">${slotFace(ref, id, "sm")}</span>`)}</span></span>`;
+}
+
+export function planActiveRow(ref, { goal: g, rows, pace }, { tz, rule, controls = "", focus = false, link = true }) {
   // The focus goal is the one this game counts toward: a larger panel with
   // a big title, bars and plot. Goals waiting behind it are compact rows.
   if (focus) {
     return html`<div class="pa-focus">
   <div class="pa-top">
-    <div class="sc">${goalScopeCell(ref, g)}<span class="tag accent">Active</span></div>
-    <div class="ti"><a href="/goals/${g.id}">${g.title}</a><div class="meta">${originTag(g)}</div></div>
+    <div class="sc">${goalScopeCell(ref, g)}<span class="tag accent">Active</span>${practicedOn(ref, g, rows)}</div>
+    <div class="ti">${link ? html`<a href="/goals/${g.id}">${g.title}</a>` : html`<a>${g.title}</a>`}<div class="meta">${originTag(g)}</div></div>
     ${controls && html`<div class="rt">${controls}</div>`}
   </div>
   <div class="pa-body">

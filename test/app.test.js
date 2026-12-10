@@ -1009,8 +1009,8 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   assert.doesNotMatch(panel, /pq_hero|data-for/, "no per-hero picker");
   // One focus per game (Hayden, 2026-12-10): the Any hero goal is the only
   // "Current goal"; narrower goals wait below it, muted.
-  assert.equal((panel.match(/Current goal on/g) ?? []).length, 1, "a single focus goal");
-  assert.match(panel, /Current goal on any hero/);
+  assert.equal((panel.match(/class="pa-focus"/g) ?? []).length, 1, "a single focus goal");
+  assert.match(panel, /class="pa-focus"[^]*Any hero/);
   assert.match(panel, /class="pq-wait"[^]*Shoot from cover/, "the group goal waits behind it");
   assert.doesNotMatch(panel, /your last \d heroes played/, "the label is gone; the last heroes still decide which goals show");
   assert.doesNotMatch(panel, /No goal of (its|their) own yet/, "the Any hero goal covers every recent hero");
@@ -1022,7 +1022,7 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   }
   panel = panelOf((await req("/")).text);
   assert.doesNotMatch(panel, /your last/);
-  assert.equal((panel.match(/Current goal on/g) ?? []).length, 1, "still one focus");
+  assert.equal((panel.match(/class="pa-focus"/g) ?? []).length, 1, "still one focus");
   assert.match(panel, /class="pq-wait"[^]*Shoot from cover[^]*Sleep only a dive/, "waiting: groups, then heroes");
 
   r = await req(`/goals/new?scope=${heroId("Kiriko")}`);
@@ -1685,19 +1685,19 @@ test("the signed-out home's goal example is the Next up panel, item for item", a
   const { req } = await signedIn();
   await req("/goals/new", { method: "POST", form: { title: "Get to cover before every reload", scope: "", target_pct: "80", status: "active" } });
   const item = (text) => {
-    const at = text.indexOf('<div class="goal-item"');
-    assert.ok(at >= 0, "a goal item is shown");
-    return text.slice(at, text.indexOf("</div>\n</div>", at));
+    const at = text.indexOf('<div class="pa-focus"');
+    assert.ok(at >= 0, "the focus goal row is shown");
+    return text.slice(at, text.indexOf('<div class="pgn">', at));
   };
   // Tags and classes in order, minus the meter and the note (both depend
   // on counts) and the attributes that only make sense live (links, the
   // picker's data-for).
-  const skeleton = (h) => [...h.replace(/<div class="small">[^]*?<\/div>\s*<\/div>|<div class="small">\s*<\/div>/, "").replace(/<span class="tiny faint">[^<]*<\/span>/, "").matchAll(/<(\w+)(?: class="([^"]*)")?/g)].map((m) => `${m[1] === "a" ? "span" : m[1]}.${m[2] ?? ""}`).join(" ");
+  const skeleton = (h) => [...h.replace(/<div class="pgm">[^]*$/, "").matchAll(/<(\w+)(?: class="([^"]*)")?/g)].map((m) => `${m[1] === "a" ? "span" : m[1]}.${m[2] ?? ""}`).join(" ");
   const live = await req("/");
   const home = await setup().req("/");
   const panel = (t) => t.slice(t.indexOf('<section class="goal-panel"'));
   assert.equal(skeleton(item(panel(home.text))), skeleton(item(panel(live.text))));
-  for (const part of ['class="gp-h"', 'class="gp-goals"', 'class="gp-foot"', "Before you queue", "Current goal on any hero"]) {
+  for (const part of ['class="gp-h"', 'class="gp-goals"', 'class="gp-foot"', "Before you queue", "Any hero"]) {
     assert.ok(home.text.includes(part) && live.text.includes(part), `${part} on both`);
   }
   const table = (await req("/goals")).text;
@@ -2174,8 +2174,8 @@ test("Next up shows one goal per scope, the one furthest along, and the log coun
   const home = (await req("/")).text;
   assert.match(home, /Rush with the tank/);
   assert.doesNotMatch(home, /Suzu the Dragonblade/, "only the goal furthest along for Kiriko");
-  assert.match(home, /Current goal on Kiriko/);
-  assert.match(home, /4\/5<\/span> <span class="num ">80%<\/span> <span class="muted">over 1 game<\/span>/);
+  assert.match(home, /class="pa-focus"[^]*Rush with the tank/);
+  assert.match(home, /class="pgm"[^]*4\/5[^]*80%/, "its bars show the counts");
   const g3 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T22:15" }) })).location.split("saved=")[1];
   assert.equal(mh(g3).goal_id, b, "the next game counts the goal Next up showed");
 });
@@ -2957,4 +2957,25 @@ test("Profile 'Practicing now' is the focus goal only: the Plan page's focus row
   assert.match(sec, /pace-chart/, "with its bars and pace chart");
   assert.doesNotMatch(sec, /Mercy: damage boost|pn-totals|pnow/, "one goal; the rest is on the plan");
   if (process.env.DUMP_PROFILE) (await import("node:fs")).writeFileSync(process.env.DUMP_PROFILE, r.text);
+});
+
+test("A group goal's focus row names the heroes it was practiced on, on the profile and Home", async () => {
+  const { req, db } = await signedIn();
+  db.prepare("UPDATE users SET username = 'zero' WHERE id = '01JZERO0000000000000000000'").run();
+  const grp = roleGroupId("support");
+  const goal = (await req("/goals/new", { method: "POST", form: { title: "Keep the dive heroes in sight", scope: grp, target_pct: "70" } })).location.split("/").pop();
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const map = db.prepare("SELECT id, mode_id FROM maps WHERE mode_id IS NOT NULL LIMIT 1").get();
+  ["Ana", "Mercy", "Ana"].forEach((h, i) => {
+    const m = `01JVIAGAME000000000000000${i}`, mh = `01JVIAHERO000000000000000${i}`;
+    db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
+    db.prepare("INSERT INTO match_heroes (id, match_id, hero_id, ordinal) VALUES (?, ?, ?, 0)").run(mh, m, heroId(h));
+    db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES (?, ?, ?, 7, 10)").run(`VI${i}`.padEnd(26, "0"), mh, goal);
+  });
+  for (const path of ["/u/zero", "/"]) {
+    const t = (await req(path)).text;
+    if (process.env.DUMP_GROUP) (await import("node:fs")).writeFileSync(`${process.env.DUMP_GROUP}${path === "/" ? "home" : "profile"}.html`, t);
+    assert.match(t, /class="pa-focus"/, `${path}: the Plan-style focus row`);
+    assert.match(t, /Practiced on[^]*?title="Ana"[^]*?title="Mercy"[^]*?class="pa-body"/, `${path}: names the heroes, most used first`);
+  }
 });

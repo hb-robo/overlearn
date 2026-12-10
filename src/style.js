@@ -591,16 +591,6 @@ table.games td.player { width: 1%; white-space: nowrap; }
 .next-up .gp-goals .goal-item + .goal-item { border-top: 0; }
 .gp-who { display: flex; align-items: center; gap: 10px; margin: 0; }
 .gp-who .sp { min-width: 180px; }
-/* Wide screens: the focus goal reads across: who and what, the bar, the chart,
-   and under the bar and chart the pace note ("Completed...", Mark done). */
-@media (min-width: 900px) {
-  .next-up .goal-item > div:has(.gi-chart) { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(140px, 200px) minmax(150px, 200px); align-items: center; gap: 6px 20px; }
-  .next-up .goal-item > div:has(.gi-chart) > * { grid-column: 1; min-width: 0; }
-  .next-up .goal-item > div:has(.gi-chart) > .small { grid-column: 2; grid-row: 1 / span 3; }
-  .next-up .goal-item > div:has(.gi-chart) > .gi-chart { display: contents; }
-  .next-up .gi-chart .pace-chart { grid-column: 3; grid-row: 1 / span 3; flex: none; width: 100%; max-width: 200px; }
-  .next-up .gi-chart .pgn { grid-column: 2 / -1; grid-row: 4; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; }
-}
 .gi-chart { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 18px; margin-top: 6px; }
 .gi-chart .pace-chart { flex: 0 1 200px; width: 200px; min-width: 110px; height: auto; }
 .gi-chart .pgn { flex: 1 1 0; min-width: 0; }
@@ -1170,6 +1160,10 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
 .pg.pa { grid-template-columns: 150px minmax(0, 1fr) 210px 230px 190px auto; }
 .pa-list { display: flex; flex-direction: column; }
 .pa-focus { display: flex; flex-direction: column; gap: 18px; padding: 22px 24px; margin: 4px 0 8px; background: var(--panel); border-radius: 8px; }
+.pa-via { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; }
+.pa-arrow { color: var(--faint); font-size: 16px; line-height: 1; }
+.pa-faces { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.pa-hero { display: inline-flex; }
 .pa-top { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 8px 16px; align-items: start; }
 .pa-focus .ti a { font: 600 22px/1.25 var(--display); color: var(--text); text-decoration: none; }
 .pa-focus .ti a:hover { text-decoration: underline; }
