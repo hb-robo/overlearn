@@ -324,6 +324,9 @@ export function client() {
     const vol = root.querySelector("[data-r-vol]");
     const title = root.querySelector("[data-r-title]");
     const help = root.querySelector("[data-r-help]");
+    const clock = root.querySelector("[data-r-clock]");
+    const wedge = root.querySelector("[data-r-wedge]");
+    const WEDGE = 2 * Math.PI * 8;
     const KEY = "overlearn.reminder";
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
@@ -371,16 +374,22 @@ export function client() {
       for (const b of beeps) { try { b.osc.stop(); } catch { /* already ended */ } }
       beeps = [];
     }
+    // The clock face is a pie that drains clockwise toward the next beep,
+    // then refills. It's a stroke on a circle: dash length = what's left.
     function paint() {
       root.classList.toggle("on", running);
       go.textContent = running ? "Stop" : "Start beeping";
       go.classList.toggle("solid", !running);
       help.hidden = running;
-      if (!running) { title.textContent = "Practice reminder"; return; }
-      if (ctx.state !== "running") { title.textContent = "Reminder paused by your browser. Press Stop, then Start."; return; }
+      clock.hidden = !running;
+      if (!running) return;
+      if (ctx.state !== "running") { title.textContent = "Paused"; wedge.style.strokeDasharray = `0 ${WEDGE}`; return; }
+      const step = Number(every.value);
       const next = beeps.find((b) => b.when > ctx.currentTime);
-      const left = next ? Math.max(0, Math.ceil(next.when - ctx.currentTime)) : 0;
-      title.textContent = `Reminder on · next in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+      const left = next ? Math.max(0, next.when - ctx.currentTime) : 0;
+      const whole = Math.ceil(left);
+      title.textContent = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+      wedge.style.strokeDasharray = `${(Math.min(1, left / step) * WEDGE).toFixed(2)} ${WEDGE}`;
     }
     function start() {
       if (!audio()) { title.textContent = "This browser can't play the reminder."; return; }
@@ -388,7 +397,7 @@ export function client() {
       nextAt = ctx.currentTime + Number(every.value);
       fill();
       refill = setInterval(() => { if (running) fill(); }, 20000);
-      tick = setInterval(paint, 500);
+      tick = setInterval(paint, 200);
       paint();
     }
     function stop() {

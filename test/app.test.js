@@ -976,7 +976,7 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   r = await req("/");
   assert.match(r.text, /Not started/, "Next up lists the games to review");
   assert.match(r.text, /<dialog class="log-dlg" data-log-dlg/, "Quick log opens as a popup on Next up");
-  assert.match(r.text, /data-reminder/, "the practice reminder sits in Before you queue when there is a goal");
+  assert.match(r.text, /data-reminder/, "the practice reminder sits in the sidebar when there is a goal");
   assert.match(r.text, /<option value="20" selected>20 seconds/, "20 seconds by default");
   assert.doesNotMatch((await req("/games")).text, /data-log-dlg/, "other pages keep the full-page log");
   const panelOf = (t) => t.slice(t.indexOf('class="goal-panel"'), t.indexOf("</section>", t.indexOf('class="goal-panel"')));
