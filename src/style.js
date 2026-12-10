@@ -603,6 +603,16 @@ table.games td.player { width: 1%; white-space: nowrap; }
 .next-up .gp-goals .goal-item + .goal-item { border-top: 0; }
 .gp-who { display: flex; align-items: center; gap: 10px; margin: 0; }
 .gp-who .sp { min-width: 180px; }
+/* Wide screens: the focus goal is one row: who and what, the bar, then the chart and its pace note. */
+@media (min-width: 900px) {
+  .next-up .goal-item > div:has(.gi-chart) { display: grid; grid-template-columns: minmax(110px, .8fr) minmax(120px, 150px) minmax(0, 2fr); grid-auto-flow: row; align-items: center; gap: 4px 16px; }
+  .next-up .goal-item > div:has(.gi-chart) > * { min-width: 0; }
+  .next-up .gi-chart .pace-chart { flex: 0 1 150px; width: 150px; }
+  .next-up .gi-chart { gap: 8px 14px; }
+  .next-up .goal-item > div:has(.gi-chart) > * { grid-column: 1; }
+  .next-up .goal-item > div:has(.gi-chart) > .small { grid-column: 2; grid-row: 1 / span 3; }
+  .next-up .goal-item > div:has(.gi-chart) > .gi-chart { grid-column: 3; grid-row: 1 / span 3; margin-top: 0; }
+}
 .gi-chart { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 18px; margin-top: 6px; }
 .gi-chart .pace-chart { flex: 0 1 200px; width: 200px; min-width: 110px; height: auto; }
 .gi-chart .pgn { flex: 1 1 0; min-width: 0; }
