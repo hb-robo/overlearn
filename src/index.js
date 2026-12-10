@@ -128,7 +128,7 @@ const ROUTES = [
   ["GET", "/media/ranks/[a-z]{3,12}", reference.rankEmblem, "public"],
   ["GET", "/media/(heroes|maps|modes|roles)/[a-z0-9-]{1,40}", reference.image, "public"],
   ["GET", "/games", profile.gamesPage, "public"],
-  ["GET", "/progress", profile.progressPage, "public"],
+  ["GET", "/progress", () => redirect("/games"), "public"],
   ["GET", `/games/${ID}`, games.show, "user"],
   ["GET", `/games/${ID}/edit`, log.editForm, "user"],
   ["POST", `/games/${ID}/edit`, log.editSave, "user"],
@@ -219,7 +219,7 @@ export default {
       // Public pages (home, methods, reference) get the game too when one is
       // seeded; everything else requires it.
       ctx.game = await currentGame(env.DB, env.GAME_SLUG);
-      if (!ctx.game && (route.access !== "public" || url.pathname.startsWith("/reference") || url.pathname.startsWith("/profile") || ["/games", "/progress", "/goals", "/cues"].includes(url.pathname))) {
+      if (!ctx.game && (route.access !== "public" || url.pathname.startsWith("/reference") || url.pathname.startsWith("/profile") || ["/games", "/goals", "/cues"].includes(url.pathname))) {
         throw new HttpError(503, "No game is seeded. Run the migrations.");
       }
       if (ctx.game) {

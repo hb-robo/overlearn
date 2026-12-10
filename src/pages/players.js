@@ -1,6 +1,6 @@
 // Other players' profiles: /u/<username> is one page (banner, Follow,
-// what they're practicing now, recent games) with full /games and /progress
-// pages behind it, and /players is a search by @username or BattleTag.
+// what they're practicing now, recent games) with the full /games list
+// behind it, and /players is a search by @username or BattleTag.
 // Check-ins and win/loss are never shown here.
 //
 // The sections are the owner's own renderers, so they run against a copy
@@ -17,7 +17,6 @@ import { loadRef } from "../data/ref.js";
 import { follow, followCounts, followedGames, followList, isFollowing, suggestions, unfollow } from "../data/follows.js";
 import { mayView, newestPlayers, playerByUsername, searchPlayers } from "../data/profile.js";
 import * as games from "./games.js";
-import * as progress from "./progress.js";
 import { coachLine } from "./coach-bits.js";
 import { initialPic, who } from "./coach.js";
 import { fmtDate } from "../lib/time.js";
@@ -25,8 +24,8 @@ import { heroFace, mapThumb, page } from "./layout.js";
 import { banner, overview, ownProfile, retarget } from "./profile.js";
 export { retarget };
 
-const SECTIONS = { games, progress };
-const LABELS = { games: "Games", progress: "Progress" };
+const SECTIONS = { games };
+const LABELS = { games: "Games" };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function view(tab) {
@@ -37,12 +36,12 @@ function view(tab) {
     }
     const base = `/u/${subject.username}`;
     const own = subject.id === ctx.user.id;
-    // Your own goals, cues, games and progress live at /plan, /games and /progress.
+    // Your own goals, cues and games live at /plan and /games.
     if (own && tab === "coaching") return ownProfile(ctx, "coaching");
     if (own && tab === "checkins") return ownProfile(ctx, "checkins");
-    if (own && tab !== "home") return redirect({ goals: "/plan", cues: "/plan", games: "/games", progress: "/progress" }[tab] + ctx.url.search);
+    if (own && tab !== "home") return redirect({ goals: "/plan", cues: "/plan", games: "/games", progress: "/games" }[tab] + ctx.url.search);
     // Everyone else's goals and cues are on their one profile page.
-    if (tab === "goals" || tab === "cues") return redirect(base);
+    if (tab === "goals" || tab === "cues" || tab === "progress") return redirect(base);
     if (tab === "coaching" || tab === "checkins") throw new HttpError(404, "There's no such page.");
     if (own) {
       const q = ctx.url.searchParams;
@@ -61,7 +60,7 @@ function view(tab) {
       ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
     }
     const name = account?.name ?? subject.display_name;
-    // Full games and progress pages are still there for other players.
+    // The full games list is still there for other players.
     if (tab !== "home") {
       const sec = await SECTIONS[tab].section(vctx);
       return page(ctx, { title: `${name} · ${LABELS[tab]}`, heading: LABELS[tab], crumb: [[base, name]], body: retarget(sec.body, base) });

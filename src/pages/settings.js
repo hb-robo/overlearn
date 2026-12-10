@@ -146,7 +146,7 @@ ${cp ? coachForm(ctx, ref, cp) : ""}
 
 <form class="panel" id="visibility" method="post" action="/settings/visibility">
   <div class="panel-h"><h2>Visibility</h2><span class="aside">Who can open your profile.</span></div>
-  <label class="opt"><input type="checkbox" name="profile_public" value="1"${u.profile_public ? raw(" checked") : ""}><span><b>Public profile</b><span class="small muted">Other signed-in players can find you by @username or BattleTag and see your banner, games, goals, cues and progress. Check-ins and win/loss are never shown. A coach you've accepted can always see your profile. Off hides it from everyone else.</span></span></label>
+  <label class="opt"><input type="checkbox" name="profile_public" value="1"${u.profile_public ? raw(" checked") : ""}><span><b>Public profile</b><span class="small muted">Other signed-in players can find you by @username or BattleTag and see your banner, games, goals and cues. Check-ins and win/loss are never shown. A coach you've accepted can always see your profile. Off hides it from everyone else.</span></span></label>
   <div><button class="primary">Save visibility</button></div>
 </form>
 

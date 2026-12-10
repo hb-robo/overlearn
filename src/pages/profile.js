@@ -15,7 +15,6 @@ import * as checkins from "./checkins.js";
 import * as cues from "./cues.js";
 import * as games from "./games.js";
 import * as goals from "./goals.js";
-import * as progress from "./progress.js";
 import { page } from "./layout.js";
 import { example } from "./example.js";
 import { profileNotice } from "./private-bits.js";
@@ -23,7 +22,7 @@ import { coachProfile } from "../data/coaching.js";
 import { coachingTab, coachLine } from "./coach-bits.js";
 
 export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
-const SECTIONS = { games, goals, cues, progress, checkins };
+const SECTIONS = { games, goals, cues, checkins };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // Old list URLs (/games, /goals, /cues, /checkins) keep working.
@@ -94,7 +93,7 @@ export const tabNav = (tabs, tab) =>
 // example (/profile/...). For your own pages they go to the real ones.
 export function ownLinks(markup, base = "/profile") {
   return raw(String(markup).replace(/(href|action)="\/profile(\/?[a-z]*)(?=[/?#"])/g, (_, attr, sub) =>
-    `${attr}="${["/progress", "/goals", "/cues"].includes(sub) ? sub : sub ? `${base}${sub}` : "/games"}`));
+    `${attr}="${["/goals", "/cues"].includes(sub) ? sub : sub ? `${base}${sub}` : "/games"}`));
 }
 
 // Someone else's pages: the same links pointed at /u/<name>, and links to
@@ -116,8 +115,7 @@ export async function overview(vctx, base, mine) {
   const fix = (m) => (mine ? m : retarget(m, base));
   return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div>
 ${g || c ? html`${g ? html`${c ? html`<h3 class="sub">Goals</h3>` : ""}${fix(g)}` : ""}${c ? html`<h3 class="sub">Cues</h3>${fix(c)}` : ""}` : html`<div class="empty">Nothing active yet.</div>`}</section>
-<section class="psec"><div class="panel-h"><h2>Recent games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(recent)}</section>
-<p class="small"><a href="${mine ? "/progress" : `${base}/progress`}">Progress →</a></p>`;
+<section class="psec"><div class="panel-h"><h2>Recent games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(recent)}</section>`;
 }
 
 // /profile is only the signed-out example now: signed in, your profile is
@@ -125,7 +123,7 @@ ${g || c ? html`${g ? html`${c ? html`<h3 class="sub">Goals</h3>` : ""}${fix(g)}
 // page lives now. Accounts that haven't picked a username have no /u page
 // yet and stay on /profile.
 const ownBase = (ctx) => (ctx.user.username ? `/u/${ctx.user.username}` : "/profile");
-const FORWARD = { goals: "/plan", cues: "/plan", progress: "/progress" };
+const FORWARD = { goals: "/plan", cues: "/plan", progress: "/games" };
 
 function show(tab) {
   return async (ctx) => {
@@ -151,7 +149,6 @@ function ownList(key, title) {
   };
 }
 export const gamesPage = ownList("games", "Games");
-export const progressPage = ownList("progress", "Progress");
 export const goalsPage = ownList("goals", "Goals");
 export const cuesPage = ownList("cues", "Cues");
 

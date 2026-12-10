@@ -675,18 +675,18 @@ test("old profile tab URLs forward to the pages that replaced them, query kept",
   assert.equal((await req("/profile?f=to_review", { raw: true })).location, "/games?f=to_review");
   assert.equal((await req("/profile/goals?archived=1", { raw: true })).location, "/plan?archived=1");
   assert.equal((await req("/profile/cues", { raw: true })).location, "/plan");
-  assert.equal((await req("/profile/progress?p=all", { raw: true })).location, "/progress?p=all");
+  assert.equal((await req("/profile/progress?p=all", { raw: true })).location, "/games?p=all");
   assert.equal((await req("/profile", { raw: true })).location, "/u/zero");
   assert.equal((await req("/profile/checkins", { raw: true })).location, "/u/zero/checkins");
   assert.equal((await req("/checkins")).location, "/profile/checkins");
   // The profile has no tabs of its own for your own games, goals, cues or progress.
-  for (const [tab, to] of [["goals", "/plan"], ["cues", "/plan"], ["games", "/games"], ["progress", "/progress"]]) assert.equal((await req(`/u/zero/${tab}`, { raw: true })).location, to);
+  for (const [tab, to] of [["goals", "/plan"], ["cues", "/plan"], ["games", "/games"], ["progress", "/games"]]) assert.equal((await req(`/u/zero/${tab}`, { raw: true })).location, to);
 });
 
-test("header: Next up, Games, Plan, Progress, Quick log and the account chip (Methods in its menu)", async () => {
+test("header: Next up, Games, Plan, Quick log and the account chip (Methods in its menu)", async () => {
   const { req, db } = await signedIn();
   let r = await req("/games");
-  assert.match(r.text, /<a href="\/"[^>]*>Next up<\/a><a href="\/games" class="on" aria-current="page">Games<\/a><a href="\/plan"[^>]*>Plan<\/a><a href="\/progress"[^>]*>Progress<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
+  assert.match(r.text, /<a href="\/"[^>]*>Next up<\/a><a href="\/games" class="on" aria-current="page">Games<\/a><a href="\/plan"[^>]*>Plan<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
   assert.doesNotMatch(r.text, />Profile<\/a>\s*<a class="btn solid qlog"/, "no Profile tab when signed in");
   // No BattleTag yet: the chip falls back to the @handle and its initial.
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
@@ -2302,12 +2302,13 @@ test("other players' profiles: public by default, opt out, search, coach link, n
   assert.match(page.text, /@anaplays/);
   assert.match(page.text, /Practicing now/);
   assert.doesNotMatch(page.text, /class="ptabs"|\+ New goal|href="\/goals\/[0-9A-Z]{26}|href="\/profile\/(goals|cues|progress)|href="\/profile\?f=/);
-  assert.match(page.text, /href="\/u\/anaplays\/games"/, "full games and progress stay one link away, on her profile");
-  assert.match((await req("/u/AnaPlays")).text, /href="\/u\/anaplays\/progress"/, "links stay on her profile, any letter case");
+  assert.match(page.text, /href="\/u\/anaplays\/games"/, "the full games list stays one link away, on her profile");
+  assert.match((await req("/u/AnaPlays")).text, /href="\/u\/anaplays\/games"/, "links stay on her profile, any letter case");
+  assert.doesNotMatch(page.text, /href="[^"]*\/progress/, "no Progress page or link");
   assert.equal((await req("/u/anaplays/goals", { raw: true })).location, "/u/anaplays", "her old goals and cues tabs forward to her page");
   assert.equal((await req("/u/anaplays/cues", { raw: true })).location, "/u/anaplays");
   assert.equal((await req("/u/anaplays/games")).status, 200);
-  assert.equal((await req("/u/anaplays/progress")).status, 200);
+  assert.equal((await req("/u/anaplays/progress", { raw: true })).location, "/u/anaplays");
   const own = await req("/u/zero");
   assert.equal(own.status, 200, "your own is the full profile, at /u/<you>");
   assert.match(own.text, /href="\/u\/zero\/followers"[^>]*>0 followers/, "your own page links your followers");
@@ -2616,13 +2617,23 @@ test("signed-in nav never links to a profile tab; the profile is identity plus w
   await req("/goals/new", { method: "POST", form: { title: "Count the first fight", scope: "", target_pct: "80", status: "active" } });
   const r = await req("/u/zero");
   const bar = r.text.match(/<nav class="topnav">([\s\S]*?)<a class="notif-link/)[1];
-  assert.deepEqual([...bar.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ["/", "/games", "/plan", "/progress"]);
+  assert.deepEqual([...bar.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ["/", "/games", "/plan"]);
   assert.match(r.text, /Practicing now/);
   assert.match(r.text, /Count the first fight/);
   assert.doesNotMatch(r.text, /class="ptabs"|href="\/u\/zero\/(goals|cues|games|progress)"/, "no own-profile tabs");
   assert.match(r.text, /href="\/games">All games/);
-  for (const path of ["/games", "/progress", "/plan", "/goals", "/cues"]) {
+  for (const path of ["/games", "/plan", "/goals", "/cues"]) {
     const t = (await req(path)).text;
-    assert.doesNotMatch(t, /<nav class="topnav">[^]*?href="\/(?:profile|u\/)[^"]*"[^>]*>(?:Games|Progress|Goals|Cues)<[^]*?notif-link/, `${path}: bar has no profile tab`);
+    assert.doesNotMatch(t, /<nav class="topnav">[^]*?href="\/(?:profile|u\/)[^"]*"[^>]*>(?:Games|Goals|Cues)<[^]*?notif-link/, `${path}: bar has no profile tab`);
   }
+});
+
+test("coaches get Students in the bar, but Players (find a player) lives in the account menu", async () => {
+  const { req, db } = await signedIn();
+  db.prepare("INSERT INTO coach_profiles (id, user_id) VALUES ('c9', '01JZERO0000000000000000000')").run();
+  const r = await req("/games");
+  const bar = r.text.match(/<nav class="topnav">([\s\S]*?)<a class="notif-link/)[1];
+  assert.match(bar, /href="\/coach">Students</);
+  assert.doesNotMatch(bar, /href="\/players"/);
+  assert.match(r.text, /<div class="menu">[\s\S]*href="\/players">Find a player/);
 });
