@@ -23,6 +23,8 @@ import { coachingTab, coachLine } from "./coach-bits.js";
 import { goalCounts, preQueue } from "../data/goals.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/progress.js";
 import { planActiveRow } from "./goal-bits.js";
+import { calendarHeatmap } from "./calendar-bits.js";
+import { dayCounts } from "../data/calendar.js";
 
 export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const SECTIONS = { games, goals, cues, checkins };
@@ -133,9 +135,9 @@ async function practicingNow(vctx, mine) {
 // everyone else's. vctx runs the section renderers as the player (nobody
 // signed in for others, so no edit buttons).
 export async function overview(vctx, base, mine) {
-  const [now, recent] = await Promise.all([practicingNow(vctx, mine), games.recent(vctx, 5)]);
+  const [now, recent, counts] = await Promise.all([practicingNow(vctx, mine), games.recent(vctx, 5), dayCounts(vctx.db, vctx.user.id, vctx.game.id, vctx.user.tz)]);
   const fix = (m) => (mine ? m : retarget(m, base));
-  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div>${now}</section>
+  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div><div class="pn-row"><div class="pn-goal">${now}</div>${calendarHeatmap(counts, { tz: vctx.user.tz })}</div></section>
 <section class="psec"><div class="panel-h"><h2>Recent games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(recent)}</section>`;
 }
 
