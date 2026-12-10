@@ -1161,7 +1161,7 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
 .pa-list { display: flex; flex-direction: column; }
 .pa-focus { display: flex; flex-direction: column; gap: 18px; padding: 22px 24px; margin: 4px 0 8px; background: var(--panel); border-radius: 8px; }
 .pa-via { grid-column: 1 / -1; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
-.pa-arrow { color: var(--faint); font-size: 16px; line-height: 1; }
+.pa-arrow { width: 24px; text-align: center; color: var(--faint); font-size: 16px; line-height: 1; }
 .pa-faces { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .pa-hero { display: inline-flex; }
 .pa-top { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 8px 16px; align-items: start; }
