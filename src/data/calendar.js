@@ -1,0 +1,24 @@
+import { localDay, nowIso } from "../lib/time.js";
+
+export const CAL_DAYS = 30;
+
+// Games logged and games reviewed per local day over the last CAL_DAYS days,
+// as a Map of "YYYY-MM-DD" -> { n, rev }. Counts only: nothing about the
+// games themselves, so it is safe on a profile others can see.
+export async function dayCounts(db, userId, gameId, tz, now = nowIso()) {
+  // Two days of slack either side; the local-day filter below does the exact cut.
+  const since = new Date(Date.parse(now) - (CAL_DAYS + 2) * 86400000).toISOString();
+  const { results } = await db
+    .prepare("SELECT played_at, reviewed_at IS NOT NULL AS rev FROM matches WHERE user_id = ? AND game_id = ? AND played_at > ? AND played_at <= ?")
+    .bind(userId, gameId, since, now)
+    .all();
+  const out = new Map();
+  for (const r of results) {
+    const day = localDay(r.played_at, tz);
+    const c = out.get(day) ?? { n: 0, rev: 0 };
+    c.n += 1;
+    c.rev += r.rev ? 1 : 0;
+    out.set(day, c);
+  }
+  return out;
+}
