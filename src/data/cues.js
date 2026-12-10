@@ -87,3 +87,14 @@ export async function saveCue(db, { userId, gameId, id, cue }) {
     .run();
   return newId;
 }
+
+// Backlog actions on the Practice plan: a suggested cue starts (learning, so
+// reviews grade it) or is removed (archived, like the cue edit form does).
+export async function startCue(db, userId, id, now = nowIso()) {
+  const r = await db.prepare("UPDATE cues SET state = 'learning', updated_at = ? WHERE id = ? AND user_id = ? AND state = 'suggested' AND archived_at IS NULL").bind(now, id, userId).run();
+  return r.meta?.changes > 0;
+}
+export async function removeCue(db, userId, id, now = nowIso()) {
+  const r = await db.prepare("UPDATE cues SET archived_at = ?1, updated_at = ?1 WHERE id = ?2 AND user_id = ?3 AND state = 'suggested' AND archived_at IS NULL").bind(now, id, userId).run();
+  return r.meta?.changes > 0;
+}

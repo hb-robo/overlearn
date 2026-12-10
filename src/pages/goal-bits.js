@@ -125,16 +125,45 @@ export function goalOverview(ref, items, { tz, rule }) {
   return html`<table class="goals-table pace-table overview">
 <thead><tr><th>Scope</th><th>Goal</th><th style="width:230px">Progress</th><th style="width:220px">Trend</th><th>Where it stands</th></tr></thead>
 <tbody>${items.map(({ goal: g, rows: rs, pace: p }) => {
-    const w = rs.slice(-rule.window).reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
-    const all = rs.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
     return html`<tr>
   <td>${goalScopeCell(ref, g)}</td>
   <td><a href="/goals/${g.id}">${g.title}</a>${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""} ${originTag(g)}${g.status !== "active" ? html` <span class="tag">${g.status}</span>` : ""}</td>
-  <td>${all[1] ? html`<div class="pbar"><span class="pb-l">Last ${rule.window}</span>${meter(w[0], w[1], g.target_pct)}</div><div class="pbar"><span class="pb-l">All time</span>${meter(all[0], all[1], g.target_pct)}</div>` : html`<span class="faint">no counts</span>`}</td>
+  <td>${progressBars(rs, g, rule)}</td>
   <td>${paceChart(rs, p, tz)}</td>
-  <td><div class="pace-n">${g.status === "done" ? html`<span class="pace-k done">${raw(GRADE_ICONS.automatic)}Done${g.done_at ? ` ${fmtDate(g.done_at, tz)}` : ""}</span>` : g.status === "queued" ? html`<span class="faint">Queued behind the active goal</span>` : paceNote(g, p, rule)}</div></td>
+  <td>${whereItStands(g, p, rule, tz)}</td>
 </tr>`;
   })}</tbody></table>`;
+}
+
+// Last-N and all-time bars for a goal's counted games (rs, oldest first).
+function progressBars(rs, g, rule) {
+  const w = rs.slice(-rule.window).reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
+  const all = rs.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
+  return all[1] ? html`<div class="pbar"><span class="pb-l">Last ${rule.window}</span>${meter(w[0], w[1], g.target_pct)}</div><div class="pbar"><span class="pb-l">All time</span>${meter(all[0], all[1], g.target_pct)}</div>` : html`<span class="faint">no counts</span>`;
+}
+function whereItStands(g, p, rule, tz) {
+  return html`<div class="pace-n">${g.status === "done" ? html`<span class="pace-k done">${raw(GRADE_ICONS.automatic)}Done${g.done_at ? ` ${fmtDate(g.done_at, tz)}` : ""}</span>` : g.status === "queued" ? html`<span class="faint">Queued behind the active goal</span>` : paceNote(g, p, rule)}</div>`;
+}
+
+// Practice plan rows (src/pages/plan.js). An active goal shows the Goals
+// tab's bars, mini-plot and projection; a queued one says what it waits
+// behind. controls: markup for the right-hand end (move arrows, Make active).
+export function planActiveRow(ref, { goal: g, rows, pace }, { tz, rule, controls = "" }) {
+  return html`<div class="pg pa">
+  <div class="sc">${goalScopeCell(ref, g)}<span class="tag accent">Active</span></div>
+  <div class="ti"><a href="/goals/${g.id}">${g.title}</a><div class="meta">${originTag(g)}</div></div>
+  <div class="pgm">${progressBars(rows, g, rule)}</div>
+  <div class="pgc">${paceChart(rows, pace, tz)}</div>
+  <div class="pgn">${whereItStands(g, pace, rule, tz)}</div>
+  ${controls && html`<div class="rt">${controls}</div>`}
+</div>`;
+}
+export function planQueueRow(ref, g, { state, why, controls = "" }) {
+  return html`<div class="pg">
+  <div class="sc">${goalScopeCell(ref, g)}<span class="tag">${state}</span></div>
+  <div class="ti"><a href="/goals/${g.id}">${g.title}</a><div class="meta">${originTag(g)}</div>${why && html`<div class="tiny faint">${why}</div>`}</div>
+  <div class="rt">${controls}</div>
+</div>`;
 }
 
 // Marks a goal done (POST /goals/:id/done): it leaves Before you queue,
@@ -143,7 +172,7 @@ export const markDoneButton = (g, label = "Mark done", cls = "linkish") =>
   html`<form method="post" action="/goals/${g.id}/done" class="inline-form"><button class="${cls}">${label}</button></form>`;
 
 const games = (n) => `${n} more game${n === 1 ? "" : "s"}`;
-function paceNote(g, p, rule) {
+export function paceNote(g, p, rule) {
   switch (p.state) {
     case "few":
       return html`<span class="faint">Counted in ${p.games} of the ${p.games + p.need} games an estimate needs</span>`;
@@ -160,7 +189,7 @@ function paceNote(g, p, rule) {
 
 // Per-game rates as faint dots, the rolling rate as an amber line, the
 // target as a hairline. Native tooltips on the dots.
-function paceChart(rs, p, tz) {
+export function paceChart(rs, p, tz) {
   if (rs.length < 2) return html`<span class="faint small">—</span>`;
   const shown = rs.slice(-30);
   const roll = p.rolling.slice(-30);

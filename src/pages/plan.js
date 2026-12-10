@@ -1,0 +1,160 @@
+import { html, raw } from "../lib/html.js";
+import { HttpError, readForm, redirect } from "../lib/http.js";
+import { activateGoal, moveGoal } from "../data/goals.js";
+import { removeCue, startCue } from "../data/cues.js";
+import { loadPlan, queuedIds } from "../data/plan.js";
+import { GOAL_DAYS, GOAL_WINDOW } from "../data/progress.js";
+import { loadRef } from "../data/ref.js";
+import { cueLine, stateTag } from "./cue-bits.js";
+import { goalFace, planActiveRow, planQueueRow } from "./goal-bits.js";
+import { page, slotFace } from "./layout.js";
+import { studentLink } from "./coach.js";
+
+// The Practice plan (Hayden, 2026-12-10): one page per hero with the goals
+// in play, the cues that are live, and a backlog of suggested cues. A
+// player edits their own; a coach edits a student's from /coach/plan/<link>.
+// Queue rules live in src/data/goals.js.
+
+const RULE = { window: GOAL_WINDOW, days: GOAL_DAYS };
+
+// Who the page is for: the signed-in player, or a coach's student.
+async function subject(ctx) {
+  if (!ctx.params.id) return { userId: ctx.user.id, coach: false, base: "/profile/plan", ref: await ctx.ref(), name: null };
+  const link = await studentLink(ctx);
+  const ref = await loadRef(ctx.db, ctx.game.id, ctx.gameModule, link.student_id);
+  return { userId: link.student_id, coach: true, base: `/coach/plan/${link.id}`, ref, name: link.display_name || link.username, link };
+}
+
+const heroParam = (ref, v) => (v && ref.heroes.some((h) => h.id === v) ? v : "");
+
+async function plan(ctx, sub, scope) {
+  const q = ctx.url.searchParams;
+  return loadPlan(ctx.db, { userId: sub.userId, gameId: ctx.game.id, ref: sub.ref, scope, tz: ctx.user.tz, cp: Number(q.get("cp")) || 1, bp: Number(q.get("bp")) || 1 });
+}
+
+// The scope shown: ?h= a hero id, "all" for Any hero; else the first tab.
+async function view(ctx, sub) {
+  const q = ctx.url.searchParams;
+  const asked = q.get("h");
+  let scope = asked === "all" ? "" : heroParam(sub.ref, asked);
+  let p = await plan(ctx, sub, scope);
+  if (!asked && p.tabs.length) {
+    scope = p.tabs[0];
+    p = await plan(ctx, sub, scope);
+  }
+  return { scope, p };
+}
+
+const hq = (scope) => (scope ? scope : "all");
+const post = (action, fields, label, cls = "linkish") =>
+  html`<form method="post" action="${action}">${Object.entries(fields).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<button class="${cls}">${label}</button></form>`;
+const arrow = (sub, scope, id, dir, on) =>
+  on ? html`<form method="post" action="${sub.base}/move"><input type="hidden" name="g" value="${id}"><input type="hidden" name="dir" value="${dir}"><input type="hidden" name="h" value="${hq(scope)}"><button class="mvb" aria-label="Move ${dir}">${dir === "up" ? "▲" : "▼"}</button></form>` : html`<button class="mvb" disabled aria-label="Move ${dir}">${dir === "up" ? "▲" : "▼"}</button>`;
+
+function pager(sub, scope, list, key, other) {
+  if (list.pages <= 1) return "";
+  const href = (n) => {
+    const u = new URLSearchParams({ h: hq(scope) });
+    if (other.n > 1) u.set(other.key, String(other.n));
+    if (n > 1) u.set(key, String(n));
+    return `${sub.base}?${u}`;
+  };
+  return html`<nav class="pager" aria-label="Pages"><span class="small muted">Showing ${list.from}–${list.to} of ${list.total}</span><span class="pgr">
+  ${list.at > 1 ? html`<a class="btn sm" href="${href(list.at - 1)}">‹ Previous</a>` : html`<span class="btn sm off" aria-disabled="true">‹ Previous</span>`}
+  ${list.at < list.pages ? html`<a class="btn sm" href="${href(list.at + 1)}">Next ›</a>` : html`<span class="btn sm off" aria-disabled="true">Next ›</span>`}</span></nav>`;
+}
+
+function render(ctx, sub, { scope, p }) {
+  const ref = sub.ref;
+  const own = !sub.coach;
+  const scopeName = scope ? ref.name(scope) : "Any hero";
+  const tabFace = (id) => (id ? slotFace(ref, id, "sm") : goalFace(ref, { scope_kind: "all" }, "sm"));
+  const tabs = html`<nav class="pp-tabs" aria-label="Hero">${[...p.tabs, ""].map((id) => html`<a href="${sub.base}?h=${hq(id)}"${id === scope ? raw(' class="on" aria-current="page"') : ""}>${tabFace(id)}${id ? ref.name(id) : "Any hero"}</a>`)}</nav>`;
+  // A player can't move a coach's goals, or put their own above one.
+  const canMove = (l) => sub.coach || !l.goal.assigned_by;
+  const upOk = (l, i) => i > 0 && (sub.coach || (canMove(l) && !p.line[i - 1].goal.assigned_by));
+  const body = html`
+${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their own goals stay theirs to reorder; yours stay ahead of them.</p>`}
+${tabs}
+<div class="pp">
+<section class="pp-sec">
+  <h2>Goals</h2>
+  <p class="lead">One goal is active at a time for each of ${scope ? html`${scopeName}, its groups and Any hero` : "Any hero"}. The rest wait in line and move up on their own.</p>
+  ${p.counted && html`<p class="pp-note">The next ${scopeName} game counts toward <strong>${p.counted.title}</strong>.</p>`}
+  <div class="pp-sub">Active now <span>one per scope</span></div>
+  <div>${p.active.length ? p.active.map((it) => planActiveRow(ref, it, { tz: ctx.user.tz, rule: RULE })) : html`<p class="faint">No active goal${scope ? ` for ${scopeName}` : ""}. <a href="/goals/new${scope ? `?scope=${scope}` : ""}">Add one</a>.</p>`}</div>
+  ${p.line.length ? html`<div class="pp-sub">Up next <span>moves up when the goal ahead of it, in the same scope, is done</span></div>
+  <div>${p.line.map((l, i) => {
+    const g = l.goal;
+    const why = l.front ? `Waits behind ${l.behind === 1 ? l.front.title : `${l.behind} goals`}` : l.behind ? `Waits behind ${l.behind} goal${l.behind === 1 ? "" : "s"}` : "";
+    const canActivate = sub.coach || !l.front?.assigned_by;
+    const controls = html`${canActivate && l.first && post(`${sub.base}/activate`, { g: g.id, h: hq(scope) }, "Make active")}
+      ${canMove(l) || sub.coach ? html`<span class="mv">${arrow(sub, scope, g.id, "up", i > 0 && upOk(l, i))}${arrow(sub, scope, g.id, "down", i < p.line.length - 1 && canMove(l))}</span>` : html`<span class="tiny faint">from your coach</span>`}`;
+    return planQueueRow(ref, g, { state: l.first ? `Next on ${g.scope_kind === "all" ? "Any hero" : ref.name(g.scope_ref)}` : "Queued", why, controls });
+  })}</div>` : ""}
+  <p class="small muted">Done goals leave this list and come back as spot checks in reviews. A spot check below target puts the goal back at the front of its line.</p>
+</section>
+
+<section class="pp-sec">
+  <h2>Cues that are live${scope ? ` for ${scopeName}` : ""} <span class="count">${p.live.total}</span></h2>
+  <p class="lead">These come up in reviews now. Cues for any hero also show here.</p>
+  <div>${p.live.rows.length ? p.live.rows.map((c) => html`<div class="pp-cue"><span class="a">${stateTag(c.state)}</span><span class="tx">${own ? html`<a href="/cues/${c.id}">${cueLine(ref, c)}</a>` : cueLine(ref, c)}</span><span class="a">${c.seen ? `${c.applied + c.automatic} of ${c.seen} on time` : "No grades yet"}</span></div>`) : html`<p class="faint">No live cues${scope ? ` for ${scopeName}` : ""}.</p>`}</div>
+  ${pager(sub, scope, p.live, "cp", { key: "bp", n: p.backlog.at })}
+</section>
+
+<section class="pp-sec">
+  <h2>Backlog <span class="count">${p.backlog.total}</span></h2>
+  <p class="lead">Suggested cues you haven't started. Nothing here comes up in a review until you start it.</p>
+  <div>${p.backlog.rows.length ? p.backlog.rows.map((c) => html`<div class="pp-cue"><span class="a">${stateTag(c.state)}</span><span class="tx">${cueLine(ref, c)}</span><span class="act">${own && html`${post("/profile/plan/cue", { c: c.id, do: "start", h: hq(scope) }, "Start")}${post("/profile/plan/cue", { c: c.id, do: "remove", h: hq(scope) }, "Remove")}`}</span></div>`) : html`<p class="faint">Nothing waiting.</p>`}</div>
+  ${pager(sub, scope, p.backlog, "bp", { key: "cp", n: p.live.at })}
+</section>
+
+<details class="rules" open><summary>How goals queue</summary><ol class="small muted">
+<li>A new goal is active if nothing else is active for its hero, group or Any hero. Otherwise it joins the back of the line.</li>
+<li>When the active goal is marked done, the first goal in line for that same scope becomes active.</li>
+<li>Coach goals go ahead of your own, in the order they were assigned.</li>
+<li>A done goal that fails a spot check goes to the front of its line.</li>
+</ol></details>
+</div>`;
+  const title = sub.coach ? `${sub.name}'s practice plan` : "Practice plan";
+  return page(ctx, {
+    title, heading: title, eyebrow: undefined,
+    crumb: sub.coach ? [["/coach", "Students"]] : [["/profile", "Profile"], ["/profile/goals", "Goals"]],
+    actions: sub.coach ? html`<a class="btn accent" href="/coach/assign/${sub.link.id}">Assign goals and cues</a>` : html`<a class="btn solid" href="/goals/new${scope ? `?scope=${scope}` : ""}">+ New goal</a>`,
+    body,
+  });
+}
+
+export async function show(ctx) {
+  const sub = await subject(ctx);
+  return render(ctx, sub, await view(ctx, sub));
+}
+
+const back = (sub, h) => redirect(`${sub.base}?h=${encodeURIComponent(h || "all")}`);
+
+export async function move(ctx) {
+  const sub = await subject(ctx);
+  const f = await readForm(ctx.request);
+  const scope = f.get("h") === "all" ? "" : heroParam(sub.ref, f.get("h"));
+  const p = await plan(ctx, sub, scope);
+  const dir = f.get("dir") === "up" ? "up" : "down";
+  await moveGoal(ctx.db, sub.userId, ctx.game.id, f.get("g"), dir, queuedIds(p), { coach: sub.coach });
+  return back(sub, f.get("h"));
+}
+
+export async function activate(ctx) {
+  const sub = await subject(ctx);
+  const f = await readForm(ctx.request);
+  await activateGoal(ctx.db, sub.userId, ctx.game.id, f.get("g"), { coach: sub.coach });
+  return back(sub, f.get("h"));
+}
+
+// Backlog cue actions are the player's own.
+export async function cueAction(ctx) {
+  if (ctx.params.id) throw new HttpError(404, "Not found");
+  const f = await readForm(ctx.request);
+  const id = f.get("c");
+  if (f.get("do") === "start") await startCue(ctx.db, ctx.user.id, id);
+  else if (f.get("do") === "remove") await removeCue(ctx.db, ctx.user.id, id);
+  return back({ base: "/profile/plan" }, f.get("h"));
+}

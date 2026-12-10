@@ -1,7 +1,7 @@
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { getGoal, goalCheckHistory, goalCounts, goalOverlaps, goalResults, listGoals, markDone, saveGoal, addStarterGoals } from "../data/goals.js";
+import { activateGoal, getGoal, goalCheckHistory, goalCounts, goalOverlaps, goalResults, listGoals, markDone, saveGoal, addStarterGoals } from "../data/goals.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalPace, goalProgress, isCompleted, sortByProjection } from "../data/progress.js";
 import { fmtDate } from "../lib/time.js";
 import { originTag } from "./origin-bits.js";
@@ -9,8 +9,7 @@ import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layo
 
 import { goalOverview, goalScopeCell, markDoneButton } from "./goal-bits.js";
 import { isScopeRef, scopeSelectOptions } from "./cue-bits.js";
-import { facePick, faceTemplate, formActions, formRow, seg } from "./form-bits.js";
-const STATUS = [{ value: "active", label: "Active" }, { value: "queued", label: "Queued" }, { value: "done", label: "Done" }];
+import { facePick, faceTemplate, formActions, formRow } from "./form-bits.js";
 
 // The Goals tab of the profile.
 export async function section(ctx) {
@@ -35,7 +34,7 @@ export async function section(ctx) {
 <div class="bar"><div class="tabs"><a href="${link(false)}"${archived ? "" : raw(' class="on"')}>Current</a><a href="${link(true)}"${archived ? raw(' class="on"') : ""}>Archived</a></div></div>
 <div class="cfilter">
   <input type="checkbox" id="cf-toggle" class="vh"${nActive ? raw(" checked") : ""}>
-  <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</label>${ctx.signedIn && html`<a class="btn sm" href="/goals/library">Starter goals</a><a class="btn solid sm" href="/goals/new">+ New goal</a>`}</div>
+  <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</label>${ctx.signedIn && html`<a class="btn sm" href="/profile/plan">Practice plan</a><a class="btn sm" href="/goals/library">Starter goals</a><a class="btn solid sm" href="/goals/new">+ New goal</a>`}</div>
   <form method="get" action="/profile/goals" class="cf-panel">
     ${archived && html`<input type="hidden" name="archived" value="1">`}
     <div class="cf-grid"><label>Hero or group<select name="h" data-autosubmit>${scopeSelectOptions(ref, "All heroes", scope)}</select></label></div>
@@ -63,7 +62,9 @@ export async function show(ctx) {
   const sum = rows.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
   const checks = await goalCheckHistory(ctx.db, g.id);
   const tz = ctx.user.tz;
-  const notice = ctx.url.searchParams.has("done")
+  const notice = ctx.url.searchParams.get("notice") === "coach"
+    ? html`<div class="notice" role="status">The goal in front is from your coach, so it stays active. Ask them to move it, or finish it first.</div>`
+    : ctx.url.searchParams.has("done")
     ? html`<div class="notice ok" role="status">Marked done. It's off Before you queue now, and a review will ask for its count now and then.${ctx.url.searchParams.get("next") ? html` <a href="/goals/${ctx.url.searchParams.get("next")}">Your next goal</a> is active.` : ""}</div>`
     : null;
   // Where it stands: the Progress tab's completion rule, for an active goal;
@@ -106,7 +107,7 @@ ${checks.map((r) => {
   <td class="gcount">${r.total ? html`${met ? html`<span class="met-k" title="Held the ${g.target_pct}% target">${raw(GRADE_ICONS.applied)}<span class="vh">Held</span></span>` : ""}${meter(r.correct, r.total, g.target_pct)}` : html`<span class="faint">didn't come up</span>`}</td>
 </tr>`;
 })}</tbody></table>` : ""}`;
-  return page(ctx, { title: g.title, heading: g.title, crumb: [["/profile", "Profile"], ["/profile/goals", "Goals"]], actions: ctx.signedIn && html`<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
+  return page(ctx, { title: g.title, heading: g.title, crumb: [["/profile", "Profile"], ["/profile/goals", "Goals"]], actions: ctx.signedIn && html`${g.status === "queued" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/activate" class="inline-form"><button class="btn">Make active</button></form>`}<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
 }
 
 // New and edit goal: the same one-panel layout as /log. "For" shows the
@@ -124,8 +125,10 @@ ${errorBox(errors)}
     <label class="fpick"><span class="fpick-k">Correct when</span><textarea class="field" name="success_text" placeholder="On high ground before the first shot">${v.success_text}</textarea></label>
     <label class="fpick"><span class="fpick-k">A miss when</span><textarea class="field" name="failure_text" placeholder="Took the fight from the low ground">${v.failure_text}</textarea></label>
   </div>`)}
-  ${formRow("Status", null, html`<div class="row" style="gap:10px 20px">${seg("status", STATUS, v.status, { label: "Status" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
-  <span class="tiny faint">A queued goal turns active when this hero's active goal is marked done.</span>`)}
+  ${formRow(editing ? "State" : "Queue", null, html`<div class="row" style="gap:10px 20px">
+    ${editing ? html`<span class="tag">${v.status}</span>` : html`<label class="check small"><input type="checkbox" name="make_active" value="1"${v.make_active ? raw(" checked") : ""}>Make this the active goal now</label>`}
+    ${editing && html`<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label>`}</div>
+  <span class="tiny faint">${editing ? "A queued goal turns active when the active goal for its hero or group is marked done." : "If its hero or group already has an active goal, a new goal joins the back of the line and moves up on its own. Tick this to take over now; the current goal goes to the front of the line."}</span>`)}
 </div>
 ${formActions(editing ? "Save changes" : "Save goal", editing ? `/goals/${ctx.params.id}` : "/profile/goals")}
 ${faceTemplate(ref)}
@@ -144,23 +147,22 @@ export async function form(ctx) {
   // with no goal of its own); unknown ids are ignored.
   const want = ctx.url.searchParams.get("scope") ?? "";
   const scope = ref.heroes.some((h) => h.id === want) || ref.groups.some((g) => g.id === want) ? want : "";
-  const v = { title: "", scope, target_pct: 80, status: "active", success_text: "", failure_text: "", archived: false };
+  const v = { title: "", scope, target_pct: 80, make_active: false, success_text: "", failure_text: "", archived: false };
   return goalForm(ctx, { ref, v, action: "/goals/new", title: "New goal" });
 }
 
 export async function save(ctx) {
   const ref = await ctx.ref();
-  if (ctx.params.id) await load(ctx);
+  const existing = ctx.params.id ? await load(ctx) : null;
   const f = await readForm(ctx.request);
   const v = {
-    title: f.get("title"), scope: f.get("scope"), target_pct: f.get("target_pct"), status: f.get("status"),
+    title: f.get("title"), scope: f.get("scope"), target_pct: f.get("target_pct"), make_active: f.get("make_active") === "1", status: existing?.status,
     success_text: f.get("success_text"), failure_text: f.get("failure_text"), archived: f.get("archived") === "1",
   };
   const errors = [];
   if (!v.title) errors.push("The goal needs a title.");
   const pct = Number(v.target_pct);
   if (!Number.isInteger(pct) || pct < 1 || pct > 100) errors.push("Target is a whole number from 1 to 100.");
-  if (!STATUS.some((s) => s.value === v.status)) errors.push("Unknown status.");
   let scope_kind = "all";
   if (v.scope) {
     if (ref.heroes.some((h) => h.id === v.scope)) scope_kind = "hero";
@@ -168,11 +170,19 @@ export async function save(ctx) {
     else errors.push("Unknown hero or group.");
   }
   if (!errors.length) {
-    const goal = { ...v, target_pct: pct, scope_kind, scope_ref: v.scope || null, success_text: v.success_text || null, failure_text: v.failure_text || null };
+    const goal = { ...v, makeActive: v.make_active, target_pct: pct, scope_kind, scope_ref: v.scope || null, success_text: v.success_text || null, failure_text: v.failure_text || null };
     const id = await saveGoal(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: ctx.params.id, goal });
     return redirect(`/goals/${id}`);
   }
   return goalForm(ctx, { ref, v, errors, action: ctx.params.id ? `/goals/${ctx.params.id}/edit` : "/goals/new", title: ctx.params.id ? "Edit goal" : "New goal" });
+}
+
+// Make a queued goal the active one for its scope (the goal page, the
+// Practice plan). A player can't replace a coach's goal.
+export async function activate(ctx) {
+  const g = await load(ctx);
+  const ok = await activateGoal(ctx.db, ctx.user.id, ctx.game.id, g.id);
+  return redirect(ctx.url.searchParams.get("back") === "plan" ? `/profile/plan${ctx.url.searchParams.get("h") ? `?h=${encodeURIComponent(ctx.url.searchParams.get("h"))}` : ""}` : `/goals/${g.id}${ok ? "" : "?notice=coach"}`);
 }
 
 // One click from the goal page or the Progress tab.
