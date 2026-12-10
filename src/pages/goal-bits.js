@@ -178,9 +178,10 @@ export function planActiveRow(ref, { goal: g, rows, pace }, { tz, rule, controls
   if (focus) {
     return html`<div class="pa-focus">
   <div class="pa-top">
-    <div class="sc">${goalScopeCell(ref, g)}<span class="tag accent">Active</span>${practicedOn(ref, g, rows)}</div>
+    <div class="sc">${goalScopeCell(ref, g)}<span class="tag accent">Active</span></div>
     <div class="ti">${link ? html`<a href="/goals/${g.id}">${g.title}</a>` : html`<a>${g.title}</a>`}<div class="meta">${originTag(g)}</div></div>
     ${controls && html`<div class="rt">${controls}</div>`}
+    ${practicedOn(ref, g, rows)}
   </div>
   <div class="pa-body">
     <div class="pgm">${progressBars(rows, g, rule)}</div>

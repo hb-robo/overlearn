@@ -1160,9 +1160,9 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
 .pg.pa { grid-template-columns: 150px minmax(0, 1fr) 210px 230px 190px auto; }
 .pa-list { display: flex; flex-direction: column; }
 .pa-focus { display: flex; flex-direction: column; gap: 18px; padding: 22px 24px; margin: 4px 0 8px; background: var(--panel); border-radius: 8px; }
-.pa-via { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; }
+.pa-via { grid-column: 1 / -1; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
 .pa-arrow { color: var(--faint); font-size: 16px; line-height: 1; }
-.pa-faces { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.pa-faces { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .pa-hero { display: inline-flex; }
 .pa-top { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 8px 16px; align-items: start; }
 .pa-focus .ti a { font: 600 22px/1.25 var(--display); color: var(--text); text-decoration: none; }
