@@ -2658,7 +2658,9 @@ test("signed-in nav never links to a profile tab; the profile is identity plus w
   const { req, db } = await signedIn();
   db.prepare("UPDATE users SET username = 'zero'").run();
   await req("/goals/new", { method: "POST", form: { title: "Count the first fight", scope: "", target_pct: "80", status: "active" } });
+  await req("/cues/new", { method: "POST", form: { then_text: "Cue text stays off the profile", me_ref: "", enemy_ref: "", map_id: "", ally_ref: "", part_id: "", state: "learning" } });
   const r = await req("/u/zero");
+  assert.doesNotMatch(r.text, /Cue text stays off the profile/, "cues aren't listed on the profile");
   const bar = r.text.match(/<nav class="topnav">([\s\S]*?)<a class="notif-link/)[1];
   assert.deepEqual([...bar.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ["/", "/games", "/plan"]);
   assert.match(r.text, /Practicing now/);
