@@ -553,18 +553,6 @@ html:not(.js) .jsonly { display: none !important; }
 .ptabs a:hover { color: var(--text); }
 .ptabs a.on { color: var(--text); border-bottom-color: var(--accent); }
 .ptabs .badge { margin-left: 8px; font: 600 12px var(--mono); color: var(--accent); }
-.pn-totals { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: 14px; color: var(--muted); }
-.pn-totals span + span::before { content: "·"; margin-right: 18px; color: var(--faint); }
-.pnow { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.pnow li { display: grid; grid-template-columns: 170px 1fr 200px; gap: 4px 18px; align-items: center; padding: 14px 4px; border-bottom: 1px solid var(--line); }
-.pnow li:last-child { border-bottom: 0; }
-.pn-hero { display: inline-flex; align-items: center; gap: 10px; }
-.pn-hero > span { display: flex; flex-direction: column; }
-.pn-goal { display: flex; flex-direction: column; }
-.pn-goal a { color: var(--text); }
-.pn-meter { font-size: 13px; }
-.pn-more { grid-column: 2 / -1; }
-@media (max-width: 700px) { .pnow li { grid-template-columns: 1fr; } .pn-more { grid-column: auto; } }
 .psec { display: flex; flex-direction: column; gap: 14px; }
 .statline { font: 13px var(--sans); color: var(--faint); }
 .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
@@ -603,16 +591,6 @@ table.games td.player { width: 1%; white-space: nowrap; }
 .next-up .gp-goals .goal-item + .goal-item { border-top: 0; }
 .gp-who { display: flex; align-items: center; gap: 10px; margin: 0; }
 .gp-who .sp { min-width: 180px; }
-/* Wide screens: the focus goal reads across: who and what, the bar, the chart,
-   and under the bar and chart the pace note ("Completed...", Mark done). */
-@media (min-width: 900px) {
-  .next-up .goal-item > div:has(.gi-chart) { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(140px, 200px) minmax(150px, 200px); align-items: center; gap: 6px 20px; }
-  .next-up .goal-item > div:has(.gi-chart) > * { grid-column: 1; min-width: 0; }
-  .next-up .goal-item > div:has(.gi-chart) > .small { grid-column: 2; grid-row: 1 / span 3; }
-  .next-up .goal-item > div:has(.gi-chart) > .gi-chart { display: contents; }
-  .next-up .gi-chart .pace-chart { grid-column: 3; grid-row: 1 / span 3; flex: none; width: 100%; max-width: 200px; }
-  .next-up .gi-chart .pgn { grid-column: 2 / -1; grid-row: 4; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; }
-}
 .gi-chart { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 18px; margin-top: 6px; }
 .gi-chart .pace-chart { flex: 0 1 200px; width: 200px; min-width: 110px; height: auto; }
 .gi-chart .pgn { flex: 1 1 0; min-width: 0; }
@@ -1181,11 +1159,15 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
 .pg { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .pg.pa { grid-template-columns: 150px minmax(0, 1fr) 210px 230px 190px auto; }
 .pa-list { display: flex; flex-direction: column; }
-.pa-focus { display: flex; flex-direction: column; gap: 18px; padding: 22px 24px; margin: 4px 0 8px; background: var(--panel); border-radius: 8px; }
+.pa-focus { display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; margin: 4px 0 8px; background: var(--panel); border-radius: 8px; }
+.pa-via { grid-column: 1 / -1; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
+.pa-arrow { width: 24px; text-align: center; color: var(--faint); font-size: 16px; line-height: 1; }
+.pa-faces { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pa-hero { display: inline-flex; }
 .pa-top { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 8px 16px; align-items: start; }
 .pa-focus .ti a { font: 600 22px/1.25 var(--display); color: var(--text); text-decoration: none; }
 .pa-focus .ti a:hover { text-decoration: underline; }
-.pa-body { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; gap: 16px 28px; align-items: center; }
+.pa-body { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; gap: 10px 28px; align-items: start; }
 .pa-focus .pace-chart { width: 100%; max-width: 440px; height: auto; }
 .pa-focus .pgm .num { font-size: 15px; }
 .pa-focus .pgn { font-size: 15px; }
