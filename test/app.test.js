@@ -1023,7 +1023,9 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   panel = panelOf((await req("/")).text);
   assert.doesNotMatch(panel, /your last/);
   assert.equal((panel.match(/class="pa-focus"/g) ?? []).length, 1, "still one focus");
-  assert.match(panel, /class="pq-wait"[^]*Shoot from cover[^]*Sleep only a dive/, "waiting: groups, then heroes");
+  assert.match(panel, /class="pq-wait"[^]*Shoot from cover/, "waiting: groups before heroes");
+  assert.equal((panel.match(/class="pq-wt"/g) ?? []).length, 1, "only the next goal waits in view");
+  assert.doesNotMatch(panel, /class="pq-wait"[^]*Sleep only a dive/, "later goals stay out of view");
 
   r = await req(`/goals/new?scope=${heroId("Kiriko")}`);
   assert.match(r.text, new RegExp(`value="${heroId("Kiriko")}" selected`), "the new-goal form takes the hero from the link");

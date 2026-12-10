@@ -1159,6 +1159,7 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
 .pg { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .pg.pa { grid-template-columns: 150px minmax(0, 1fr) 210px 230px 190px auto; }
 .pa-list { display: flex; flex-direction: column; }
+.goal-panel .pa-focus { padding: 12px 0; margin: 0; background: none; border-radius: 0; }
 .pa-focus { display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; margin: 4px 0 8px; background: var(--panel); border-radius: 8px; }
 .pa-via { grid-column: 1 / -1; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
 .pa-arrow { width: 24px; text-align: center; color: var(--faint); font-size: 16px; line-height: 1; }
