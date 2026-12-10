@@ -34,7 +34,7 @@ export async function section(ctx) {
 <div class="bar"><div class="tabs"><a href="${link(false)}"${archived ? "" : raw(' class="on"')}>Current</a><a href="${link(true)}"${archived ? raw(' class="on"') : ""}>Archived</a></div></div>
 <div class="cfilter">
   <input type="checkbox" id="cf-toggle" class="vh"${nActive ? raw(" checked") : ""}>
-  <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</label>${ctx.signedIn && html`<a class="btn sm" href="/profile/plan">Practice plan</a><a class="btn sm" href="/goals/library">Starter goals</a><a class="btn solid sm" href="/goals/new">+ New goal</a>`}</div>
+  <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</label>${ctx.signedIn && html`<a class="btn sm" href="/plan">Practice plan</a><a class="btn sm" href="/goals/library">Starter goals</a><a class="btn solid sm" href="/goals/new">+ New goal</a>`}</div>
   <form method="get" action="/profile/goals" class="cf-panel">
     ${archived && html`<input type="hidden" name="archived" value="1">`}
     <div class="cf-grid"><label>Hero or group<select name="h" data-autosubmit>${scopeSelectOptions(ref, "All heroes", scope)}</select></label></div>
@@ -182,7 +182,7 @@ export async function save(ctx) {
 export async function activate(ctx) {
   const g = await load(ctx);
   const ok = await activateGoal(ctx.db, ctx.user.id, ctx.game.id, g.id);
-  return redirect(ctx.url.searchParams.get("back") === "plan" ? `/profile/plan${ctx.url.searchParams.get("h") ? `?h=${encodeURIComponent(ctx.url.searchParams.get("h"))}` : ""}` : `/goals/${g.id}${ok ? "" : "?notice=coach"}`);
+  return redirect(ctx.url.searchParams.get("back") === "plan" ? `/plan${ctx.url.searchParams.get("h") ? `?h=${encodeURIComponent(ctx.url.searchParams.get("h"))}` : ""}` : `/goals/${g.id}${ok ? "" : "?notice=coach"}`);
 }
 
 // One click from the goal page or the Progress tab.

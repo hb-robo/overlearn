@@ -12,7 +12,7 @@ import { BRAND_V } from "../brand-version.js";
 // opens from the Quick log button. Signed in, the profile link is the
 // account chip at the right (icon + name), which also holds settings and
 // log out. Signed out, Profile stays a plain tab and shows the example.
-const PROFILE_PATHS = ["/profile", "/games", "/goals", "/cues", "/checkins"];
+const PROFILE_PATHS = ["/profile", "/plan", "/games", "/goals", "/cues", "/checkins"];
 const NAV = [
   ["/", "Home"],
   ["/methods", "Methods"],

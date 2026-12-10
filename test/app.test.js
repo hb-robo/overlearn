@@ -2517,17 +2517,18 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   await mk("Suzu the dive", heroId("Kiriko"));
   const c = await mk("Swift Step first", heroId("Kiriko"));
   await mk("Say the ult out loud", "");
-  let r = await req(`/profile/plan?h=${heroId("Kiriko")}`);
+  let r = await req(`/plan?h=${heroId("Kiriko")}`);
   assert.equal(r.status, 200);
+  assert.match((await req("/profile/goals")).text, /href="\/plan"/, "the Goals tab links to the plan outside /profile, which is rewritten to /u/<you>");
   assert.match(r.text, /Active now/);
   assert.match(r.text, /Rush with the tank[^]*Up next[^]*Suzu the dive[^]*Swift Step first/);
   assert.match(r.text, /Say the ult out loud/, "Any hero goals apply to every hero");
   assert.match(r.text, /Waits behind Rush with the tank/);
   // Reorder: Swift Step above Suzu; a cap at the ends.
-  await req("/profile/plan/move", { method: "POST", form: { g: c, dir: "up", h: heroId("Kiriko") } });
-  r = await req(`/profile/plan?h=${heroId("Kiriko")}`);
+  await req("/plan/move", { method: "POST", form: { g: c, dir: "up", h: heroId("Kiriko") } });
+  r = await req(`/plan?h=${heroId("Kiriko")}`);
   assert.match(r.text, /Swift Step first[^]*Suzu the dive/);
-  await req("/profile/plan/activate", { method: "POST", form: { g: c, h: heroId("Kiriko") } });
+  await req("/plan/activate", { method: "POST", form: { g: c, h: heroId("Kiriko") } });
   assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(c).status, "active");
   assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(a).status, "queued");
   // 13 live cues for Kiriko and one suggested: 10 per page.
@@ -2536,19 +2537,19 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   const uid = db.prepare("SELECT user_id FROM goals LIMIT 1").get().user_id;
   for (let i = 1; i <= 13; i++) ins.run(`01JCUE${String(i).padStart(21, "0")}`, uid, gid, `then number ${String(i).padStart(2, "0")}`, heroId("Kiriko"), "learning");
   ins.run("01JCUESUG0000000000000000A", uid, gid, "suggested one", heroId("Kiriko"), "suggested");
-  r = await req(`/profile/plan?h=${heroId("Kiriko")}`);
+  r = await req(`/plan?h=${heroId("Kiriko")}`);
   assert.match(r.text, /Showing 1–10 of 13/);
   assert.equal((r.text.match(/then number/g) ?? []).length, 10);
   assert.match(r.text, /suggested one/);
   assert.doesNotMatch(r.text, /then number 11/);
-  r = await req(`/profile/plan?h=${heroId("Kiriko")}&cp=2`);
+  r = await req(`/plan?h=${heroId("Kiriko")}&cp=2`);
   assert.match(r.text, /Showing 11–13 of 13/);
   assert.match(r.text, /then number 13/);
   // Backlog: Start makes it live.
-  await req("/profile/plan/cue", { method: "POST", form: { c: "01JCUESUG0000000000000000A", do: "start", h: heroId("Kiriko") } });
+  await req("/plan/cue", { method: "POST", form: { c: "01JCUESUG0000000000000000A", do: "start", h: heroId("Kiriko") } });
   assert.equal(db.prepare("SELECT state FROM cues WHERE id = '01JCUESUG0000000000000000A'").get().state, "learning");
   // The Any hero tab shows only Any hero goals.
-  r = await req("/profile/plan?h=all");
+  r = await req("/plan?h=all");
   assert.match(r.text, /Say the ult out loud/);
   assert.doesNotMatch(r.text, /Suzu the dive/);
 });
@@ -2578,7 +2579,7 @@ test("Practice plan for a student: the coach edits it, the student can't move co
   assert.ok(pos("01JGOAL0000000000000000003") < pos("01JGOAL0000000000000000002"), "a coach can put the student's goal ahead of their own");
   await s.req("/coach/plan/01JLINK0000000000000000001/move", { method: "POST", form: { g: "01JGOAL0000000000000000003", dir: "down", h: "all" } });
   // The student: own goals only, and never above a coach's.
-  const mine = async (id, dir) => other("/profile/plan/move", { method: "POST", form: { g: id, dir, h: "all" } });
+  const mine = async (id, dir) => other("/plan/move", { method: "POST", form: { g: id, dir, h: "all" } });
   await mine("01JGOAL0000000000000000003", "up");
   assert.ok(pos("01JGOAL0000000000000000003") > pos("01JGOAL0000000000000000002"), "can't go above a coach goal");
   await mine("01JGOAL0000000000000000002", "down");
@@ -2586,8 +2587,8 @@ test("Practice plan for a student: the coach edits it, the student can't move co
   await mine("01JGOAL0000000000000000004", "up");
   assert.ok(pos("01JGOAL0000000000000000004") < pos("01JGOAL0000000000000000003"), "own goals reorder freely");
   // The coach's goal in front can't be replaced by the student.
-  await other("/profile/plan/activate", { method: "POST", form: { g: "01JGOAL0000000000000000004", h: "all" } });
+  await other("/plan/activate", { method: "POST", form: { g: "01JGOAL0000000000000000004", h: "all" } });
   assert.equal(s.db.prepare("SELECT status FROM goals WHERE id = '01JGOAL0000000000000000001'").get().status, "active");
-  r = await other("/profile/plan?h=all");
+  r = await other("/plan?h=all");
   assert.match(r.text, /from your coach/);
 });
