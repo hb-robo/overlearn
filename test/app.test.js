@@ -961,6 +961,8 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   assert.match(r.text, /Not started/);
   r = await req("/");
   assert.match(r.text, /Not started/, "Next up lists the games to review");
+  assert.match(r.text, /<dialog class="log-dlg" data-log-dlg/, "Quick log opens as a popup on Next up");
+  assert.doesNotMatch((await req("/games")).text, /data-log-dlg/, "other pages keep the full-page log");
   const panelOf = (t) => t.slice(t.indexOf('class="goal-panel"'), t.indexOf("</section>", t.indexOf('class="goal-panel"')));
   let panel = panelOf(r.text);
   assert.match(panel, /Path to high ground/);

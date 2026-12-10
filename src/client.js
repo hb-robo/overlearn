@@ -247,6 +247,67 @@ export function client() {
     return p.length === 2 && !p.some(isNaN) ? { v: p[0], a: p[1] } : null;
   };
 
+  // Next up: Quick log and Log a game open the log form in a dialog, so the
+  // page underneath (and anything running on it, like the reminder timer)
+  // stays put. The form is the real /log one, fetched, so the page and the
+  // dialog never drift. Anything unexpected falls back to the /log page.
+  function setupLogDialog(dlg) {
+    const body = dlg.querySelector("[data-ld-body]");
+    const note = document.querySelector("[data-ld-note]");
+    const parse = (text) => new DOMParser().parseFromString(text, "text/html");
+    function show(doc) {
+      const src = doc.querySelector("form[data-log]");
+      if (!src) throw new Error("no log form");
+      const data = doc.getElementById("ref-data");
+      const form = document.importNode(src, true);
+      body.replaceChildren(form);
+      setupLog(form, data ? JSON.parse(data.textContent) : { heroes: [], maps: [] });
+      form.addEventListener("submit", submit);
+      const map = form.querySelector("input[name=map]");
+      if (map && !map.value) map.focus();
+    }
+    async function submit(e) {
+      e.preventDefault();
+      const form = e.target;
+      for (const b of form.querySelectorAll("button")) b.disabled = true;
+      try {
+        const res = await fetch("/log", { method: "POST", body: new URLSearchParams(new FormData(form)) });
+        if (res.redirected && /[?&]saved=/.test(res.url)) return saved();
+        show(parse(await res.text()));
+      } catch {
+        HTMLFormElement.prototype.submit.call(form);
+      }
+    }
+    async function saved() {
+      dlg.close();
+      body.replaceChildren();
+      note.textContent = "Game saved. It's in To review.";
+      note.hidden = false;
+      try {
+        const aside = document.querySelector(".next-up > aside");
+        const next = parse(await (await fetch("/")).text()).querySelector(".next-up > aside");
+        if (aside && next) aside.replaceChildren(...next.childNodes);
+      } catch { /* the list refreshes on the next visit */ }
+    }
+    async function open() {
+      note.hidden = true;
+      body.textContent = "Loading…";
+      dlg.showModal();
+      try {
+        show(parse(await (await fetch("/log")).text()));
+      } catch {
+        location.href = "/log";
+      }
+    }
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest && e.target.closest('a[href="/log"]');
+      if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      open();
+    });
+    dlg.querySelector("[data-ld-close]").addEventListener("click", () => dlg.close());
+  }
+
   function setupLog(form, ref) {
     const modeLabel = form.querySelector("[data-mode-label]");
     const mapInput = form.querySelector("input[name=map]");
@@ -786,6 +847,8 @@ export function client() {
     if (cueForm) setupCueForm(cueForm);
     const log = document.querySelector("form[data-log]");
     if (log) setupLog(log, ref);
+    const logDlg = document.querySelector("dialog[data-log-dlg]");
+    if (logDlg) setupLogDialog(logDlg);
     const review = document.querySelector("form[data-review]");
     if (review) setupReview(review);
   });
