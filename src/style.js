@@ -888,6 +888,34 @@ a.ck-cell:hover { background: var(--hover); }
 .fpick-k { font-size: 13px; color: var(--muted); }
 .fpick-v { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .fpick-face { display: inline-flex; flex: none; }
+/* Searchable picker (form-bits.js scopePicker / mapPicker; client.js
+   setupPickers): the select stays for no-JS, a button + search box replace it. */
+.sp { position: relative; display: inline-block; min-width: 0; max-width: 100%; }
+.sp.on { display: block; }
+.fpick .sp, .pickf .sp, .fields .sp { width: 100%; }
+.sp-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 180px; text-align: left; cursor: pointer; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 10px; height: 44px; }
+.sp-btn.field { height: 44px; }
+.pickf .sp-btn { height: 36px; font-size: 14px; padding: 0 8px; min-width: 150px; }
+.sp-btn .sp-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-car { margin-left: auto; color: var(--faint); font-size: 12px; }
+.sp-btn:focus-visible, .sp-q:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sp-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: max(100%, 300px); max-width: 92vw; padding: 8px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 10px 28px rgba(0, 0, 0, .45); }
+.sp-pop[hidden], .sp-list [hidden] { display: none; }
+.sp-q { width: 100%; height: 36px; margin-bottom: 6px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; }
+.sp-list { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+.sp-h { padding: 8px 6px 3px; font-size: 12px; color: var(--faint); }
+.sp-o { display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-radius: 5px; cursor: pointer; }
+.sp-o small { margin-left: auto; color: var(--faint); font-size: 12px; text-transform: capitalize; }
+.sp-o.act, .sp-o:hover { background: var(--raise); }
+.sp-o[aria-selected="true"] .sp-n { font-weight: 600; }
+.sp-o .portrait { width: 28px; height: 28px; }
+.sp-o .mapthumb { width: 44px; height: 24px; }
+.bg-build { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.bg-build .inp { width: auto; max-width: 100%; }
+.bg-build .sp { width: 260px; }
+.bg-w { color: var(--text); font-size: 16px; }
+.pickf { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+
 .if-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; }
 .if-map { display: contents; }
 .if-map > * { order: 1; }

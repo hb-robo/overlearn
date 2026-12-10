@@ -13,7 +13,8 @@ import {
   cueFlags, cueLadder, goalProgress, gradeMix, isCompleted, loadProgress, narrow, rankSeries, reviewHabit, sessionCurve, slipContexts, timeToAutomatic,
 } from "../data/progress.js";
 import { LEARNED_STREAK } from "../data/schedule.js";
-import { cueLine, gradeBar, isScopeRef, scopeSelectOptions } from "./cue-bits.js";
+import { cueLine, gradeBar, isScopeRef } from "./cue-bits.js";
+import { scopePicker } from "./form-bits.js";
 import { refMatches } from "../data/ref.js";
 import { mapThumb, slotFace, tok } from "./layout.js";
 
@@ -70,7 +71,7 @@ export async function section(ctx) {
   const body = html`
 <div class="bar"><div class="tabs">${PERIODS.map(([k, label]) => html`<a href="${link(k, scope)}"${k === period ? raw(' class="on" aria-current="true"') : ""}>${label}</a>`)}</div>
 <form class="pfilter" method="get" action="/profile/progress">${period !== PERIODS[0][0] ? html`<input type="hidden" name="p" value="${period}">` : ""}
-<label><span class="vh">Hero or group</span><select name="h" data-autosubmit>${scopeSelectOptions(ref, "All heroes", scope)}</select></label><noscript><button>Show</button></noscript></form>
+<div class="pickf"><span class="vh">Hero or group</span>${scopePicker(ref, { name: "h", value: scope, anyLabel: "All heroes", autosubmit: true, label: "Hero or group", cls: "" })}</div><noscript><button>Show</button></noscript></form>
 <span class="small faint">${plural(data.matches.length, "game")}${scopeName ? ` on ${scopeName}` : ""} in ${periodName}</span></div>
 
 <section class="pgroup" aria-labelledby="pg-head">
