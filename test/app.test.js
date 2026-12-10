@@ -2823,6 +2823,70 @@ test("Practice plan: one active goal, then the next three in general", async () 
   assert.match(r, /2 more in line/);
 });
 
+test("Player suggestions: who may send, accept lands in plan tagged, dismiss and mute, limits", async () => {
+  const s = await signedIn();
+  const { req, db } = s;
+  const other = await asOther(s);
+  const Z = "01JZERO0000000000000000000", O = "01JOTHER000000000000000000";
+  db.prepare("UPDATE users SET username = 'oth_er' WHERE id = ?").run(O);
+  db.prepare("UPDATE users SET username = 'zero' WHERE id = ?").run(Z);
+  const mapId = db.prepare("SELECT id FROM maps LIMIT 1").get().id;
+  // Default: only players zero follows may suggest, so no button and no form yet.
+  assert.doesNotMatch((await other("/u/zero")).text, /Suggest a goal or cue/);
+  assert.equal((await other("/u/zero/suggest")).status, 403);
+  db.prepare("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)").run(Z, O);
+  assert.match((await other("/u/zero")).text, /href="\/u\/zero\/suggest">Suggest a goal or cue/);
+  assert.match((await other("/u/zero/suggest")).text, /Send suggestion/);
+  // A goal: validated like the goal form, then waits; nothing in the plan yet.
+  let r = await other("/u/zero/suggest/goal", { method: "POST", form: { title: "", scope: "", target_pct: "70" } });
+  assert.equal(r.status, 400);
+  r = await other("/u/zero/suggest/goal", { method: "POST", form: { title: "Call ult economy", scope: "", target_pct: "70", note: "You already do this" } });
+  assert.equal(r.location, "/u/zero?suggested=1");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = ?").get(Z).n, 0, "pending suggestions don't touch the plan");
+  assert.equal(db.prepare("SELECT kind, goals_n FROM notifications WHERE user_id = ?").get(Z).kind, "suggested");
+  let t = (await req("/plan")).text;
+  assert.match(t, /Suggestions[^]*Call ult economy[^]*from <a href="\/u\/oth_er">@oth_er/);
+  assert.match(t, /You already do this/);
+  assert.match((await req("/notifications")).text, /@oth_er<\/b> suggested a goal/);
+  // A cue needs a context, like any new cue.
+  assert.equal((await other("/u/zero/suggest/cue", { method: "POST", form: { me_ref: "", then_text: "x" } })).status, 400);
+  assert.equal((await other("/u/zero/suggest/cue", { method: "POST", form: { map_id: mapId, then_text: "check high ground" } })).location, "/u/zero?suggested=1");
+  const [g, c] = db.prepare("SELECT id, kind FROM suggestions ORDER BY created_at, id").all().map((x) => x.id);
+  // Accept the goal: a tagged goal in the queue; accept the cue: Backlog, not live.
+  assert.equal((await req(`/suggestions/${g}/accept`, { method: "POST" })).location, "/plan");
+  const goal = db.prepare("SELECT status, suggested_by, assigned_by, origin FROM goals WHERE user_id = ?").get(Z);
+  assert.deepEqual({ ...goal }, { status: "active", suggested_by: O, assigned_by: null, origin: null }, "free scope: it is that scope's goal; never a coach goal");
+  await req(`/suggestions/${c}/accept`, { method: "POST" });
+  assert.equal(db.prepare("SELECT state FROM cues WHERE user_id = ?").get(Z).state, "suggested");
+  t = (await req("/plan")).text;
+  assert.match(t, /From @oth_er/);
+  assert.doesNotMatch(t, /id="suggestions"/, "answered suggestions leave the list");
+  assert.equal((await req(`/suggestions/${g}/accept`, { method: "POST" })).status, 303, "a second accept is a no-op");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = ?").get(Z).n, 1);
+  // Limits: five a day per sender; three waiting per recipient.
+  db.prepare("UPDATE suggestions SET created_at = '2026-01-01T00:00:00Z'").run();
+  for (const n of [1, 2, 3]) await other("/u/zero/suggest/goal", { method: "POST", form: { title: `Goal ${n}`, scope: "", target_pct: "70" } });
+  assert.match((await other("/u/zero/suggest/goal", { method: "POST", form: { title: "Goal 4", scope: "", target_pct: "70" } })).text, /3 suggestions waiting/);
+  db.prepare("UPDATE suggestions SET status = 'dismissed'").run();
+  for (const n of [5, 6]) await other("/u/zero/suggest/goal", { method: "POST", form: { title: `Goal ${n}`, scope: "", target_pct: "70" } });
+  assert.match((await other("/u/zero/suggest/goal", { method: "POST", form: { title: "Goal 7", scope: "", target_pct: "70" } })).text, /5 suggestions in the last day/);
+  db.prepare("UPDATE suggestions SET status = 'pending' WHERE status = 'dismissed'").run();
+  // Dismiss and mute: silent to the sender, clears theirs, and blocks more.
+  const first = db.prepare("SELECT id FROM suggestions WHERE status = 'pending' LIMIT 1").get().id;
+  await req(`/suggestions/${first}/mute`, { method: "POST" });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM suggestions WHERE status = 'pending'").get().n, 0);
+  assert.equal((await other("/u/zero/suggest")).status, 403);
+  assert.doesNotMatch((await other("/u/zero")).text, /Suggest a goal or cue/);
+  // Settings: nobody / any.
+  db.prepare("DELETE FROM suggestion_mutes").run();
+  await req("/settings/suggestions", { method: "POST", form: { suggest_from: "nobody" } });
+  assert.equal((await other("/u/zero/suggest")).status, 403);
+  await req("/settings/suggestions", { method: "POST", form: { suggest_from: "any" } });
+  db.prepare("DELETE FROM follows").run();
+  db.prepare("UPDATE suggestions SET created_at = '2026-01-01T00:00:00Z', status = 'dismissed'").run();
+  assert.equal((await other("/u/zero/suggest")).status, 200);
+});
+
 // Hero, group and map pickers are one component (form-bits.js scopePicker /
 // mapPicker): searchable, with pictures. A page that builds its own <select>
 // of heroes or maps would bring back the plain dropdown.

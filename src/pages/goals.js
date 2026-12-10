@@ -9,7 +9,7 @@ import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layo
 
 import { goalOverview, goalScopeCell, markDoneButton } from "./goal-bits.js";
 import { isScopeRef } from "./cue-bits.js";
-import { formActions, formRow, scopePicker } from "./form-bits.js";
+import { formActions, formRow, noteRow, scopePicker } from "./form-bits.js";
 
 // The Goals tab of the profile.
 export async function section(ctx) {
@@ -120,10 +120,11 @@ ${checks.map((r) => {
 
 // New and edit goal: the same one-panel layout as /log. "For" shows the
 // picked hero, group or Any hero square beside its select.
-function goalForm(ctx, { ref, v, errors, action, title }) {
-  const editing = !!ctx.params.id;
+export function goalForm(ctx, { ref, v, errors, action, title, suggest = null, extra = null }) {
+  const editing = !suggest && !!ctx.params.id;
   const body = html`
 <form class="form-page" method="post" action="${action}">
+${extra}
 ${errorBox(errors)}
 <div class="lp">
   ${formRow(html`<label for="g-title">Goal</label>`, "one thing to do every game", html`<input class="field" id="g-title" name="title" value="${v.title}" required maxlength="200" placeholder="Path to high ground before each fight">`)}
@@ -133,14 +134,14 @@ ${errorBox(errors)}
     <label class="fpick"><span class="fpick-k">Correct when</span><textarea class="field" name="success_text" placeholder="On high ground before the first shot">${v.success_text}</textarea></label>
     <label class="fpick"><span class="fpick-k">A miss when</span><textarea class="field" name="failure_text" placeholder="Took the fight from the low ground">${v.failure_text}</textarea></label>
   </div>`)}
-  ${formRow(editing ? "State" : "Queue", null, html`<div class="row" style="gap:10px 20px">
+  ${suggest ? noteRow(v) : formRow(editing ? "State" : "Queue", null, html`<div class="row" style="gap:10px 20px">
     ${editing ? html`<span class="tag">${v.status}</span>` : html`<label class="check small"><input type="checkbox" name="make_active" value="1"${v.make_active ? raw(" checked") : ""}>Make this the active goal now</label>`}
     ${editing && html`<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label>`}</div>
   <span class="tiny faint">${editing ? "A queued goal turns active when the active goal for its hero or group is marked done." : "If its hero or group already has an active goal, a new goal joins the back of the line and moves up on its own. Tick this to take over now; the current goal goes to the front of the line."}</span>`)}
 </div>
-${formActions(editing ? "Save changes" : "Save goal", editing ? `/goals/${ctx.params.id}` : "/plan")}
+${formActions(suggest ? "Send suggestion" : editing ? "Save changes" : "Save goal", suggest ? suggest.back : editing ? `/goals/${ctx.params.id}` : "/plan")}
 </form>`;
-  return page(ctx, { title, heading: title, crumb: [["/plan", "Plan"]], body, status: errors?.length ? 400 : 200 });
+  return page(ctx, { title, heading: title, crumb: suggest ? [[suggest.back, suggest.name]] : [["/plan", "Plan"]], body, status: errors?.length ? 400 : 200 });
 }
 
 export async function form(ctx) {
@@ -158,10 +159,8 @@ export async function form(ctx) {
   return goalForm(ctx, { ref, v, action: "/goals/new", title: "New goal" });
 }
 
-export async function save(ctx) {
-  const ref = await ctx.ref();
-  const existing = ctx.params.id ? await load(ctx) : null;
-  const f = await readForm(ctx.request);
+// Shared by the goal form and the suggest-a-goal form.
+export function readGoalForm(ref, f, existing = null) {
   const v = {
     title: f.get("title"), scope: f.get("scope"), target_pct: f.get("target_pct"), make_active: f.get("make_active") === "1", status: existing?.status,
     success_text: f.get("success_text"), failure_text: f.get("failure_text"), archived: f.get("archived") === "1",
@@ -176,8 +175,18 @@ export async function save(ctx) {
     else if (ref.groups.some((g) => g.id === v.scope)) scope_kind = "group";
     else errors.push("Unknown hero or group.");
   }
+  let goal = null;
   if (!errors.length) {
-    const goal = { ...v, makeActive: v.make_active, target_pct: pct, scope_kind, scope_ref: v.scope || null, success_text: v.success_text || null, failure_text: v.failure_text || null };
+    goal = { ...v, makeActive: v.make_active, target_pct: pct, scope_kind, scope_ref: v.scope || null, success_text: v.success_text || null, failure_text: v.failure_text || null };
+  }
+  return { v, errors, goal };
+}
+
+export async function save(ctx) {
+  const ref = await ctx.ref();
+  const existing = ctx.params.id ? await load(ctx) : null;
+  const { v, errors, goal } = readGoalForm(ref, await readForm(ctx.request), existing);
+  if (!errors.length) {
     const id = await saveGoal(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: ctx.params.id, goal });
     return redirect(`/goals/${id}`);
   }

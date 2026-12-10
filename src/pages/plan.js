@@ -10,6 +10,8 @@ import { cuesTable, needsReview } from "./cues.js";
 import { goalFace, planActiveRow, planQueueRow } from "./goal-bits.js";
 import { page, slotFace } from "./layout.js";
 import { studentLink } from "./coach.js";
+import { pendingFor } from "../data/suggestions.js";
+import { suggestionsSection } from "./suggest.js";
 
 // The Practice plan (Hayden, 2026-12-10): one page per hero with the goals
 // in play, the cues that are live, and a backlog of suggested cues. A
@@ -66,7 +68,7 @@ function pager(sub, scope, list, key, other) {
   ${list.at < list.pages ? html`<a class="btn sm" href="${href(list.at + 1)}">Next ›</a>` : html`<span class="btn sm off" aria-disabled="true">Next ›</span>`}</span></nav>`;
 }
 
-function render(ctx, sub, { scope, p }) {
+function render(ctx, sub, { scope, p }, sugg = []) {
   const ref = sub.ref;
   const own = !sub.coach;
   const scopeName = scope ? ref.name(scope) : "Any hero";
@@ -102,6 +104,7 @@ function render(ctx, sub, { scope, p }) {
 ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their own goals stay theirs to reorder; yours stay ahead of them.</p>`}
 <div class="pp-top">${selector}${tabs}</div>
 <div class="pp">
+${suggestionsSection(ref, sugg, ctx.user.tz)}
 <section class="pp-sec">
   <h2>Goals</h2>
   <p class="lead">One goal is active for a game: the widest unfinished goal that fits the hero, Any hero first, then its group, then the hero. The next three wait behind it, in order, and move up as goals are done.</p>
@@ -151,7 +154,8 @@ ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their 
 
 export async function show(ctx) {
   const sub = await subject(ctx);
-  return render(ctx, sub, await view(ctx, sub));
+  const [v, sugg] = await Promise.all([view(ctx, sub), sub.coach ? [] : pendingFor(ctx.db, ctx.user.id, ctx.game.id)]);
+  return render(ctx, sub, v, sugg);
 }
 
 const back = (sub, h) => redirect(`${sub.base}?h=${encodeURIComponent(h || "all")}`);

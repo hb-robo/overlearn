@@ -65,3 +65,6 @@ export function mapPicker(ref, { name, value = "", anyLabel = "Any map", label, 
   const rows = html`${row("", "", anyLabel, html`<span class="mapthumb empty" aria-hidden="true"></span>`)}${ref.maps.map((m) => row(m.id, "Maps", m.name, mapThumb(ref, m.id), ref.name(m.mode_id) ?? ""))}`;
   return pickWrap(sel, rows, { label: label ?? anyLabel });
 }
+
+// Suggest-a-goal / suggest-a-cue forms end with an optional note to the recipient.
+export const noteRow = (v) => formRow(html`<label for="s-note">Note</label>`, "optional, they see it with the suggestion", html`<textarea class="field" id="s-note" name="note" maxlength="300" placeholder="Why this one">${v.note ?? ""}</textarea>`);
