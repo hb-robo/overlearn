@@ -11,7 +11,7 @@ export async function assignedEmail(ctx, { studentId, coach, goals, cues }) {
   const origin = ctx.env.APP_ORIGIN || ctx.url.origin;
   const what = assignedWhat({ goals_n: goals, cues_n: cues });
   const name = coach.username ?? fallbackUsername(coach);
-  const link = `${origin}${goals ? "/profile/goals" : "/profile/cues"}`;
+  const link = `${origin}/plan`;
   try {
     await sendEmail(ctx.env, {
       to: s.email,

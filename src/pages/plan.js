@@ -120,7 +120,7 @@ ${tabs}
   return page(ctx, {
     title, heading: title, eyebrow: undefined,
     crumb: sub.coach ? [["/coach", "Students"]] : null,
-    actions: sub.coach ? html`<a class="btn accent" href="/coach/assign/${sub.link.id}">Assign goals and cues</a>` : html`<a class="btn solid" href="/goals/new${scope ? `?scope=${scope}` : ""}">+ New goal</a>`,
+    actions: sub.coach ? html`<a class="btn accent" href="/coach/assign/${sub.link.id}">Assign goals and cues</a>` : html`<a class="btn" href="/goals">All goals</a><a class="btn" href="/cues">All cues</a><a class="btn solid" href="/goals/new${scope ? `?scope=${scope}` : ""}">+ New goal</a>`,
     body,
   });
 }

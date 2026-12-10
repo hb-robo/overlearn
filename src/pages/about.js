@@ -173,9 +173,9 @@ async function firstRun(ctx) {
     </ol>
     <h2>Your profile so far</h2>
     <div class="fr-counts">
-      <a href="/profile"><span class="num">${counts.games}</span><b>Games</b><span class="small muted">Logged games and their review status land here.</span></a>
-      <a href="/profile/goals"><span class="num goal">${counts.goals}</span><b>Goals</b><span class="small muted">${counts.goals ? "One active. Add another once this one is mostly automatic." : "None yet."}</span></a>
-      <a href="/profile/cues"><span class="num cue">${counts.cues}</span><b>Cues</b><span class="small muted">Cues come out of reviews. Your first review writes the first one.</span></a>
+      <a href="/games"><span class="num">${counts.games}</span><b>Games</b><span class="small muted">Logged games and their review status land here.</span></a>
+      <a href="/plan"><span class="num goal">${counts.goals}</span><b>Goals</b><span class="small muted">${counts.goals ? "One active. Add another once this one is mostly automatic." : "None yet."}</span></a>
+      <a href="/plan"><span class="num cue">${counts.cues}</span><b>Cues</b><span class="small muted">Cues come out of reviews. Your first review writes the first one.</span></a>
     </div>
   </div>
   <aside class="hero-card">${goalPanel(ref, { goals: goal ? [{ ...goal, games: 0, correct: 0, total: 0 }] : [] }, { demo: true, emptyHref: "/start" })}</aside>

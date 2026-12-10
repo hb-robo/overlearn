@@ -99,7 +99,8 @@ const ROUTES = [
   ["GET", "/profile/coaching", profile.coachingPage, "public"],
   ["GET", "/profile/checkins", profile.checkinsTab, "user"],
   ["GET", "/players", players.search, "user"],
-  ["GET", "/u/([A-Za-z0-9_]{3,20})", players.gamesTab, "user"],
+  ["GET", "/u/([A-Za-z0-9_]{3,20})", players.homeTab, "user"],
+  ["GET", "/u/([A-Za-z0-9_]{3,20})/games", players.gamesTab, "user"],
   ["GET", "/u/([A-Za-z0-9_]{3,20})/goals", players.goalsTab, "user"],
   ["GET", "/u/([A-Za-z0-9_]{3,20})/cues", players.cuesTab, "user"],
   ["GET", "/u/([A-Za-z0-9_]{3,20})/progress", players.progressTab, "user"],
@@ -126,14 +127,15 @@ const ROUTES = [
   ["GET", `/media/accounts/${ID}/(?:avatar|namecard|candidate/\\d{1,2}|rank/(?:tank|damage|support|open)|role/open)`, settings.media, "user"],
   ["GET", "/media/ranks/[a-z]{3,12}", reference.rankEmblem, "public"],
   ["GET", "/media/(heroes|maps|modes|roles)/[a-z0-9-]{1,40}", reference.image, "public"],
-  ["GET", "/games", profile.legacy("games"), "public"],
+  ["GET", "/games", profile.gamesPage, "public"],
+  ["GET", "/progress", profile.progressPage, "public"],
   ["GET", `/games/${ID}`, games.show, "user"],
   ["GET", `/games/${ID}/edit`, log.editForm, "user"],
   ["POST", `/games/${ID}/edit`, log.editSave, "user"],
   ["GET", `/games/${ID}/review`, review.form, "user"],
   ["POST", `/games/${ID}/review`, review.save, "user"],
   ["POST", `/games/${ID}/delete`, games.remove, "user"],
-  ["GET", "/goals", profile.legacy("goals"), "public"],
+  ["GET", "/goals", profile.goalsPage, "public"],
   ["GET", "/goals/new", goals.form, "user"],
   ["GET", "/goals/library", goals.library, "user"],
   ["POST", "/goals/library", goals.addFromLibrary, "user"],
@@ -143,7 +145,7 @@ const ROUTES = [
   ["POST", `/goals/${ID}/edit`, goals.save, "user"],
   ["POST", `/goals/${ID}/done`, goals.done, "user"],
   ["POST", `/goals/${ID}/activate`, goals.activate, "user"],
-  ["GET", "/cues", profile.legacy("cues"), "public"],
+  ["GET", "/cues", profile.cuesPage, "public"],
   ["GET", "/cues/new", cues.form, "user"],
   ["POST", "/cues/new", cues.save, "user"],
   ["GET", `/cues/${ID}`, cues.show, "user"],
@@ -217,7 +219,7 @@ export default {
       // Public pages (home, methods, reference) get the game too when one is
       // seeded; everything else requires it.
       ctx.game = await currentGame(env.DB, env.GAME_SLUG);
-      if (!ctx.game && (route.access !== "public" || url.pathname.startsWith("/reference") || url.pathname.startsWith("/profile"))) {
+      if (!ctx.game && (route.access !== "public" || url.pathname.startsWith("/reference") || url.pathname.startsWith("/profile") || ["/games", "/progress", "/goals", "/cues"].includes(url.pathname))) {
         throw new HttpError(503, "No game is seeded. Run the migrations.");
       }
       if (ctx.game) {

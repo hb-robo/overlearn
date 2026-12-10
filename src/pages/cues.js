@@ -137,6 +137,13 @@ ${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: ol
   return { body };
 }
 
+// The profile's "Practicing now": cues still being learned, read-only.
+export async function practicing(ctx) {
+  const ref = await ctx.ref();
+  const cues = sortByProgress(await listCues(ctx.db, ctx.user.id, ctx.game.id, { state: "learning" }));
+  return cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: `/cues/${c.id}`, needs_review: needsReview(c), older_if: !c.archived_at && !!olderIf(ref, c) }))) : "";
+}
+
 async function load(ctx) {
   const c = await getCue(ctx.db, ctx.user.id, ctx.params.id);
   if (!c || c.game_id !== ctx.game.id) throw new HttpError(404, "No such cue.");
@@ -178,7 +185,7 @@ ${h.grades.length ? html`<table><tbody>${h.grades.map((g) => html`<tr>
 ${h.lessons.length ? html`<h2>Lessons</h2><table><tbody>${h.lessons.map((l) => html`<tr>
   ${whenCell(l.played_at, tz, `/games/${l.match_id}`)}<td>${l.kind === "new" ? "Written" : "Sharpened"}</td>
   <td class="muted">${l.before_if ? `was: ${l.before_if} → ${l.before_then}` : ""}</td></tr>`)}</tbody></table>` : ""}`;
-  return page(ctx, { title: "Cue", heading: "Cue", crumb: [["/profile", "Profile"], ["/profile/cues", "Cues"]], actions: ctx.signedIn && html`<a class="btn" href="/cues/${c.id}/edit">Edit</a>`, body });
+  return page(ctx, { title: "Cue", heading: "Cue", crumb: [["/plan", "Plan"]], actions: ctx.signedIn && html`<a class="btn" href="/cues/${c.id}/edit">Edit</a>`, body });
 }
 
 // New and edit cue: the same one-panel layout as /log. The If is five
@@ -218,10 +225,10 @@ ${errorBox(errors)}
   ${formRow("State", "grades set this", html`<div class="row" style="gap:10px 20px">${seg("state", STATES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })), v.state, { label: "State" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
   <span class="tiny faint">State changes from grades on the next review; set it here only to correct it.</span>`)}
 </div>
-${formActions(editing ? "Save changes" : "Save cue", editing ? `/cues/${ctx.params.id}` : "/profile/cues")}
+${formActions(editing ? "Save changes" : "Save cue", editing ? `/cues/${ctx.params.id}` : "/plan")}
 ${faceTemplate(ref, { maps: true })}
 </form>`;
-  return page(ctx, { title, heading: title, crumb: [["/profile", "Profile"], ["/profile/cues", "Cues"]], body, status: errors?.length ? 400 : 200 });
+  return page(ctx, { title, heading: title, crumb: [["/plan", "Plan"]], body, status: errors?.length ? 400 : 200 });
 }
 
 const FIELDS = ["if_text", "then_text", "me_ref", "map_id", "part_id", "ally_ref", "enemy_ref", "state"];

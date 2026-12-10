@@ -5,8 +5,8 @@ import { fallbackUsername } from "../lib/textcheck.js";
 import { assignedWhat, listNotifications, markAllRead } from "../data/notifications.js";
 import { page } from "./layout.js";
 
-// Where an assignment lands: goals if any came, else cues.
-const target = (n) => (n.goals_n ? "/profile/goals" : "/profile/cues");
+// Where an assignment lands: the practice plan holds both.
+const target = () => "/plan";
 
 export async function list(ctx) {
   const rows = await listNotifications(ctx.db, ctx.user.id);
