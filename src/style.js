@@ -1189,7 +1189,8 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
   .pg.pq .pgc { display: block; }
   .pg.pa .pgc, .pg.pa .pgn { grid-column: auto; }
   .pg .rt { justify-content: flex-start; }
-  .pp-cue { grid-template-columns: 1fr; gap: 2px; }
+  .pp-cue, .pp-cue.sg { grid-template-columns: 1fr; gap: 6px; }
+  .pp-cue.sg .act { justify-content: flex-start; }
 }
 .pace-chart { width: 220px; height: 56px; display: block; }
 .pc-target { stroke: var(--text); stroke-width: 1; opacity: .5; }
