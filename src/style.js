@@ -601,6 +601,22 @@ table.games td.player { width: 1%; white-space: nowrap; }
 .who:hover b { color: var(--accent); }
 .next-up .gp-foot { justify-content: flex-start; }
 .next-up .gp-goals .goal-item + .goal-item { border-top: 0; }
+.gp-who { display: flex; align-items: center; gap: 10px; margin: 0; }
+.gp-who .sp { min-width: 180px; }
+/* Wide screens: the focus goal reads across: who and what, the bar, the chart,
+   and under the bar and chart the pace note ("Completed...", Mark done). */
+@media (min-width: 900px) {
+  .next-up .goal-item > div:has(.gi-chart) { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(140px, 200px) minmax(150px, 200px); align-items: center; gap: 6px 20px; }
+  .next-up .goal-item > div:has(.gi-chart) > * { grid-column: 1; min-width: 0; }
+  .next-up .goal-item > div:has(.gi-chart) > .small { grid-column: 2; grid-row: 1 / span 3; }
+  .next-up .goal-item > div:has(.gi-chart) > .gi-chart { display: contents; }
+  .next-up .gi-chart .pace-chart { grid-column: 3; grid-row: 1 / span 3; flex: none; width: 100%; max-width: 200px; }
+  .next-up .gi-chart .pgn { grid-column: 2 / -1; grid-row: 4; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; }
+}
+.gi-chart { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 18px; margin-top: 6px; }
+.gi-chart .pace-chart { flex: 0 1 200px; width: 200px; min-width: 110px; height: auto; }
+.gi-chart .pgn { flex: 1 1 0; min-width: 0; }
+@media (max-width: 640px) { .gp-h { flex-wrap: wrap; } .gp-who { width: 100%; } .gp-who .sp { flex: 1; min-width: 0; } .gi-chart { gap: 8px 10px; } .gi-chart .pace-chart { flex: 0 1 42%; width: 42%; min-width: 0; } .gi-chart .pgn { font-size: 13px; overflow-wrap: break-word; } }
 .gp-plan { margin: 0; padding: 8px 0 12px; }
 .fl-heroes { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .following + .new-players { margin-top: 16px; }

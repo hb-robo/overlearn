@@ -652,6 +652,27 @@ test("check-ins list one row per game, edit in place, and can't be started on th
   assert.equal(db.prepare("SELECT valence FROM checkins WHERE id = '01JCHECKIN0000000000000001'").get().valence, -2);
 });
 
+test("Home: 'Who are you playing?' narrows the goals to that hero; the focus goal shows its chart", async () => {
+  const { req, db } = await signedIn();
+  const goal = async (title, scope) => (await req("/goals/new", { method: "POST", form: { title, scope, target_pct: "70" } })).location.split("/").pop();
+  const any = await goal("Check corners first", "");
+  await goal("Mercy: damage boost on cooldown", heroId("Mercy"));
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const map = db.prepare("SELECT id, mode_id FROM maps WHERE mode_id IS NOT NULL LIMIT 1").get();
+  for (let i = 0; i < 4; i++) {
+    const m = `01JHOMEGAME00000000000000${i}`, mh = `01JHOMEHERO00000000000000${i}`;
+    db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
+    db.prepare("INSERT INTO match_heroes (id, match_id, hero_id, ordinal) VALUES (?, ?, ?, 0)").run(mh, m, heroId("Ana"));
+    db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES (?, ?, ?, ?, 10)").run(`GR${i}`.padEnd(26, "0"), mh, any, 5 + i);
+  }
+  let r = await req(`/?playing=${heroId("Mercy")}`);
+  assert.match(r.text, /Who are you playing\?/);
+  assert.match(r.text, /class="pq-wait"[^]*Mercy: damage boost/, "the picked hero's goal waits behind the focus");
+  r = await req(`/?playing=${heroId("Ana")}`);
+  assert.doesNotMatch(r.text, /Mercy: damage boost/, "other heroes' goals are filtered out");
+  assert.match(r.text, /class="pace-chart"/, "the focus goal carries its progress chart");
+});
+
 test("home and methods pages are public and cite their sources", async () => {
   const { req } = setup();
   const home = await req("/");
