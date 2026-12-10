@@ -21,7 +21,7 @@ import * as games from "./games.js";
 import { coachLine } from "./coach-bits.js";
 import { initialPic, who } from "./coach.js";
 import { fmtDate, fmtPlayed } from "../lib/time.js";
-import { heroFace, mapImage, mapThumb, modeIcon, page, partTags } from "./layout.js";
+import { heroFace, mapImage, modeIcon, page, partTags } from "./layout.js";
 import { banner, overview, ownProfile, retarget } from "./profile.js";
 export { retarget };
 
