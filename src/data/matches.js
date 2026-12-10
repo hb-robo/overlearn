@@ -633,17 +633,21 @@ export function onePerScope(goals, { more = false } = {}) {
   return more ? kept.map((g) => ({ ...g, more: count.get(`${g.scope_kind}:${g.scope_ref ?? ""}`) - 1 })) : kept;
 }
 
-// The goal a game counts for this hero: hero goal, else group, else Any
-// hero, taking the one furthest along where a scope has several, so it's
-// the same goal Next up shows before you queue.
+// The goal a game counts for this hero: Any hero, else the hero's group,
+// else the hero (Hayden, 2026-12-10): wide goals are the fundamentals and
+// finish sooner, and a game should have ONE thing to focus on. The widest
+// unfinished goal that fits is the focus; narrower goals wait behind it and
+// take over when it's done. Where a scope has several, the one furthest
+// along. Next up shows this same goal.
 export function pickGoal(goals, ref, heroId, at) {
   const active = onePerScope(goals.filter((g) => g.status === "active" && !g.archived_at));
   return (
-    active.find((g) => g.scope_kind === "hero" && g.scope_ref === heroId) ??
+    active.find((g) => g.scope_kind === "all") ??
     // A partial member (Kiriko in Speed supports) isn't in the group for a
     // whole game, so a group goal never picks one.
     active.find((g) => g.scope_kind === "group" && refMatches(ref, g.scope_ref, [heroId], at, { full: true })) ??
-    active.find((g) => g.scope_kind === "all") ??
+    active.find((g) => g.scope_kind === "hero" && g.scope_ref === heroId) ??
     null
   );
 }
+

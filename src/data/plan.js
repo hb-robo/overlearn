@@ -9,7 +9,7 @@ import { pickGoal } from "./matches.js";
 import { refsOverlap } from "./ref.js";
 
 export const PLAN_PAGE = 10;
-const RANK = { hero: 0, group: 1, all: 2 };
+const RANK = { all: 0, group: 1, hero: 2 };
 
 // ---- Heroes by share of recent games (Hayden, 2026-12-10) ----
 // Each of the last SHARE_GAMES games carries one game of credit. It splits
