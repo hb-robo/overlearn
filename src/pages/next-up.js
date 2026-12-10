@@ -24,5 +24,6 @@ export async function nextUp(ctx) {
   <div class="ld-h"><h2>Log a game</h2><button type="button" class="btn" data-ld-close>Close</button></div>
   <div data-ld-body></div>
 </dialog>`;
-  return page(ctx, { title: "Next up", heading: "Next up", body });
+  const name = ctx.me?.name ?? ctx.user.display_name ?? ctx.user.username;
+  return page(ctx, { title: "Home", heading: html`Welcome back, ${name}!`, body });
 }

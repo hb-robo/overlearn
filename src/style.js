@@ -396,7 +396,7 @@ h2.home-h { font-size: 24px; }
    example's design. The panel is the card; .hero-card only places it. */
 .goal-panel { display: flex; flex-direction: column; gap: 12px; padding: 8px 20px 4px; border-radius: 8px; background: var(--panel); }
 .gp-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 12px; }
-.gp-h h2.eyebrow { margin: 0; font: 600 13px var(--sans); color: var(--muted); }
+.gp-h h2 { margin: 0; }
 .gp-empty { margin: 0 0 12px; }
 .gp-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); column-gap: 32px; }
 .goal-item { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); min-width: 0; }
