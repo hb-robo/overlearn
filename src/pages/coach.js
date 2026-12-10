@@ -6,13 +6,10 @@ import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
 import { fallbackUsername } from "../lib/textcheck.js";
-import { acceptInvite, activeLink, assignCues, assignGoals, coachOwn, cancelInvite, coachProfile, createInvite, endLink, findInvite, INVITE_DAYS, listInvites, listStudents } from "../data/coaching.js";
+import { acceptInvite, activeLink, assignCues, assignGoals, cancelInvite, coachProfile, createInvite, endLink, findInvite, INVITE_DAYS, listInvites, listStudents } from "../data/coaching.js";
 import { coachBio, coachFacts } from "./coach-bits.js";
-import { errorBox, page } from "./layout.js";
-import { goalScopeCell } from "./goal-bits.js";
-import { cueLine } from "./cue-bits.js";
-import { librarySections } from "./goals.js";
-import { originTag } from "./origin-bits.js";
+import { page } from "./layout.js";
+import { readCueForm, readGoalForm, renderGive, resolvePick } from "./give.js";
 import { notifyAssigned } from "../data/notifications.js";
 import { assignedEmail } from "../lib/assigned-email.js";
 
@@ -190,7 +187,8 @@ export const JOIN_PATH = "/join/[0-9A-Za-z-]{8,9}";
 
 // --- Assigning goals and cues without a review ---
 // The coach spots what a student needs and hands it over directly: their own
-// goals and cues (self-made or adopted), or anything in the starter library.
+// goals and cues (self-made or adopted), anything in the starter library, or
+// a new one written on the page (give.js).
 // It lands on the student's account tagged "From coach @name"; they can edit
 // or delete it like their own.
 
@@ -204,56 +202,48 @@ export async function studentLink(ctx) {
   return row;
 }
 
-async function renderAssign(ctx, link, { errors = [], status = 200 } = {}) {
-  const ref = await ctx.ref();
-  const own = await coachOwn(ctx.db, ctx.user.id, ctx.game.id);
+async function renderAssign(ctx, link, { kind = "goal", errors, v } = {}) {
   const name = who(link).name;
-  const lib = librarySections(ctx, ref);
-  const goalOpt = (key, g, tag) => html`<label class="opt"><input type="checkbox" name="a" value="${key}"><span>
-    <b>${g.title}</b> ${tag}
-    <span class="small muted">${goalScopeCell(ref, g)} · Correct: ${g.success_text ?? "not written"}</span></span></label>`;
-  const body = html`<form method="post" action="/coach/assign/${link.id}" class="assign">
-  ${errorBox(errors)}
-  <p class="sub lg">Pick what ${name} should work on. It goes live on ${name}'s account at once, tagged with your name. For each part of the game, your goal becomes their active one and their own goal there waits in the queue behind it. Anything they already have with the same wording is skipped.</p>
-  <section class="panel"><div class="panel-h"><h2>Your goals</h2><span class="aside">Goals you made or added to your own list.</span></div>
-    ${own.goals.length ? own.goals.map((g) => goalOpt(`g:${g.id}`, g, originTag({ ...g, origin: g.origin === "coach" ? null : g.origin }))) : html`<p class="small muted">None yet. <a href="/goals/new">Write one</a> or <a href="/goals/library">add from the starter goals</a>.</p>`}
-  </section>
-  <section class="panel"><div class="panel-h"><h2>Your cues</h2><span class="aside">If/Then checks you made.</span></div>
-    ${own.cues.length ? own.cues.map((c) => html`<label class="opt"><input type="checkbox" name="a" value="c:${c.id}"><span><b>${cueLine(ref, c)}</b></span></label>`) : html`<p class="small muted">None yet. <a href="/cues/new">Write one</a>.</p>`}
-  </section>
-  ${lib.map((s) => html`<section class="panel"><div class="panel-h"><h2>Starter goals: ${s.label}</h2></div>
-    ${s.goals.map((g) => goalOpt(`s:${g.key}`, g, originTag({ origin: "starter" })))}
-  </section>`)}
-  <div class="row"><button class="btn accent big">Assign to ${name}</button><a class="btn" href="/coach">Cancel</a></div>
-</form>`;
-  return page(ctx, { title: `Assign to ${name}`, heading: `Assign to ${name}`, eyebrow: "Coaching", crumb: [["/coach", "Students"]], body, status });
+  const intro = html`<p class="sub lg">It goes live on ${name}'s account at once, tagged with your name. Your goal becomes their active one for that part of the game, and their own goal there waits in the queue behind it. Anything they already have with the same wording is skipped.</p>`;
+  return renderGive(ctx, { base: `/coach/assign/${link.id}`, title: `Assign to ${name}`, backHref: "/coach", backName: "Students", kind, intro, noun: "Assign", starter: true, noNote: true, v, errors });
 }
 
 export async function assignForm(ctx) {
-  return renderAssign(ctx, await studentLink(ctx));
+  return renderAssign(ctx, await studentLink(ctx), { kind: ctx.url.searchParams.get("kind") === "cue" ? "cue" : "goal" });
 }
 
-export async function assign(ctx) {
-  const link = await studentLink(ctx);
-  const ref = await ctx.ref();
-  const picked = (await readForm(ctx.request)).getAll("a");
-  const own = await coachOwn(ctx.db, ctx.user.id, ctx.game.id);
-  const lib = new Map(librarySections(ctx, ref).flatMap((s) => s.goals).map((g) => [`s:${g.key}`, g]));
-  const goals = [];
-  const cues = [];
-  for (const k of picked) {
-    if (k.startsWith("g:")) goals.push(own.goals.find((g) => g.id === k.slice(2)));
-    else if (k.startsWith("c:")) cues.push(own.cues.find((c) => c.id === k.slice(2)));
-    else if (lib.has(k)) goals.push(lib.get(k));
-  }
-  const gs = goals.filter(Boolean), cs = cues.filter(Boolean);
-  if (!gs.length && !cs.length) return renderAssign(ctx, link, { errors: ["Pick at least one goal or cue."], status: 400 });
+// One goal or cue per assignment: picked from what the coach has (or the
+// starter goals), or written new on this page.
+async function give(ctx, link, kind, item) {
   const base = { coachId: ctx.user.id, studentId: link.student_id, gameId: ctx.game.id };
-  const [g, c] = [await assignGoals(ctx.db, { ...base, goals: gs }), await assignCues(ctx.db, { ...base, cues: cs })];
-  // One notice per assign action, not per item; nothing if it all skipped.
+  const [g, c] = kind === "goal"
+    ? [await assignGoals(ctx.db, { ...base, goals: [item] }), { added: 0 }]
+    : [{ added: 0 }, await assignCues(ctx.db, { ...base, cues: [item] })];
+  // One notice per assign action; nothing if the student already had it.
   if (g.added + c.added) {
-    await notifyAssigned(ctx.db, { ...base, studentId: base.studentId, goals: g.added, cues: c.added });
-    await assignedEmail(ctx, { studentId: link.student_id, coach: ctx.user, goals: g.added, cues: c.added });
+    const fresh = await notifyAssigned(ctx.db, { ...base, goals: g.added, cues: c.added });
+    if (fresh) await assignedEmail(ctx, { studentId: link.student_id, coach: ctx.user, goals: g.added, cues: c.added });
   }
   return redirect(`/coach?saved=${g.added + c.added ? "assigned" : "already"}`);
+}
+
+export async function assignPick(ctx) {
+  const link = await studentLink(ctx);
+  const picked = await resolvePick(ctx, await ctx.ref(), (await readForm(ctx.request)).get("pick"), { starter: true });
+  if (!picked) return renderAssign(ctx, link, { errors: ["Search and pick one first."] });
+  return give(ctx, link, picked.kind, picked.item);
+}
+
+export async function assignNew(ctx) {
+  const link = await studentLink(ctx);
+  const ref = await ctx.ref();
+  const kind = ctx.url.pathname.endsWith("/cue") ? "cue" : "goal";
+  const f = await readForm(ctx.request);
+  if (kind === "goal") {
+    const { v, errors, goal } = readGoalForm(ref, f);
+    return errors.length ? renderAssign(ctx, link, { kind, v, errors }) : give(ctx, link, "goal", goal);
+  }
+  const { v, errors } = readCueForm(ref, f, { isNew: true, suggest: true });
+  if (errors.length) return renderAssign(ctx, link, { kind, v, errors });
+  return give(ctx, link, "cue", { ...Object.fromEntries(["if_text", "then_text", "me_ref", "map_id", "part_id", "ally_ref", "enemy_ref"].map((k) => [k, v[k] || null])), id: null });
 }

@@ -68,3 +68,12 @@ export function mapPicker(ref, { name, value = "", anyLabel = "Any map", label, 
 
 // Suggest-a-goal / suggest-a-cue forms end with an optional note to the recipient.
 export const noteRow = (v) => formRow(html`<label for="s-note">Note</label>`, "optional, they see it with the suggestion", html`<textarea class="field" id="s-note" name="note" maxlength="300" placeholder="Why this one">${v.note ?? ""}</textarea>`);
+
+// A searchable pick of one existing item (a goal, a cue, a starter goal):
+// same component as the hero and map pickers. items are ordered by group:
+// [{ value, group, name, hint, face }].
+export function itemPicker({ name, items, anyLabel, label }) {
+  const sel = html`<select class="field" name="${name}" aria-label="${label}"><option value="">${anyLabel}</option>${items.map((i) => html`<option value="${i.value}">${i.name}</option>`)}</select>`;
+  const rows = html`${row("", "", anyLabel, html`<span class="mapthumb empty" aria-hidden="true"></span>`)}${items.map((i) => row(i.value, i.group, i.name, i.face, i.hint))}`;
+  return pickWrap(sel, rows, { label });
+}

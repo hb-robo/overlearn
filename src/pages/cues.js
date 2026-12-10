@@ -182,7 +182,7 @@ ${h.lessons.length ? html`<h2>Lessons</h2><table><tbody>${h.lessons.map((l) => h
 // New and edit cue: the same one-panel layout as /log. The If is five
 // pickers, each with its picture; the cue reads back below the Then with
 // the same pictures cues show everywhere else.
-export function cueForm(ctx, { ref, v, errors, action, title, suggest = null, extra = null }) {
+export function cueForm(ctx, { ref, v, errors, action, title, suggest = null, extra = null, before = null }) {
   const editing = !suggest && !!ctx.params.id;
   // Parts grouped by map; Stadium rounds last within each map. The browser
   // offers only the picked map's parts.
@@ -196,6 +196,7 @@ export function cueForm(ctx, { ref, v, errors, action, title, suggest = null, ex
   const art = scopeArt(ref, v);
   const then = String(v.then_text ?? "").trim().replace(/[.\s]+$/, "");
   const body = html`
+${before}
 <form class="form-page" method="post" action="${action}" data-cue-form>
 ${extra}
 ${errorBox(errors)}
@@ -213,10 +214,10 @@ ${errorBox(errors)}
 `, { cue: true })}
   ${formRow(html`<label for="c-then">Then</label>`, "what to do when it comes up", html`<textarea class="field" id="c-then" name="then_text" required placeholder="hold sleep until he commits bubble when he jumps the backline">${v.then_text}</textarea>
   <p class="cue-reads" data-cue-preview>${art ? html`${art}, ${then || "…"}.` : "Pick a map, ally or enemy above."}</p>`, { cue: true })}
-  ${suggest ? noteRow(v) : formRow("State", "grades set this", html`<div class="row" style="gap:10px 20px">${seg("state", STATES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })), v.state, { label: "State" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
+  ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow("State", "grades set this", html`<div class="row" style="gap:10px 20px">${seg("state", STATES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })), v.state, { label: "State" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
   <span class="tiny faint">State changes from grades on the next review; set it here only to correct it.</span>`)}
 </div>
-${formActions(suggest ? "Send suggestion" : editing ? "Save changes" : "Save cue", suggest ? suggest.back : editing ? `/cues/${ctx.params.id}` : "/plan")}
+${formActions(suggest ? suggest.submit : editing ? "Save changes" : "Save cue", suggest ? suggest.back : editing ? `/cues/${ctx.params.id}` : "/plan")}
 ${faceTemplate(ref, { maps: true })}
 </form>`;
   return page(ctx, { title, heading: title, crumb: suggest ? [[suggest.back, suggest.name]] : [["/plan", "Plan"]], body, status: errors?.length ? 400 : 200 });
