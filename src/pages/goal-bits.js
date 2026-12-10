@@ -163,6 +163,10 @@ function practicedOn(ref, g, rows) {
   return html`<span class="pa-via"><span class="pa-arrow" aria-hidden="true">↳</span><span class="small muted">Practiced on</span><span class="pa-faces">${ids.map((id) => html`<span class="pa-hero" title="${ref.name(id)}" aria-label="${ref.name(id)}" role="img">${slotFace(ref, id, "sm")}</span>`)}</span></span>`;
 }
 
+// A goal with no counted games yet: one quiet line instead of empty bars,
+// a blank plot and an estimate with nothing to estimate from.
+const notCounted = () => html`<p class="pg-none small muted">Not counted yet. Your next reviewed game starts the count.</p>`;
+
 export function planActiveRow(ref, { goal: g, rows, pace }, { tz, rule, controls = "", focus = false, link = true }) {
   // The focus goal is the one this game counts toward: a larger panel with
   // a big title, bars and plot. Goals waiting behind it are compact rows.
@@ -174,19 +178,19 @@ export function planActiveRow(ref, { goal: g, rows, pace }, { tz, rule, controls
     ${controls && html`<div class="rt">${controls}</div>`}
     ${practicedOn(ref, g, rows)}
   </div>
-  <div class="pa-body">
+  ${rows.length ? html`<div class="pa-body">
     <div class="pgm">${progressBars(rows, g, rule)}</div>
     <div class="pgc">${paceChart(rows, pace, tz)}</div>
     <div class="pgn">${whereItStands(g, pace, rule, tz)}</div>
-  </div>
+  </div>` : notCounted()}
 </div>`;
   }
   return html`<div class="pg pa">
   <div class="sc">${goalScopeCell(ref, g)}<span class="tag">Waiting</span></div>
   <div class="ti"><a href="/goals/${g.id}">${g.title}</a><div class="meta">${originTag(g)}</div></div>
-  <div class="pgm">${progressBars(rows, g, rule)}</div>
+  ${rows.length ? html`<div class="pgm">${progressBars(rows, g, rule)}</div>
   <div class="pgc">${paceChart(rows, pace, tz)}</div>
-  <div class="pgn">${whereItStands(g, pace, rule, tz)}</div>
+  <div class="pgn">${whereItStands(g, pace, rule, tz)}</div>` : notCounted()}
   ${controls && html`<div class="rt">${controls}</div>`}
 </div>`;
 }

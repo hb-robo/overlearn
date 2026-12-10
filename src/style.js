@@ -1167,6 +1167,8 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
 .pa-top { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 8px 16px; align-items: start; }
 .pa-focus .ti a { font: 600 22px/1.25 var(--display); color: var(--text); text-decoration: none; }
 .pa-focus .ti a:hover { text-decoration: underline; }
+.pg-none { margin: 0; grid-column: 1 / -1; }
+.pg.pa .pg-none { grid-column: 3 / 6; }
 .pa-body { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; gap: 10px 28px; align-items: start; }
 .pa-focus .pace-chart { width: 100%; max-width: 440px; height: auto; }
 .pa-focus .pgm .num { font-size: 15px; }
