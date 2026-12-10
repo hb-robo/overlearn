@@ -596,7 +596,7 @@ table.games td.player { width: 1%; white-space: nowrap; }
 /* Wide screens: the focus goal reads across: who and what, the bar, the chart,
    and under the bar and chart the pace note ("Completed...", Mark done). */
 @media (min-width: 900px) {
-  .goal-panel .goal-item > div:has(.gi-chart) { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(140px, 200px) minmax(150px, 200px); align-items: center; gap: 6px 20px; }
+  .goal-panel .goal-item > div:has(.gi-chart) { display: grid; grid-template-columns: fit-content(380px) 200px 200px; justify-content: start; align-items: center; gap: 6px 32px; }
   .goal-panel .goal-item > div:has(.gi-chart) > * { grid-column: 1; min-width: 0; }
   .goal-panel .goal-item > div:has(.gi-chart) > .small { grid-column: 2; grid-row: 1 / span 3; }
   .goal-panel .goal-item > div:has(.gi-chart) > .gi-chart { display: contents; }
