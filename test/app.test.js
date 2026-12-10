@@ -2936,3 +2936,25 @@ test("hero, group and map selects go through the shared picker", async () => {
     assert.doesNotMatch(src, /ref\.maps\.map\(\(m\) => html`<option/, `${f} builds a map select; use mapPicker in form-bits.js`);
   }
 });
+
+test("Profile 'Practicing now' is the focus goal only: same goal item and chart as Home", async () => {
+  const { req, db } = await signedIn();
+  db.prepare("UPDATE users SET username = 'zero' WHERE id = '01JZERO0000000000000000000'").run();
+  const goal = async (title, scope) => (await req("/goals/new", { method: "POST", form: { title, scope, target_pct: "70" } })).location.split("/").pop();
+  const any = await goal("Check corners first", "");
+  await goal("Mercy: damage boost on cooldown", heroId("Mercy"));
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const map = db.prepare("SELECT id, mode_id FROM maps WHERE mode_id IS NOT NULL LIMIT 1").get();
+  for (let i = 0; i < 4; i++) {
+    const m = `01JPROFGAME00000000000000${i}`, mh = `01JPROFHERO00000000000000${i}`;
+    db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
+    db.prepare("INSERT INTO match_heroes (id, match_id, hero_id, ordinal) VALUES (?, ?, ?, 0)").run(mh, m, heroId("Ana"));
+    db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES (?, ?, ?, ?, 10)").run(`PR${i}`.padEnd(26, "0"), mh, any, 5 + i);
+  }
+  const r = await req("/u/zero");
+  const sec = r.text.split("Practicing now")[1].split("Recent games")[0];
+  assert.match(sec, /class="goal-item"[^]*Check corners first/);
+  assert.match(sec, /gi-chart/, "the pace chart shows, as on Home");
+  assert.doesNotMatch(sec, /Mercy: damage boost|pn-totals|pnow/, "one goal; the rest is on the plan");
+  if (process.env.DUMP_PROFILE) (await import("node:fs")).writeFileSync(process.env.DUMP_PROFILE, r.text);
+});
