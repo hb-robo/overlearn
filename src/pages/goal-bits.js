@@ -60,7 +60,7 @@ const list = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice
 // footer: replaces the footer line (Next up puts the Log a game button there).
 export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emptyHref = "/goals/new", extra = "", footer = null } = {}) {
   const heroes = demo ? [] : recentHeroes;
-  const head = html`<div class="gp-h"><h2 class="eyebrow" id="pq-h">Before you queue</h2>${heroes.length ? html`<span class="small faint">your last ${heroes.length === 1 ? "hero" : `${heroes.length} heroes`} played</span>` : ""}</div>`;
+  const head = html`<div class="gp-h"><h2 class="eyebrow" id="pq-h">Before you queue</h2></div>`;
   const foot = footer ?? html`<div class="gp-foot"><p class="small muted">Your cues stay out of sight here. The game brings them up, and you grade them in the replay.</p></div>`;
   if (!goals.length) {
     return html`<section class="goal-panel" aria-labelledby="pq-h">${head}

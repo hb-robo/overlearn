@@ -991,7 +991,7 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   assert.equal((panel.match(/Current goal on/g) ?? []).length, 1, "a single focus goal");
   assert.match(panel, /Current goal on any hero/);
   assert.match(panel, /class="pq-wait"[^]*Shoot from cover/, "the group goal waits behind it");
-  assert.match(panel, /your last 3 heroes played/);
+  assert.doesNotMatch(panel, /your last \d heroes played/, "the label is gone; the last heroes still decide which goals show");
   assert.doesNotMatch(panel, /No goal of (its|their) own yet/, "the Any hero goal covers every recent hero");
   assert.match(panel, /7\/10/);
 
@@ -1000,7 +1000,7 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
     await req("/log", { method: "POST", form: logForm({ hero, played_at: new Date(Date.now() - 86400000 + i * 3600000).toISOString().slice(0, 16) }) });
   }
   panel = panelOf((await req("/")).text);
-  assert.match(panel, /your last 5 heroes played/, "the last five heroes, not every recent one");
+  assert.doesNotMatch(panel, /your last/);
   assert.equal((panel.match(/Current goal on/g) ?? []).length, 1, "still one focus");
   assert.match(panel, /class="pq-wait"[^]*Shoot from cover[^]*Sleep only a dive/, "waiting: groups, then heroes");
 
