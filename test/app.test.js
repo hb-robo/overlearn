@@ -2637,3 +2637,50 @@ test("coaches get Students in the bar, but Players (find a player) lives in the 
   assert.doesNotMatch(bar, /href="\/players"/);
   assert.match(r.text, /<div class="menu">[\s\S]*href="\/players">Find a player/);
 });
+
+test("hero credit: a game splits across its segments, then evenly among the heroes in each", async () => {
+  const { heroCredit } = await import("../src/data/plan.js");
+  const r = (match_id, hero_id, part_id = null, mh_id = `${match_id}${hero_id}${part_id}`) => ({ match_id, hero_id, part_id, mh_id });
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+  // Two segments; A plays both, B only the second: A .5 + .25, B .25.
+  let c = heroCredit([r("g1", "A", "p1"), r("g1", "A", "p2"), r("g1", "B", "p2")]);
+  assert.equal(c.games, 1);
+  near(c.credit.get("A"), 0.75); near(c.credit.get("B"), 0.25);
+  // No segments logged: the whole game, split evenly.
+  c = heroCredit([r("g2", "A"), r("g2", "B")]);
+  near(c.credit.get("A"), 0.5); near(c.credit.get("B"), 0.5);
+  // A hero logged twice is one hero; the game's credit is 1.
+  c = heroCredit([r("g3", "A", null, "x"), r("g3", "A", null, "y")]);
+  near(c.credit.get("A"), 1);
+  // A hero with no segment played every segment of the game.
+  c = heroCredit([r("g4", "A", "p1"), r("g4", "B")]);
+  near(c.credit.get("A"), 0.5); near(c.credit.get("B"), 0.5);
+  // Credit across games sums; each game is worth 1 in all.
+  c = heroCredit([r("g5", "A"), r("g6", "B")]);
+  assert.equal(c.games, 2);
+  near([...c.credit.values()].reduce((a, b) => a + b, 0), 2);
+});
+
+test("Practice plan: tabs follow what you play, the selector lists every hero, cues show grades and Automatic days", async () => {
+  const { req, db } = await signedIn();
+  const past = (h) => new Date(Date.now() - h * 3600e3).toISOString().slice(0, 16);
+  for (const [hero, h] of [["wu", 50], ["wu", 40], ["wu", 30], ["soj", 20], ["kiri", 10]]) await req("/log", { method: "POST", form: logForm({ hero, played_at: past(h) }) });
+  let r = await req("/plan");
+  assert.equal(r.status, 200);
+  const tabs = r.text.slice(r.text.indexOf('aria-label="Quick picks"'), r.text.indexOf("</nav>", r.text.indexOf('aria-label="Quick picks"')));
+  assert.ok(tabs.indexOf("Wuyang") < tabs.indexOf("Sojourn"), "most played first");
+  assert.match(tabs, /Any hero/);
+  assert.match(r.text, /<optgroup label="Played lately">[^]*Wuyang · 60%[^]*Sojourn · 20%/);
+  assert.match(r.text, /<optgroup label="All heroes">[^]*Zarya/, "any hero can be opened");
+  assert.match(r.text, /aria-current="page"[^>]*>[^]*Wuyang/, "opens on the most played hero");
+  // A hero outside the quick tabs, picked from the selector, gets its own tab.
+  r = await req(`/plan?h=${heroId("Zarya")}`);
+  assert.match(r.text.slice(r.text.indexOf('aria-label="Quick picks"')), /aria-current="page"[^>]*>[^]*Zarya/);
+  // Cues use the Cues tab's table: Automatic days and the grade bar.
+  const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const uid = db.prepare("SELECT id FROM users LIMIT 1").get().id;
+  db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, me_ref, enemy_ref, state, automatic_streak) VALUES ('01JCUEGR000000000000000001', ?, ?, 'x', 'wait for the dive', ?, ?, 'learning', 2)").run(uid, gid, heroId("Wuyang"), heroId("Genji"));
+  r = await req(`/plan?h=${heroId("Wuyang")}`);
+  assert.match(r.text, /<th>Automatic days<\/th>[^]*<th[^>]*>Grades<\/th>/);
+  assert.match(r.text, /2 of 3 days/);
+});

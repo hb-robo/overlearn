@@ -5,7 +5,8 @@ import { removeCue, startCue } from "../data/cues.js";
 import { loadPlan, queuedIds } from "../data/plan.js";
 import { GOAL_DAYS, GOAL_WINDOW } from "../data/progress.js";
 import { loadRef } from "../data/ref.js";
-import { cueLine, stateTag } from "./cue-bits.js";
+import { cueLine, ifParts, olderIf, stateTag } from "./cue-bits.js";
+import { cuesTable, needsReview } from "./cues.js";
 import { goalFace, planActiveRow, planQueueRow } from "./goal-bits.js";
 import { page, slotFace } from "./layout.js";
 import { studentLink } from "./coach.js";
@@ -69,13 +70,25 @@ function render(ctx, sub, { scope, p }) {
   const own = !sub.coach;
   const scopeName = scope ? ref.name(scope) : "Any hero";
   const tabFace = (id) => (id ? slotFace(ref, id, "sm") : goalFace(ref, { scope_kind: "all" }, "sm"));
-  const tabs = html`<nav class="pp-tabs" aria-label="Hero">${[...p.tabs, ""].map((id) => html`<a href="${sub.base}?h=${hq(id)}"${id === scope ? raw(' class="on" aria-current="page"') : ""}>${tabFace(id)}${id ? ref.name(id) : "Any hero"}</a>`)}</nav>`;
+  // Quick tabs follow what you play; the selected hero is added if it isn't one.
+  const shown = [...p.tabs, ...(scope && !p.tabs.includes(scope) ? [scope] : [])];
+  const tabs = html`<nav class="pp-tabs" aria-label="Quick picks">${[...shown, ""].map((id) => html`<a href="${sub.base}?h=${hq(id)}"${id === scope ? raw(' class="on" aria-current="page"') : ""}>${tabFace(id)}${id ? ref.name(id) : "Any hero"}</a>`)}</nav>`;
+  const sel = (id, label) => html`<option value="${id}"${id === (scope || "all") ? raw(" selected") : ""}>${label}</option>`;
+  const inRecent = new Set(p.pick.recent.map((h) => h.id));
+  const rest = ref.heroes.filter((h) => !inRecent.has(h.id) && !p.pick.planned.includes(h.id));
+  const selector = html`<form method="get" action="${sub.base}" class="pp-pick"><label>Plan for
+    <select class="field" name="h" data-autosubmit>
+      ${sel("all", "Any hero")}
+      ${p.pick.recent.length && html`<optgroup label="Played lately">${p.pick.recent.map((h) => sel(h.id, `${ref.name(h.id)} · ${Math.round(h.share * 100)}%`))}</optgroup>`}
+      ${p.pick.planned.length && html`<optgroup label="Have a goal or cue">${p.pick.planned.map((id) => sel(id, ref.name(id)))}</optgroup>`}
+      <optgroup label="All heroes">${rest.map((h) => sel(h.id, h.name))}</optgroup>
+    </select></label><button class="btn sm">Show</button></form>`;
   // A player can't move a coach's goals, or put their own above one.
   const canMove = (l) => sub.coach || !l.goal.assigned_by;
   const upOk = (l, i) => i > 0 && (sub.coach || (canMove(l) && !p.line[i - 1].goal.assigned_by));
   const body = html`
 ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their own goals stay theirs to reorder; yours stay ahead of them.</p>`}
-${tabs}
+<div class="pp-top">${selector}${tabs}</div>
 <div class="pp">
 <section class="pp-sec">
   <h2>Goals</h2>
@@ -98,7 +111,7 @@ ${tabs}
 <section class="pp-sec">
   <h2>Cues that are live${scope ? ` for ${scopeName}` : ""} <span class="count">${p.live.total}</span></h2>
   <p class="lead">These come up in reviews now. Cues for any hero also show here.</p>
-  <div>${p.live.rows.length ? p.live.rows.map((c) => html`<div class="pp-cue"><span class="a">${stateTag(c.state)}</span><span class="tx">${own ? html`<a href="/cues/${c.id}">${cueLine(ref, c)}</a>` : cueLine(ref, c)}</span><span class="a">${c.seen ? `${c.applied + c.automatic} of ${c.seen} on time` : "No grades yet"}</span></div>`) : html`<p class="faint">No live cues${scope ? ` for ${scopeName}` : ""}.</p>`}</div>
+  ${p.live.rows.length ? cuesTable(p.live.rows.map((c) => ({ ...c, if: ifParts(ref, c), href: own ? `/cues/${c.id}` : undefined, needs_review: needsReview(c), older_if: !c.archived_at && !!olderIf(ref, c) }))) : html`<p class="faint">No live cues${scope ? ` for ${scopeName}` : ""}.</p>`}
   ${pager(sub, scope, p.live, "cp", { key: "bp", n: p.backlog.at })}
 </section>
 
