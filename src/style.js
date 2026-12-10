@@ -396,7 +396,7 @@ h2.home-h { font-size: 24px; }
    example's design. The panel is the card; .hero-card only places it. */
 .goal-panel { display: flex; flex-direction: column; gap: 12px; padding: 8px 20px 4px; border-radius: 8px; background: var(--panel); }
 .gp-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 12px; }
-.gp-h h2.eyebrow { margin: 0; font: 600 13px var(--sans); color: var(--muted); }
+.gp-h h2 { margin: 0; }
 .gp-empty { margin: 0 0 12px; }
 .gp-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); column-gap: 32px; }
 .goal-item { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); min-width: 0; }
@@ -594,6 +594,14 @@ html:not(.js) .jsonly { display: none !important; }
 /* Under the banner the page's 24px gap stacks up: the hint, the follow line and the tabs sit close instead. */
 .ident + p.small, .ident ~ .follow-bar, p.small + .follow-bar { margin: -14px 0 0; }
 .follow-bar + .ptabs, .follow-bar + .notice { margin-top: -6px; }
+.following table.games { margin-top: 4px; }
+table.games td.player { width: 1%; white-space: nowrap; }
+.who { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+.who > span { display: flex; flex-direction: column; min-width: 0; }
+.who:hover b { color: var(--accent); }
+.next-up .gp-foot { justify-content: flex-start; }
+.next-up .gp-goals .goal-item + .goal-item { border-top: 0; }
+.gp-plan { margin: 0; padding: 8px 0 12px; }
 .fl-heroes { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .following + .new-players { margin-top: 16px; }
 .new-players > .small { display: inline-block; margin-top: 8px; }
@@ -774,6 +782,11 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games td.goals { display: none; }
   table.games .goal-inline { display: contents; }
   table.games td:nth-child(6) { grid-column: 2; grid-row: 1; align-self: start; }
+  table.games.feed td.player { grid-column: 1 / -1; grid-row: 1; width: auto; }
+  table.games.feed td.map { grid-row: 2; grid-column: 1 / -1; }
+  table.games.feed td.when { grid-row: 3; }
+  table.games.feed td.queue { grid-row: 4; }
+  table.games.feed td.heroes { grid-row: 5; }
   table.games .outcome { height: 52px; justify-content: center; align-items: flex-end; }
   table.games .cstrip { max-width: 112px; flex-wrap: nowrap; justify-content: flex-end; }
   table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
@@ -876,9 +889,12 @@ a.ck-cell:hover { background: var(--hover); }
 /* pre-queue panel on /log: goals only, never cues (see pages/prequeue.js) */
 .pq-gapline { margin: 0; }
 .pq-wait { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
-.pq-wait ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 24px; }
-.pq-wait li { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
-.pq-wt { color: var(--muted); }
+.pq-wait ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pq-wait li { display: grid; grid-template-columns: minmax(140px, 200px) minmax(0, 1fr); align-items: center; gap: 12px; padding: 6px 0; font-size: 14px; color: var(--muted); }
+.pq-wt { color: var(--text); }
+a.pq-wt { text-decoration: none; }
+a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
+@media (max-width: 640px) { .pq-wait li { grid-template-columns: 1fr; gap: 4px; } }
 .pq-body { display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 720px) { .goal-panel { padding: 4px 14px; } }
 .lp { background: var(--panel); border-radius: 8px; }
@@ -971,20 +987,23 @@ a.ck-cell:hover { background: var(--hover); }
 .log-dlg [name=next] { display: none; }
 .ld-note { margin: 0; }
 /* Practice reminder row inside Before you queue */
-.rb { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 16px 0 6px; margin-top: 6px; border-top: 1px solid var(--line); }
-.rb-l { display: flex; flex-direction: column; gap: 2px; flex: 1 1 220px; min-width: 0; }
-.rb-l b { font-weight: 600; }
-.rb-ctl { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
-.rb-ctl label { display: flex; align-items: center; gap: 8px; }
+.rb { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
+.rb .card-h { margin: 0; }
+.rb p { margin: 0; }
+.rb-clock { display: flex; align-items: center; gap: 14px; }
+.rb-clock[hidden] { display: none; }
+.rb-clock > div { display: flex; flex-direction: column; }
+.rb-clock b { font-size: 24px; font-weight: 600; }
+.rb-face { fill: var(--raise); stroke: var(--line-2); stroke-width: 1; }
+.rb-wedge { fill: none; stroke: var(--accent); stroke-width: 16; stroke-dasharray: 50.27 50.27; transition: stroke-dasharray .2s linear; }
+@media (prefers-reduced-motion: reduce) { .rb-wedge { transition: none; } }
+.rb-ctl { display: flex; flex-direction: column; gap: 10px; }
+.rb-ctl label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .rb-ctl select { background: var(--raise); border: 1px solid var(--line-2); border-radius: 6px; padding: 7px 10px; }
-.rb-ctl input[type=range] { width: 110px; accent-color: var(--accent); }
-.rb-go { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.rb-ctl input[type=range] { width: 130px; accent-color: var(--accent); }
+.rb-go { display: flex; flex-direction: column; align-items: stretch; gap: 8px; text-align: center; }
 .rb-test { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
 .rb-test:hover { color: var(--text); }
-.rb.on .rb-l b { display: inline-flex; align-items: center; gap: 8px; }
-.rb.on .rb-l b::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: rb-pulse 2s infinite; }
-@keyframes rb-pulse { 70% { box-shadow: 0 0 0 8px rgba(242,165,65,0); } 0% { box-shadow: 0 0 0 0 rgba(242,165,65,.6); } }
-@media (prefers-reduced-motion: reduce) { .rb.on .rb-l b::before { animation: none; } }
 /* Next up home */
 .nu-after { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px 20px; border-radius: 8px; border: 1px solid var(--line); }
 .nu-after > div { display: flex; flex-direction: column; gap: 2px; }

@@ -17,15 +17,19 @@ const FILTER_LABELS = { all: "All", to_review: "Needs review", optional: "Option
 // (portrait, name, parts, goal counts), status tags stacked. The whole row opens the
 // game (/app.js); the date is the real link. Also used by the example
 // profile, whose rows have no href.
-export const gamesTable = (rows) => html`<table class="games">
-<thead><tr><th>Played</th><th>Map</th><th>Queue</th><th>Heroes</th><th class="goals">Goal counts</th><th>Status</th></tr></thead>
+// feed: the followed-players list on Next up. Same rows, with a Player
+// column and without the review columns (goal counts, status, cues), which
+// belong to the player.
+export const gamesTable = (rows, { feed = false } = {}) => html`<table class="games${feed ? " feed" : ""}">
+<thead><tr><th>Played</th>${feed ? html`<th>Player</th>` : ""}<th>Map</th><th>Queue</th><th>Heroes</th>${feed ? "" : html`<th class="goals">Goal counts</th><th>Status</th>`}</tr></thead>
 <tbody>${rows.map((g) => html`<tr${g.href ? raw(' class="rowlink"') : ""}>
   <td class="when">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span></td>
+  ${feed ? html`<td class="player">${g.player}</td>` : ""}
   <td class="map"><div class="banner">${g.mapImg}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
   <td class="queue">${g.queue ? html`<b class="q-${g.queue.toLowerCase().replace(/\s+/g, "")}">${g.queue}</b>` : ""}<span>${g.format ?? ""}${g.stack ? html`<span class="stack">${raw(STACK_ICONS[g.stack.n > 1 ? "group" : "solo"])}${g.stack.label}</span>` : ""}</span></td>
-  <td class="heroes"><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}<span class="goal-inline">${heroGoal(h)}</span></div>`)}</div></td>
-  <td class="goals"><div class="hero-lines">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div></td>
-  <td><div class="tag-stack">${g.tags}${g.cues ? cueStrip(g.cues, g.lessons) : ""}</div></td>
+  <td class="heroes"><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${feed ? "" : html`<span class="goal-inline">${heroGoal(h)}</span>`}</div>`)}</div></td>
+  ${feed ? "" : html`<td class="goals"><div class="hero-lines">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div></td>
+  <td><div class="tag-stack">${g.tags}${g.cues ? cueStrip(g.cues, g.lessons) : ""}</div></td>`}
 </tr>`)}</tbody></table>`;
 
 // Goal counts get their own column on desktop, one line per hero lined up

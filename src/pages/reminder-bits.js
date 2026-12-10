@@ -8,12 +8,17 @@ export const REMINDER_EVERY = [10, 20, 30, 60, 120, 300];
 const label = (s) => (s < 60 ? `${s} seconds` : s === 60 ? "1 minute" : `${s / 60} minutes`);
 
 export function reminderRow() {
-  return html`<div class="rb jsonly" data-reminder>
-  <div class="rb-l"><b data-r-title>Practice reminder</b><span class="small muted" data-r-help>A soft beep during your match to bring you back to this goal. Keep this tab open while you play.</span></div>
+  return html`<section class="rb jsonly" data-reminder aria-labelledby="rb-h">
+  <div class="card-h"><h2 id="rb-h">Practice reminder</h2></div>
+  <p class="small muted" data-r-help>A soft beep during your match to bring you back to your goal. Keep this tab open while you play.</p>
+  <div class="rb-clock" data-r-clock hidden>
+    <svg viewBox="0 0 40 40" width="64" height="64" aria-hidden="true"><circle class="rb-face" cx="20" cy="20" r="19"/><circle class="rb-wedge" data-r-wedge cx="20" cy="20" r="8" transform="rotate(-90 20 20)"/></svg>
+    <div><b class="num" data-r-title>0:20</b><span class="small muted">until the next beep</span></div>
+  </div>
   <div class="rb-ctl">
     <label class="small muted">Every <select data-r-every aria-label="Beep every">${REMINDER_EVERY.map((s) => html`<option value="${s}"${s === 20 ? " selected" : ""}>${label(s)}</option>`)}</select></label>
     <label class="small muted">Volume <input type="range" min="0" max="100" value="35" data-r-vol aria-label="Beep volume"></label>
   </div>
   <div class="rb-go"><button type="button" class="btn solid" data-r-go>Start beeping</button><button type="button" class="rb-test small" data-r-test>Test the sound</button></div>
-</div>`;
+</section>`;
 }

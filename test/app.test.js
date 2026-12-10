@@ -683,10 +683,10 @@ test("old profile tab URLs forward to the pages that replaced them, query kept",
   for (const [tab, to] of [["goals", "/plan"], ["cues", "/plan"], ["games", "/games"], ["progress", "/games"]]) assert.equal((await req(`/u/zero/${tab}`, { raw: true })).location, to);
 });
 
-test("header: Next up, Games, Plan, Quick log and the account chip (Methods in its menu)", async () => {
+test("header: Home, Games, Plan, Quick log and the account chip (Methods in its menu)", async () => {
   const { req, db } = await signedIn();
   let r = await req("/games");
-  assert.match(r.text, /<a href="\/"[^>]*>Next up<\/a><a href="\/games" class="on" aria-current="page">Games<\/a><a href="\/plan"[^>]*>Plan<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
+  assert.match(r.text, /<a href="\/"[^>]*>Home<\/a><a href="\/games" class="on" aria-current="page">Games<\/a><a href="\/plan"[^>]*>Plan<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
   assert.doesNotMatch(r.text, />Profile<\/a>\s*<a class="btn solid qlog"/, "no Profile tab when signed in");
   // No BattleTag yet: the chip falls back to the @handle and its initial.
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
@@ -944,7 +944,7 @@ test("BattleTag Blizzard can't find by number: pick the profile from the name se
 test("pre-queue panel on Next up: goals for the last heroes played, groups first; heroes without a goal are named", async () => {
   const { req, db } = await signedIn();
   let r = await req("/");
-  assert.match(r.text, /<h1[^>]*>Next up<\/h1>/, "signed in after the first loop, home is Next up");
+  assert.match(r.text, /<h1[^>]*>Welcome back, [^<]+!<\/h1>/, "signed in after the first loop, home greets you");
   assert.doesNotMatch(r.text, /class="home-hero"/, "not the pitch");
   assert.match(r.text, /Before you queue/);
   assert.match(r.text, /No active goal/);
@@ -976,7 +976,7 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   r = await req("/");
   assert.match(r.text, /Not started/, "Next up lists the games to review");
   assert.match(r.text, /<dialog class="log-dlg" data-log-dlg/, "Quick log opens as a popup on Next up");
-  assert.match(r.text, /data-reminder/, "the practice reminder sits in Before you queue when there is a goal");
+  assert.match(r.text, /data-reminder/, "the practice reminder sits in the sidebar when there is a goal");
   assert.match(r.text, /<option value="20" selected>20 seconds/, "20 seconds by default");
   assert.doesNotMatch((await req("/games")).text, /data-log-dlg/, "other pages keep the full-page log");
   const panelOf = (t) => t.slice(t.indexOf('class="goal-panel"'), t.indexOf("</section>", t.indexOf('class="goal-panel"')));
@@ -991,7 +991,7 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   assert.equal((panel.match(/Current goal on/g) ?? []).length, 1, "a single focus goal");
   assert.match(panel, /Current goal on any hero/);
   assert.match(panel, /class="pq-wait"[^]*Shoot from cover/, "the group goal waits behind it");
-  assert.match(panel, /your last 3 heroes played/);
+  assert.doesNotMatch(panel, /your last \d heroes played/, "the label is gone; the last heroes still decide which goals show");
   assert.doesNotMatch(panel, /No goal of (its|their) own yet/, "the Any hero goal covers every recent hero");
   assert.match(panel, /7\/10/);
 
@@ -1000,7 +1000,7 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
     await req("/log", { method: "POST", form: logForm({ hero, played_at: new Date(Date.now() - 86400000 + i * 3600000).toISOString().slice(0, 16) }) });
   }
   panel = panelOf((await req("/")).text);
-  assert.match(panel, /your last 5 heroes played/, "the last five heroes, not every recent one");
+  assert.doesNotMatch(panel, /your last/);
   assert.equal((panel.match(/Current goal on/g) ?? []).length, 1, "still one focus");
   assert.match(panel, /class="pq-wait"[^]*Shoot from cover[^]*Sleep only a dive/, "waiting: groups, then heroes");
 
