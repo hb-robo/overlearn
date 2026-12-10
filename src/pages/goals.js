@@ -8,8 +8,8 @@ import { originTag } from "./origin-bits.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
 import { goalOverview, goalScopeCell, markDoneButton } from "./goal-bits.js";
-import { isScopeRef, scopeSelectOptions } from "./cue-bits.js";
-import { facePick, faceTemplate, formActions, formRow } from "./form-bits.js";
+import { isScopeRef } from "./cue-bits.js";
+import { formActions, formRow, scopePicker } from "./form-bits.js";
 
 // The Goals tab of the profile.
 export async function section(ctx) {
@@ -37,7 +37,7 @@ export async function section(ctx) {
   <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</label>${ctx.signedIn && html`<a class="btn sm" href="/plan">Practice plan</a><a class="btn sm" href="/goals/library">Starter goals</a><a class="btn solid sm" href="/goals/new">+ New goal</a>`}</div>
   <form method="get" action="/profile/goals" class="cf-panel">
     ${archived && html`<input type="hidden" name="archived" value="1">`}
-    <div class="cf-grid"><label>Hero or group<select name="h" data-autosubmit>${scopeSelectOptions(ref, "All heroes", scope)}</select></label></div>
+    <div class="cf-grid"><div class="fpick"><span class="fpick-k">Hero or group</span>${scopePicker(ref, { name: "h", value: scope, anyLabel: "All heroes", autosubmit: true, label: "Hero or group" })}</div></div>
     <label class="cf-check"><input type="checkbox" name="hc" value="1" data-autosubmit${hide ? raw(" checked") : ""}> Hide completed goals</label>
     <div class="cf-foot"><button class="btn">Apply</button>${nActive ? html`<a class="small" href="/profile/goals${archived ? "?archived=1" : ""}">Clear filters</a>` : ""}<span class="small faint">${items.length} of ${goals.length} goal${goals.length === 1 ? "" : "s"}</span></div>
   </form>
@@ -123,11 +123,11 @@ ${checks.map((r) => {
 function goalForm(ctx, { ref, v, errors, action, title }) {
   const editing = !!ctx.params.id;
   const body = html`
-<form class="form-page" method="post" action="${action}" data-pick-faces>
+<form class="form-page" method="post" action="${action}">
 ${errorBox(errors)}
 <div class="lp">
   ${formRow(html`<label for="g-title">Goal</label>`, "one thing to do every game", html`<input class="field" id="g-title" name="title" value="${v.title}" required maxlength="200" placeholder="Path to high ground before each fight">`)}
-  ${formRow("For", null, html`<div class="row">${facePick(ref, { name: "scope", value: v.scope, any: "goal", select: html`<select class="field" name="scope" aria-label="Hero or group">${scopeSelectOptions(ref, "Any hero", v.scope)}</select>` })}</div>`)}
+  ${formRow("For", null, html`<div class="row">${scopePicker(ref, { name: "scope", value: v.scope, label: "Hero or group" })}</div>`)}
   ${formRow(html`<label for="g-target">Target</label>`, "share of chances done right", html`<div class="row" style="gap:10px"><span class="pct-in"><input class="field mono" id="g-target" type="number" name="target_pct" min="1" max="100" value="${v.target_pct}" required><span aria-hidden="true">%</span></span></div>`)}
   ${formRow("Counts", "optional", html`<div class="pair">
     <label class="fpick"><span class="fpick-k">Correct when</span><textarea class="field" name="success_text" placeholder="On high ground before the first shot">${v.success_text}</textarea></label>
@@ -139,7 +139,6 @@ ${errorBox(errors)}
   <span class="tiny faint">${editing ? "A queued goal turns active when the active goal for its hero or group is marked done." : "If its hero or group already has an active goal, a new goal joins the back of the line and moves up on its own. Tick this to take over now; the current goal goes to the front of the line."}</span>`)}
 </div>
 ${formActions(editing ? "Save changes" : "Save goal", editing ? `/goals/${ctx.params.id}` : "/plan")}
-${faceTemplate(ref)}
 </form>`;
   return page(ctx, { title, heading: title, crumb: [["/plan", "Plan"]], body, status: errors?.length ? 400 : 200 });
 }

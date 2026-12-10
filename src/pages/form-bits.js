@@ -4,7 +4,7 @@
 import { html, raw } from "../lib/html.js";
 import { mapThumb, slotFace } from "./layout.js";
 import { ANY_HERO_FACE } from "./goal-bits.js";
-import { mapFace } from "./cue-bits.js";
+import { GROUP_KINDS, mapFace, scopeSelectOptions } from "./cue-bits.js";
 
 // One row of the panel: the label on the left, the fields on the right.
 // cue: the label is a cue key (If / Then) in the cue color.
@@ -26,14 +26,6 @@ const ANY = {
   none: html`<span class="portrait empty" aria-hidden="true"></span>`,
   map: html`<span class="mapthumb lg empty" aria-hidden="true"></span>`,
 };
-const faceFor = (ref, id, any) => (any === "map" ? mapThumb(ref, id, "lg") : slotFace(ref, id, "", { tip: false })) || ANY[any];
-
-// A labeled select with the picked thing's picture beside it. The picture
-// swaps in the browser from the faceTemplate below (client.js setupPickFaces).
-export const facePick = (ref, { label = "", name, value, any = "none", select }) => html`<label class="fpick">
-  ${label ? html`<span class="fpick-k">${label}</span>` : ""}
-  <span class="fpick-v"><span class="fpick-face" data-face-for="${name}" data-any="${any}">${faceFor(ref, value, any)}</span>${select}</span>
-</label>`;
 
 // Every picture a picker might show, once per page. Each entry is keyed by
 // its id; "mode:<map id>" is the small mode square used inline in a cue.
@@ -50,3 +42,26 @@ export const formActions = (saveLabel, cancelHref) => html`<div class="row" styl
   <button class="btn big">${saveLabel}</button>
   <a class="btn big ghost" href="${cancelHref}">Cancel</a>
 </div>`;
+
+// The site's one searchable picker for heroes, groups and maps. The native
+// <select> stays (it is what submits, and what a browser without JS shows);
+// client.js setupPickers() hides it and offers a button + search box over
+// the <template> below, whose rows carry the same pictures as the rest of
+// the site. Changing the pick sets the select and fires its change event,
+// so data-autosubmit and the cue preview keep working.
+const row = (value, group, name, face, hint = "") => html`<span class="sp-o" data-v="${value}" data-g="${group}" data-s="${`${name} ${hint}`.toLowerCase()}">${face}<span class="sp-n">${name}</span>${hint ? html`<small>${hint}</small>` : ""}</span>`;
+const pickWrap = (select, rows, { label, cls = "" } = {}) => html`<span class="sp${cls ? ` ${cls}` : ""}" data-pick data-pick-label="${label ?? ""}">${select}<template data-pick-rows>${rows}</template></span>`;
+
+// Any hero, a role, a hero group, or one hero. anyLabel names the "" row.
+export function scopePicker(ref, { name, value = "", anyLabel = "Any hero", label, autosubmit = false, cls = "field" }) {
+  const sel = html`<select class="${cls}" name="${name}"${label ? html` aria-label="${label}"` : ""}${autosubmit ? raw(" data-autosubmit") : ""}>${scopeSelectOptions(ref, anyLabel, value)}</select>`;
+  const rows = html`${row("", "", anyLabel, ANY_HERO_FACE)}${GROUP_KINDS.map(([kind, title]) => ref.groups.filter((g) => g.kind === kind).map((g) => row(g.id, title, g.name, slotFace(ref, g.id, "", { tip: false }), kind === "role" ? "role" : "group")))}${ref.heroes.map((h) => row(h.id, "Heroes", h.name, slotFace(ref, h.id, "", { tip: false }), ref.roleOf.get(h.id) ?? ""))}`;
+  return pickWrap(sel, rows, { label: label ?? anyLabel });
+}
+
+// One map, or "" for any.
+export function mapPicker(ref, { name, value = "", anyLabel = "Any map", label, autosubmit = false, cls = "field" }) {
+  const sel = html`<select class="${cls}" name="${name}"${label ? html` aria-label="${label}"` : ""}${autosubmit ? raw(" data-autosubmit") : ""}><option value="">${anyLabel}</option>${ref.maps.map((m) => html`<option value="${m.id}"${m.id === value ? raw(" selected") : ""}>${m.name}</option>`)}</select>`;
+  const rows = html`${row("", "", anyLabel, html`<span class="mapthumb empty" aria-hidden="true"></span>`)}${ref.maps.map((m) => row(m.id, "Maps", m.name, mapThumb(ref, m.id), ref.name(m.mode_id) ?? ""))}`;
+  return pickWrap(sel, rows, { label: label ?? anyLabel });
+}

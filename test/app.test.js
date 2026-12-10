@@ -712,7 +712,8 @@ test("settings: username, banner goal and Twitch are checked; tracking saves bot
   const user = () => db.prepare("SELECT username, banner_goal, twitch, track_checkins, track_results FROM users").get();
   let r = await req("/settings");
   assert.equal(r.status, 200);
-  assert.match(r.text, /<option value="Reach Grandmaster on support">/);
+  assert.match(r.text, /name="bg_rank"/);
+  assert.match(r.text, /<option value="Go pro">/);
   for (const [goal, why] of [["follow me at twitch.tv/x", /Links aren&#39;t allowed/], ["hit @everyone", /@handles/], ["no more sh1t teammates", /word we don&#39;t allow/], ["x".repeat(61), /60 characters/]]) {
     r = await req("/settings/profile", { method: "POST", form: { username: "", banner_goal: goal, twitch: "" } });
     assert.equal(r.status, 400, goal);
@@ -726,6 +727,19 @@ test("settings: username, banner goal and Twitch are checked; tracking saves bot
   r = await req("/profile");
   assert.match(r.text, /@robo · <a class="tw" href="https:\/\/www.twitch.tv\/HaydenPlays"/);
   assert.match(r.text, /<span class="aim-t">Reach Grandmaster on support<\/span>/);
+  // The banner goal builder writes the same one line: hero/role/group and format are optional, Any hero is left out.
+  const support = db.prepare("SELECT id FROM hero_groups WHERE name = 'Support' AND kind = 'role'").get().id;
+  r = await req("/settings/profile", { method: "POST", form: { username: "robo", banner_goal: "", twitch: "", bg_rank: "Grandmaster", bg_scope: support, bg_format: "5v5 role queue" } });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(user().banner_goal, "Reach Grandmaster with Support in 5v5 role queue");
+  r = await req("/settings");
+  assert.match(r.text, /<option selected>Grandmaster<\/option>/, "the builder is filled back in from the stored line");
+  assert.match(r.text, /<option value="[^"]+" selected>Support<\/option>/);
+  assert.match(r.text, /<option selected>5v5 role queue<\/option>/);
+  r = await req("/settings/profile", { method: "POST", form: { username: "robo", banner_goal: "", twitch: "", bg_rank: "Grandmaster", bg_scope: "", bg_format: "" } });
+  assert.equal(user().banner_goal, "Reach Grandmaster", "Any hero and Any format add nothing");
+  r = await req("/settings/profile", { method: "POST", form: { username: "robo", banner_goal: "Go pro", twitch: "", bg_rank: "", bg_scope: support, bg_format: "" } });
+  assert.equal(user().banner_goal, "Go pro", "no rank: the typed line is used");
   r = await req("/settings/tracking", { method: "POST", form: { track_results: "1" } });
   assert.deepEqual([user().track_checkins, user().track_results], [0, 1]);
 });
@@ -856,7 +870,7 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   let r = await req("/cues/new");
   assert.doesNotMatch(r.text, /name="if_text"/);
   assert.match(r.text, /<h2 class="cue-k">If<\/h2>/);
-  for (const n of ["me_ref", "map_id", "ally_ref", "enemy_ref"]) assert.match(r.text, new RegExp(`data-face-for="${n}"`), `${n} picker shows its picture`);
+  for (const n of ["me_ref", "map_id", "ally_ref", "enemy_ref"]) assert.match(r.text, new RegExp(`data-pick[^>]*>\\s*<select[^>]*name="${n}"`), `${n} is a searchable picker`);
   assert.match(r.text, /<template data-faces>/);
   const base = { then_text: "hold sleep", me_ref: "", map_id: "", part_id: "", ally_ref: "", enemy_ref: "", state: "learning" };
   r = await req("/cues/new", { method: "POST", form: { ...base, me_ref: heroId("Ana") } });
@@ -940,7 +954,7 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   assert.equal(r.status, 303, r.text);
   {
     const edit = (await req(`${r.location}/edit`)).text;
-    assert.match(edit, /<span class="fpick-face" data-face-for="scope" data-any="goal"><span class="portrait" data-i="A"/, "goal form shows the picked hero beside For");
+    assert.match(edit, /name="scope"[^]*?<template data-pick-rows>[^]*?<span class="sp-o" data-v="[^"]+" data-g="Heroes"[^>]*><span class="portrait" data-i="A"/, "goal form's For picker lists heroes with portraits");
     assert.match(edit, /<span class="tag">active<\/span>/, "the edit form shows the state; the queue rules set it");
     assert.doesNotMatch(edit, /name="status"/, "no free Status picker");
   }
@@ -2807,4 +2821,18 @@ test("Practice plan: one active goal, then the next three in general", async () 
   assert.match(r, /Up next[^]*3 of 5/);
   assert.equal((r.match(/<a href="\/goals\/[^"]+">Kiriko goal \d/g) ?? []).length, 3, "three rows, whatever their scope");
   assert.match(r, /2 more in line/);
+});
+
+// Hero, group and map pickers are one component (form-bits.js scopePicker /
+// mapPicker): searchable, with pictures. A page that builds its own <select>
+// of heroes or maps would bring back the plain dropdown.
+test("hero, group and map selects go through the shared picker", async () => {
+  const { readdirSync } = await import("node:fs");
+  const dir = new URL("../src/pages/", import.meta.url);
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".js") && !["form-bits.js", "cue-bits.js", "review.js"].includes(f))) {
+    // review.js keeps one: the "other…" select beside its quick-pick hero chips.
+    const src = readFileSync(new URL(f, dir), "utf8");
+    assert.doesNotMatch(src, /scopeSelectOptions\(/, `${f} builds a scope select; use scopePicker in form-bits.js`);
+    assert.doesNotMatch(src, /ref\.maps\.map\(\(m\) => html`<option/, `${f} builds a map select; use mapPicker in form-bits.js`);
+  }
 });

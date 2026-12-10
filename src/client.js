@@ -651,17 +651,120 @@ export function client() {
     const hit = tpl && tpl.content.querySelector(`[data-id="${CSS.escape(id)}"]`);
     return hit && hit.firstElementChild ? hit.firstElementChild.cloneNode(true) : null;
   }
-  function setupPickFaces(form) {
-    const sync = (slot) => {
-      const sel = form.querySelector(`select[name="${slot.dataset.faceFor}"]`);
-      if (!sel) return;
-      const face = (sel.value && faceFrom(form, sel.value)) || faceFrom(form, `any:${slot.dataset.any}`);
-      slot.replaceChildren(...(face ? [face] : []));
+  // Searchable pickers (src/pages/form-bits.js scopePicker / mapPicker): the
+  // native select stays in the page and does the submitting; this hides it
+  // and puts a button + search box in front, filled from the picker's
+  // <template>. A pick sets the select and fires its change event, so
+  // data-autosubmit and the cue preview react as they did to the select.
+  function setupPickers() {
+    const norm = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f.\s'-]/g, "");
+    let current = null;
+    const close = () => {
+      if (!current) return;
+      current.pop.hidden = true;
+      current.btn.setAttribute("aria-expanded", "false");
+      current = null;
     };
-    const slots = [...form.querySelectorAll("[data-face-for]")];
-    form.addEventListener("change", (e) => {
-      for (const slot of slots) if (slot.dataset.faceFor === e.target.name) sync(slot);
-    });
+    document.addEventListener("click", (e) => { if (current && !current.root.contains(e.target)) close(); });
+    for (const root of document.querySelectorAll("[data-pick]")) {
+      const sel = root.querySelector("select");
+      const tpl = root.querySelector("template[data-pick-rows]");
+      if (!sel || !tpl) continue;
+      const rows = [...tpl.content.querySelectorAll(".sp-o")];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `sp-btn ${sel.className}`.trim();
+      btn.setAttribute("aria-haspopup", "listbox");
+      btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-label", `${root.dataset.pickLabel || "Pick"}: choose`);
+      const pop = document.createElement("div");
+      pop.className = "sp-pop";
+      pop.hidden = true;
+      const search = document.createElement("input");
+      search.type = "search";
+      search.className = "sp-q";
+      search.placeholder = "Type to search";
+      search.autocomplete = "off";
+      search.setAttribute("aria-label", `Search ${root.dataset.pickLabel || ""}`.trim());
+      const list = document.createElement("div");
+      list.className = "sp-list";
+      list.setAttribute("role", "listbox");
+      let lastGroup = null;
+      const items = rows.map((r) => {
+        if (r.dataset.g && r.dataset.g !== lastGroup) {
+          const h = document.createElement("div");
+          h.className = "sp-h";
+          h.textContent = r.dataset.g;
+          h.dataset.head = r.dataset.g;
+          list.append(h);
+        }
+        lastGroup = r.dataset.g;
+        const o = r.cloneNode(true);
+        o.setAttribute("role", "option");
+        o.dataset.key = norm(r.dataset.s);
+        list.append(o);
+        return o;
+      });
+      pop.append(search, list);
+      sel.hidden = true;
+      sel.setAttribute("aria-hidden", "true");
+      sel.tabIndex = -1;
+      root.classList.add("on");
+      root.append(btn, pop);
+      const paint = () => {
+        const hit = items.find((o) => o.dataset.v === sel.value) || items[0];
+        btn.replaceChildren(...[...hit.children].filter((c) => c.tagName !== "SMALL").map((c) => c.cloneNode(true)), Object.assign(document.createElement("span"), { className: "sp-car", textContent: "\u25BE" }));
+        for (const o of items) o.setAttribute("aria-selected", String(o === hit));
+      };
+      const visible = () => items.filter((o) => !o.hidden);
+      const activate = (o) => {
+        for (const x of items) x.classList.toggle("act", x === o);
+        if (o) o.scrollIntoView({ block: "nearest" });
+      };
+      const filter = () => {
+        const q = norm(search.value);
+        for (const o of items) o.hidden = !!q && !o.dataset.key.includes(q);
+        for (const h of list.querySelectorAll(".sp-h")) {
+          let n = h.nextElementSibling;
+          let any = false;
+          while (n && !n.classList.contains("sp-h")) { if (!n.hidden) any = true; n = n.nextElementSibling; }
+          h.hidden = !any;
+        }
+        activate(visible()[0]);
+      };
+      const choose = (o) => {
+        if (o.dataset.v !== sel.value) {
+          sel.value = o.dataset.v;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        paint();
+        close();
+        btn.focus();
+      };
+      const open = () => {
+        close();
+        pop.hidden = false;
+        btn.setAttribute("aria-expanded", "true");
+        current = { root, pop, btn };
+        search.value = "";
+        filter();
+        activate(items.find((o) => o.dataset.v === sel.value));
+        search.focus();
+      };
+      btn.addEventListener("click", () => (current && current.root === root ? close() : open()));
+      search.addEventListener("input", filter);
+      pop.addEventListener("click", (e) => { const o = e.target.closest(".sp-o"); if (o) choose(o); });
+      pop.addEventListener("keydown", (e) => {
+        const vis = visible();
+        const i = vis.findIndex((o) => o.classList.contains("act"));
+        if (e.key === "ArrowDown") { e.preventDefault(); activate(vis[Math.min(i + 1, vis.length - 1)]); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); activate(vis[Math.max(i - 1, 0)]); }
+        else if (e.key === "Enter") { e.preventDefault(); if (vis[i]) choose(vis[i]); }
+        else if (e.key === "Escape") { e.preventDefault(); close(); btn.focus(); }
+        else if (e.key === "Tab") close();
+      });
+      paint();
+    }
   }
 
   // New/edit cue: the If is the picked context, read back as one sentence
@@ -952,7 +1055,7 @@ export function client() {
     }
     const data = document.getElementById("ref-data");
     const ref = data ? JSON.parse(data.textContent) : { heroes: [], maps: [] };
-    for (const f of document.querySelectorAll("form[data-pick-faces]")) setupPickFaces(f);
+    setupPickers();
     const cueForm = document.querySelector("form[data-cue-form]");
     if (cueForm) setupCueForm(cueForm);
     const log = document.querySelector("form[data-log]");

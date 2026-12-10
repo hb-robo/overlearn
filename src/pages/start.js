@@ -6,7 +6,8 @@ import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { nowIso } from "../lib/time.js";
 import { saveGoal } from "../data/goals.js";
-import { cueSentence, scopeSelectOptions } from "./cue-bits.js";
+import { cueSentence } from "./cue-bits.js";
+import { scopePicker } from "./form-bits.js";
 import { errorBox, meter, page, slotFace } from "./layout.js";
 
 // An example's scope as a goal scope id ("" = every hero), or null when
@@ -35,7 +36,7 @@ function render(ctx, { ref, v, errors = [], picked = null, status = 200 }) {
       ${errorBox(errors)}
       <label>Goal<input class="field" name="title" value="${v.title}" required maxlength="200" placeholder="What you'll do, every time it can happen"></label>
       <div class="row" style="align-items:flex-end;flex-wrap:nowrap">
-        <label class="grow">For<select class="field" name="scope">${scopeSelectOptions(ref, "Any hero", v.scope)}</select></label>
+        <div class="grow fpick"><span class="fpick-k">For</span>${scopePicker(ref, { name: "scope", value: v.scope, label: "For" })}</div>
         <label>Target %<input class="field" type="number" name="target_pct" min="1" max="100" value="${v.target_pct}" required style="width:110px"></label>
       </div>
       <span class="small faint">Any hero, a role, one of your hero groups, or one hero.</span>
