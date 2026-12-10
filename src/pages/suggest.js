@@ -8,8 +8,7 @@ import { mayView, playerByUsername } from "../data/profile.js";
 import { acceptSuggestion, createSuggestion, dismissSuggestion, limitBlock, SUGGEST_MODES, suggestBlock } from "../data/suggestions.js";
 import { suggestedEmail } from "../lib/assigned-email.js";
 import { cueLine } from "./cue-bits.js";
-import { cueForm, readCueForm } from "./cues.js";
-import { goalForm, readGoalForm } from "./goals.js";
+import { readCueForm, readGoalForm, renderGive, resolvePick } from "./give.js";
 import { page } from "./layout.js";
 
 async function recipient(ctx) {
@@ -24,30 +23,37 @@ export async function suggestBlockFor(ctx, to) {
   return (await suggestBlock(ctx.db, ctx.user.id, to.id)) || (await limitBlock(ctx.db, ctx.user.id, to.id));
 }
 
-const opts = (ctx, to) => ({ name: `@${to.username}`, back: `/u/${to.username}`, to });
-
 // Goal or cue form, chosen by ?kind=. Blocked senders get the reason, not a form.
 export async function form(ctx) {
   const to = await recipient(ctx);
-  const why = await suggestBlockFor(ctx, to);
   const kind = ctx.url.searchParams.get("kind") === "cue" ? "cue" : "goal";
-  return render(ctx, to, kind, { why });
+  return render(ctx, to, kind, { why: await suggestBlockFor(ctx, to) });
 }
 
-async function render(ctx, to, kind, { v, errors, why }) {
-  const ref = await ctx.ref();
-  const base = `/u/${to.username}/suggest`;
+async function render(ctx, to, kind, { v, errors, why } = {}) {
   const title = `Suggest to @${to.username}`;
-  const o = { ...opts(ctx, to) };
-  if (why) {
-    return page(ctx, { title, heading: title, crumb: [[o.back, o.name]], body: html`<p class="sub lg">${why}</p>`, status: 403 });
-  }
-  const tabs = html`<nav class="seg-tabs" aria-label="What to suggest"><a class="btn sm${kind === "goal" ? " accent" : ""}" href="${base}?kind=goal">Goal</a><a class="btn sm${kind === "cue" ? " accent" : ""}" href="${base}?kind=cue">Cue</a></nav>`;
-  const hint = html`<p class="small muted">@${to.username} gets this as a suggestion tagged "From @${ctx.user.username}". Nothing changes in their plan unless they accept it.</p>`;
-  const common = { ref, errors, title, suggest: o, action: `${base}/${kind}`, extra: html`${tabs}${hint}` };
-  return kind === "cue"
-    ? cueForm(ctx, { ...common, v: v ?? { if_text: "", then_text: "", me_ref: "", map_id: "", part_id: "", ally_ref: "", enemy_ref: "", state: "learning", note: "" } })
-    : goalForm(ctx, { ...common, v: v ?? { title: "", scope: "", target_pct: 80, success_text: "", failure_text: "", note: "" } });
+  const back = `/u/${to.username}`;
+  if (why) return page(ctx, { title, heading: title, crumb: [[back, `@${to.username}`]], body: html`<p class="sub lg">${why}</p>`, status: 403 });
+  const intro = html`<p class="small muted">@${to.username} gets this as a suggestion tagged "From @${ctx.user.username}". Nothing changes in their plan unless they accept it.</p>`;
+  return renderGive(ctx, { base: `${back}/suggest`, title, backHref: back, backName: `@${to.username}`, kind, intro, noun: "Suggest", starter: false, v, errors });
+}
+
+async function finish(ctx, to, kind, item, note) {
+  await createSuggestion(ctx.db, { fromId: ctx.user.id, toId: to.id, gameId: ctx.game.id, kind, item, note });
+  if (ctx.waitUntil) ctx.waitUntil(suggestedEmail(ctx, { toId: to.id, from: ctx.user, kind }));
+  else await suggestedEmail(ctx, { toId: to.id, from: ctx.user, kind });
+  return redirect(`/u/${to.username}?suggested=1`);
+}
+
+// A picked goal or cue you already have.
+export async function sendPick(ctx) {
+  const to = await recipient(ctx);
+  const why = await suggestBlockFor(ctx, to);
+  if (why) return render(ctx, to, "goal", { why });
+  const ref = await ctx.ref();
+  const picked = await resolvePick(ctx, ref, (await readForm(ctx.request)).get("pick"), { starter: false });
+  if (!picked) return render(ctx, to, "goal", { errors: ["Search and pick one of yours first."] });
+  return finish(ctx, to, picked.kind, picked.item, "");
 }
 
 export async function send(ctx) {
@@ -67,10 +73,7 @@ export async function send(ctx) {
   }
   v.note = note;
   if (errors.length) return render(ctx, to, kind, { v, errors });
-  await createSuggestion(ctx.db, { fromId: ctx.user.id, toId: to.id, gameId: ctx.game.id, kind, item, note });
-  if (ctx.waitUntil) ctx.waitUntil(suggestedEmail(ctx, { toId: to.id, from: ctx.user, kind }));
-  else await suggestedEmail(ctx, { toId: to.id, from: ctx.user, kind });
-  return redirect(`/u/${to.username}?suggested=1`);
+  return finish(ctx, to, kind, item, note);
 }
 
 // ---- Recipient ----

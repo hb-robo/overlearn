@@ -120,9 +120,10 @@ ${checks.map((r) => {
 
 // New and edit goal: the same one-panel layout as /log. "For" shows the
 // picked hero, group or Any hero square beside its select.
-export function goalForm(ctx, { ref, v, errors, action, title, suggest = null, extra = null }) {
+export function goalForm(ctx, { ref, v, errors, action, title, suggest = null, extra = null, before = null }) {
   const editing = !suggest && !!ctx.params.id;
   const body = html`
+${before}
 <form class="form-page" method="post" action="${action}">
 ${extra}
 ${errorBox(errors)}
@@ -134,12 +135,12 @@ ${errorBox(errors)}
     <label class="fpick"><span class="fpick-k">Correct when</span><textarea class="field" name="success_text" placeholder="On high ground before the first shot">${v.success_text}</textarea></label>
     <label class="fpick"><span class="fpick-k">A miss when</span><textarea class="field" name="failure_text" placeholder="Took the fight from the low ground">${v.failure_text}</textarea></label>
   </div>`)}
-  ${suggest ? noteRow(v) : formRow(editing ? "State" : "Queue", null, html`<div class="row" style="gap:10px 20px">
+  ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow(editing ? "State" : "Queue", null, html`<div class="row" style="gap:10px 20px">
     ${editing ? html`<span class="tag">${v.status}</span>` : html`<label class="check small"><input type="checkbox" name="make_active" value="1"${v.make_active ? raw(" checked") : ""}>Make this the active goal now</label>`}
     ${editing && html`<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label>`}</div>
   <span class="tiny faint">${editing ? "A queued goal turns active when the active goal for its hero or group is marked done." : "If its hero or group already has an active goal, a new goal joins the back of the line and moves up on its own. Tick this to take over now; the current goal goes to the front of the line."}</span>`)}
 </div>
-${formActions(suggest ? "Send suggestion" : editing ? "Save changes" : "Save goal", suggest ? suggest.back : editing ? `/goals/${ctx.params.id}` : "/plan")}
+${formActions(suggest ? suggest.submit : editing ? "Save changes" : "Save goal", suggest ? suggest.back : editing ? `/goals/${ctx.params.id}` : "/plan")}
 </form>`;
   return page(ctx, { title, heading: title, crumb: suggest ? [[suggest.back, suggest.name]] : [["/plan", "Plan"]], body, status: errors?.length ? 400 : 200 });
 }
