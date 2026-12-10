@@ -3,11 +3,23 @@
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 
+// Assigning is one goal or cue at a time, so a coach handing over several in a
+// row would ring the bell and send mail for each. Within an hour, an unread
+// notice from the same coach just counts up. Returns true when it made a new
+// notice (the caller sends the email only then).
 export async function notifyAssigned(db, { studentId, coachId, gameId, goals, cues }) {
+  const since = new Date(Date.now() - 3600000).toISOString();
+  const merged = await db
+    .prepare(`UPDATE notifications SET goals_n = goals_n + ?, cues_n = cues_n + ?
+      WHERE user_id = ? AND actor_id = ? AND game_id = ? AND kind = 'assigned' AND read_at IS NULL AND created_at > ?`)
+    .bind(goals, cues, studentId, coachId, gameId, since)
+    .run();
+  if (merged.meta?.changes > 0) return false;
   await db
     .prepare("INSERT INTO notifications (id, user_id, kind, actor_id, game_id, goals_n, cues_n, created_at) VALUES (?, ?, 'assigned', ?, ?, ?, ?, ?)")
     .bind(ulid(), studentId, coachId, gameId, goals, cues, nowIso())
     .run();
+  return true;
 }
 
 // A player suggested one goal or cue. One notification per suggestion.

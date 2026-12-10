@@ -1838,17 +1838,22 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
 
   let r = await s.req("/coach/assign/01JLINK0000000000000000001");
   assert.equal(r.status, 200);
-  assert.match(r.text, /Your goals/);
+  assert.match(r.text, /Find one you already have/);
   assert.match(r.text, /Trade ults with the enemy tank/);
-  assert.match(r.text, /hold sleep for the dive/);
   assert.match(r.text, /Starter goals: Support/);
+  assert.match(r.text, /Or write a new goal/);
+  assert.match((await s.req("/coach/assign/01JLINK0000000000000000001?kind=cue")).text, /hold sleep for the dive/);
   // Only that link's coach may open or post it.
   assert.equal((await other("/coach/assign/01JLINK0000000000000000001")).status, 404);
-  assert.equal((await other("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: { a: `g:${myGoal}` } })).status, 404);
-  assert.equal((await s.req("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: {} })).status, 400);
+  const L = "/coach/assign/01JLINK0000000000000000001";
+  assert.equal((await other(`${L}/pick`, { method: "POST", form: { pick: `g:${myGoal}` } })).status, 404);
+  assert.equal((await s.req(`${L}/pick`, { method: "POST", form: {} })).status, 400, "nothing picked");
+  assert.equal((await s.req(`${L}/pick`, { method: "POST", form: { pick: "g:01JNOTMINE00000000000000000" } })).status, 400, "only what the search offers");
 
-  r = await s.req("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: [["a", `g:${myGoal}`], ["a", `c:${myCue}`], ["a", "s:all:0"], ["a", "s:all:2"]] });
-  assert.equal(r.location, "/coach?saved=assigned");
+  for (const pick of [`g:${myGoal}`, `c:${myCue}`, "s:all:0", "s:all:2"]) {
+    r = await s.req(`${L}/pick`, { method: "POST", form: { pick } });
+    assert.equal(r.location, pick === "s:all:0" ? "/coach?saved=already" : "/coach?saved=assigned");
+  }
   const rows = s.db.prepare("SELECT title, status, origin, assigned_by, queue_pos FROM goals WHERE user_id = '01JOTHER000000000000000000' ORDER BY queue_pos").all();
   // "Team check..." is the student's already (skipped). The coach's first goal
   // is active, the second queues behind it, ahead of the student's own.
@@ -1863,8 +1868,10 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   const cue = s.db.prepare("SELECT * FROM cues WHERE user_id = '01JOTHER000000000000000000'").get();
   assert.deepEqual([cue.origin, cue.author_id, cue.source_cue_id, cue.state, cue.then_text], ["coach", "01JZERO0000000000000000000", myCue, "learning", "hold sleep for the dive"]);
   // Again: nothing doubled.
-  r = await s.req("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: [["a", `g:${myGoal}`], ["a", `c:${myCue}`]] });
-  assert.equal(r.location, "/coach?saved=already");
+  for (const pick of [`g:${myGoal}`, `c:${myCue}`]) assert.equal((await s.req(`${L}/pick`, { method: "POST", form: { pick } })).location, "/coach?saved=already");
+  // Or write a new goal right there: assigned, not added to the coach's own list.
+  r = await s.req(`${L}/goal`, { method: "POST", form: { title: "", scope: "", target_pct: "70" } });
+  assert.equal(r.status, 400);
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JOTHER000000000000000000'").get().n, 4);
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM cues WHERE user_id = '01JOTHER000000000000000000'").get().n, 1);
   // The student sees where they came from, everywhere.
@@ -1885,14 +1892,15 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   s.env.EMAIL_FROM = "Overlearn <x@example.com>";
   const g2 = s.db.prepare("SELECT id FROM goals WHERE user_id = '01JZERO0000000000000000000'").get().id;
   s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES ('01JGOAL0000000000000000009', '01JZERO0000000000000000000', ?, 'all', NULL, 'Another goal', 80, 'queued', 9)").run(gid);
-  r = await s.req("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: [["a", "g:01JGOAL0000000000000000009"]] });
+  r = await s.req(`${L}/pick`, { method: "POST", form: { pick: "g:01JGOAL0000000000000000009" } });
   assert.equal(r.location, "/coach?saved=assigned");
   assert.equal(sent.length, 1);
   assert.match(sent[0].subject, /Coach @zero assigned you 1 goal/);
   assert.equal(sent[0].to, s.db.prepare("SELECT email FROM users WHERE id = '01JOTHER000000000000000000'").get().email);
   assert.equal((await other("/settings/notifications", { method: "POST", form: {} })).location, "/settings?saved=notifications#notifications");
   s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES ('01JGOAL000000000000000000A', '01JZERO0000000000000000000', ?, 'all', NULL, 'Yet another', 80, 'queued', 10)").run(gid);
-  await s.req("/coach/assign/01JLINK0000000000000000001", { method: "POST", form: [["a", "g:01JGOAL000000000000000000A"]] });
+  s.db.prepare("UPDATE notifications SET read_at = '2026-12-10T00:00:00Z'").run();
+  await s.req(`${L}/pick`, { method: "POST", form: { pick: "g:01JGOAL000000000000000000A" } });
   assert.equal(sent.length, 1, "opted out: no email");
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = '01JOTHER000000000000000000'").get().n, 3, "still on-site");
   void g2;
@@ -2885,6 +2893,13 @@ test("Player suggestions: who may send, accept lands in plan tagged, dismiss and
   db.prepare("DELETE FROM follows").run();
   db.prepare("UPDATE suggestions SET created_at = '2026-01-01T00:00:00Z', status = 'dismissed'").run();
   assert.equal((await other("/u/zero/suggest")).status, 200);
+  // Find one you already have: searchable, only your own, sent as a suggestion.
+  db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) SELECT '01JPICK00000000000000000A1', ?, id, 'all', NULL, 'Peel for the tank', 75, 'active', 1 FROM games LIMIT 1").run(O);
+  assert.match((await other("/u/zero/suggest")).text, /Find one you already have[^]*Peel for the tank[^]*Or write a new goal/);
+  assert.equal((await other("/u/zero/suggest/pick", { method: "POST", form: { pick: "g:01JNOTMINE00000000000000000" } })).status, 400);
+  assert.equal((await other("/u/zero/suggest/pick", { method: "POST", form: { pick: "s:all:0" } })).status, 400, "starter goals are for coaches");
+  assert.equal((await other("/u/zero/suggest/pick", { method: "POST", form: { pick: "g:01JPICK00000000000000000A1" } })).location, "/u/zero?suggested=1");
+  assert.deepEqual({ ...db.prepare("SELECT kind, title, target_pct, status FROM suggestions WHERE status = 'pending'").get() }, { kind: "goal", title: "Peel for the tank", target_pct: 75, status: "pending" });
 });
 
 // Hero, group and map pickers are one component (form-bits.js scopePicker /

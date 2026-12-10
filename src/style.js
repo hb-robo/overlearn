@@ -1175,6 +1175,8 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
 .pp-cue.sg .sg-note { font-style: italic; }
 .pp-cue.sg .act { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .pp-cue.sg .act form { display: contents; }
+.give-find .sp { flex: 1 1 320px; max-width: 520px; }
+.give-or { margin: 0 0 4px; }
 .pp-cue .tx a { color: var(--text); text-decoration: none; }
 .pp-cue .tx a:hover { text-decoration: underline; }
 .pp-cue .act { display: flex; gap: 12px; font-size: 13px; }
