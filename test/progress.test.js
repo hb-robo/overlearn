@@ -82,46 +82,16 @@ test("rank series: one per queue, ordered by tier and division, starting point c
   assert.equal(s[0].points[0].at, day(5));
 });
 
-test("progress tab: signed in shows growth sections; signed out goes to the example", async () => {
+test("the Progress page is gone: old URLs land on Games", async () => {
   const db = migratedDb();
   const uid = "01JZERO0000000000000000000";
-  db.prepare("INSERT INTO users (id, email, display_name, tz, track_results, setup_at, start_seen_at, results_asked_at, log_hints_left, first_loop_at) VALUES (?, 'z@example.com', 'Zero', ?, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, '2026-01-01T00:00:00Z')").run(uid, TZ);
-  const game = db.prepare("SELECT id FROM games WHERE slug = 'ow2'").get().id;
-  const map = db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
-  const ana = db.prepare("SELECT id FROM heroes WHERE slug = 'ana'").get().id;
-  db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct) VALUES ('01JGOAL0000000000000000000', ?, ?, 'hero', ?, 'Sleep the dive', 80)").run(uid, game, ana);
-  db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, me_ref) VALUES ('01JCUE00000000000000000000', ?, ?, 'As Ana', 'hold sleep for the diver', ?)").run(uid, game, ana);
-  for (let i = 1; i <= 8; i++) {
-    const id = `01JMATCH00000000000000000${i}`;
-    db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, reviewed_at, result) VALUES (?, ?, ?, ?, ?, ?, ?, 'win')").run(id, uid, game, day(i), map.id, map.mode_id, day(i, 22));
-    db.prepare("INSERT INTO match_heroes (id, match_id, hero_id, goal_id) VALUES (?, ?, ?, '01JGOAL0000000000000000000')").run(`MH${i}`, id, ana);
-    db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES (?, ?, '01JGOAL0000000000000000000', ?, 10)").run(`R${i}`, `MH${i}`, 4 + Math.floor(i / 2));
-    db.prepare("INSERT INTO cue_grades (id, cue_id, match_id, grade, graded_at) VALUES (?, '01JCUE00000000000000000000', ?, ?, ?)").run(`CG${i}`, id, i > 4 ? "automatic" : "late", day(i, 22));
-  }
+  db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at, start_seen_at, results_asked_at, log_hints_left, first_loop_at) VALUES (?, 'z@example.com', 'Zero', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, '2026-01-01T00:00:00Z')").run(uid, TZ);
   const env = { DB: d1(db) };
-  const get = (path, cookie = "") => worker.fetch(new Request("https://overlearn.test" + path, { headers: { cookie }, redirect: "manual" }), env);
-  const out = await get("/progress");
-  assert.equal(out.status, 303);
   const cookie = (await startSession(env, uid)).split(";")[0];
-  const res = await get("/progress", cookie);
-  assert.equal(res.status, 200);
-  const text = await res.text();
-  for (const part of ["Cue grades over time", "Cues to look at", "Where cues slip", "By game of the sitting", "Time to automatic", "active goals completed", "Review habit", "Last 20 games"]) assert.ok(text.includes(part), part);
-  // Per-cue and per-goal lists live on the Cues and Goals tabs, not here.
-  assert.doesNotMatch(text, /class="ladder"|pace-table|Sleep the dive/);
-  // Ground rules: no results, no mood here.
-  assert.doesNotMatch(text, /\bwin\b|\bloss\b|Coming in|mood/i);
-  assert.match(text, /<h1>Progress<\/h1>/, "its own page, not a profile tab"); assert.doesNotMatch(text, /class="ptabs"|class="ident"/);
-  assert.equal((await get("/progress?p=all", cookie)).status, 200);
-  // Narrowed to a hero or group: the picker keeps the choice, links keep it too.
-  const support = db.prepare("SELECT id FROM hero_groups WHERE kind = 'role' AND name = 'Support'").get().id;
-  const narrowed = await (await get(`/progress?h=${support}`, cookie)).text();
-  assert.match(narrowed, new RegExp(`value="${support}" selected`));
-  assert.match(narrowed, /8 games on Support/);
-  assert.match(narrowed, new RegExp(`href="/progress\\?p=all&amp;h=${support}"`));
-  const tank = await (await get(`/progress?h=${db.prepare("SELECT id FROM heroes WHERE slug = 'reinhardt'").get().id}`, cookie)).text();
-  assert.match(tank, /0 games on Reinhardt/);
-  assert.match(tank, /none with counts on Reinhardt/);
+  for (const path of ["/progress", "/profile/progress"]) {
+    const res = await worker.fetch(new Request("https://overlearn.test" + path, { headers: { cookie }, redirect: "manual" }), env);
+    assert.equal(res.headers.get("location"), "/games", path);
+  }
 });
 
 const G = (cue_id, grade, d, match_id = `m${d}`) => ({ cue_id, grade, played_at: day(d), graded_at: day(d), match_id });

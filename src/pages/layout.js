@@ -18,10 +18,10 @@ const NAV = [
   ["/methods", "Methods"],
 ];
 // Signed in, the bar reaches the pages used every day: the next game, the
-// games, the practice plan and progress. The profile itself is "My profile"
+// games and the practice plan. The profile itself is "My profile"
 // in the account menu, with Methods beside it.
 function signedInNav() {
-  return [["/", "Next up"], ["/games", "Games"], ["/plan", "Plan", ["/goals", "/cues"]], ["/progress", "Progress"]];
+  return [["/", "Next up"], ["/games", "Games"], ["/plan", "Plan", ["/goals", "/cues"]]];
 }
 const BELL = '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8Z"/><path d="M8.2 16.5a2 2 0 0 0 3.6 0"/></svg>';
 const CARET = '<svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
