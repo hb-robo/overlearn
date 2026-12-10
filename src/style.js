@@ -554,7 +554,7 @@ html:not(.js) .jsonly { display: none !important; }
 .ptabs a.on { color: var(--text); border-bottom-color: var(--accent); }
 .ptabs .badge { margin-left: 8px; font: 600 12px var(--mono); color: var(--accent); }
 .pn-focus .goal-item { padding: 14px 0; border: 0; }
-.pn-focus .gi-t { font-size: 20px; }
+
 .psec { display: flex; flex-direction: column; gap: 14px; }
 .statline { font: 13px var(--sans); color: var(--faint); }
 .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
@@ -596,12 +596,12 @@ table.games td.player { width: 1%; white-space: nowrap; }
 /* Wide screens: the focus goal reads across: who and what, the bar, the chart,
    and under the bar and chart the pace note ("Completed...", Mark done). */
 @media (min-width: 900px) {
-  .next-up .goal-item > div:has(.gi-chart) { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(140px, 200px) minmax(150px, 200px); align-items: center; gap: 6px 20px; }
-  .next-up .goal-item > div:has(.gi-chart) > * { grid-column: 1; min-width: 0; }
-  .next-up .goal-item > div:has(.gi-chart) > .small { grid-column: 2; grid-row: 1 / span 3; }
-  .next-up .goal-item > div:has(.gi-chart) > .gi-chart { display: contents; }
-  .next-up .gi-chart .pace-chart { grid-column: 3; grid-row: 1 / span 3; flex: none; width: 100%; max-width: 200px; }
-  .next-up .gi-chart .pgn { grid-column: 2 / -1; grid-row: 4; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; }
+  .goal-panel .goal-item > div:has(.gi-chart) { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(140px, 200px) minmax(150px, 200px); align-items: center; gap: 6px 20px; }
+  .goal-panel .goal-item > div:has(.gi-chart) > * { grid-column: 1; min-width: 0; }
+  .goal-panel .goal-item > div:has(.gi-chart) > .small { grid-column: 2; grid-row: 1 / span 3; }
+  .goal-panel .goal-item > div:has(.gi-chart) > .gi-chart { display: contents; }
+  .goal-panel .gi-chart .pace-chart { grid-column: 3; grid-row: 1 / span 3; flex: none; width: 100%; max-width: 200px; }
+  .goal-panel .gi-chart .pgn { grid-column: 2 / -1; grid-row: 4; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; }
 }
 .gi-chart { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 18px; margin-top: 6px; }
 .gi-chart .pace-chart { flex: 0 1 200px; width: 200px; min-width: 110px; height: auto; }
