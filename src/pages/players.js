@@ -20,8 +20,8 @@ import { mayView, newestPlayers, playerByUsername, searchPlayers } from "../data
 import * as games from "./games.js";
 import { coachLine } from "./coach-bits.js";
 import { initialPic, who } from "./coach.js";
-import { fmtDate } from "../lib/time.js";
-import { heroFace, mapThumb, page } from "./layout.js";
+import { fmtDate, fmtPlayed } from "../lib/time.js";
+import { heroFace, mapImage, mapThumb, modeIcon, page, partTags } from "./layout.js";
 import { banner, overview, ownProfile, retarget } from "./profile.js";
 export { retarget };
 
@@ -158,12 +158,20 @@ export async function followingFeed(ctx, limit = 6) {
   const rows = await followedGames(ctx.db, ctx.user.id, ctx.game.id, limit);
   if (!rows.length) return "";
   const ref = await ctx.ref();
+  const tz = ctx.user.tz;
+  const feedRows = rows.map((r) => {
+    const p = who(r);
+    return {
+      played: fmtPlayed(r.played_at, tz),
+      player: html`<a class="who" href="/u/${r.username}">${initialPic(p.name)}<span><b>${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}</b><span class="small muted">@${p.handle}</span></span></a>`,
+      map: ref.name(r.map_id), mapImg: mapImage(ref, r.map_id), mode: ref.name(r.mode_id), modeIcon: modeIcon(ref, r.mode_id),
+      ...games.queueCell(ref, r),
+      heroes: r.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts) })),
+    };
+  });
   return html`<section class="panel following" aria-labelledby="fl-h">
   <h2 class="panel-h" id="fl-h">From players you follow</h2>
-  <ul class="np-list">${rows.map((r) => {
-    const p = who(r);
-    return html`<li><a class="np-card" href="/u/${r.username}">${mapThumb(ref, r.map_id)}<span class="np-who"><b>${p.name}</b><span class="small muted">${ref.name(r.map_id)} · ${fmtDate(r.played_at, ctx.user.tz)}</span><span class="fl-heroes">${r.heroes.map((h) => heroFace(ref, h))}</span></span></a></li>`;
-  })}</ul>
+  ${games.gamesTable(feedRows, { feed: true })}
 </section>`;
 }
 

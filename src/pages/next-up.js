@@ -15,7 +15,7 @@ export async function nextUp(ctx) {
   const [prequeue, queue, feed] = await Promise.all([preQueue(ctx.db, ctx.user.id, ctx.game.id), queueFor(ctx, ref), Promise.all([followingFeed(ctx, 15), newPlayersFeed(ctx)])]);
   const body = html`${homeBanner(ctx.me)}<p class="notice ok ld-note" role="status" data-ld-note hidden></p><div class="cols next-up">
   <div class="main">
-    ${goalPanel(ref, prequeue, { footer: html`<div class="gp-foot"><span class="small muted">Played already? Log it now, review when the replay is ready.</span><a class="btn solid" href="/log">Log a game</a></div>` })}
+    ${goalPanel(ref, prequeue, { footer: html`<div class="gp-foot"><a class="btn solid" href="/log">Log a game</a></div>` })}
     <p class="small muted">Change what comes next in your <a href="/plan">practice plan</a>, or add from the <a href="/goals/library">starter goals</a>.</p>
     ${feed[0]}
   </div>

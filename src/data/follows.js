@@ -20,7 +20,7 @@ export const followCounts = async (db, userId) => {
 
 // The newest games across everyone the viewer follows, one entry per game.
 export async function followedGames(db, viewerId, gameId, limit = 6) {
-  const { results } = await db.prepare(`SELECT m.id, m.played_at, m.map_id, u.username, u.display_name,
+  const { results } = await db.prepare(`SELECT m.id, m.played_at, m.map_id, m.mode_id, m.format_id, m.competitive, m.stack_size, u.username, u.display_name,
       (SELECT a.handle FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ?2 AND a.shown = 1) AS battletag
     FROM follows f
     JOIN users u ON u.id = f.followee_id
@@ -30,8 +30,11 @@ export async function followedGames(db, viewerId, gameId, limit = 6) {
     ORDER BY m.played_at DESC LIMIT ?3`).bind(viewerId, gameId, limit).all();
   if (!results.length) return results;
   const marks = results.map(() => "?").join(",");
-  const { results: heroes } = await db.prepare(`SELECT match_id, hero_id FROM match_heroes WHERE match_id IN (${marks}) ORDER BY ordinal`).bind(...results.map((r) => r.id)).all();
-  for (const r of results) r.heroes = heroes.filter((h) => h.match_id === r.id).map((h) => h.hero_id);
+  const { results: heroes } = await db.prepare(`SELECT mh.match_id, mh.hero_id,
+      (SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM match_hero_parts hp JOIN map_parts p ON p.id = hp.part_id
+         WHERE hp.match_hero_id = mh.id ORDER BY p.ordinal)) AS parts
+    FROM match_heroes mh WHERE mh.match_id IN (${marks}) ORDER BY mh.ordinal`).bind(...results.map((r) => r.id)).all();
+  for (const r of results) r.heroes = heroes.filter((h) => h.match_id === r.id).map((h) => ({ hero_id: h.hero_id, parts: JSON.parse(h.parts ?? "[]") }));
   return results;
 }
 

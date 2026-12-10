@@ -594,6 +594,12 @@ html:not(.js) .jsonly { display: none !important; }
 /* Under the banner the page's 24px gap stacks up: the hint, the follow line and the tabs sit close instead. */
 .ident + p.small, .ident ~ .follow-bar, p.small + .follow-bar { margin: -14px 0 0; }
 .follow-bar + .ptabs, .follow-bar + .notice { margin-top: -6px; }
+.following table.games { margin-top: 4px; }
+table.games td.player { width: 1%; white-space: nowrap; }
+.who { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+.who > span { display: flex; flex-direction: column; min-width: 0; }
+.who:hover b { color: var(--accent); }
+.next-up .gp-foot { justify-content: flex-start; }
 .fl-heroes { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .following + .new-players { margin-top: 16px; }
 .new-players > .small { display: inline-block; margin-top: 8px; }
@@ -774,6 +780,11 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games td.goals { display: none; }
   table.games .goal-inline { display: contents; }
   table.games td:nth-child(6) { grid-column: 2; grid-row: 1; align-self: start; }
+  table.games.feed td.player { grid-column: 1 / -1; grid-row: 1; width: auto; }
+  table.games.feed td.map { grid-row: 2; grid-column: 1 / -1; }
+  table.games.feed td.when { grid-row: 3; }
+  table.games.feed td.queue { grid-row: 4; }
+  table.games.feed td.heroes { grid-row: 5; }
   table.games .outcome { height: 52px; justify-content: center; align-items: flex-end; }
   table.games .cstrip { max-width: 112px; flex-wrap: nowrap; justify-content: flex-end; }
   table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
