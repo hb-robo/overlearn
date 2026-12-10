@@ -680,11 +680,11 @@ test("old list URLs land on the profile tabs, query kept", async () => {
 test("header: Home, Methods, Quick log and the account chip; tabs badge only what needs action", async () => {
   const { req, db } = await signedIn();
   let r = await req("/profile");
-  assert.match(r.text, /<a href="\/"[^>]*>Home<\/a><a href="\/methods"[^>]*>Methods<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
+  assert.match(r.text, /<a href="\/"[^>]*>Next up<\/a><a href="\/profile" class="on" aria-current="page">Games<\/a><a href="\/plan"[^>]*>Plan<\/a><a href="\/profile\/progress"[^>]*>Progress<\/a><a href="\/methods"[^>]*>Methods<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
   assert.doesNotMatch(r.text, />Profile<\/a>\s*<a class="btn solid qlog"/, "no Profile tab when signed in");
   // No BattleTag yet: the chip falls back to the @handle and its initial.
-  assert.match(r.text, /<div class="me-chip on">\s*<a class="me-link" href="\/profile" aria-current="page"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
-  assert.match(r.text, /<details class="gear">[\s\S]*<b>zero<\/b><span>@zero<\/span>[\s\S]*href="\/profile">Profile[\s\S]*href="\/settings">Settings[\s\S]*action="\/logout"/);
+  assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
+  assert.match(r.text, /<details class="gear">[\s\S]*<b>zero<\/b><span>@zero<\/span>[\s\S]*href="\/profile">My profile[\s\S]*href="\/settings">Settings[\s\S]*action="\/logout"/);
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown, profile_json, fetched_at) VALUES ('01JACC00000000000000000000', '01JZERO0000000000000000000', ?, 'ROBO#11428', 1, ?, '2026-12-06T00:00:00Z')").run(gid, JSON.stringify({ avatar: "https://cdn.example/a.png" }));
   r = await req("/methods");

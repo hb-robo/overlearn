@@ -119,7 +119,7 @@ ${tabs}
   const title = sub.coach ? `${sub.name}'s practice plan` : "Practice plan";
   return page(ctx, {
     title, heading: title, eyebrow: undefined,
-    crumb: sub.coach ? [["/coach", "Students"]] : [["/profile", "Profile"], ["/profile/goals", "Goals"]],
+    crumb: sub.coach ? [["/coach", "Students"]] : null,
     actions: sub.coach ? html`<a class="btn accent" href="/coach/assign/${sub.link.id}">Assign goals and cues</a>` : html`<a class="btn solid" href="/goals/new${scope ? `?scope=${scope}` : ""}">+ New goal</a>`,
     body,
   });

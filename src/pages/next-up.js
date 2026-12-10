@@ -15,6 +15,7 @@ export async function nextUp(ctx) {
   const body = html`${homeBanner(ctx.me)}<div class="cols next-up">
   <div class="main">
     ${goalPanel(ref, prequeue)}
+    <p class="small muted">Change what comes next in your <a href="/plan">practice plan</a>, or add from the <a href="/goals/library">starter goals</a>.</p>
     <div class="nu-after">
       <div><b>After the game</b><span class="small muted">Log the map and heroes now. Goal counts and cues wait for the replay.</span></div>
       <a class="btn" href="/log">Log a game</a>
