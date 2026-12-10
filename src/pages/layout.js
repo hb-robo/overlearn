@@ -169,14 +169,38 @@ export function portrait(ref, id, cls = "") {
   return html`<span class="${cls ? `portrait ${cls}` : "portrait"}" data-i="${h.name.slice(0, 1)}" aria-hidden="true"><img src="${mediaUrl("heroes", h.slug)}" alt="" loading="lazy" decoding="async"></span>`;
 }
 const isHero = (ref, id) => (ref.heroIds ??= new Set(ref.heroes.map((h) => h.id))).has(id);
-// The picture for a goal or cue slot: a hero's portrait, or a role group's
-// icon in the same square. Custom groups and "any" get nothing.
-export function slotFace(ref, id, cls = "") {
+// The picture for a goal or cue slot: a hero's portrait, or a hero group's
+// icon in the same square. The group icon shows the roles its full members
+// cover (one role: one big icon, two: side by side, three: the Any hero
+// trio), and hovering or focusing it lists every member, full members first,
+// then partial ones (only_when). Only "any" gets nothing. This is the one
+// place a group is drawn (guard test in test/app.test.js). tip: false for
+// pickers and chips, where the picture sits inside a label or is cloned.
+const ROLE_ORDER = ["tank", "damage", "support"];
+export function groupMembers(ref, groupId, at = new Date().toISOString()) {
+  const ms = ref.members.filter((m) => m.group_id === groupId && m.valid_from <= at && isHero(ref, m.hero_id));
+  const byName = (a, b) => (ref.name(a.hero_id) ?? "").localeCompare(ref.name(b.hero_id) ?? "");
+  return { full: ms.filter((m) => !m.only_when).sort(byName), partial: ms.filter((m) => m.only_when).sort(byName) };
+}
+export function groupFace(ref, id, cls = "", { tip = true } = {}) {
+  const g = ref.byId.get(id);
+  if (!g || !ref.groups.some((x) => x.id === id)) return "";
+  const { full, partial } = groupMembers(ref, id);
+  const roles = ROLE_ORDER.filter((r) => full.some((m) => (ref.roleOf.get(m.hero_id) ?? "").toLowerCase() === r));
+  if (!roles.length) {
+    // No role information (new group, empty): the initial, like a hero.
+    return html`<span class="portrait ${cls}" data-i="${g.name.slice(0, 1)}" aria-hidden="true"></span>`;
+  }
+  const member = (m) => html`<span class="gt-m${m.only_when ? " partial" : ""}">${portrait(ref, m.hero_id, "sm")}<span class="gt-n">${ref.name(m.hero_id)}</span>${m.only_when ? html`<small>${m.only_when}</small>` : ""}</span>`;
+  const tipBody = tip && (full.length || partial.length)
+    ? html`<span class="grp-tip" role="tooltip"><b>${g.name}</b>${full.length ? html`<span class="gt-l">Full members</span><span class="gt-g">${full.map(member)}</span>` : ""}${partial.length ? html`<span class="gt-l">Partial members <i>(only part of a game)</i></span><span class="gt-g">${partial.map(member)}</span>` : ""}</span>`
+    : "";
+  return html`<span class="portrait grp-sq n${roles.length}${tip ? " has-tip" : ""} ${cls}"${tip ? raw(' tabindex="0"') : raw(' aria-hidden="true"')}>${raw(roles.map((r) => ROLE_ICONS[r]).join(""))}${tipBody}</span>`;
+}
+export function slotFace(ref, id, cls = "", opts) {
   if (!id) return "";
   if (isHero(ref, id)) return portrait(ref, id, cls);
-  const g = ref.byId.get(id);
-  const role = g?.kind === "role" ? g.name.toLowerCase() : null;
-  return role && ROLE_ICONS[role] ? html`<span class="portrait role-sq ${cls}" aria-hidden="true">${raw(ROLE_ICONS[role])}</span>` : "";
+  return groupFace(ref, id, cls, opts);
 }
 // A small map tile: the map's art cropped to a strip. Sizes: default 40x22,
 // lg 64x36 (next to the map field), xs 30x18 (inline and in chips).

@@ -1619,6 +1619,29 @@ test("goal markup lives only in goal-bits.js", async () => {
   }
 });
 
+// Hayden (2026-12-10): any hero group (curated or role) shows the roles its
+// full members cover, and hovering lists full members, then partial ones.
+// "Any hero" has no tooltip. Groups are drawn only by layout.js groupFace.
+test("hero group faces: roles icon + member tooltip, drawn only in layout.js", async () => {
+  const { readdirSync } = await import("node:fs");
+  const dir = new URL("../src/pages/", import.meta.url);
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".js") && f !== "layout.js")) {
+    assert.doesNotMatch(readFileSync(new URL(f, dir), "utf8"), /grp-sq|grp-tip|has-tip/, `${f} draws a hero group itself; use slotFace in layout.js`);
+  }
+  const { req, db } = await signedIn();
+  const gid = (name) => db.prepare("SELECT id FROM hero_groups WHERE name = ?").get(name).id;
+  for (const [title, name] of [["Heal through the dive", "Speed supports"], ["Stay alive on the front line", "Tank"], ["Trade early", "Tank traders"]]) {
+    await req("/goals/new", { method: "POST", form: { title, scope: gid(name), target_pct: "70", status: "active" } });
+  }
+  await req("/goals/new", { method: "POST", form: { title: "Cover before reload", scope: "", target_pct: "70", status: "queued" } });
+  const t = (await req("/goals")).text;
+  assert.match(t, /class="portrait grp-sq n1 has-tip[^>]*><span class="ri ri-support"/, "Speed supports (supports only) is one support icon");
+  assert.match(t, /<span class="grp-tip" role="tooltip"><b>Speed supports<\/b><span class="gt-l">Full members<\/span>/);
+  assert.match(t, /<span class="gt-l">Partial members <i>\(only part of a game\)<\/i><\/span>[^]*?<small>ult<\/small>/, "partial members listed with their note");
+  assert.match(t, /<b>Tank<\/b><span class="gt-l">Full members<\/span>/, "role groups get the tooltip too");
+  assert.doesNotMatch(t, /<b>Any hero<\/b>/, "Any hero has no tooltip");
+});
+
 test("the signed-out home's goal example is the Next up panel, item for item", async () => {
   const { req } = await signedIn();
   await req("/goals/new", { method: "POST", form: { title: "Get to cover before every reload", scope: "", target_pct: "80", status: "active" } });
