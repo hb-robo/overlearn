@@ -2005,6 +2005,7 @@ test("migration 0028 backfills an empty Coming in from the check-in before each 
 
 test("Quick Play reviews are optional: never counted as owing a review, still reviewable", async () => {
   const { req, db } = await signedIn();
+  clearPatches(db);
   const qp = (await req("/log", { method: "POST", form: logForm({ queue: "quickplay", played_at: "2026-12-03T20:15" }) })).location.split("saved=")[1];
   const comp = (await req("/log", { method: "POST", form: logForm({ played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1];
   const list = (await req("/profile?f=to_review")).text;
@@ -2032,6 +2033,10 @@ test("Optional review leaves out Quick Play games whose replay has been wiped", 
   const list = (await req("/profile?f=optional")).text;
   assert.doesNotMatch(list, new RegExp(`/games/${old}`), "the wiped game can't be reviewed any more");
   assert.match(list, new RegExp(`/games/${fresh}`));
+  const all = (await req("/profile?f=all")).text;
+  const rowOf = (id) => all.split(`/games/${id}`)[1].split("</tr>")[0];
+  assert.doesNotMatch(rowOf(old), /optional/, "no Optional tag once the replay is gone");
+  assert.match(rowOf(fresh), /optional/);
 });
 
 test("review habit leaves out unreviewed Quick Play games", async () => {
