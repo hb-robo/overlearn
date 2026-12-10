@@ -912,11 +912,37 @@ a.ck-cell:hover { background: var(--hover); }
 .q-d[open] > summary .btn { display: none; }
 .q-d[open] > summary { min-height: 0; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
 .ci-note { font-size: 12px; color: var(--faint); }
-.ci-grids { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px 32px; padding: 8px 0 10px; }
+.ci-grids { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px 24px; padding: 8px 0 10px; }
+/* Coming in and Now sit side by side on desktop, so their grids run a little smaller than the standalone check-in. */
+.ci-grids .mood .yax { height: 162px; }
+.ci-grids .mood .xax { width: 162px; }
+.ci-grids .mood .cells { grid-template-columns: repeat(5, 30px); grid-template-rows: repeat(5, 30px); }
 .ci-col { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .ci-h { font: 600 14px var(--sans); }
 .ci-v { font-weight: 600; }
 .played-d[open] > summary .mono { display: none; }
+/* Quick log popup on Next up: the log form in a dialog, so the page (and the reminder timer) stays put. */
+.log-dlg { width: min(760px, calc(100vw - 16px)); max-height: calc(100vh - 24px); padding: 18px 22px 22px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); color: var(--text); }
+.log-dlg::backdrop { background: rgba(5, 8, 13, .72); }
+.log-dlg .ld-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.log-dlg .ld-h h2 { margin: 0; font: 600 20px var(--display); }
+.log-dlg [name=next] { display: none; }
+.ld-note { margin: 0; }
+/* Practice reminder row inside Before you queue */
+.rb { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 16px 0 6px; margin-top: 6px; border-top: 1px solid var(--line); }
+.rb-l { display: flex; flex-direction: column; gap: 2px; flex: 1 1 220px; min-width: 0; }
+.rb-l b { font-weight: 600; }
+.rb-ctl { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.rb-ctl label { display: flex; align-items: center; gap: 8px; }
+.rb-ctl select { background: var(--raise); border: 1px solid var(--line-2); border-radius: 6px; padding: 7px 10px; }
+.rb-ctl input[type=range] { width: 110px; accent-color: var(--accent); }
+.rb-go { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.rb-test { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.rb-test:hover { color: var(--text); }
+.rb.on .rb-l b { display: inline-flex; align-items: center; gap: 8px; }
+.rb.on .rb-l b::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: rb-pulse 2s infinite; }
+@keyframes rb-pulse { 70% { box-shadow: 0 0 0 8px rgba(242,165,65,0); } 0% { box-shadow: 0 0 0 0 rgba(242,165,65,.6); } }
+@media (prefers-reduced-motion: reduce) { .rb.on .rb-l b::before { animation: none; } }
 /* Next up home */
 .nu-after { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px 20px; border-radius: 8px; border: 1px solid var(--line); }
 .nu-after > div { display: flex; flex-direction: column; gap: 2px; }
