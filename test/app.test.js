@@ -2937,7 +2937,7 @@ test("hero, group and map selects go through the shared picker", async () => {
   }
 });
 
-test("Profile 'Practicing now' is the focus goal only: same goal item and chart as Home", async () => {
+test("Profile 'Practicing now' is the focus goal only: the Plan page's focus row", async () => {
   const { req, db } = await signedIn();
   db.prepare("UPDATE users SET username = 'zero' WHERE id = '01JZERO0000000000000000000'").run();
   const goal = async (title, scope) => (await req("/goals/new", { method: "POST", form: { title, scope, target_pct: "70" } })).location.split("/").pop();
@@ -2953,8 +2953,8 @@ test("Profile 'Practicing now' is the focus goal only: same goal item and chart 
   }
   const r = await req("/u/zero");
   const sec = r.text.split("Practicing now")[1].split("Recent games")[0];
-  assert.match(sec, /class="goal-item"[^]*Check corners first/);
-  assert.match(sec, /gi-chart/, "the pace chart shows, as on Home");
+  assert.match(sec, /class="pa-focus"[^]*Check corners first/, "the Plan page's focus row");
+  assert.match(sec, /pace-chart/, "with its bars and pace chart");
   assert.doesNotMatch(sec, /Mercy: damage boost|pn-totals|pnow/, "one goal; the rest is on the plan");
   if (process.env.DUMP_PROFILE) (await import("node:fs")).writeFileSync(process.env.DUMP_PROFILE, r.text);
 });

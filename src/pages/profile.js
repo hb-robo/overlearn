@@ -22,7 +22,7 @@ import { coachProfile } from "../data/coaching.js";
 import { coachingTab, coachLine } from "./coach-bits.js";
 import { goalCounts, preQueue } from "../data/goals.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/progress.js";
-import { goalItem } from "./goal-bits.js";
+import { planActiveRow } from "./goal-bits.js";
 
 export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const SECTIONS = { games, goals, cues, checkins };
@@ -114,7 +114,7 @@ export function retarget(markup, base) {
 // profile and everyone else's. vctx runs the section renderers as the
 // player (nobody signed in for others, so no edit buttons).
 // Practicing now (Hayden, 2026-12-10): one thing, the focus goal, drawn by
-// the same goalItem as Home so goals look alike everywhere. The focus is the
+// the same planActiveRow as the Plan page so goals look alike everywhere. The focus is the
 // widest active goal (Any hero > group > hero), as on Home. Everything else
 // (queue, cues, finished goals) lives on /plan, which is yours only.
 async function practicingNow(vctx, mine) {
@@ -122,9 +122,11 @@ async function practicingNow(vctx, mine) {
   const { goals } = await preQueue(vctx.db, vctx.user.id, vctx.game.id);
   const g = goals[0];
   const counts = await goalCounts(vctx.db, vctx.user.id, vctx.game.id, {});
-  const pace = goalProgress(goals, counts, vctx.user.tz).find((it) => it.goal.id === g?.id) ?? null;
-  if (!g) return html`<div class="empty">No active goal yet.${mine ? html` <a href="/plan">Pick one on your plan</a>.` : ""}</div>`;
-  return html`<div class="goal-panel pn-focus">${goalItem(ref, g, { href: mine ? `/goals/${g.id}` : null, pace, tz: vctx.user.tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS } })}</div>`;
+  const pace = goalProgress(goals, counts, vctx.user.tz).find((it) => it.goal.id === g?.id);
+  if (!g || !pace) return html`<div class="empty">No active goal yet.${mine ? html` <a href="/plan">Pick one on your plan</a>.` : ""}</div>`;
+  const row = planActiveRow(ref, pace, { tz: vctx.user.tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS }, focus: true });
+  // Others can't open the goal's page: same row, no link.
+  return mine ? row : raw(String(row).replace(/ href="\/goals\/[0-9A-Z]{26}"/g, ""));
 }
 
 // Practicing now and a few recent games: one body for your own profile and
