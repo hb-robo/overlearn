@@ -6,7 +6,7 @@ import { assignedWhat, listNotifications, markAllRead } from "../data/notificati
 import { page } from "./layout.js";
 
 // Where an assignment lands: the practice plan holds both.
-const target = () => "/plan";
+const target = (n) => (n.kind === "suggested" ? "/plan#suggestions" : "/plan");
 
 export async function list(ctx) {
   const rows = await listNotifications(ctx.db, ctx.user.id);
@@ -14,9 +14,11 @@ export async function list(ctx) {
   await markAllRead(ctx.db, ctx.user.id);
   const body = rows.length
     ? html`<div class="notes">${rows.map((n) => html`<a class="note-row${unread.has(n.id) ? " new" : ""}" href="${target(n)}">
-      <span><b>Coach @${n.username ?? fallbackUsername({ id: n.uid, display_name: n.display_name })}</b> assigned you ${assignedWhat(n)}.<span class="small muted"> It's already on your list, tagged "From coach".</span></span>
+      ${n.kind === "suggested"
+        ? html`<span><b>@${n.username ?? fallbackUsername({ id: n.uid, display_name: n.display_name })}</b> suggested a ${n.goals_n ? "goal" : "cue"}.<span class="small muted"> It waits on your Practice plan until you accept or dismiss it.</span></span>`
+        : html`<span><b>Coach @${n.username ?? fallbackUsername({ id: n.uid, display_name: n.display_name })}</b> assigned you ${assignedWhat(n)}.<span class="small muted"> It's already on your list, tagged "From coach".</span></span>`}
       <span class="small faint">${fmtDate(n.created_at, ctx.user.tz)}${unread.has(n.id) ? " · new" : ""}</span></a>`)}</div>`
-    : html`<p class="sub lg">Nothing yet. When a coach assigns you goals or cues, it shows up here and by email.</p>`;
+    : html`<p class="sub lg">Nothing yet. When a coach assigns you goals or cues, or a player suggests one, it shows up here and by email.</p>`;
   return page(ctx, { title: "Notifications", heading: "Notifications", eyebrow: "Account", body });
 }
 

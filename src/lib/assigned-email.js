@@ -23,3 +23,22 @@ export async function assignedEmail(ctx, { studentId, coach, goals, cues }) {
     if (!(e instanceof EmailError)) console.error("assigned email failed", e);
   }
 }
+
+// Tell a player someone suggested a goal or cue. Same rules: best effort.
+export async function suggestedEmail(ctx, { toId, from, kind }) {
+  const s = await ctx.db.prepare("SELECT email, notify_email FROM users WHERE id = ?").bind(toId).first();
+  if (!s?.notify_email) return;
+  const origin = ctx.env.APP_ORIGIN || ctx.url.origin;
+  const name = from.username ?? fallbackUsername(from);
+  const link = `${origin}/plan#suggestions`;
+  try {
+    await sendEmail(ctx.env, {
+      to: s.email,
+      subject: `@${name} suggested a ${kind} on Overlearn`,
+      text: `@${name} suggested a ${kind} on Overlearn. It stays out of your plan until you accept it.\n\n${link}\n\nTo stop these emails, turn off "Email me too" in Settings > Notifications: ${origin}/settings#notifications. To stop suggestions, change "Suggestions from players" in Settings.`,
+      html: html`<p><b>@${name}</b> suggested a ${kind} on Overlearn. It stays out of your plan until you accept it.</p><p><a href="${link}">Review it</a></p><p style="color:#666">To stop these emails, turn off "Email me too" in <a href="${origin}/settings#notifications">Settings</a>. You can also limit who may suggest there.</p>`.toString(),
+    });
+  } catch (e) {
+    if (!(e instanceof EmailError)) console.error("suggested email failed", e);
+  }
+}

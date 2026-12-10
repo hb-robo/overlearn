@@ -588,7 +588,9 @@ html:not(.js) .jsonly { display: none !important; }
 .np-list li:first-child .np-card { border-top: 0; }
 .np-card:hover b { color: var(--accent); }
 .np-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.follow-bar { display: flex; gap: 12px; align-items: center; margin: 0; flex-wrap: wrap; }
+.follow-bar { display: flex; gap: 10px; align-items: center; margin: 0; flex-wrap: wrap; }
+.follow-bar form { display: contents; }
+.follow-bar .small { margin-left: 4px; }
 /* Under the banner the page's 24px gap stacks up: the hint, the follow line and the tabs sit close instead. */
 .ident + p.small, .ident ~ .follow-bar, p.small + .follow-bar { margin: -14px 0 0; }
 .follow-bar + .ptabs, .follow-bar + .notice { margin-top: -6px; }
@@ -1140,6 +1142,11 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
 .pp-cue { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
 .pp-cue .a { font-size: 13px; color: var(--muted); }
 .pp-cue .tx { font-size: 15px; }
+.pp-cue.sg { grid-template-columns: 64px minmax(0, 1fr) auto; align-items: start; }
+.pp-cue.sg .sg-from, .pp-cue.sg .sg-note { display: block; margin-top: 2px; }
+.pp-cue.sg .sg-note { font-style: italic; }
+.pp-cue.sg .act { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.pp-cue.sg .act form { display: contents; }
 .pp-cue .tx a { color: var(--text); text-decoration: none; }
 .pp-cue .tx a:hover { text-decoration: underline; }
 .pp-cue .act { display: flex; gap: 12px; font-size: 13px; }

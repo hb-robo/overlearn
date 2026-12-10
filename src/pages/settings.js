@@ -7,6 +7,7 @@ import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
 import { addAccount, getAccount, listAccounts, parseBattleTag, pickProfile, refreshAccount, removeAccount, showAccount } from "../data/accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
 import { settingsBox } from "./private-bits.js";
+import { settingsSection as settingsSuggestions } from "./suggest.js";
 import { errorBox, page, portrait, slotFace } from "./layout.js";
 import { canDelete, deleteAccount, exportAccount } from "../data/account.js";
 import { BIO_MAX, checkCoachProfile, coachProfile, HOW_MAX, PICK_MAX, LANG_MAX, LINK_MAX, listCoaches, saveCoachProfile, setSharing } from "../data/coaching.js";
@@ -96,7 +97,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null } 
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 ${errorBox(errors)}
 <div class="set">
-<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a>${coaches.length ? html`<a href="#coaching">Coaching</a>` : ""}<a href="#profile">Profile</a>${cp ? html`<a href="#coach-profile">Coach profile</a>` : ""}<a href="#visibility">Visibility</a><a href="#tracking">Tracking</a><a href="#notifications">Notifications</a><a href="#account">Account</a></nav>
+<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a>${coaches.length ? html`<a href="#coaching">Coaching</a>` : ""}<a href="#profile">Profile</a>${cp ? html`<a href="#coach-profile">Coach profile</a>` : ""}<a href="#visibility">Visibility</a><a href="#tracking">Tracking</a><a href="#suggestions">Suggestions</a><a href="#notifications">Notifications</a><a href="#account">Account</a></nav>
 <div class="set-main">
 <section class="panel" id="accounts">
   <div class="panel-h"><h2>BattleTags</h2><span class="aside">The one you show becomes your profile name, with its player icon and namecard as your avatar and banner.</span></div>
@@ -157,9 +158,11 @@ ${cp ? coachForm(ctx, ref, cp) : ""}
   <div><button class="primary">Save tracking</button></div>
 </form>
 
+${settingsSuggestions(u)}
+
 <form class="panel" id="notifications" method="post" action="/settings/notifications">
   <div class="panel-h"><h2>Notifications</h2><span class="aside">They always show under <a href="/notifications">Notifications</a>.</span></div>
-  <label class="opt"><input type="checkbox" name="notify_email" value="1"${u.notify_email ? raw(" checked") : ""}><span><b>Email me too</b><span class="small muted">When a coach assigns you goals or cues, send an email to ${u.email} as well.</span></span></label>
+  <label class="opt"><input type="checkbox" name="notify_email" value="1"${u.notify_email ? raw(" checked") : ""}><span><b>Email me too</b><span class="small muted">When a coach assigns you goals or cues, or a player suggests one, send an email to ${u.email} as well.</span></span></label>
   <div><button class="primary">Save notifications</button></div>
 </form>
 

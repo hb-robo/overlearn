@@ -10,7 +10,7 @@ import { refMatches } from "./ref.js";
 export async function listGoals(db, userId, gameId, { archived = false } = {}) {
   const { results } = await db
     .prepare(
-      `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = g.assigned_by) AS coach_name, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
+      `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(g.assigned_by, g.suggested_by)) AS coach_name, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
        FROM goals g LEFT JOIN goal_results r ON r.goal_id = g.id
        WHERE g.user_id = ? AND g.game_id = ? AND (g.archived_at IS NULL) = ?
        GROUP BY g.id
@@ -44,7 +44,7 @@ export function goalOverlaps(ref, goal, scope) {
 }
 
 export async function getGoal(db, userId, id) {
-  return db.prepare("SELECT g.*, (SELECT u.username FROM users u WHERE u.id = g.assigned_by) AS coach_name FROM goals g WHERE g.id = ? AND g.user_id = ?").bind(id, userId).first();
+  return db.prepare("SELECT g.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(g.assigned_by, g.suggested_by)) AS coach_name FROM goals g WHERE g.id = ? AND g.user_id = ?").bind(id, userId).first();
 }
 
 export async function goalResults(db, goalId, limit = 100) {
@@ -194,7 +194,7 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
 
 // Goals with their counts over the last PREQUEUE_GAMES counted games
 // (?1 user, ?2 game, ?3 games), for picking the one furthest along.
-const COUNTED_GOALS = `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = g.assigned_by) AS coach_name, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
+const COUNTED_GOALS = `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(g.assigned_by, g.suggested_by)) AS coach_name, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
          FROM goals g LEFT JOIN (
            SELECT r.id, r.goal_id, r.correct, r.total,
              ROW_NUMBER() OVER (PARTITION BY r.goal_id ORDER BY m.played_at DESC) AS n

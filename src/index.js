@@ -34,6 +34,7 @@ import * as profile from "./pages/profile.js";
 import * as players from "./pages/players.js";
 import * as settings from "./pages/settings.js";
 import * as notifications from "./pages/notifications.js";
+import * as suggest from "./pages/suggest.js";
 import { unreadCount } from "./data/notifications.js";
 import * as patches from "./pages/patches.js";
 import { serveAsset } from "./assets.js";
@@ -116,6 +117,12 @@ const ROUTES = [
   ["GET", "/u/([A-Za-z0-9_]{3,20})/following", players.followingList, "user"],
   ["POST", "/u/([A-Za-z0-9_]{3,20})/follow", players.followPlayer, "user"],
   ["POST", "/u/([A-Za-z0-9_]{3,20})/unfollow", players.unfollowPlayer, "user"],
+  ["GET", "/u/([A-Za-z0-9_]{3,20})/suggest", suggest.form, "user"],
+  ["POST", "/u/([A-Za-z0-9_]{3,20})/suggest/(?:goal|cue)", suggest.send, "user"],
+  ["POST", `/suggestions/${ID}/accept`, suggest.accept, "user"],
+  ["POST", `/suggestions/${ID}/dismiss`, suggest.dismiss, "user"],
+  ["POST", `/suggestions/${ID}/mute`, suggest.mute, "user"],
+  ["POST", "/settings/suggestions", suggest.saveSettings, "user"],
   ["GET", "/settings", settings.show, "user"],
   ["POST", "/settings/profile", settings.saveProfile, "user"],
   ["POST", "/settings/visibility", settings.saveVisibility, "user"],

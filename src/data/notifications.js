@@ -10,6 +10,14 @@ export async function notifyAssigned(db, { studentId, coachId, gameId, goals, cu
     .run();
 }
 
+// A player suggested one goal or cue. One notification per suggestion.
+export async function notifySuggested(db, { toId, fromId, gameId, kind }) {
+  await db
+    .prepare("INSERT INTO notifications (id, user_id, kind, actor_id, game_id, goals_n, cues_n, created_at) VALUES (?, ?, 'suggested', ?, ?, ?, ?, ?)")
+    .bind(ulid(), toId, fromId, gameId, kind === "goal" ? 1 : 0, kind === "cue" ? 1 : 0, nowIso())
+    .run();
+}
+
 export async function unreadCount(db, userId) {
   return (await db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL").bind(userId).first()).n;
 }

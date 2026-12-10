@@ -10,7 +10,7 @@ import { owedAfterWidening } from "../data/matches.js";
 import { refsOverlap } from "../data/ref.js";
 import { cueScope, foldOlderIf, gradeBar, gradeTag, ifParts, isScopeRef, olderIf, scopeArt, scopePhrase, scopeSelectOptions, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page, whenCell } from "./layout.js";
-import { facePick, faceTemplate, formActions, formRow, seg } from "./form-bits.js";
+import { facePick, faceTemplate, formActions, formRow, noteRow, seg } from "./form-bits.js";
 
 // If and Then as their own columns, the grade split as one bar, and when
 // it comes up next. Scope, state and full history are on the cue's page.
@@ -182,8 +182,8 @@ ${h.lessons.length ? html`<h2>Lessons</h2><table><tbody>${h.lessons.map((l) => h
 // New and edit cue: the same one-panel layout as /log. The If is five
 // pickers, each with its picture; the cue reads back below the Then with
 // the same pictures cues show everywhere else.
-function cueForm(ctx, { ref, v, errors, action, title }) {
-  const editing = !!ctx.params.id;
+export function cueForm(ctx, { ref, v, errors, action, title, suggest = null, extra = null }) {
+  const editing = !suggest && !!ctx.params.id;
   const mapOpts = [{ value: "", label: "Any map" }, ...ref.maps.map((m) => ({ value: m.id, label: m.name }))];
   // Parts grouped by map; Stadium rounds last within each map. The browser
   // offers only the picked map's parts.
@@ -198,6 +198,7 @@ function cueForm(ctx, { ref, v, errors, action, title }) {
   const then = String(v.then_text ?? "").trim().replace(/[.\s]+$/, "");
   const body = html`
 <form class="form-page" method="post" action="${action}" data-cue-form data-pick-faces>
+${extra}
 ${errorBox(errors)}
 <div class="lp">
   ${formRow("If", "the context that triggers it", html`<div class="if-grid">
@@ -213,13 +214,13 @@ ${errorBox(errors)}
 `, { cue: true })}
   ${formRow(html`<label for="c-then">Then</label>`, "what to do when it comes up", html`<textarea class="field" id="c-then" name="then_text" required placeholder="hold sleep until he commits bubble when he jumps the backline">${v.then_text}</textarea>
   <p class="cue-reads" data-cue-preview>${art ? html`${art}, ${then || "…"}.` : "Pick a map, ally or enemy above."}</p>`, { cue: true })}
-  ${formRow("State", "grades set this", html`<div class="row" style="gap:10px 20px">${seg("state", STATES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })), v.state, { label: "State" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
+  ${suggest ? noteRow(v) : formRow("State", "grades set this", html`<div class="row" style="gap:10px 20px">${seg("state", STATES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })), v.state, { label: "State" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
   <span class="tiny faint">State changes from grades on the next review; set it here only to correct it.</span>`)}
 </div>
-${formActions(editing ? "Save changes" : "Save cue", editing ? `/cues/${ctx.params.id}` : "/plan")}
+${formActions(suggest ? "Send suggestion" : editing ? "Save changes" : "Save cue", suggest ? suggest.back : editing ? `/cues/${ctx.params.id}` : "/plan")}
 ${faceTemplate(ref, { maps: true })}
 </form>`;
-  return page(ctx, { title, heading: title, crumb: [["/plan", "Plan"]], body, status: errors?.length ? 400 : 200 });
+  return page(ctx, { title, heading: title, crumb: suggest ? [[suggest.back, suggest.name]] : [["/plan", "Plan"]], body, status: errors?.length ? 400 : 200 });
 }
 
 const FIELDS = ["if_text", "then_text", "me_ref", "map_id", "part_id", "ally_ref", "enemy_ref", "state"];
@@ -246,10 +247,9 @@ export async function form(ctx) {
   return cueForm(ctx, { ref, v, action: "/cues/new", title: "New cue" });
 }
 
-export async function save(ctx) {
-  const ref = await ctx.ref();
-  if (ctx.params.id) await load(ctx);
-  const f = await readForm(ctx.request);
+// Shared by the cue form and the suggest-a-cue form. isNew: the "a hero alone
+// isn't a trigger" rule applies to new cues only.
+export function readCueForm(ref, f, { isNew, suggest = false }) {
   const v = Object.fromEntries(FIELDS.map((k) => [k, f.get(k)]));
   v.archived = f.get("archived") === "1";
   v.was_if = String(f.get("was_if") ?? "").trim().slice(0, 500);
@@ -262,12 +262,19 @@ export async function save(ctx) {
   const context = v.map_id || v.ally_ref || v.enemy_ref;
   if (!scopePhrase(ref, v)) errors.push("Pick the context for this cue: a map, who you're with or who you're against.");
   // Hero-only lessons are goals: nothing in the game triggers them.
-  else if (!ctx.params.id && !context) errors.push("A hero alone isn't a trigger the game hands you. Add a map, ally or enemy, or make it a goal instead.");
+  else if (isNew && !context) errors.push("A hero alone isn't a trigger the game hands you. Add a map, ally or enemy, or make it a goal instead.");
   if (!v.then_text) errors.push("A cue needs a then.");
   if (![v.me_ref, v.ally_ref, v.enemy_ref].every((id) => isScopeRef(ref, id))) errors.push("Unknown hero or group.");
   if (v.map_id && !ref.maps.some((m) => m.id === v.map_id)) errors.push("Unknown map.");
   if (v.part_id && !ref.parts.some((p) => p.id === v.part_id && p.map_id === v.map_id)) errors.push("A part needs its map picked too.");
-  if (!STATES.includes(v.state)) errors.push("Unknown state.");
+  if (!suggest && !STATES.includes(v.state)) errors.push("Unknown state.");
+  return { v, errors };
+}
+
+export async function save(ctx) {
+  const ref = await ctx.ref();
+  if (ctx.params.id) await load(ctx);
+  const { v, errors } = readCueForm(ref, await readForm(ctx.request), { isNew: !ctx.params.id });
   if (!errors.length) {
     const cue = Object.fromEntries(FIELDS.map((k) => [k, v[k] || null]));
     cue.archived = v.archived;

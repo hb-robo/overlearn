@@ -50,3 +50,6 @@ export const formActions = (saveLabel, cancelHref) => html`<div class="row" styl
   <button class="btn big">${saveLabel}</button>
   <a class="btn big ghost" href="${cancelHref}">Cancel</a>
 </div>`;
+
+// Suggest-a-goal / suggest-a-cue forms end with an optional note to the recipient.
+export const noteRow = (v) => formRow(html`<label for="s-note">Note</label>`, "optional, they see it with the suggestion", html`<textarea class="field" id="s-note" name="note" maxlength="300" placeholder="Why this one">${v.note ?? ""}</textarea>`);

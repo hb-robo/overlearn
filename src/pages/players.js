@@ -8,12 +8,13 @@
 // (no edit buttons). They link to the owner's own pages, so links are
 // pointed at /u/<username> afterwards, and links to a single game, goal or
 // cue (owner-only pages) are dropped.
-import { html } from "../lib/html.js";
+import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { emblemTiers, isStale, refreshAccount, shownAccount } from "../data/accounts.js";
 import { badgesFor } from "../data/badges.js";
 import { coachProfile } from "../data/coaching.js";
 import { loadRef } from "../data/ref.js";
+import { suggestBlock } from "../data/suggestions.js";
 import { follow, followCounts, followedGames, followList, isFollowing, suggestions, unfollow } from "../data/follows.js";
 import { mayView, newestPlayers, playerByUsername, searchPlayers } from "../data/profile.js";
 import * as games from "./games.js";
@@ -66,9 +67,14 @@ function view(tab) {
       return page(ctx, { title: `${name} · ${LABELS[tab]}`, heading: LABELS[tab], crumb: [[base, name]], body: retarget(sec.body, base) });
     }
     const line = cp ? coachLine(vctx, await ctx.ref(), cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : "";
-    const followBar = html`<form class="follow-bar" method="post" action="${base}/${following ? "unfollow" : "follow"}">
-  <button class="btn sm${following ? "" : " accent"}">${following ? "Unfollow" : "Follow"}</button>
-  <span class="small muted"><a href="${base}/followers">${plural(fc.followers, "follower")}</a> · <a href="${base}/following">${fc.following} following</a>${following ? " · you follow them. Their recent games show on your home page." : ""}</span></form>`;
+    // Buttons first (Follow, Suggest), then the counts. Suggest shows only
+    // when their settings let this player send one.
+    const mayJoin = !(await suggestBlock(ctx.db, ctx.user.id, subject.id));
+    const followBar = html`<div class="follow-bar">
+  <form method="post" action="${base}/${following ? "unfollow" : "follow"}"><button class="btn sm${following ? "" : " accent"}"${following ? raw(' title="Unfollow"') : ""}>${following ? "Following" : "Follow"}</button></form>
+  ${mayJoin && html`<a class="btn sm${following ? " accent" : ""}" href="${base}/suggest">Suggest a goal or cue</a>`}
+  <span class="small muted"><a href="${base}/followers">${plural(fc.followers, "follower")}</a> · <a href="${base}/following">${fc.following} following</a>${following ? " · their recent games show on your home page" : ""}</span></div>
+${ctx.url.searchParams.has("suggested") && html`<div class="notice" role="status">Suggestion sent to @${subject.username}. They can accept or dismiss it.</div>`}`;
     const body = html`${banner(vctx, account, subject, badges, line)}
 ${followBar}
 ${await overview(vctx, base, false)}`;
