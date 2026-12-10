@@ -2734,22 +2734,28 @@ test("hero group builder: admins create, edit and archive curated groups; others
   assert.match((await s.req("/reference/heroes")).text, /href="\/reference\/heroes\/groups\/new"/);
   assert.match((await s.req("/reference/heroes/groups/new?start=all")).text, /name="h_[0-9A-Z]{26}" value="1" checked/);
   const heroes = s.db.prepare("SELECT id, slug FROM heroes ORDER BY slug LIMIT 3").all();
-  const form = (extra = {}) => ({ name: "Squishies", [`h_${heroes[0].id}`]: "1", [`h_${heroes[1].id}`]: "1", [`w_${heroes[1].id}`]: "ult", ...extra });
+  const form = (extra = {}) => ({ name: "Builder test", [`h_${heroes[0].id}`]: "1", [`h_${heroes[1].id}`]: "1", [`w_${heroes[1].id}`]: "ult", ...extra });
   let r = await s.req("/reference/heroes/groups/new", { method: "POST", form: { name: "Empty" } });
   assert.equal(r.status, 400);
   r = await s.req("/reference/heroes/groups/new", { method: "POST", form: form() });
   assert.equal(r.status, 303, r.text);
-  const g = s.db.prepare("SELECT id, kind, owner_id FROM hero_groups WHERE name = 'Squishies'").get();
+  const g = s.db.prepare("SELECT id, kind, owner_id FROM hero_groups WHERE name = 'Builder test'").get();
   assert.equal(g.kind, "curated");
   assert.equal(g.owner_id, null);
   assert.deepEqual(s.db.prepare("SELECT hero_id, only_when FROM hero_group_members WHERE group_id = ? ORDER BY hero_id").all(g.id).map((m) => m.only_when).sort(), [null, "ult"]);
   assert.equal((await s.req("/reference/heroes/groups/new", { method: "POST", form: form() })).status, 400, "duplicate name");
-  assert.match((await s.req("/reference/heroes")).text, /<th scope="row">Squishies/);
-  assert.match((await s.req("/cues/new")).text, /<optgroup label="Hero groups">[^]*Squishies/);
-  r = await s.req(`/reference/heroes/groups/${g.id}/edit`, { method: "POST", form: { name: "Squishies", [`h_${heroes[2].id}`]: "1" } });
+  assert.match((await s.req("/reference/heroes")).text, /<th scope="row">Builder test/);
+  assert.match((await s.req("/cues/new")).text, /<optgroup label="Hero groups">[^]*Builder test/);
+  r = await s.req(`/reference/heroes/groups/${g.id}/edit`, { method: "POST", form: { name: "Builder test", [`h_${heroes[2].id}`]: "1" } });
   assert.equal(r.status, 303);
   assert.equal(s.db.prepare("SELECT COUNT(*) n FROM hero_group_members WHERE group_id = ?").get(g.id).n, 1);
   r = await s.req(`/reference/heroes/groups/${g.id}/archive`, { method: "POST" });
   assert.equal(r.status, 303);
-  assert.doesNotMatch((await s.req("/reference/heroes")).text, /<th scope="row">Squishies/);
+  assert.doesNotMatch((await s.req("/reference/heroes")).text, /<th scope="row">Builder test/);
+});
+
+test("hero group builder can edit the seeded Squishies group", async () => {
+  const s = await signedIn();
+  const id = s.db.prepare("SELECT id FROM hero_groups WHERE name = 'Squishies'").get().id;
+  assert.match((await s.req(`/reference/heroes/groups/${id}/edit`)).text, /value="Squishies"/);
 });
