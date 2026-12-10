@@ -2435,12 +2435,13 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   let r = await s.req("/goals/library");
   assert.equal(r.status, 200);
   for (const h of ["Every hero", "Tank", "Damage", "Support"]) assert.match(r.text, new RegExp(`<h2>${h}</h2>`));
-  assert.doesNotMatch(r.text, /Cassidy|Winston/, "no single-hero goals");
+  for (const [, k] of r.text.matchAll(/name="g" value="([^"]+)"/g)) assert.match(k, /^(all|Tank|Damage|Support):\d+$/, "no single-hero goals");
+  assert.doesNotMatch(r.text, /type="checkbox"/, "one Add button per goal, no tick boxes");
   assert.equal((await s.req("/goals/library", { method: "POST", form: {} })).status, 400);
   // The student already has one of them by hand, active on any hero.
   await s.req("/goals/new", { method: "POST", form: { title: "Mine", scope: "", target_pct: "80", status: "active" } });
   r = await s.req("/goals/library", { method: "POST", form: [["g", "all:0"], ["g", "Support:0"], ["g", "Support:1"]] });
-  assert.equal(r.location, "/plan");
+  assert.match(r.location, /^\/goals\/library\?added=/);
   const rows = s.db.prepare("SELECT title, scope_kind, status, origin FROM goals ORDER BY created_at, queue_pos").all();
   assert.equal(rows.length, 4);
   const by = Object.fromEntries(rows.map((x) => [x.title, x]));
@@ -2452,7 +2453,7 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   // Again: nothing doubled, and ticked-already goals show as on the list.
   await s.req("/goals/library", { method: "POST", form: [["g", "all:0"]] });
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM goals").get().n, 4);
-  assert.match((await s.req("/goals/library")).text, /on your list/);
+  assert.match((await s.req("/goals/library")).text, /On your list/);
   // The tag shows in the Goals tab and on the goal page, not on the hand-made one.
   r = await s.req("/goals");
   assert.equal((r.text.match(/class="tag origin"/g) ?? []).length, 3);

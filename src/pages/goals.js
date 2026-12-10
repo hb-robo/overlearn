@@ -7,7 +7,7 @@ import { fmtDate } from "../lib/time.js";
 import { originTag } from "./origin-bits.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
-import { goalOverview, goalScopeCell, markDoneButton } from "./goal-bits.js";
+import { goalFace, goalOverview, goalScopeCell, goalScopeName, markDoneButton } from "./goal-bits.js";
 import { isScopeRef } from "./cue-bits.js";
 import { formActions, formRow, noteRow, scopePicker } from "./form-bits.js";
 
@@ -225,24 +225,32 @@ export function librarySections(ctx, ref) {
     .filter(Boolean);
 }
 
+const libId = (key) => `lib-${key.replace(/[^A-Za-z0-9]/g, "-")}`;
+
 async function renderLibrary(ctx, { errors = [], status = 200 } = {}) {
   const ref = await ctx.ref();
   const mine = await listGoals(ctx.db, ctx.user.id, ctx.game.id);
   const have = new Set(mine.map((g) => `${g.scope_ref ?? ""}|${g.title.toLowerCase()}`));
-  const body = html`<form method="post" action="/goals/library" class="assign">
-  ${errorBox(errors)}
-  <p class="sub lg">Common goals to start from. Tick the ones you want and they're added to your list, where you can edit them like your own. Each carries a "Starter pack" tag so you can tell it from the ones you wrote. More than one active goal on a hero splits your attention, so a goal for a part of the game you already cover is queued behind your current one.</p>
-  ${librarySections(ctx, ref).map((s) => html`<section class="panel">
+  const sections = librarySections(ctx, ref);
+  // After an add: say where it landed (focus goal, or queued behind one).
+  const justKey = ctx.url.searchParams.get("added");
+  const just = justKey && sections.flatMap((s) => s.goals).find((g) => g.key === justKey);
+  const mineJust = just && mine.find((g) => (g.scope_ref ?? "") === (just.scope_ref ?? "") && g.title.toLowerCase() === just.title.toLowerCase());
+  const note = mineJust && html`<div class="notice ok" role="status"><b>${mineJust.title}</b> is on your list${mineJust.status === "active" ? ` and is your goal for ${goalScopeName(ref, mineJust)}.` : ` and queued behind your current goal for ${goalScopeName(ref, mineJust)}.`} <a href="/plan">See your plan</a></div>`;
+  const body = html`${errorBox(errors)}${note}
+  <p class="sub lg">Common goals to start from. Add one and it joins your list, where you can edit it like your own, tagged "Starter pack". You practice one goal at a time per hero, so a goal for a part of the game you already cover is queued behind your current one.</p>
+  ${sections.map((s) => html`<section class="panel">
     <div class="panel-h"><h2>${s.label}</h2></div>
     ${s.goals.map((g) => {
       const added = have.has(`${g.scope_ref ?? ""}|${g.title.toLowerCase()}`);
-      return html`<label class="opt"><input type="checkbox" name="g" value="${g.key}"${added ? raw(" disabled") : ""}><span>
-      <b>${g.title}</b>${added ? html` <span class="tag">on your list</span>` : ""}
-      <span class="small muted">Correct: ${g.success_text}. A miss: ${g.failure_text}.</span></span></label>`;
+      return html`<form method="post" action="/goals/library" class="lib-row" id="${libId(g.key)}">
+      ${goalFace(ref, g)}
+      <div class="lib-t"><b>${g.title}</b>
+      <span class="small muted">Correct: ${g.success_text}. A miss: ${g.failure_text}.</span></div>
+      ${added ? html`<span class="tag">On your list</span>` : html`<button class="btn sm solid" name="g" value="${g.key}">Add</button>`}</form>`;
     })}
   </section>`)}
-  <div class="row"><button class="btn accent big">Add to my goals</button><a class="btn" href="/plan">Cancel</a></div>
-</form>`;
+  <div class="row"><a class="btn" href="/plan">Back to plan</a></div>`;
   return page(ctx, { title: "Starter goals", heading: "Starter goals", eyebrow: "Goals", crumb: [["/plan", "Plan"]], body, status });
 }
 
@@ -252,7 +260,7 @@ export async function addFromLibrary(ctx) {
   const ref = await ctx.ref();
   const want = new Set((await readForm(ctx.request)).getAll("g"));
   const goals = librarySections(ctx, ref).flatMap((s) => s.goals).filter((g) => want.has(g.key));
-  if (!goals.length) return renderLibrary(ctx, { errors: ["Pick at least one goal."], status: 400 });
+  if (!goals.length) return renderLibrary(ctx, { errors: ["Pick a goal to add."], status: 400 });
   await addStarterGoals(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, goals });
-  return redirect("/plan");
+  return redirect(`/goals/library?added=${encodeURIComponent(goals[0].key)}#${libId(goals[0].key)}`);
 }

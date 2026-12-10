@@ -667,6 +667,12 @@ fieldset.fields legend { padding: 0; margin-bottom: 8px; }
 .panel-h + .opt { border-top: 0; }
 .opt input { accent-color: var(--accent); width: 18px; height: 18px; margin-top: 3px; flex: none; }
 .opt b { display: block; font-weight: 600; }
+.lib-row { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.panel-h + .lib-row { border-top: 0; }
+.lib-t { flex: 1; min-width: 0; }
+.lib-t b { display: block; font-weight: 600; }
+.lib-row .btn, .lib-row .tag { flex: none; }
+.lib-row:target { background: var(--raise); }
 @media (max-width: 760px) { .set { grid-template-columns: minmax(0, 1fr); } .set > nav { position: static; flex-direction: row; flex-wrap: wrap; } }
 /* Games table */
 table.games td { padding-top: 12px; padding-bottom: 12px; line-height: 1.35; }
