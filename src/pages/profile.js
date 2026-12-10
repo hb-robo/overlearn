@@ -20,7 +20,10 @@ import { example } from "./example.js";
 import { profileNotice } from "./private-bits.js";
 import { coachProfile } from "../data/coaching.js";
 import { coachingTab, coachLine } from "./coach-bits.js";
-import { loadPlan } from "../data/plan.js";
+import { heroWeek, loadPlan } from "../data/plan.js";
+import { goalOverlaps, listGoals } from "../data/goals.js";
+import { listCues } from "../data/cues.js";
+import { refsOverlap } from "../data/ref.js";
 import { GOAL_WINDOW } from "../data/progress.js";
 import { meter, slotFace } from "./layout.js";
 import { goalFace } from "./goal-bits.js";
@@ -114,37 +117,62 @@ export function retarget(markup, base) {
 // Practicing now, recent games, a way to the rest: one body for your own
 // profile and everyone else's. vctx runs the section renderers as the
 // player (nobody signed in for others, so no edit buttons).
-// Practicing now, kept short: for the three heroes they play most, the one
-// active goal with its last-games meter and how many cues are live. Cues and
-// the rest of the plan are on /plan (yours) and not shown to others.
-const PROFILE_HEROES = 3;
+// Practicing now (Hayden, 2026-12-10): a totals line, then the heroes
+// played in the last 7 days, most games first, each with its one active
+// goal, what waits behind it, and the goals and cues finished. Full lists
+// are on /plan (yours); others see no links into them.
+const PROFILE_HEROES = 5;
 async function practicingNow(vctx, mine) {
-  const ref = await ctx_ref(vctx);
+  const ref = await vctx.ref();
   const q = { db: vctx.db, userId: vctx.user.id, gameId: vctx.game.id, ref, tz: vctx.user.tz };
-  const base = await loadPlan(vctx.db, { ...q, scope: "" });
-  const heroes = base.tabs.slice(0, PROFILE_HEROES);
-  // Nobody's played a hero yet: the Any hero goal is what they're on.
-  const lines = heroes.length ? await Promise.all(heroes.map(async (id) => [id, await loadPlan(vctx.db, { ...q, scope: id })])) : base.active.length ? [["", base]] : [];
-  const rows = [];
-  for (const [id, p] of lines) {
-    const g = id ? p.counted : p.active[0].goal;
+  const [wk, base, allGoals, allCues] = await Promise.all([
+    heroWeek(vctx.db, q.userId, q.gameId),
+    loadPlan(vctx.db, { ...q, scope: "" }),
+    listGoals(vctx.db, q.userId, q.gameId),
+    listCues(vctx.db, q.userId, q.gameId),
+  ]);
+  const n = (list, st) => list.filter((x) => x.state === st).length;
+  const gDone = allGoals.filter((g) => g.status === "done").length;
+  const totals = html`<p class="pn-totals">${[
+    plural(wk.week, "game") + " this week",
+    `${wk.total} all time`,
+    `${allGoals.filter((g) => g.status === "active").length} active, ${allGoals.filter((g) => g.status === "queued").length} queued goals`,
+    `${gDone} goal${gDone === 1 ? "" : "s"} finished`,
+    `${n(allCues, "learning")} learning, ${n(allCues, "learned")} learned cues`,
+  ].map((t) => html`<span>${t}</span>`)}</p>`;
+  const picks = wk.heroes.filter((h) => ref.byId.has(h.id)).slice(0, PROFILE_HEROES).map((h) => [h.id, h.games]);
+  // Nothing played this week: fall back to the usual heroes, then Any hero.
+  const lines = [];
+  for (const [id, games] of picks.length ? picks : base.tabs.slice(0, 3).map((id) => [id, null])) lines.push([id, games, await loadPlan(vctx.db, { ...q, scope: id })]);
+  if (!lines.length && base.active.length) lines.push(["", null, base]);
+  const rows = lines.map(([id, games, p]) => {
+    const g = id ? p.counted : p.active[0]?.goal;
     const item = g && p.active.find((it) => it.goal.id === g.id);
     const rs = (item?.rows ?? []).slice(-GOAL_WINDOW);
     const sum = rs.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
-    rows.push(html`<li><span class="pn-hero">${id ? slotFace(ref, id, "sm") : goalFace(ref, { scope_kind: "all" }, "sm")}${id ? ref.name(id) : "Any hero"}</span>
-  <span class="pn-goal">${g ? html`${mine ? html`<a href="/goals/${g.id}">${g.title}</a>` : g.title}` : html`<span class="faint">No active goal</span>`}</span>
+    const fits = (x) => (id ? goalOverlaps(ref, x, id) : x.scope_kind === "all");
+    const done = allGoals.filter((x) => x.status === "done" && fits(x)).length;
+    const mineCue = (c) => (id ? !c.me_ref || refsOverlap(ref, id, c.me_ref) : !c.me_ref);
+    const cl = allCues.filter(mineCue);
+    const waiting = p.line.length + p.active.filter((it) => it.goal.id !== g?.id).length;
+    const bits = [
+      waiting ? `${waiting} queued` : null,
+      done ? `${done} goal${done === 1 ? "" : "s"} finished` : null,
+      cl.length ? `${n(cl, "learning")} learning · ${n(cl, "learned")} learned cues` : null,
+    ].filter(Boolean);
+    return html`<li><span class="pn-hero">${id ? slotFace(ref, id, "sm") : goalFace(ref, { scope_kind: "all" }, "sm")}<span><b>${id ? ref.name(id) : "Any hero"}</b>${games != null ? html`<span class="small muted">${plural(games, "game")} this week</span>` : ""}</span></span>
+  <span class="pn-goal">${g ? html`<span class="small muted">Active</span>${mine ? html`<a href="/goals/${g.id}">${g.title}</a>` : html`<span>${g.title}</span>`}` : html`<span class="faint">No active goal</span>`}</span>
   <span class="pn-meter">${g ? meter(sum[0], sum[1], g.target_pct, { after: sum[1] ? html` <span class="faint">last ${rs.length}</span>` : "" }) : ""}</span>
-  ${mine ? html`<a class="pn-cues small" href="/plan?h=${id || "all"}">${plural(p.live.total, "live cue")}</a>` : ""}</li>`);
-  }
-  return rows.length ? html`<ul class="pnow">${rows}</ul>` : html`<div class="empty">Nothing active yet.</div>`;
+  <span class="pn-more small muted">${bits.join(" · ")}${mine ? html`${bits.length ? " · " : ""}<a href="/plan?h=${id || "all"}">Plan</a>` : ""}</span></li>`;
+  });
+  return html`${totals}${rows.length ? html`<ul class="pnow">${rows}</ul>` : html`<div class="empty">Nothing active yet.</div>`}`;
 }
-const ctx_ref = (c) => c.ref();
 
 // Practicing now and a few recent games: one body for your own profile and
 // everyone else's. vctx runs the section renderers as the player (nobody
 // signed in for others, so no edit buttons).
 export async function overview(vctx, base, mine) {
-  const [now, recent] = await Promise.all([practicingNow(vctx, mine), games.recent(vctx, 3)]);
+  const [now, recent] = await Promise.all([practicingNow(vctx, mine), games.recent(vctx, 5)]);
   const fix = (m) => (mine ? m : retarget(m, base));
   return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div>${now}</section>
 <section class="psec"><div class="panel-h"><h2>Recent games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(recent)}</section>`;
