@@ -838,6 +838,10 @@ a.ck-cell:hover { background: var(--hover); }
 /* quick log as one panel (mockup A) */
 /* pre-queue panel on /log: goals only, never cues (see pages/prequeue.js) */
 .pq-gapline { margin: 0; }
+.pq-wait { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+.pq-wait ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 24px; }
+.pq-wait li { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.pq-wt { color: var(--muted); }
 .pq-body { display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 720px) { .goal-panel { padding: 4px 14px; } }
 .lp { background: var(--panel); border-radius: 8px; }

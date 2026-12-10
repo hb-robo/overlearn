@@ -968,11 +968,13 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   assert.doesNotMatch(panel, /Wait it out/, "cues are never shown before a game");
   assert.doesNotMatch(panel, /Sleep only a dive/, "Ana wasn't played lately, so her goal stays out");
   assert.doesNotMatch(panel, /pq_hero|data-for/, "no per-hero picker");
-  assert.match(panel, /Path to high ground[^]*Shoot from cover/, "Any hero, then groups");
-  assert.match(panel, /covers Sojourn/);
+  // One focus per game (Hayden, 2026-12-10): the Any hero goal is the only
+  // "Current goal"; narrower goals wait below it, muted.
+  assert.equal((panel.match(/Current goal on/g) ?? []).length, 1, "a single focus goal");
+  assert.match(panel, /Current goal on any hero/);
+  assert.match(panel, /class="pq-wait"[^]*Shoot from cover/, "the group goal waits behind it");
   assert.match(panel, /your last 3 heroes played/);
-  assert.match(panel, new RegExp(`No goal of their own yet: [^]*href="/goals/new\\?scope=${heroId("Kiriko")}"`), "recent heroes without a goal are named with a link");
-  assert.doesNotMatch(panel, new RegExp(`scope=${heroId("Sojourn")}"`));
+  assert.doesNotMatch(panel, /No goal of (its|their) own yet/, "the Any hero goal covers every recent hero");
   assert.match(panel, /7\/10/);
 
   // Played after the first batch, one hour apart: Sojourn last of all.
@@ -981,7 +983,8 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   }
   panel = panelOf((await req("/")).text);
   assert.match(panel, /your last 5 heroes played/, "the last five heroes, not every recent one");
-  assert.match(panel, /Path to high ground[^]*Shoot from cover[^]*Sleep only a dive/, "Any hero, then groups, then heroes");
+  assert.equal((panel.match(/Current goal on/g) ?? []).length, 1, "still one focus");
+  assert.match(panel, /class="pq-wait"[^]*Shoot from cover[^]*Sleep only a dive/, "waiting: groups, then heroes");
 
   r = await req(`/goals/new?scope=${heroId("Kiriko")}`);
   assert.match(r.text, new RegExp(`value="${heroId("Kiriko")}" selected`), "the new-goal form takes the hero from the link");
@@ -2105,6 +2108,20 @@ test("Next up shows one goal per scope, the one furthest along, and the log coun
   assert.match(home, /4\/5<\/span> <span class="num ">80%<\/span> <span class="muted">over 1 game<\/span>/);
   const g3 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T22:15" }) })).location.split("saved=")[1];
   assert.equal(mh(g3).goal_id, b, "the next game counts the goal Next up showed");
+});
+
+test("a game's focus is the widest active goal that fits the hero, and narrower goals take over when it's done", async () => {
+  const { req, db } = await signedIn();
+  const mk = async (title, scope) => (await req("/goals/new", { method: "POST", form: { title, scope, target_pct: "50", status: "active" } })).location.split("/").pop();
+  const hero = await mk("Hero goal", heroId("Kiriko"));
+  const group = await mk("Group goal", roleGroupId("Support"));
+  const any = await mk("Any goal", "");
+  const logged = async (at) => db.prepare("SELECT goal_id FROM match_heroes WHERE match_id = ?").get((await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: at }) })).location.split("saved=")[1]).goal_id;
+  assert.equal(await logged("2026-12-03T20:15"), any, "Any hero first");
+  db.prepare("UPDATE goals SET status = 'done' WHERE id = ?").run(any);
+  assert.equal(await logged("2026-12-03T21:15"), group, "then the group");
+  db.prepare("UPDATE goals SET status = 'done' WHERE id = ?").run(group);
+  assert.equal(await logged("2026-12-03T22:15"), hero, "then the hero");
 });
 
 // ---------- done goals: spot checks (Hayden, 2026-12-08) ----------

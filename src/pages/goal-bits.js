@@ -66,30 +66,36 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
 </section>`;
   }
   const at = nowIso();
-  const members = (g) =>
-    g.scope_kind === "all" ? heroes : g.scope_kind === "hero" ? heroes.filter((h) => h === g.scope_ref) : heroes.filter((h) => refMatches(ref, g.scope_ref, [h], at, { full: true }));
   const KIND = { all: 0, group: 1, hero: 2 };
-  const shown = heroes.length
-    ? goals
-        .map((g, i) => ({ g, i, recent: Math.min(...members(g).map((h) => heroes.indexOf(h))) }))
-        .filter((x) => x.g.scope_kind === "all" || Number.isFinite(x.recent))
-        .sort((a, b) => KIND[a.g.scope_kind] - KIND[b.g.scope_kind] || a.recent - b.recent || a.i - b.i)
-        .map((x) => x.g)
-    : goals;
+  // One focus per game (Hayden, 2026-12-10): for each recent hero, the
+  // widest unfinished goal that fits it (pickGoal), so the panel never
+  // asks for several things at once. Heroes often share one focus (Any
+  // hero), so it's usually a single goal. Other active goals for these
+  // heroes wait below, muted, and take over as the focus finishes.
   const picked = new Map(heroes.map((h) => [h, pickGoal(goals, ref, h, at)]));
-  const gaps = heroes.filter((h) => !picked.get(h) || picked.get(h).scope_kind === "all");
-  const general = goals.find((g) => g.scope_kind === "all");
+  let shown;
+  if (heroes.length) {
+    shown = [...new Set(heroes.map((h) => picked.get(h)).filter(Boolean))].sort((a, b) => KIND[a.scope_kind] - KIND[b.scope_kind]);
+  } else if (demo) {
+    shown = goals;
+  } else {
+    const general = goals.find((g) => g.scope_kind === "all");
+    shown = general ? [general] : goals;
+  }
+  const waiting = heroes.length ? goals.filter((g) => !shown.includes(g) && (g.scope_kind === "all" || heroes.some((h) => refMatches(ref, g.scope_ref, [h], at, { full: true }) || g.scope_ref === h))) : [];
+  const gaps = heroes.filter((h) => !picked.get(h));
   const covers = (g) => (g.scope_kind === "group" ? heroes.filter((h) => picked.get(h)?.id === g.id).map((h) => ref.name(h)) : []);
   const note = (g) => {
     const bits = g.games ? [] : ["not counted yet"];
     if (covers(g).length) bits.push(`covers ${list(covers(g))}`);
-    if (g.scope_kind !== "all" && general) bits.push(`prioritized when you play ${g.scope_kind === "hero" ? goalScopeName(ref, g) : `a ${goalScopeName(ref, g)} hero`}`);
+    else if (g.scope_kind === "hero") bits.push(`when you play ${goalScopeName(ref, g)}`);
     return bits.join(" · ");
   };
   return html`<section class="goal-panel" aria-labelledby="pq-h">
   ${head}
   <div class="pq-body" id="pq-body">
     <div class="gp-goals">${shown.map((g) => goalItem(ref, g, { note: note(g), href: demo ? null : `/goals/${g.id}` }))}</div>
+    ${waiting.length ? html`<div class="pq-wait"><span class="tiny faint">Waiting behind it. These count once it's done, so keep to one thing per game.</span><ul>${waiting.map((g) => html`<li>${goalScopeCell(ref, g)}<span class="pq-wt">${g.title}</span></li>`)}</ul></div>` : ""}
     ${gaps.length ? html`<p class="small muted pq-gapline">No goal of ${gaps.length === 1 ? "its" : "their"} own yet: ${gaps.map((h, i) => html`${i ? (i === gaps.length - 1 ? " and " : ", ") : ""}<a href="/goals/new?scope=${h}">${ref.name(h)}</a>`)}.</p>` : ""}
   </div>
   ${foot}
@@ -148,9 +154,9 @@ function whereItStands(g, p, rule, tz) {
 // Practice plan rows (src/pages/plan.js). An active goal shows the Goals
 // tab's bars, mini-plot and projection; a queued one says what it waits
 // behind. controls: markup for the right-hand end (move arrows, Make active).
-export function planActiveRow(ref, { goal: g, rows, pace }, { tz, rule, controls = "" }) {
+export function planActiveRow(ref, { goal: g, rows, pace }, { tz, rule, controls = "", focus = false }) {
   return html`<div class="pg pa">
-  <div class="sc">${goalScopeCell(ref, g)}<span class="tag accent">Active</span></div>
+  <div class="sc">${goalScopeCell(ref, g)}${focus ? html`<span class="tag accent">Focus</span>` : html`<span class="tag">Waiting</span>`}</div>
   <div class="ti"><a href="/goals/${g.id}">${g.title}</a><div class="meta">${originTag(g)}</div></div>
   <div class="pgm">${progressBars(rows, g, rule)}</div>
   <div class="pgc">${paceChart(rows, pace, tz)}</div>

@@ -92,10 +92,10 @@ ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their 
 <div class="pp">
 <section class="pp-sec">
   <h2>Goals</h2>
-  <p class="lead">One goal is active at a time for each of ${scope ? html`${scopeName}, its groups and Any hero` : "Any hero"}. The rest wait in line and move up on their own.</p>
-  ${p.counted && html`<p class="pp-note">The next ${scopeName} game counts toward <strong>${p.counted.title}</strong>.</p>`}
-  <div class="pp-sub">Active now <span>one per scope</span></div>
-  <div>${p.active.length ? p.active.map((it) => planActiveRow(ref, it, { tz: ctx.user.tz, rule: RULE })) : html`<p class="faint">No active goal${scope ? ` for ${scopeName}` : ""}. <a href="/goals/new${scope ? `?scope=${scope}` : ""}">Add one</a>.</p>`}</div>
+  <p class="lead">Each game has one focus: the widest active goal that fits the hero, Any hero first, then its group, then the hero. Narrower goals wait behind it and take over when it is done. Goals of the same scope queue behind each other.</p>
+  ${p.counted && html`<p class="pp-note">Focus for the next ${scopeName} game: <strong>${p.counted.title}</strong>. Other active goals wait behind it and count once it's done.</p>`}
+  <div class="pp-sub">Active now <span>widest first; only the focus counts</span></div>
+  <div>${p.active.length ? p.active.map((it) => planActiveRow(ref, it, { tz: ctx.user.tz, rule: RULE, focus: it.goal.id === (p.counted ?? p.active[0]?.goal)?.id })) : html`<p class="faint">No active goal${scope ? ` for ${scopeName}` : ""}. <a href="/goals/new${scope ? `?scope=${scope}` : ""}">Add one</a>.</p>`}</div>
   ${p.line.length ? html`<div class="pp-sub">Up next <span>moves up when the goal ahead of it, in the same scope, is done</span></div>
   <div>${p.line.map((l, i) => {
     const g = l.goal;
