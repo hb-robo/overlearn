@@ -8,9 +8,9 @@ export { sortByProgress };
 import { LEARNED_STREAK } from "../data/schedule.js";
 import { owedAfterWidening } from "../data/matches.js";
 import { refsOverlap } from "../data/ref.js";
-import { cueScope, foldOlderIf, gradeBar, gradeTag, ifParts, isScopeRef, olderIf, scopeArt, scopePhrase, scopeSelectOptions, stateTag, streakDots } from "./cue-bits.js";
+import { cueScope, foldOlderIf, gradeBar, gradeTag, ifParts, isScopeRef, olderIf, scopeArt, scopePhrase, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page, whenCell } from "./layout.js";
-import { facePick, faceTemplate, formActions, formRow, noteRow, seg } from "./form-bits.js";
+import { faceTemplate, formActions, formRow, mapPicker, noteRow, scopePicker, seg } from "./form-bits.js";
 
 // If and Then as their own columns, the grade split as one bar, and when
 // it comes up next. Scope, state and full history are on the cue's page.
@@ -101,8 +101,8 @@ export async function section(ctx) {
   const tab = (to, label, on) => html`<a href="${to}"${on ? raw(' class="on"') : ""}>${label}</a>`;
   const field = (f) => {
     const v = active[f.key] ?? "";
-    if (f.kind === "scope") return html`<label>${f.label}<select name="${f.key}" data-autosubmit>${scopeSelectOptions(ref, "Any", v)}</select></label>`;
-    if (f.kind === "map") return html`<label>${f.label}<select name="${f.key}" data-autosubmit><option value="">Any</option>${ref.maps.map((m) => html`<option value="${m.id}"${m.id === v ? raw(" selected") : ""}>${m.name}</option>`)}</select></label>`;
+    if (f.kind === "scope") return html`<div class="pickf"><span>${f.label}</span>${scopePicker(ref, { name: f.key, value: v, anyLabel: "Any", label: f.label, autosubmit: true, cls: "" })}</div>`;
+    if (f.kind === "map") return html`<div class="pickf"><span>${f.label}</span>${mapPicker(ref, { name: f.key, value: v, label: f.label, autosubmit: true, cls: "" })}</div>`;
     if (f.kind === "text") return html`<label>${f.label}<input type="search" name="${f.key}" value="${v}" maxlength="60" placeholder="Contains…" data-autosubmit></label>`;
     return html`<label class="check"><input type="checkbox" name="${f.key}" value="1" data-autosubmit${v ? raw(" checked") : ""}> ${f.label}</label>`;
   };
@@ -184,7 +184,6 @@ ${h.lessons.length ? html`<h2>Lessons</h2><table><tbody>${h.lessons.map((l) => h
 // the same pictures cues show everywhere else.
 export function cueForm(ctx, { ref, v, errors, action, title, suggest = null, extra = null }) {
   const editing = !suggest && !!ctx.params.id;
-  const mapOpts = [{ value: "", label: "Any map" }, ...ref.maps.map((m) => ({ value: m.id, label: m.name }))];
   // Parts grouped by map; Stadium rounds last within each map. The browser
   // offers only the picked map's parts.
   const partOpts = html`${options([{ value: "", label: "Whole map" }], v.part_id)}${ref.maps.filter((m) => ref.parts.some((p) => p.map_id === m.id)).map(
@@ -193,18 +192,18 @@ export function cueForm(ctx, { ref, v, errors, action, title, suggest = null, ex
       v.part_id,
     )}</optgroup>`,
   )}`;
-  const pick = (label, name, anyLabel) => facePick(ref, { label, name, value: v[name], select: html`<select class="field" name="${name}">${scopeSelectOptions(ref, anyLabel, v[name])}</select>` });
+  const pick = (label, name, anyLabel) => html`<div class="fpick"><span class="fpick-k">${label}</span>${scopePicker(ref, { name, value: v[name], anyLabel, label })}</div>`;
   const art = scopeArt(ref, v);
   const then = String(v.then_text ?? "").trim().replace(/[.\s]+$/, "");
   const body = html`
-<form class="form-page" method="post" action="${action}" data-cue-form data-pick-faces>
+<form class="form-page" method="post" action="${action}" data-cue-form>
 ${extra}
 ${errorBox(errors)}
 <div class="lp">
   ${formRow("If", "the context that triggers it", html`<div class="if-grid">
     ${pick("Playing", "me_ref", "Any hero")}
     <div class="if-map">
-      ${facePick(ref, { label: "Map", name: "map_id", value: v.map_id, any: "map", select: html`<select class="field" name="map_id">${options(mapOpts, v.map_id)}</select>` })}
+      <div class="fpick"><span class="fpick-k">Map</span>${mapPicker(ref, { name: "map_id", value: v.map_id, label: "Map" })}</div>
       ${ref.parts.length ? html`<label class="fpick"><span class="fpick-k">Part</span><select class="field" name="part_id">${partOpts}</select></label>` : html`<input type="hidden" name="part_id" value="">`}
     </div>
     ${pick("With", "ally_ref", "Anyone")}

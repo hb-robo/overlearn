@@ -8,6 +8,7 @@ import { addAccount, getAccount, listAccounts, parseBattleTag, pickProfile, refr
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
 import { settingsBox } from "./private-bits.js";
 import { settingsSection as settingsSuggestions } from "./suggest.js";
+import { scopePicker } from "./form-bits.js";
 import { errorBox, page, portrait, slotFace } from "./layout.js";
 import { canDelete, deleteAccount, exportAccount } from "../data/account.js";
 import { BIO_MAX, checkCoachProfile, coachProfile, HOW_MAX, PICK_MAX, LANG_MAX, LINK_MAX, listCoaches, saveCoachProfile, setSharing } from "../data/coaching.js";
@@ -38,6 +39,22 @@ const STATUS = {
   error: "Couldn't reach the profile source; it retries on its own",
 };
 const RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Master", "Grandmaster", "Champion", "Top 500"];
+// The banner goal builder writes one plain line, "Reach Grandmaster with
+// Support in 5v5 role queue"; the line is what's stored. Any hero is left out.
+export const composeBannerGoal = (ref, { rank, scope, format }) => `Reach ${rank}${scope ? ` with ${ref.name(scope)}` : ""}${format ? ` in ${format}` : ""}`;
+// The builder's fields back from a stored line, or null when it is free text.
+export function parseBannerGoal(ref, formats, line) {
+  const text = String(line ?? "");
+  const rank = RANKS.find((r) => text === `Reach ${r}` || text.startsWith(`Reach ${r} `));
+  if (!rank) return null;
+  let rest = text.slice(`Reach ${rank}`.length);
+  let format = "";
+  for (const f of formats) if (rest.endsWith(` in ${f}`)) { format = f; rest = rest.slice(0, -` in ${f}`.length); break; }
+  if (!rest) return { rank, scope: "", format };
+  if (!rest.startsWith(" with ")) return null;
+  const scope = [...ref.heroes, ...ref.groups].find((x) => x.name === rest.slice(6))?.id;
+  return scope ? { rank, scope, format } : null;
+}
 const IDEAS = ["Go pro", "Prove it to myself", "Be the best I can be", "Climb every season", "Make the playoffs with my team"];
 
 // The coach's own profile: what students see on the invite page and the
@@ -85,12 +102,15 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null } 
     listAccounts(ctx.db, u.id, ctx.game.id),
     listCoaches(ctx.db, u.id, ctx.game.id),
     u.is_coach && !coachV ? coachProfile(ctx.db, u.id, ctx.game.id) : coachV,
-    u.is_coach ? ctx.ref() : null,
+    ctx.ref(),
   ]);
   const saved = SAVED[ctx.url.searchParams.get("saved")];
   const val = (k) => v[k] ?? u[k] ?? "";
-  const roles = (ctx.gameModule?.roles ?? []).map((r) => r.toLowerCase());
-  const ideas = [...IDEAS, ...RANKS.flatMap((r) => [...roles, "every role"].map((role) => `Reach ${r} on ${role}`))];
+  const formats = (ctx.gameModule?.formats ?? []).map((f) => f.name);
+  const goalNow = v.bg_rank !== undefined ? null : parseBannerGoal(ref, formats, val("banner_goal"));
+  const bg = v.bg_rank !== undefined ? { rank: v.bg_rank, scope: v.bg_scope ?? "", format: v.bg_format ?? "" } : goalNow;
+  const customLine = v.bg_rank !== undefined ? val("banner_goal") : goalNow ? "" : val("banner_goal");
+  const ideas = IDEAS;
   const pic = (a) => html`<div class="pic sm">${a.profile?.avatar ? html`<img src="/media/accounts/${a.id}/avatar?v=${encodeURIComponent(a.fetched_at ?? "")}" alt="">` : html`<span>${a.name.slice(0, 1).toUpperCase()}</span>`}</div>`;
   const post = (path, label, cls = "btn sm") => html`<form method="post" action="${path}"><button class="${cls}">${label}</button></form>`;
   const body = html`
@@ -136,8 +156,15 @@ ${coaches.length ? html`<section class="panel" id="coaching">
   <div class="panel-h"><h2>Profile</h2></div>
   <label class="fields">Username<span class="row"><span class="mono muted">@</span><input class="inp mono" name="username" value="${val("username")}" placeholder="${fallbackUsername(u)}" maxlength="20" autocomplete="off" spellcheck="false"></span>
     <span class="small faint">Shown under your BattleTag. 3 to 20 lowercase letters, numbers or underscores.</span></label>
-  <label class="fields">Banner goal<input class="inp" style="max-width:480px" name="banner_goal" value="${val("banner_goal")}" maxlength="${GOAL_MAX}" list="goal-ideas" placeholder="Reach Grandmaster on support" autocomplete="off">
-    <span class="small faint">One line on your banner about what you're working toward. ${GOAL_MAX} characters, no links or @handles. Start typing "Reach" for ranks.</span></label>
+  <div class="fields" role="group" aria-labelledby="bg-k"><span id="bg-k">Banner goal</span>
+    <div class="bg-build"><span class="bg-w">Reach</span>
+      <select class="inp" name="bg_rank" aria-label="Rank"><option value="">No rank goal</option>${RANKS.map((r) => html`<option${bg?.rank === r ? raw(" selected") : ""}>${r}</option>`)}</select>
+      <span class="bg-w">with</span>${scopePicker(ref, { name: "bg_scope", value: bg?.scope ?? "", anyLabel: "Any hero", label: "Hero, role or group", cls: "inp" })}
+      <span class="bg-w">in</span>
+      <select class="inp" name="bg_format" aria-label="Competitive format"><option value="">Any format</option>${formats.map((f) => html`<option${bg?.format === f ? raw(" selected") : ""}>${f}</option>`)}</select></div>
+    <span class="small faint">Pick a rank and it reads, for example, "Reach Grandmaster with Support in 5v5 role queue". Leave the hero as Any hero for just "Reach Grandmaster". Hero and format are optional.</span>
+    <input class="inp" style="max-width:480px" name="banner_goal" value="${customLine}" maxlength="${GOAL_MAX}" list="goal-ideas" aria-label="Or write your own line" placeholder="Or write your own line, like Go pro" autocomplete="off">
+    <span class="small faint">One line on your banner, ${GOAL_MAX} characters, no links or @handles. A rank above wins over this line.</span></div>
   <datalist id="goal-ideas">${ideas.map((i) => html`<option value="${i}"></option>`)}</datalist>
   <label class="fields">Twitch<span class="row"><span class="mono muted">twitch.tv/</span><input class="inp mono" name="twitch" value="${val("twitch")}" placeholder="yourchannel" maxlength="60" autocomplete="off" spellcheck="false"></span>
     <span class="small faint">Optional. A link under your name. Not verified.</span></label>
@@ -206,8 +233,14 @@ export async function deleteSelf(ctx) {
 
 export async function saveProfile(ctx) {
   const f = await readForm(ctx.request);
-  const v = { username: f.get("username"), banner_goal: f.get("banner_goal"), twitch: f.get("twitch") };
-  const checks = { username: checkUsername(v.username), banner_goal: checkBannerGoal(v.banner_goal), twitch: checkTwitch(v.twitch) };
+  const ref = await ctx.ref();
+  const formats = (ctx.gameModule?.formats ?? []).map((x) => x.name);
+  const rank = RANKS.includes(f.get("bg_rank")) ? f.get("bg_rank") : "";
+  const scope = ref.heroes.some((h) => h.id === f.get("bg_scope")) || ref.groups.some((g) => g.id === f.get("bg_scope")) ? f.get("bg_scope") : "";
+  const format = formats.includes(f.get("bg_format")) ? f.get("bg_format") : "";
+  const v = { username: f.get("username"), banner_goal: f.get("banner_goal"), twitch: f.get("twitch"), bg_rank: rank, bg_scope: scope, bg_format: format };
+  const line = rank ? composeBannerGoal(ref, { rank, scope, format }) : v.banner_goal;
+  const checks = { username: checkUsername(v.username), banner_goal: checkBannerGoal(line), twitch: checkTwitch(v.twitch) };
   const errors = Object.values(checks).map((c) => c.error).filter(Boolean);
   if (!errors.length && checks.username.value) {
     const taken = await ctx.db.prepare("SELECT 1 FROM users WHERE username = ? COLLATE NOCASE AND id <> ?").bind(checks.username.value, ctx.user.id).first();
