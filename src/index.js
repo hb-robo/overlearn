@@ -16,6 +16,7 @@ import { currentGame, loadRef } from "./data/ref.js";
 import { needsRefresh, refreshAccount, shownAccount } from "./data/accounts.js";
 import { page } from "./pages/layout.js";
 import * as admin from "./pages/admin.js";
+import * as heroGroups from "./pages/hero-groups.js";
 import * as checkins from "./pages/checkins.js";
 import * as coach from "./pages/coach.js";
 import * as cues from "./pages/cues.js";
@@ -53,6 +54,11 @@ const ROUTES = [
   ["POST", `/reference/patches/${ID}/edit`, patches.save, "admin"],
   ["POST", `/reference/patches/${ID}/confirm`, patches.confirm, "admin"],
   ["POST", `/reference/patches/${ID}/delete`, patches.remove, "admin"],
+  ["GET", "/reference/heroes/groups/new", heroGroups.show, "admin"],
+  ["POST", "/reference/heroes/groups/new", heroGroups.save, "admin"],
+  ["GET", `/reference/heroes/groups/${ID}/edit`, heroGroups.show, "admin"],
+  ["POST", `/reference/heroes/groups/${ID}/edit`, heroGroups.save, "admin"],
+  ["POST", `/reference/heroes/groups/${ID}/archive`, heroGroups.archive, "admin"],
   ["GET", "/admin/users", admin.users, "admin"],
   ["GET", "/admin/badges", admin.toUsers, "admin"],
   ["POST", "/admin/users/badge", admin.grant, "admin"],

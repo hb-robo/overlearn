@@ -40,24 +40,25 @@ export async function heroes(ctx) {
 </section>`;
   })}</div>
 <p class="sub">The right column is shorthand the quick log also accepts. Initials and loose spelling match too.</p>
-${groupsPanel(ref)}`;
+${groupsPanel(ref, ctx.user?.is_admin, { group: "Group saved.", archived: "Group archived." }[ctx.url.searchParams.get("saved")])}`;
   return shell(ctx, "Heroes", body);
 }
 
 // Curated hero groups a cue or goal can scope to. Partial members (an
 // ult, one ability, a perk) are listed after the rest with when they count.
-function groupsPanel(ref) {
+function groupsPanel(ref, isAdmin, saved) {
   const groups = ref.groups.filter((g) => g.kind === "curated");
-  if (!groups.length) return "";
+  if (!groups.length && !isAdmin) return "";
   const face = (id, when) => html`<span class="hero-face${when ? " partial" : ""}">${portrait(ref, id, "sm")}${ref.name(id)}${when ? html` <span class="muted">(${when})</span>` : ""}</span>`;
   const byName = (a, b) => ref.name(a.hero_id).localeCompare(ref.name(b.hero_id));
   return html`<section class="panel" id="groups">
-  <div class="panel-h"><h2>Hero groups</h2><span class="aside">${groups.length}</span></div>
+  <div class="panel-h"><h2>Hero groups</h2><span class="aside">${groups.length}${isAdmin ? html` <a class="btn sm" href="/reference/heroes/groups/new">New group</a>` : ""}</span></div>
+  ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
   <table class="groups"><tbody>${groups.map((g) => {
     const ms = ref.members.filter((m) => m.group_id === g.id);
     const full = ms.filter((m) => !m.only_when).sort(byName);
     const part = ms.filter((m) => m.only_when).sort(byName);
-    return html`<tr><th scope="row">${g.name}</th><td><div class="group-members">${full.map((m) => face(m.hero_id))}${part.map((m) => face(m.hero_id, m.only_when))}</div></td></tr>`;
+    return html`<tr><th scope="row">${g.name}${isAdmin ? html`<div><a class="small" href="/reference/heroes/groups/${g.id}/edit">Edit</a></div>` : ""}</th><td><div class="group-members">${full.map((m) => face(m.hero_id))}${part.map((m) => face(m.hero_id, m.only_when))}</div></td></tr>`;
   })}</tbody></table>
 </section>
 <p class="sub">A hero with a note in brackets is in the group only part of the time, like Kiriko during her ult. A cue scoped to the group still comes up in their games, and you grade it Didn't come up if the moment never happened.</p>`;

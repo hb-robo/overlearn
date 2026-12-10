@@ -738,6 +738,7 @@ span.stack { display: inline-flex; align-items: center; gap: 4px; }
 .faces { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; }
 .hero-face { display: inline-flex; align-items: center; gap: 8px; }
 .hero-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+table.bld td { padding: 4px 10px; } table.bld label.hero-face { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--text); cursor: pointer; } table.bld input[type=checkbox] { width: 16px; height: 16px; flex: none; margin: 0; padding: 0; } .bld-start { display: flex; gap: 14px; justify-content: flex-start; align-items: center; } form.bld-form { display: flex; flex-direction: column; gap: 14px; } .bld-form .btn { height: 40px; } .inp.sm { height: 28px; width: 130px; font-size: 13px; }
 /* Reference: curated hero groups, a name column and wrapped members. */
 table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; vertical-align: top; padding-top: 12px; font-weight: 600; }
 .group-members { display: flex; flex-wrap: wrap; gap: 6px 16px; }
