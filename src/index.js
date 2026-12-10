@@ -21,6 +21,7 @@ import * as coach from "./pages/coach.js";
 import * as cues from "./pages/cues.js";
 import * as games from "./pages/games.js";
 import * as goals from "./pages/goals.js";
+import * as plan from "./pages/plan.js";
 import * as log from "./pages/log.js";
 import * as login from "./pages/login.js";
 import * as welcome from "./pages/welcome.js";
@@ -88,6 +89,13 @@ const ROUTES = [
   ["GET", "/profile/goals", profile.goalsTab, "public"],
   ["GET", "/profile/cues", profile.cuesTab, "public"],
   ["GET", "/profile/progress", profile.progressTab, "public"],
+  ["GET", "/profile/plan", plan.show, "user"],
+  ["POST", "/profile/plan/move", plan.move, "user"],
+  ["POST", "/profile/plan/activate", plan.activate, "user"],
+  ["POST", "/profile/plan/cue", plan.cueAction, "user"],
+  ["GET", `/coach/plan/${ID}`, plan.show, "user"],
+  ["POST", `/coach/plan/${ID}/move`, plan.move, "user"],
+  ["POST", `/coach/plan/${ID}/activate`, plan.activate, "user"],
   ["GET", "/profile/coaching", profile.coachingPage, "public"],
   ["GET", "/profile/checkins", profile.checkinsTab, "user"],
   ["GET", "/players", players.search, "user"],
@@ -134,6 +142,7 @@ const ROUTES = [
   ["GET", `/goals/${ID}/edit`, goals.form, "user"],
   ["POST", `/goals/${ID}/edit`, goals.save, "user"],
   ["POST", `/goals/${ID}/done`, goals.done, "user"],
+  ["POST", `/goals/${ID}/activate`, goals.activate, "user"],
   ["GET", "/cues", profile.legacy("cues"), "public"],
   ["GET", "/cues/new", cues.form, "user"],
   ["POST", "/cues/new", cues.save, "user"],

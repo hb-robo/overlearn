@@ -59,6 +59,99 @@ export async function goalResults(db, goalId, limit = 100) {
   return results;
 }
 
+// ---- The queue (Hayden, 2026-12-10) ----
+// One goal is active per scope (a hero, a group or Any hero); the rest of
+// that scope wait in one line per player, ordered by queue_pos, and move up
+// on their own. Coach goals sit ahead of the player's own (assignGoals).
+
+const inScope = (g) => [g.user_id, g.game_id, g.scope_kind, g.scope_ref];
+const ACTIVE_IN_SCOPE = "SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND status = 'active' AND archived_at IS NULL AND scope_kind = ? AND scope_ref IS ?";
+
+// Give every queued goal a distinct queue_pos, keeping the current order
+// (NULLs, from goals made before the queue existed, go last by age).
+export async function normalizeQueue(db, userId, gameId) {
+  const { results } = await db
+    .prepare("SELECT id, queue_pos FROM goals WHERE user_id = ? AND game_id = ? AND status = 'queued' AND archived_at IS NULL ORDER BY queue_pos IS NULL, queue_pos, created_at, id")
+    .bind(userId, gameId)
+    .all();
+  const stmts = results.flatMap((g, i) => (g.queue_pos === i + 1 ? [] : [db.prepare("UPDATE goals SET queue_pos = ? WHERE id = ?").bind(i + 1, g.id)]));
+  if (stmts.length) await db.batch(stmts);
+}
+
+// Nothing active in a scope: the first goal in its line takes over.
+// Returns the promoted goal's id or null.
+export async function promoteScope(db, userId, gameId, scopeKind, scopeRef, now = nowIso()) {
+  const active = await db.prepare(`${ACTIVE_IN_SCOPE} LIMIT 1`).bind(userId, gameId, scopeKind, scopeRef).first();
+  if (active) return null;
+  const next = await db
+    .prepare(
+      `SELECT id FROM goals WHERE user_id = ? AND game_id = ? AND status = 'queued' AND archived_at IS NULL AND scope_kind = ? AND scope_ref IS ?
+       ORDER BY queue_pos IS NULL, queue_pos, created_at LIMIT 1`,
+    )
+    .bind(userId, gameId, scopeKind, scopeRef)
+    .first();
+  if (!next) return null;
+  await db.prepare("UPDATE goals SET status = 'active', updated_at = ? WHERE id = ?").bind(now, next.id).run();
+  return next.id;
+}
+
+const frontPos = "(SELECT COALESCE(MIN(queue_pos), 1) - 1 FROM goals WHERE user_id = ? AND game_id = ?)";
+const backPos = "(SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ? AND game_id = ?)";
+
+// Put an active/queued goal in the state its scope calls for: queued behind
+// the active one if its scope is taken, active if the scope is free.
+async function settleGoal(db, id, now) {
+  const g = await db.prepare("SELECT * FROM goals WHERE id = ?").bind(id).first();
+  if (!g || g.archived_at || g.status === "done") return;
+  const other = await db.prepare(`${ACTIVE_IN_SCOPE} AND id != ? LIMIT 1`).bind(...inScope(g), id).first();
+  if (g.status === "active" && other) {
+    await db.prepare(`UPDATE goals SET status = 'queued', queue_pos = ${backPos}, updated_at = ? WHERE id = ?`).bind(g.user_id, g.game_id, now, id).run();
+  } else if (g.status === "queued" && !other) {
+    await db.prepare("UPDATE goals SET status = 'active', updated_at = ? WHERE id = ?").bind(now, id).run();
+  }
+}
+
+// Swap the active goal of a scope for this queued one; the one it replaces
+// goes to the front of the line. A player can't replace a coach's goal.
+// Returns false when it isn't allowed.
+export async function activateGoal(db, userId, gameId, id, { coach = false, now = nowIso() } = {}) {
+  const g = await db.prepare("SELECT * FROM goals WHERE id = ? AND user_id = ? AND game_id = ?").bind(id, userId, gameId).first();
+  if (!g || g.status !== "queued" || g.archived_at) return false;
+  const cur = await db.prepare(`${ACTIVE_IN_SCOPE} LIMIT 1`).bind(...inScope(g)).first();
+  if (cur && cur.assigned_by && !coach) return false;
+  const stmts = [];
+  if (cur) stmts.push(db.prepare(`UPDATE goals SET status = 'queued', queue_pos = ${frontPos}, updated_at = ? WHERE id = ?`).bind(userId, gameId, now, cur.id));
+  stmts.push(db.prepare("UPDATE goals SET status = 'active', updated_at = ? WHERE id = ?").bind(now, id));
+  await db.batch(stmts);
+  return true;
+}
+
+// Move a queued goal one place up or down among `visible`, the queued goal
+// ids a page shows in order (so a move always changes what the person sees).
+// A player moves only their own goals, and never above a coach's; a coach
+// moves any. Returns whether anything moved.
+export async function moveGoal(db, userId, gameId, id, dir, visible, { coach = false } = {}) {
+  await normalizeQueue(db, userId, gameId);
+  const { results } = await db
+    .prepare("SELECT id, queue_pos, assigned_by FROM goals WHERE user_id = ? AND game_id = ? AND status = 'queued' AND archived_at IS NULL")
+    .bind(userId, gameId)
+    .all();
+  const by = new Map(results.map((g) => [g.id, g]));
+  const line = visible.filter((v) => by.has(v)).sort((a, b) => by.get(a).queue_pos - by.get(b).queue_pos);
+  const i = line.indexOf(id);
+  const j = i + (dir === "up" ? -1 : 1);
+  if (i < 0 || j < 0 || j >= line.length) return false;
+  const me = by.get(id), other = by.get(line[j]);
+  if (!coach && (me.assigned_by || (dir === "up" && other.assigned_by))) return false;
+  await db.batch([
+    db.prepare("UPDATE goals SET queue_pos = ? WHERE id = ?").bind(other.queue_pos, id),
+    db.prepare("UPDATE goals SET queue_pos = ? WHERE id = ?").bind(me.queue_pos, other.id),
+  ]);
+  return true;
+}
+
+// goal.makeActive: on a new goal whose scope is taken, take it (the active
+// goal goes to the front of the line) instead of joining the back.
 export async function saveGoal(db, { userId, gameId, id, goal }) {
   const now = nowIso();
   const archived = goal.archived ? now : null;
@@ -67,24 +160,35 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
     await db
       .prepare(
         `UPDATE goals SET scope_kind = ?, scope_ref = ?, title = ?, success_text = ?, failure_text = ?, target_pct = ?,
-           status = ?, archived_at = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(archived_at, ?) END, updated_at = ?
+           archived_at = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(archived_at, ?) END, updated_at = ?
          WHERE id = ? AND user_id = ?`,
       )
-      .bind(goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, goal.status, archived, archived, now, id, userId)
+      .bind(goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, archived, archived, now, id, userId)
       .run();
-    if (before && before.status !== "done" && goal.status === "done") await markDone(db, userId, id);
-    else if (before && before.status === "done" && goal.status !== "done") await clearDone(db, id);
+    // Archiving or moving an active goal to another scope frees its old
+    // scope; a goal brought back or moved into a taken scope queues.
+    if (before && before.status !== "done") {
+      await settleGoal(db, id, now);
+      if (before.status === "active" && (archived || before.scope_kind !== goal.scope_kind || before.scope_ref !== goal.scope_ref)) {
+        await promoteScope(db, userId, gameId, before.scope_kind, before.scope_ref, now);
+      }
+    }
     return id;
   }
   const newId = ulid();
-  await db
-    .prepare(
-      `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, archived_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .bind(newId, userId, gameId, goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, goal.status, archived)
-    .run();
-  if (goal.status === "done") await markDone(db, userId, newId);
+  const taken = await db.prepare(`${ACTIVE_IN_SCOPE} LIMIT 1`).bind(userId, gameId, goal.scope_kind, goal.scope_ref).first();
+  const makeActive = !taken || goal.makeActive;
+  const stmts = [];
+  if (taken && goal.makeActive) stmts.push(db.prepare(`UPDATE goals SET status = 'queued', queue_pos = ${frontPos}, updated_at = ? WHERE id = ?`).bind(userId, gameId, now, taken.id));
+  stmts.push(
+    db
+      .prepare(
+        `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos, archived_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ${makeActive ? "NULL" : "(SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3)"}, ?11)`,
+      )
+      .bind(newId, userId, gameId, goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, makeActive ? "active" : "queued", archived),
+  );
+  await db.batch(stmts);
   return newId;
 }
 
@@ -164,10 +268,6 @@ export async function markDone(db, userId, id, now = nowIso()) {
   if (next && !stillActive) stmts.push(db.prepare("UPDATE goals SET status = 'active', updated_at = ? WHERE id = ?").bind(now, next.id));
   await db.batch(stmts);
   return next && !stillActive ? next.id : null;
-}
-
-async function clearDone(db, id) {
-  await db.prepare("UPDATE goals SET done_at = NULL, check_interval_days = NULL, check_ease = NULL, check_due_at = NULL WHERE id = ?").bind(id).run();
 }
 
 // Replay each done goal's spot checks. A check below target sends the goal

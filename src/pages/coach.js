@@ -64,7 +64,7 @@ ${invites.length ? html`<section class="panel">
     ? rows.map((r) => {
         const p = who(r);
         return html`<div class="coach-row">${initialPic(p.name)}<div class="grow"><b><a href="/u/${p.handle}">${nameLine(p)}</a></b><span class="small muted">@${p.handle} · since ${fmtDate(r.started_at, tz)}</span></div>
-      <div class="row"><a class="btn sm" href="/coach/assign/${r.id}">Assign</a><form method="post" action="/coaching/${r.id}/end"><button class="btn sm danger">End coaching</button></form></div></div>`;
+      <div class="row"><a class="btn sm" href="/coach/plan/${r.id}">Plan</a><a class="btn sm" href="/coach/assign/${r.id}">Assign</a><form method="post" action="/coaching/${r.id}/end"><button class="btn sm danger">End coaching</button></form></div></div>`;
       })
     : html`<p class="small muted">Nobody yet. Send a student the link above.</p>`}
 </section>`;
@@ -194,7 +194,7 @@ export const JOIN_PATH = "/join/[0-9A-Za-z-]{8,9}";
 // It lands on the student's account tagged "From coach @name"; they can edit
 // or delete it like their own.
 
-async function studentLink(ctx) {
+export async function studentLink(ctx) {
   requireCoach(ctx);
   const row = await ctx.db.prepare(`SELECT cs.id, cs.student_id, cs.game_id, u.username, u.display_name,
       (SELECT a.handle FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = cs.game_id AND a.shown = 1) AS battletag
