@@ -600,6 +600,8 @@ table.games td.player { width: 1%; white-space: nowrap; }
 .who > span { display: flex; flex-direction: column; min-width: 0; }
 .who:hover b { color: var(--accent); }
 .next-up .gp-foot { justify-content: flex-start; }
+.next-up .gp-goals .goal-item + .goal-item { border-top: 0; }
+.gp-plan { margin: 0; padding: 8px 0 12px; }
 .fl-heroes { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .following + .new-players { margin-top: 16px; }
 .new-players > .small { display: inline-block; margin-top: 8px; }
@@ -888,8 +890,7 @@ a.ck-cell:hover { background: var(--hover); }
 .pq-gapline { margin: 0; }
 .pq-wait { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
 .pq-wait ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.pq-wait li { display: grid; grid-template-columns: minmax(140px, 200px) minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
-.pq-wait li:first-child { border-top: 0; }
+.pq-wait li { display: grid; grid-template-columns: minmax(140px, 200px) minmax(0, 1fr); align-items: center; gap: 12px; padding: 6px 0; font-size: 14px; color: var(--muted); }
 .pq-wt { color: var(--text); }
 a.pq-wt { text-decoration: none; }
 a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
