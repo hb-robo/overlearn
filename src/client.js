@@ -284,9 +284,10 @@ export function client() {
       note.textContent = "Game saved. It's in To review.";
       note.hidden = false;
       try {
-        const aside = document.querySelector(".next-up > aside");
-        const next = parse(await (await fetch("/")).text()).querySelector(".next-up > aside");
-        if (aside && next) aside.replaceChildren(...next.childNodes);
+        // Only the review list: the reminder panel beside it keeps running.
+        const list = document.querySelector(".next-up > aside .rq");
+        const next = parse(await (await fetch("/")).text()).querySelector(".next-up > aside .rq");
+        if (list && next) list.replaceWith(next);
       } catch { /* the list refreshes on the next visit */ }
     }
     async function open() {
