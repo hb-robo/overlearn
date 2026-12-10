@@ -576,7 +576,10 @@ html:not(.js) .jsonly { display: none !important; }
 .np-list li:first-child .np-card { border-top: 0; }
 .np-card:hover b { color: var(--accent); }
 .np-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.follow-bar { display: flex; gap: 12px; align-items: center; margin: 10px 0 0; flex-wrap: wrap; }
+.follow-bar { display: flex; gap: 12px; align-items: center; margin: 0; flex-wrap: wrap; }
+/* Under the banner the page's 24px gap stacks up: the hint, the follow line and the tabs sit close instead. */
+.ident + p.small, .ident ~ .follow-bar, p.small + .follow-bar { margin: -14px 0 0; }
+.follow-bar + .ptabs, .follow-bar + .notice { margin-top: -6px; }
 .fl-heroes { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .following + .new-players { margin-top: 16px; }
 .new-players > .small { display: inline-block; margin-top: 8px; }
