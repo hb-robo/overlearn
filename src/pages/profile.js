@@ -20,6 +20,10 @@ import { example } from "./example.js";
 import { profileNotice } from "./private-bits.js";
 import { coachProfile } from "../data/coaching.js";
 import { coachingTab, coachLine } from "./coach-bits.js";
+import { loadPlan } from "../data/plan.js";
+import { GOAL_WINDOW } from "../data/progress.js";
+import { meter, slotFace } from "./layout.js";
+import { goalFace } from "./goal-bits.js";
 
 export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const SECTIONS = { games, goals, cues, checkins };
@@ -110,11 +114,39 @@ export function retarget(markup, base) {
 // Practicing now, recent games, a way to the rest: one body for your own
 // profile and everyone else's. vctx runs the section renderers as the
 // player (nobody signed in for others, so no edit buttons).
+// Practicing now, kept short: for the three heroes they play most, the one
+// active goal with its last-games meter and how many cues are live. Cues and
+// the rest of the plan are on /plan (yours) and not shown to others.
+const PROFILE_HEROES = 3;
+async function practicingNow(vctx, mine) {
+  const ref = await ctx_ref(vctx);
+  const q = { db: vctx.db, userId: vctx.user.id, gameId: vctx.game.id, ref, tz: vctx.user.tz };
+  const base = await loadPlan(vctx.db, { ...q, scope: "" });
+  const heroes = base.tabs.slice(0, PROFILE_HEROES);
+  // Nobody's played a hero yet: the Any hero goal is what they're on.
+  const lines = heroes.length ? await Promise.all(heroes.map(async (id) => [id, await loadPlan(vctx.db, { ...q, scope: id })])) : base.active.length ? [["", base]] : [];
+  const rows = [];
+  for (const [id, p] of lines) {
+    const g = id ? p.counted : p.active[0].goal;
+    const item = g && p.active.find((it) => it.goal.id === g.id);
+    const rs = (item?.rows ?? []).slice(-GOAL_WINDOW);
+    const sum = rs.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
+    rows.push(html`<li><span class="pn-hero">${id ? slotFace(ref, id, "sm") : goalFace(ref, { scope_kind: "all" }, "sm")}${id ? ref.name(id) : "Any hero"}</span>
+  <span class="pn-goal">${g ? html`${mine ? html`<a href="/goals/${g.id}">${g.title}</a>` : g.title}` : html`<span class="faint">No active goal</span>`}</span>
+  <span class="pn-meter">${g ? meter(sum[0], sum[1], g.target_pct, { after: sum[1] ? html` <span class="faint">last ${rs.length}</span>` : "" }) : ""}</span>
+  ${mine ? html`<a class="pn-cues small" href="/plan?h=${id || "all"}">${plural(p.live.total, "live cue")}</a>` : ""}</li>`);
+  }
+  return rows.length ? html`<ul class="pnow">${rows}</ul>` : html`<div class="empty">Nothing active yet.</div>`;
+}
+const ctx_ref = (c) => c.ref();
+
+// Practicing now and a few recent games: one body for your own profile and
+// everyone else's. vctx runs the section renderers as the player (nobody
+// signed in for others, so no edit buttons).
 export async function overview(vctx, base, mine) {
-  const [g, c, recent] = await Promise.all([goals.practicing(vctx), cues.practicing(vctx), games.recent(vctx, 5)]);
+  const [now, recent] = await Promise.all([practicingNow(vctx, mine), games.recent(vctx, 3)]);
   const fix = (m) => (mine ? m : retarget(m, base));
-  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div>
-${g || c ? html`${g ? html`${c ? html`<h3 class="sub">Goals</h3>` : ""}${fix(g)}` : ""}${c ? html`<h3 class="sub">Cues</h3>${fix(c)}` : ""}` : html`<div class="empty">Nothing active yet.</div>`}</section>
+  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div>${now}</section>
 <section class="psec"><div class="panel-h"><h2>Recent games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(recent)}</section>`;
 }
 

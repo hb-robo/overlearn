@@ -553,6 +553,13 @@ html:not(.js) .jsonly { display: none !important; }
 .ptabs a:hover { color: var(--text); }
 .ptabs a.on { color: var(--text); border-bottom-color: var(--accent); }
 .ptabs .badge { margin-left: 8px; font: 600 12px var(--mono); color: var(--accent); }
+.pnow { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pnow li { display: grid; grid-template-columns: 150px 1fr 200px auto; gap: 8px 18px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.pnow li:last-child { border-bottom: 0; }
+.pn-hero { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.pn-goal a { color: var(--text); }
+.pn-meter { font-size: 13px; }
+@media (max-width: 700px) { .pnow li { grid-template-columns: 1fr auto; } .pn-goal { grid-column: 1 / -1; order: 3; } .pn-meter { grid-column: 1 / -1; order: 4; } }
 .psec { display: flex; flex-direction: column; gap: 14px; }
 .statline { font: 13px var(--sans); color: var(--faint); }
 .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
