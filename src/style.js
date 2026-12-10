@@ -887,9 +887,13 @@ a.ck-cell:hover { background: var(--hover); }
 /* pre-queue panel on /log: goals only, never cues (see pages/prequeue.js) */
 .pq-gapline { margin: 0; }
 .pq-wait { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
-.pq-wait ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 24px; }
-.pq-wait li { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
-.pq-wt { color: var(--muted); }
+.pq-wait ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pq-wait li { display: grid; grid-template-columns: minmax(140px, 200px) minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.pq-wait li:first-child { border-top: 0; }
+.pq-wt { color: var(--text); }
+a.pq-wt { text-decoration: none; }
+a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
+@media (max-width: 640px) { .pq-wait li { grid-template-columns: 1fr; gap: 4px; } }
 .pq-body { display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 720px) { .goal-panel { padding: 4px 14px; } }
 .lp { background: var(--panel); border-radius: 8px; }

@@ -97,7 +97,7 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
   ${head}
   <div class="pq-body" id="pq-body">
     <div class="gp-goals">${shown.map((g) => goalItem(ref, g, { note: note(g), href: demo ? null : `/goals/${g.id}` }))}</div>
-    ${waiting.length ? html`<div class="pq-wait"><span class="tiny faint">Waiting behind it. These count once it's done, so keep to one thing per game.</span><ul>${waiting.map((g) => html`<li>${goalScopeCell(ref, g)}<span class="pq-wt">${g.title}</span></li>`)}</ul></div>` : ""}
+    ${waiting.length ? html`<div class="pq-wait"><span class="tiny faint">Waiting behind it. These count once it's done, so keep to one thing per game.</span><ul>${waiting.map((g) => html`<li>${goalScopeCell(ref, g)}${demo ? html`<span class="pq-wt">${g.title}</span>` : html`<a class="pq-wt" href="/goals/${g.id}">${g.title}</a>`}</li>`)}</ul></div>` : ""}
     ${gaps.length ? html`<p class="small muted pq-gapline">No goal of ${gaps.length === 1 ? "its" : "their"} own yet: ${gaps.map((h, i) => html`${i ? (i === gaps.length - 1 ? " and " : ", ") : ""}<a href="/goals/new?scope=${h}">${ref.name(h)}</a>`)}.</p>` : ""}
   </div>
   ${extra}
