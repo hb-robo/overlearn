@@ -696,6 +696,28 @@ span.stack { display: inline-flex; align-items: center; gap: 4px; }
 .portrait.xs { width: 20px; height: 20px; border-radius: 3px; font-size: 10px; }
 .portrait.xxs { width: 18px; height: 18px; border-radius: 3px; font-size: 10px; }
 .portrait.role-sq::before { content: none; }
+/* Hero group icon: the roles its full members cover; hover or focus lists the members. */
+.portrait.grp-sq::before { content: none; }
+.portrait.grp-sq { display: inline-flex; align-items: center; justify-content: center; gap: .1em; font-size: 18px; }
+.portrait.grp-sq.sm { font-size: 13px; } .portrait.grp-sq.xs { font-size: 11px; } .portrait.grp-sq.xxs { font-size: 10px; }
+.goal-item > .portrait.grp-sq { font-size: 22px; } .pp-tabs .portrait.grp-sq { font-size: 15px; }
+.grp-sq .ri { width: .8em; height: .8em; }
+.grp-sq.n1 .ri { width: 1em; height: 1em; }
+.grp-sq.n3 { display: inline-grid; grid-template-columns: auto auto; place-content: center; gap: .1em; }
+.grp-sq.n3 .ri { width: .7em; height: .7em; }
+.grp-sq.n3 .ri:nth-child(3) { grid-column: 1 / -1; justify-self: center; }
+.portrait.has-tip { overflow: visible; cursor: help; }
+.has-tip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.grp-tip { display: none; position: absolute; z-index: 20; left: 0; top: 100%; margin-top: 6px; width: 340px; max-width: calc(100vw - 32px); padding: 12px 14px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.4); font: 400 13px/1.3 var(--sans); color: var(--text); text-align: left; cursor: default; white-space: normal; }
+.has-tip:hover > .grp-tip, .has-tip:focus > .grp-tip, .has-tip:focus-within > .grp-tip { display: block; }
+.grp-tip > b { display: block; margin-bottom: 4px; font: 600 14px var(--display); }
+.gt-l { display: block; margin: 8px 0 6px; font: 600 11px var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+.gt-l i { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.gt-g { display: flex; flex-wrap: wrap; gap: 6px; }
+.gt-m { display: flex; flex-direction: column; align-items: center; width: 64px; gap: 2px; text-align: center; font-size: 11px; line-height: 1.15; color: var(--muted); }
+.gt-m .portrait { width: 36px; height: 36px; }
+.gt-m.partial .portrait { opacity: .6; }
+.gt-m small { color: var(--faint); font-size: 10px; }
 .portrait.role-sq .ri { width: 70%; height: 70%; }
 .portrait.mode-sq::before { content: none; }
 .portrait.mode-sq .mi { width: 70%; height: 70%; margin: 0; color: var(--muted); }

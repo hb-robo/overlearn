@@ -58,7 +58,7 @@ function coachForm(ctx, ref, cp) {
   <label class="fields">Bio<textarea class="inp" name="bio" rows="4" maxlength="${BIO_MAX}" placeholder="What you play, how long you've coached, what you focus on.">${cp.bio ?? ""}</textarea>
     <span class="small faint">Up to ${BIO_MAX} characters.</span></label>
   <fieldset class="fields hero-pick"><legend>Roles</legend>
-    <div class="hp-list">${roleGroups.length > 1 ? chip("1", "All roles", "", all, "all_roles") : ""}${roleGroups.map((g) => chip(g.id, g.name, slotFace(ref, g.id, "xs"), picked.has(g.id) && !all))}</div>
+    <div class="hp-list">${roleGroups.length > 1 ? chip("1", "All roles", "", all, "all_roles") : ""}${roleGroups.map((g) => chip(g.id, g.name, slotFace(ref, g.id, "xs", { tip: false }), picked.has(g.id) && !all))}</div>
     <span class="small faint">"All roles" wins over single roles.</span>
   </fieldset>
   <fieldset class="fields hero-pick"><legend>Hero specializations <span class="small faint">optional, up to ${PICK_MAX}</span></legend>

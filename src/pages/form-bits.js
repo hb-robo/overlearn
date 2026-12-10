@@ -26,7 +26,7 @@ const ANY = {
   none: html`<span class="portrait empty" aria-hidden="true"></span>`,
   map: html`<span class="mapthumb lg empty" aria-hidden="true"></span>`,
 };
-const faceFor = (ref, id, any) => (any === "map" ? mapThumb(ref, id, "lg") : slotFace(ref, id)) || ANY[any];
+const faceFor = (ref, id, any) => (any === "map" ? mapThumb(ref, id, "lg") : slotFace(ref, id, "", { tip: false })) || ANY[any];
 
 // A labeled select with the picked thing's picture beside it. The picture
 // swaps in the browser from the faceTemplate below (client.js setupPickFaces).
@@ -40,7 +40,7 @@ export const facePick = (ref, { label = "", name, value, any = "none", select })
 export function faceTemplate(ref, { maps = false } = {}) {
   const ids = [...ref.heroes.map((h) => h.id), ...ref.groups.map((g) => g.id)];
   const face = (id, body) => (body ? html`<span data-id="${id}">${body}</span>` : "");
-  return html`<template data-faces>${Object.entries(ANY).map(([k, v]) => face(`any:${k}`, v))}${ids.map((id) => face(id, slotFace(ref, id)))}${maps
+  return html`<template data-faces>${Object.entries(ANY).map(([k, v]) => face(`any:${k}`, v))}${ids.map((id) => face(id, slotFace(ref, id, "", { tip: false })))}${maps
     ? ref.maps.map((m) => html`${face(m.id, mapThumb(ref, m.id, "lg"))}${face(`mode:${m.id}`, mapFace(ref, m.id))}`)
     : ""}</template>`;
 }
