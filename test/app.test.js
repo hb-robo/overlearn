@@ -2977,8 +2977,13 @@ test("A group goal's focus row names the heroes it was practiced on, on the prof
 test("no-email sign-up: handle + password, no mail, login, throttle, settings", async () => {
   const box = mailbox();
   const { req, db } = setup({ ...box, APP_ORIGIN: ORIGIN, PILOT_SIGNUPS: "1" });
-  assert.match((await req("/login")).text, /Sign up with just a handle/);
-  assert.equal((await req("/signup")).status, 200);
+  const lg = (await req("/login")).text;
+  assert.match(lg, /action="\/login\/handle"/);
+  assert.match(lg, /Email me a code/);
+  const su = (await req("/signup")).text;
+  assert.match(su, /action="\/signup"/);
+  assert.match(su, /Email me a code/);
+  assert.equal((await req("/login/handle")).status, 303);
   const form = { username: "Quiet_One", password: "correct horse battery", password2: "correct horse battery" };
   assert.equal((await req("/signup", { method: "POST", form: { ...form, password2: "nope nope nope" } })).status, 400);
   assert.equal((await req("/signup", { method: "POST", form: { ...form, password: "short", password2: "short" } })).status, 400);
