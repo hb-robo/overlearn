@@ -200,7 +200,7 @@ function homeArt(ref) {
 // card can't drift from the app.
 const SIX_MONTH_CUES = [
   { me: "cassidy", enemy: "genji", then_text: "flashbang him the moment he dashes in" },
-  { me: "cassidy", enemy: "winston", then_text: "flashbang him as he lands from the leap" },
+  { me: "cassidy", enemy: "winston", then_text: "don't take the Silver Bullet perk" },
 ];
 // 40 games of 14 attempts, from about 60% to about 93%.
 const SIX_MONTH_RATES = Array.from({ length: 40 }, (_, i) => Math.min(13, 8 + Math.round(i / 7) + (i % 3 === 0 ? 0 : 1)));
