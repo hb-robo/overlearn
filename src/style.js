@@ -407,6 +407,15 @@ h2.home-h { font-size: 24px; }
 .gi-t { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--text); text-decoration: none; }
 a.gi-t:hover { color: var(--accent); }
 .goal-item .meter { max-width: 260px; }
+.six-goal { padding-bottom: 4px; }
+.six-mo form { display: none; }
+.six-mo .pa-top { grid-template-columns: minmax(0, 1fr); }
+.six-mo .pa-body { grid-template-columns: minmax(0, 1fr); }
+.six-mo .pa-focus .pace-chart { max-width: 100%; }
+.six-sec { display: flex; flex-direction: column; gap: 8px; padding: 12px 0 14px; border-top: 1px solid var(--line); }
+.six-cues { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.six-cues li { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; line-height: 1.5; }
+.six-g { display: flex; align-items: center; gap: 8px; flex: none; }
 .gp-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 20px; padding: 12px 0; border-top: 1px solid var(--line); }
 .gp-foot p { margin: 0; }
 .hd .goal-item { padding: 0; border: 0; }

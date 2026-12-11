@@ -36,9 +36,9 @@ const GOAL = { id: "example", title: "Dodge roll towards cover, not to advance",
 const RATES = [5, 6, 5, 7, 6, 8, 7, 8, 9, 8, 9, 10, 9, 11, 10, 12, 11, 12, 13, 12];
 const DAY = 86400000;
 
-function focusGoal(ref, ana) {
+export function focusGoal(ref, ana, rates = RATES) {
   const now = Date.now();
-  const rows = RATES.map((c, i) => ({ goal_id: "example", hero_id: ana, correct: c, total: 14, played_at: new Date(now - (RATES.length - i) * 1.4 * DAY).toISOString() }));
+  const rows = rates.map((c, i) => ({ goal_id: "example", hero_id: ana, correct: c, total: 14, played_at: new Date(now - (rates.length - i) * 1.4 * DAY).toISOString() }));
   const goal = { ...GOAL, scope_ref: ana };
   const pace = goalPace(goal, rows, "UTC");
   return planActiveRow(ref, { goal, rows, pace }, { tz: "UTC", rule: { window: GOAL_WINDOW, days: GOAL_DAYS }, focus: true, link: false });
