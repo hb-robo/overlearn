@@ -27,7 +27,7 @@ import { calendarHeatmap } from "./calendar-bits.js";
 import { dayCounts } from "../data/calendar.js";
 import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/summary.js";
 import { listPatches } from "../data/patches.js";
-import { filterBar, lastGamesTable, summarySection } from "./summary-bits.js";
+import { lastGamesTable, summaryStrip } from "./summary-bits.js";
 
 export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const SECTIONS = { games, goals, cues, checkins };
@@ -152,10 +152,8 @@ export async function overview(vctx, base, mine) {
     lastGames(db, uid, game.id, f),
   ]);
   const fix = (m) => (mine ? m : retarget(m, base));
-  const sum = summarySection({ ranges, ref, last30, modes });
-  // The goal and the summary cards stack beside the calendar, so the
-  // calendar's height is used instead of leaving blank space under the goal.
-  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}${filterBar(base, f)}</div><div class="pn-row"><div class="pn-goal">${now}${sum.main}</div><div class="pn-side">${calendarHeatmap(counts, { tz: vctx.user.tz })}${sum.side}</div></div></section>
+  const strip = summaryStrip({ action: base, f, range: vctx.url.searchParams.get("range"), ranges, ref, last30, modes });
+  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div><div class="pn-row"><div class="pn-goal">${now}${strip}</div>${calendarHeatmap(counts, { tz: vctx.user.tz })}</div></section>
 <section class="psec"><div class="panel-h"><h2>Last 10 games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(lastGamesTable(ref, last, { mine, tz: vctx.user.tz }))}</section>`;
 }
 

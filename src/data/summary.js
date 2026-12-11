@@ -58,13 +58,13 @@ export async function rangeRows(db, userId, gameId, tz, filter, { now = nowIso()
     return { label, days: per.size, pct: Math.round((100 * per.size) / days), games: n, median: median([...per.values()]), perWeek: Math.round((10 * per.size) / (days / 7)) / 10 };
   };
   const back = (n) => localDay(new Date(Date.parse(now) - (n - 1) * 86400000).toISOString(), tz);
-  const rows = RANGES.map(([label, n]) => row(`Last ${label}`, back(n), n));
+  const rows = RANGES.map(([label, n]) => ({ key: String(n), ...row(`Last ${label}`, back(n), n) }));
   if (seasonStart) {
     const from = localDay(seasonStart, tz);
-    rows.push(row("This season", from, spanDays(from)));
+    rows.push({ key: "season", ...row("This season", from, spanDays(from)) });
   }
   const first = results.length ? localDay(results[0].played_at, tz) : today;
-  rows.push(row("Since start", first, spanDays(first)));
+  rows.push({ key: "all", ...row("Since start", first, spanDays(first)) });
   return rows;
 }
 
@@ -115,8 +115,8 @@ export async function modeRows(db, userId, gameId, { now = nowIso() } = {}) {
     )
     .bind(userId, gameId, since, now)
     .all();
-  const key = (r) => (r.mode === "stadium" ? "Stadium" : r.competitive === 0 ? "Quick Play" : r.competitive === 1 ? (r.fmt?.startsWith("6v6") ? "Competitive 6v6" : "Competitive 5v5") : "Other");
-  const counts = new Map(["Competitive 5v5", "Competitive 6v6", "Quick Play"].map((k) => [k, 0]));
+  const key = (r) => (r.mode === "stadium" ? "Stadium" : r.competitive === 0 ? "Quick Play" : r.competitive === 1 ? (r.fmt?.startsWith("6v6") ? "Comp 6v6" : "Comp 5v5") : "Other");
+  const counts = new Map(["Comp 5v5", "Comp 6v6", "Quick Play"].map((k) => [k, 0]));
   for (const r of results) counts.set(key(r), (counts.get(key(r)) ?? 0) + 1);
   return [...counts].filter(([k, n]) => n || !["Other", "Stadium"].includes(k)).map(([name, n]) => ({ name, n, pct: results.length ? Math.round((100 * n) / results.length) : 0 }));
 }

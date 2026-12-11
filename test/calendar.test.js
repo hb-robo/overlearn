@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dayCounts } from "../src/data/calendar.js";
-import { calendarHeatmap } from "../src/pages/calendar-bits.js";
+import { calendarBlock as calendarHeatmap } from "../src/pages/calendar-bits.js";
 import { d1, migratedDb } from "./helpers/d1.js";
 
 const NOW = Date.parse("2026-12-10T21:00:00Z");

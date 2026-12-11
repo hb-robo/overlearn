@@ -67,3 +67,29 @@ ${games.map((g) => {
 </tr>`)}</tbody>`;
   })}</table>`;
 }
+
+// EXPERIMENT: the whole summary as one card. A range picker replaces the
+// range table, heroes are a row of chips, the mix is a few inline counts.
+export function summaryStrip({ action, f, range, ranges, ref, last30, modes }) {
+  const cur = ranges.find((r) => r.key === range) ?? ranges.find((r) => r.key === "30");
+  const sel = ranges.map((r) => html`<option value="${r.key}"${r.key === cur.key ? " selected" : ""}>${r.label}</option>`);
+  const tile = (v, l, tip) => html`<div class="st" title="${tip}"><b>${v}</b><span>${l}</span></div>`;
+  const pill = (r) => html`<span class="pl" title="${r.n} ${r.n === 1 ? "game" : "games"}, ${r.pct}%">${r.icon ?? ""}${r.name} <b>${r.n}</b></span>`;
+  const roles = last30.roles.map((r) => ({ ...r, icon: html`<span class="role ${r.name.toLowerCase()}">${raw(ROLE_ICONS[r.name.toLowerCase()] ?? "")}</span>` }));
+  const sep = html`<span class="sep"></span>`;
+  return html`<div class="card sum-strip">
+  <form class="sum-filter strip-f" method="get" action="${action}">
+    <h3>Summary</h3>
+    <label>Queue <select name="queue">${opts(QUEUES, f.q)}</select></label>
+    <label>Format <select name="fmt">${opts(FORMATS, f.f)}</select></label>
+    <label>Range <select name="range">${sel}</select></label>
+    <button class="btn sm">Show</button>
+  </form>
+  <div class="st-row">${tile(`${cur.days}`, `days played · ${cur.pct}%`, "Days with at least one game")}${tile(cur.games, "games", "")}${tile(cur.median, "median per playday", "Median games on a day played")}${tile(cur.perWeek, "days per week", "Average days played per week")}</div>
+  <div class="mixsec">
+    <div class="mixc heroes"><span class="st-k">Heroes</span><div class="mixgrid">${last30.heroes.slice(0, 6).map((h) => html`<span class="mg" title="${ref.name(h.id)}: ${h.n} games, ${h.inRole}% of ${h.role}, ${h.all}% of all">${portrait(ref, h.id, "xs")}<em>${ref.name(h.id)}</em><b>${h.n}</b></span>`)}</div></div>
+    ${[["Role", roles], ["Group", last30.group], ["Mode", modes]].map(([k, rows]) => html`<div class="mixc"><span class="st-k">${k}</span><div class="mixgrid">${rows.map((r) => html`<span class="mg alt" title="${r.n} ${r.n === 1 ? "game" : "games"}, ${r.pct}%">${r.icon ?? ""}<em>${r.name}</em><b>${r.n}</b></span>`)}</div></div>`)}
+  </div>
+  <p class="card-sub">Heroes, roles, group and mode: last 30 days, ${last30.games} ${last30.games === 1 ? "game" : "games"}</p>
+</div>`;
+}
