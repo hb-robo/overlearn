@@ -19,21 +19,23 @@ const validTz = (tz) => {
 };
 
 function render(ctx, { v, errors = [], status = 200 }) {
+  // A handle-and-password sign-up already chose one; only the BattleTag is left.
+  const named = !!ctx.user.username;
   const body = html`<div class="signin">
   <div class="signin-text">
-    <h1>Name yourself</h1>
-    <p class="sub lg">Your handle is how a coach finds you and what shows under your BattleTag on your profile. Everything else can wait for Settings.</p>
+    <h1>${named ? "Welcome" : "Name yourself"}</h1>
+    <p class="sub lg">${named ? "Add your BattleTag if you want it on your profile. You can skip this and add it in Settings later." : "Your handle is how a coach finds you and what shows under your BattleTag on your profile. Everything else can wait for Settings."}</p>
     <div class="signin-aside"><p>Your profile is private. Nobody sees your games, goals or check-ins unless they're your coach.</p></div>
   </div>
   <div class="signin-form panel box">${errorBox(errors)}
 <form class="signin-fields" method="post" action="/welcome">
   <input type="hidden" name="next" value="${v.next}">
   <input type="hidden" name="tz" value="${v.tz}" data-tz>
-  <label class="lbl">Handle<span class="row"><span class="mono muted">@</span><input class="field mono" name="username" value="${v.username}" maxlength="20" autocomplete="username" spellcheck="false" required autofocus></span>
-    <span class="small faint">3 to 20 lowercase letters, numbers or _.</span></label>
+  ${named ? html`<input type="hidden" name="username" value="${v.username}">` : html`<label class="lbl">Handle<span class="row"><span class="mono muted">@</span><input class="field mono" name="username" value="${v.username}" maxlength="20" autocomplete="username" spellcheck="false" required autofocus></span>
+    <span class="small faint">3 to 20 lowercase letters, numbers or _.</span></label>`}
   <label class="lbl"><span>BattleTag <span class="faint" style="font-weight:400">optional, unverified</span></span><input class="field" name="handle" value="${v.handle}" placeholder="Name#1234" autocomplete="off" spellcheck="false">
     <span class="small faint">Fills your banner, icon and ranks if your career profile is public.</span></label>
-  <button class="btn big">Create account</button>
+  <button class="btn big">${named ? "Continue" : "Create account"}</button>
 </form></div>
 </div>`;
   return page(ctx, { title: "Welcome", body, status });

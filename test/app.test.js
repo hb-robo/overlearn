@@ -2998,7 +2998,9 @@ test("no-email sign-up: handle + password, no mail, login, throttle, settings", 
   assert.equal(box.sent.length, 0);
   assert.equal((await req("/signup", { method: "POST", form: { ...form, username: "QUIET_one" } })).status, 400, "handle taken");
   // Welcome is prefilled and finishes the account.
-  assert.match((await req("/welcome")).text, /value="quiet_one"/);
+  const wl = (await req("/welcome")).text;
+  assert.match(wl, /type="hidden" name="username" value="quiet_one"/);
+  assert.doesNotMatch(wl, /<label class="lbl">Handle/);
   assert.equal((await req("/welcome", { method: "POST", form: { username: "quiet_one", tz: "UTC" } })).status, 303);
   // Settings: no email shown, password form present, export hides the hash.
   const st = (await req("/settings")).text;
