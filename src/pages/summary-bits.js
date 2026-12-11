@@ -9,37 +9,9 @@ import { FORMATS, QUEUES } from "../data/summary.js";
 import { ROLE_ICONS } from "../icons.js";
 import { cueLine } from "./cue-bits.js";
 import { goalCount } from "./goal-bits.js";
-import { heroFace, mapImage, modeIcon, portrait } from "./layout.js";
+import { mapImage, modeIcon, portrait } from "./layout.js";
 
 const opts = (map, cur) => Object.entries(map).map(([k, v]) => html`<option value="${k}"${k === cur ? " selected" : ""}>${v}</option>`);
-const num = (n) => (n ? String(n) : "0");
-
-export const filterBar = (action, f) => html`<form class="sum-filter" method="get" action="${action}">
-  <label>Queue <select name="queue">${opts(QUEUES, f.queue ?? f.q)}</select></label>
-  <label>Format <select name="fmt">${opts(FORMATS, f.f)}</select></label>
-  <button class="btn sm">Show</button>
-</form>`;
-
-// The cards share the calendar's look (.cal): a title, a small sub line,
-// then compact rows.
-const card = (cls, title, sub, body) => html`<div class="card ${cls}"><h3>${title}</h3>${sub ? html`<p class="card-sub">${sub}</p>` : ""}${body}</div>`;
-
-const rangeCard = (rows) => card("c-range", "How often", "Median is games on a day played", html`<table class="sum-t">
-<thead><tr><th></th><th class="r">Days</th><th class="r">Games</th><th class="r" title="Median games on a day played">Med</th><th class="r" title="Average days played per week">/wk</th></tr></thead>
-<tbody>${rows.map((r) => html`<tr><th scope="row">${r.label}</th><td class="r">${num(r.days)}<span class="faint"> · ${r.pct}%</span></td><td class="r">${num(r.games)}</td><td class="r">${r.median}</td><td class="r">${r.perWeek}</td></tr>`)}</tbody></table>`);
-
-const heroCard = (ref, heroes, games) => card("c-heroes", "Heroes", `Last 30 days · ${games} ${games === 1 ? "game" : "games"}`, html`<table class="sum-t">
-<thead><tr><th></th><th class="r">Games</th><th class="r" title="Share of games in its role">Role</th><th class="r" title="Share of all games">All</th></tr></thead>
-<tbody>${heroes.length ? heroes.slice(0, 6).map((h) => html`<tr><th scope="row">${heroFace(ref, h.id, "xs")}</th><td class="r">${h.n}</td><td class="r">${h.inRole}%</td><td class="r">${h.all}%</td></tr>`) : html`<tr><td colspan="4" class="faint">No games in this filter.</td></tr>`}</tbody></table>`);
-
-const mixRows = (rows) => rows.map((r) => html`<div class="mix-r"><span>${r.icon ?? ""}${r.name}</span><span class="r">${num(r.n)}<span class="faint"> · ${r.n ? `${r.pct}%` : "–"}</span></span></div>`);
-const mixCard = ({ roles, group, modes }) => card("c-mix", "Mix", "Last 30 days · games and share", html`<div class="mix">${mixRows(roles)}<hr>${mixRows(group)}<hr>${mixRows(modes)}</div>`);
-
-// main: the two wide cards under the goal; side: the narrow one under the calendar.
-export function summarySection({ ranges, ref, last30, modes }) {
-  const roles = last30.roles.map((r) => ({ ...r, icon: html`<span class="role ${r.name.toLowerCase()}">${raw(ROLE_ICONS[r.name.toLowerCase()] ?? "")}</span>` }));
-  return { main: html`<div class="sum-cards">${rangeCard(ranges)}${heroCard(ref, last30.heroes, last30.games)}</div>`, side: mixCard({ roles, group: last30.group, modes }) };
-}
 
 // Role icon only (tooltip has the name): the last-10 table drops hero names.
 const heroMark = (ref, id) => {
@@ -74,9 +46,7 @@ export function summaryStrip({ action, f, range, ranges, ref, last30, modes }) {
   const cur = ranges.find((r) => r.key === range) ?? ranges.find((r) => r.key === "30");
   const sel = ranges.map((r) => html`<option value="${r.key}"${r.key === cur.key ? " selected" : ""}>${r.label}</option>`);
   const tile = (v, l, tip) => html`<div class="st" title="${tip}"><b>${v}</b><span>${l}</span></div>`;
-  const pill = (r) => html`<span class="pl" title="${r.n} ${r.n === 1 ? "game" : "games"}, ${r.pct}%">${r.icon ?? ""}${r.name} <b>${r.n}</b></span>`;
   const roles = last30.roles.map((r) => ({ ...r, icon: html`<span class="role ${r.name.toLowerCase()}">${raw(ROLE_ICONS[r.name.toLowerCase()] ?? "")}</span>` }));
-  const sep = html`<span class="sep"></span>`;
   return html`<div class="card sum-strip">
   <form class="sum-filter strip-f" method="get" action="${action}">
     <h3>Summary</h3>
