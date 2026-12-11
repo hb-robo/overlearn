@@ -69,7 +69,7 @@ export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
   const rows = RANK_QUEUES.map(([label, qs]) => [label, qs.filter((q) => ranks[q])]).filter(([, qs]) => qs.length);
   const handle = who.username ?? fallbackUsername(who);
   return html`<section class="ident" aria-label="Player">
-  <div class="namecard">${p?.namecard ? html`<img src="${media("namecard")}" alt="" loading="lazy">` : ""}</div>
+  <div class="namecard${p?.namecard ? "" : " none"}">${p?.namecard ? html`<img src="${media("namecard")}" alt="" loading="lazy">` : ""}</div>
   <div class="ident-row">
     <div class="ident-me">
       <div class="pic">${p?.avatar ? html`<img src="${media("avatar")}" alt="">` : html`<span>${(account?.name ?? who.display_name ?? "?").slice(0, 1).toUpperCase()}</span>`}</div>
@@ -152,8 +152,10 @@ export async function overview(vctx, base, mine) {
     lastGames(db, uid, game.id, f),
   ]);
   const fix = (m) => (mine ? m : retarget(m, base));
-  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div><div class="pn-row"><div class="pn-goal">${now}</div>${calendarHeatmap(counts, { tz: vctx.user.tz })}</div></section>
-<section class="psec"><div class="panel-h"><h2>Summary</h2>${filterBar(base, f)}</div>${summarySection({ ranges, ref, last30, modes })}</section>
+  const sum = summarySection({ ranges, ref, last30, modes });
+  // The goal and the summary cards stack beside the calendar, so the
+  // calendar's height is used instead of leaving blank space under the goal.
+  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}${filterBar(base, f)}</div><div class="pn-row"><div class="pn-goal">${now}${sum.main}</div><div class="pn-side">${calendarHeatmap(counts, { tz: vctx.user.tz })}${sum.side}</div></div></section>
 <section class="psec"><div class="panel-h"><h2>Last 10 games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(lastGamesTable(ref, last, { mine, tz: vctx.user.tz }))}</section>`;
 }
 
@@ -216,8 +218,10 @@ export async function ownProfile(ctx, tab = "home") {
     : html`<p class="small"><a href="${base}">← Profile</a></p><section class="psec">${tab === "coaching"
       ? html`<span class="statline">Students see this when they open your invite link · <a href="/settings#coach-profile">Edit</a></span>${coachingTab(ctx, ref, cp)}`
       : html`<span class="statline">${plural((await profileCheckinCount(ctx)), "check-in")} · only you see these</span>${sec.body}`}</section>`;
-  const body = html`${banner(ctx, account, ctx.user, badges, cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : "")}
-${links}
+  // The links sit in the banner's foot, not on a row of their own.
+  const foot = html`${cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : ""}${tab === "home" ? links : ""}`;
+  const body = html`${banner(ctx, account, ctx.user, badges, foot)}
+${tab === "home" ? "" : links}
 ${profileNotice(ctx, account)}
 ${main}`;
   const name = account?.name ?? ctx.user.display_name;

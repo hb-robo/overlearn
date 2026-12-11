@@ -24,7 +24,7 @@ export const filterBar = (action, f) => html`<form class="sum-filter" method="ge
 // then compact rows.
 const card = (cls, title, sub, body) => html`<div class="card ${cls}"><h3>${title}</h3>${sub ? html`<p class="card-sub">${sub}</p>` : ""}${body}</div>`;
 
-const rangeCard = (rows) => card("c-range", "How often", "Days played, games, median games on a day played, days per week", html`<table class="sum-t">
+const rangeCard = (rows) => card("c-range", "How often", "Median is games on a day played", html`<table class="sum-t">
 <thead><tr><th></th><th class="r">Days</th><th class="r">Games</th><th class="r" title="Median games on a day played">Med</th><th class="r" title="Average days played per week">/wk</th></tr></thead>
 <tbody>${rows.map((r) => html`<tr><th scope="row">${r.label}</th><td class="r">${num(r.days)}<span class="faint"> · ${r.pct}%</span></td><td class="r">${num(r.games)}</td><td class="r">${r.median}</td><td class="r">${r.perWeek}</td></tr>`)}</tbody></table>`);
 
@@ -35,9 +35,10 @@ const heroCard = (ref, heroes, games) => card("c-heroes", "Heroes", `Last 30 day
 const mixRows = (rows) => rows.map((r) => html`<div class="mix-r"><span>${r.icon ?? ""}${r.name}</span><span class="r">${num(r.n)}<span class="faint"> · ${r.n ? `${r.pct}%` : "–"}</span></span></div>`);
 const mixCard = ({ roles, group, modes }) => card("c-mix", "Mix", "Last 30 days · games and share", html`<div class="mix">${mixRows(roles)}<hr>${mixRows(group)}<hr>${mixRows(modes)}</div>`);
 
+// main: the two wide cards under the goal; side: the narrow one under the calendar.
 export function summarySection({ ranges, ref, last30, modes }) {
   const roles = last30.roles.map((r) => ({ ...r, icon: html`<span class="role ${r.name.toLowerCase()}">${raw(ROLE_ICONS[r.name.toLowerCase()] ?? "")}</span>` }));
-  return html`<div class="sum-cards">${rangeCard(ranges)}${heroCard(ref, last30.heroes, last30.games)}${mixCard({ roles, group: last30.group, modes })}</div>`;
+  return { main: html`<div class="sum-cards">${rangeCard(ranges)}${heroCard(ref, last30.heroes, last30.games)}</div>`, side: mixCard({ roles, group: last30.group, modes }) };
 }
 
 // Role icon only (tooltip has the name): the last-10 table drops hero names.

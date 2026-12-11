@@ -573,7 +573,9 @@ html:not(.js) .jsonly { display: none !important; }
 .ptabs .badge { margin-left: 8px; font: 600 12px var(--mono); color: var(--accent); }
 .psec { display: flex; flex-direction: column; gap: 14px; }
 .pn-row { display: flex; gap: 16px; align-items: stretch; }
-.pn-goal { flex: 1; min-width: 0; }
+.pn-goal { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.namecard.none { height: 64px; }
+.ident .own-links { margin: 0; padding: 0 20px 14px; }
 .cal { flex: none; width: 292px; box-sizing: border-box; padding: 16px 18px; background: var(--panel); border-radius: 8px; }
 .cal h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .cal-sub { margin: 2px 0 10px; font-size: 12px; color: var(--faint); }
@@ -590,12 +592,15 @@ html:not(.js) .jsonly { display: none !important; }
 .cal-bar b { display: block; height: 100%; border-radius: 2px; background: #e6e9ee; }
 .cal-c.l3 .cal-bar b, .cal-c.l4 .cal-bar b { background: #1a1206; }
 .cal-key { margin: 8px 0 0; font-size: 11px; color: var(--faint); }
-@media (max-width: 760px) { .pn-row { flex-direction: column; } .cal { width: 100%; } }
+@media (max-width: 760px) { .pn-row { flex-direction: column; } .cal, .pn-side { width: 100%; } }
 .statline { font: 13px var(--sans); color: var(--faint); }
 /* Profile summary: filter, range/breakdown tables, last 10 games. */
 .sum-filter { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; margin-left: auto; font-size: 13px; color: var(--muted); }
 .sum-filter select { height: 30px; padding: 0 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; color: var(--text); font: 13px var(--sans); }
-.sum-cards { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.sum-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.pn-goal > .sum-cards { flex: 1; }
+.pn-side { flex: none; width: 292px; display: flex; flex-direction: column; gap: 16px; }
+.pn-side .cal { width: auto; }
 .card { box-sizing: border-box; padding: 14px 16px; background: var(--panel); border-radius: 8px; min-width: 0; }
 .card h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .card-sub { margin: 2px 0 8px; font-size: 12px; color: var(--faint); }
