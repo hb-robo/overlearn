@@ -151,7 +151,7 @@ const FORWARD = { goals: "/plan", cues: "/plan", progress: "/games" };
 function show(tab) {
   return async (ctx) => {
     // Signed out: a made-up example, never the owner's data.
-    if (!ctx.signedIn) return tab === "checkins" || tab === "progress" ? redirect(PATHS.games) : example(ctx, tab);
+    if (!ctx.signedIn) return tab === "games" ? example(ctx) : redirect(PATHS.games);
     const q = ctx.url.searchParams;
     const to = FORWARD[tab] ?? (tab === "games" && (q.has("f") || q.has("before") || q.has("reviewed")) ? "/games" : null);
     if (to) return redirect(to + ctx.url.search, { "cache-control": "no-store" });

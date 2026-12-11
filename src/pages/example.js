@@ -2,13 +2,14 @@
 // page shows what Overlearn keeps without exposing anyone's real data.
 // Rows aren't links: there's nothing behind them.
 import { html } from "../lib/html.js";
-import { cuesTable } from "./cues.js";
-import { ifParts } from "./cue-bits.js";
 import { gamesTable } from "./games.js";
 import { heroFace, mapImage, modeIcon, page, statusTag } from "./layout.js";
 import { stackName } from "./log.js";
-import { banner, tabNav } from "./profile.js";
-import { goalsTable } from "./goal-bits.js";
+import { banner } from "./profile.js";
+import { planActiveRow } from "./goal-bits.js";
+import { calendarHeatmap } from "./calendar-bits.js";
+import { CAL_DAYS } from "../data/calendar.js";
+import { GOAL_DAYS, GOAL_WINDOW, goalPace } from "../data/progress.js";
 
 const WHO = { display_name: "Kestrel", username: "kestrel", twitch: null, banner_goal: "Reach Master on support" };
 const ACCOUNT = {
@@ -29,20 +30,31 @@ const GAMES = [
 ];
 const GRADES = { M: "missed", L: "late", A: "applied", U: "automatic", "-": "not_seen" };
 const CUE_TEXT = ["As Ana, vs. Winston", "On Lijiang Tower (Night Market)", "As Ana, vs. Sojourn", "As Support, vs. Tracer", "As Ana, with Reinhardt", "As Kiriko, vs. Genji", "As Ana, vs. Doomfist"];
-// [title, scope, status, games, correct, total, target]
-const GOALS = [
-  ["Sleep the dive target's first cooldown, not the tank", "Ana", "active", 31, 112, 151, 80],
-  ["Path to high ground before each fight", "Support", "active", 18, 61, 94, 75],
-  ["Swap song before the engage, not during", "Lucio", "queued", 4, 9, 14, 80],
-];
-// [me, map (part), ally, enemy] by name; built into real cue rows so the
-// table renders them with the same If pictures as a signed-in profile.
-const CUES = [
-  { scope: ["Ana", null, null, "Winston"], then_text: "hold sleep until he commits bubble when he jumps the backline", missed: 3, late: 2, applied: 2, automatic: 2, state: "learning", automatic_streak: 1 },
-  { scope: [null, ["Lijiang Tower", "Night Market"], null, null], then_text: "push past the stall to the left high ground after first pick", missed: 1, late: 1, applied: 2, automatic: 0, state: "learning", automatic_streak: 0 },
-  { scope: ["Ana", null, "Reinhardt", null], then_text: "sleep what charges at him before he shatters", missed: 1, late: 2, applied: 3, automatic: 1, state: "learning", automatic_streak: 2 },
-  { scope: ["Ana", null, null, "Sojourn"], then_text: "break line of sight before peeking while her rail is charged", missed: 2, late: 1, applied: 5, automatic: 6, state: "learned", automatic_streak: 3 },
-];
+// The focus goal, drawn by the same planActiveRow as a real profile.
+// Rows are one made-up game each, rate climbing from ~62% to ~82%.
+const GOAL = { id: "example", title: "Sleep the dive target's first cooldown, not the tank", scope_kind: "hero", status: "active", target_pct: 80 };
+const RATES = [5, 6, 5, 7, 6, 8, 7, 8, 9, 8, 9, 10, 9, 11, 10, 12, 11, 12, 13, 12];
+const DAY = 86400000;
+
+function focusGoal(ref, ana) {
+  const now = Date.now();
+  const rows = RATES.map((c, i) => ({ goal_id: "example", hero_id: ana, correct: c, total: 14, played_at: new Date(now - (RATES.length - i) * 1.4 * DAY).toISOString() }));
+  const goal = { ...GOAL, scope_ref: ana };
+  const pace = goalPace(goal, rows, "UTC");
+  return planActiveRow(ref, { goal, rows, pace }, { tz: "UTC", rule: { window: GOAL_WINDOW, days: GOAL_DAYS }, focus: true, link: false });
+}
+
+// Games per local day over the calendar's window: [logged, reviewed].
+function calendar() {
+  const now = Date.now();
+  const counts = new Map();
+  const pattern = [[0, 0], [2, 2], [1, 1], [0, 0], [3, 2], [2, 2], [0, 0], [1, 0], [2, 1]];
+  for (let i = 0; i < CAL_DAYS; i++) {
+    const [n, rev] = pattern[(i * 5) % pattern.length];
+    if (n) counts.set(new Date(now - i * DAY).toISOString().slice(0, 10), { n, rev });
+  }
+  return calendarHeatmap(counts, { tz: "UTC", nowMs: now });
+}
 
 const face = (ref, name) => {
   const h = ref.heroes.find((x) => x.name === name);
@@ -50,7 +62,7 @@ const face = (ref, name) => {
 };
 
 function games(ref) {
-  return gamesTable(GAMES.map(([day, time, map, mode, heroes, status, [queue, format, stack], grades, lessons]) => ({
+  return gamesTable(GAMES.slice(0, 5).map(([day, time, map, mode, heroes, status, [queue, format, stack], grades, lessons]) => ({
     queue, format, stack: { n: stack, label: stackName(stack) },
     modeIcon: modeIcon(ref, ref.modes.find((x) => x.name === mode)?.id),
     played: { day, time },
@@ -64,38 +76,15 @@ function games(ref) {
   })));
 }
 
-function goals(ref) {
-  const scope = (name) => {
-    const h = ref.heroes.find((x) => x.name === name);
-    if (h) return { scope_kind: "hero", scope_ref: h.id };
-    const g = ref.groups.find((x) => x.name === name);
-    return g ? { scope_kind: "group", scope_ref: g.id } : { scope_kind: "all", scope_ref: null };
-  };
-  const rows = GOALS.map(([title, name, status, games, correct, total, target_pct]) => ({ title, status, games, correct, total, target_pct, ...scope(name) }));
-  return html`<p class="sub">Process goals, counted correct out of total each game.</p>${goalsTable(ref, rows, { link: false })}`;
-}
-
-function cues(ref) {
-  const hero = (n) => n && ref.heroes.find((x) => x.name === n)?.id;
-  const rows = CUES.map(({ scope: [me, map, ally, enemy], ...c }) => {
-    const m = map && ref.maps.find((x) => x.name === map[0]);
-    const cue = { ...c, me_ref: hero(me), ally_ref: hero(ally), enemy_ref: hero(enemy), map_id: m?.id, part_id: m && ref.parts.find((p) => p.map_id === m.id && p.label === map[1])?.id };
-    return { ...cue, if: ifParts(ref, cue) };
-  });
-  return html`<p class="sub">If-then checks that come up by hero, map and matchup.</p>${cuesTable(rows)}`;
-}
-
-export async function example(ctx, tab) {
+// Same layout as a real profile (profile.js overview): banner, Practicing
+// now beside the 30-day calendar, then the five latest games.
+export async function example(ctx) {
   const ref = await ctx.ref();
-  const tabs = [
-    ["games", "Games", 0, "", "86 games · newest first"],
-    ["goals", "Goals", 0, "", "2 active · 1 queued"],
-    ["cues", "Cues", 0, "", "4 cues · 3 learning · 1 learned"],
-  ];
+  const ana = ref.heroes.find((x) => x.name === "Ana")?.id;
   const body = html`<div class="notice" role="note"><b>Example profile.</b> A made-up player, to show what Overlearn keeps.
   <a href="/login?next=${encodeURIComponent(ctx.url.pathname)}">Log in</a> to see yours, or read <a href="/methods">the method</a>.</div>
 ${banner(ctx, ACCOUNT, WHO, ["pilot"])}
-${tabNav(tabs, tab)}
-<section class="psec"><span class="statline">${tabs.find((t) => t[0] === tab)[4]}</span>${{ games, goals, cues }[tab](ref)}</section>`;
-  return page(ctx, { title: "Example profile", body, share: { description: "What an Overlearn profile keeps, shown with a made-up player: logged games, the goals they practice, and the if-then cues saved from reviews." } });
+<section class="psec"><div class="panel-h"><h2>Practicing now</h2></div><div class="pn-row"><div class="pn-goal">${focusGoal(ref, ana)}</div>${calendar()}</div></section>
+<section class="psec"><div class="panel-h"><h2>Recent games</h2></div>${games(ref)}</section>`;
+  return page(ctx, { title: "Example profile", body, share: { description: "What an Overlearn profile keeps, shown with a made-up player: the goal they're practicing now, a calendar of logged and reviewed games, and recent games with the if-then cues graded in review." } });
 }
