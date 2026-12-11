@@ -7,6 +7,8 @@ import { nextUp } from "./next-up.js";
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { goalItem, goalKey, goalPanel } from "./goal-bits.js";
+import { cueLine, gradeTag, streakDots } from "./cue-bits.js";
+import { focusGoal } from "./example.js";
 import { mapThumb, meter, modeIcon, page, portrait, tok } from "./layout.js";
 
 // key -> citation. url is a DOI or a stable record (PubMed, publisher,
@@ -193,12 +195,27 @@ function homeArt(ref) {
   return { ref, id, face, map, mode };
 }
 
-// The goals in the home page's "Before you queue" example. Rendered by the
-// same goalPanel as /log, so the example can't drift from the real panel.
-const demoGoals = (art) => [
-  { title: "Get to cover before every reload", scope_kind: "all", scope_ref: null, games: 5, correct: 14, total: 20, target_pct: 80 },
-  { title: "Sleep only a dive or an ultimate", scope_kind: "hero", scope_ref: art.id(art.ref.heroes, "ana"), games: 3, correct: 9, total: 15, target_pct: 70 },
+// The hero card for signed-out visitors: the same player a while later.
+// Goals come from the shared focus-goal renderer, cues from cueLine, so the
+// card can't drift from the app.
+const SIX_MONTH_CUES = [
+  { me: "cassidy", enemy: "genji", then_text: "flashbang him the moment he dashes in" },
+  { me: "cassidy", enemy: "winston", then_text: "don't take the Silver Bullet perk" },
 ];
+// 40 games of 14 attempts, from about 60% to about 93%.
+const SIX_MONTH_RATES = Array.from({ length: 40 }, (_, i) => Math.min(13, 8 + Math.round(i / 7) + (i % 3 === 0 ? 0 : 1)));
+function sixMonths(art) {
+  const ref = art.ref;
+  const cass = art.id(ref.heroes, "cassidy");
+  const cues = SIX_MONTH_CUES.map((c) => ({ me_ref: cass, enemy_ref: art.id(ref.heroes, c.enemy), then_text: c.then_text }));
+  return html`<div class="goal-panel six-mo">
+  <div class="gp-h"><h2>Six months in</h2></div>
+  <div class="six-goal">${focusGoal(ref, cass, SIX_MONTH_RATES)}</div>
+  <div class="six-sec"><span class="small muted">Now automatic</span>
+    <ul class="six-cues">${cues.map((c) => html`<li><span>${cueLine(ref, c)}</span><span class="six-g">${streakDots(3)}${gradeTag("automatic")}</span></li>`)}</ul>
+  </div>
+</div>`;
+}
 
 // A small example under each step, built from the app's own pieces.
 function stepDemos(art) {
@@ -234,7 +251,7 @@ export async function home(ctx) {
       <a class="btn" href="#how">See how it works</a>
     </div>
   </div>
-  <aside class="hero-card" aria-label="Example: the goals you take into a match">${art.ref && goalPanel(art.ref, { goals: demoGoals(art) }, { demo: true })}</aside>
+  <aside class="hero-card" aria-label="Example: a player six months in">${art.ref && sixMonths(art)}</aside>
 </section>`}
 
 <section class="home-sec" id="how">

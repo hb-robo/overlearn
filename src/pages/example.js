@@ -32,13 +32,13 @@ const GRADES = { M: "missed", L: "late", A: "applied", U: "automatic", "-": "not
 const CUE_TEXT = ["As Ana, vs. Winston", "On Lijiang Tower (Night Market)", "As Ana, vs. Sojourn", "As Support, vs. Tracer", "As Ana, with Reinhardt", "As Kiriko, vs. Genji", "As Ana, vs. Doomfist"];
 // The focus goal, drawn by the same planActiveRow as a real profile.
 // Rows are one made-up game each, rate climbing from ~62% to ~82%.
-const GOAL = { id: "example", title: "Sleep the dive target's first cooldown, not the tank", scope_kind: "hero", status: "active", target_pct: 80 };
+const GOAL = { id: "example", title: "Dodge roll towards cover, not to advance", scope_kind: "hero", status: "active", target_pct: 80 };
 const RATES = [5, 6, 5, 7, 6, 8, 7, 8, 9, 8, 9, 10, 9, 11, 10, 12, 11, 12, 13, 12];
 const DAY = 86400000;
 
-function focusGoal(ref, ana) {
+export function focusGoal(ref, ana, rates = RATES) {
   const now = Date.now();
-  const rows = RATES.map((c, i) => ({ goal_id: "example", hero_id: ana, correct: c, total: 14, played_at: new Date(now - (RATES.length - i) * 1.4 * DAY).toISOString() }));
+  const rows = rates.map((c, i) => ({ goal_id: "example", hero_id: ana, correct: c, total: 14, played_at: new Date(now - (rates.length - i) * 1.4 * DAY).toISOString() }));
   const goal = { ...GOAL, scope_ref: ana };
   const pace = goalPace(goal, rows, "UTC");
   return planActiveRow(ref, { goal, rows, pace }, { tz: "UTC", rule: { window: GOAL_WINDOW, days: GOAL_DAYS }, focus: true, link: false });
@@ -80,7 +80,7 @@ function games(ref) {
 // now beside the 30-day calendar, then the five latest games.
 export async function example(ctx) {
   const ref = await ctx.ref();
-  const ana = ref.heroes.find((x) => x.name === "Ana")?.id;
+  const ana = ref.heroes.find((x) => x.name === "Cassidy")?.id;
   const body = html`<div class="notice" role="note"><b>Example profile.</b> A made-up player, to show what Overlearn keeps.
   <a href="/login?next=${encodeURIComponent(ctx.url.pathname)}">Log in</a> to see yours, or read <a href="/methods">the method</a>.</div>
 ${banner(ctx, ACCOUNT, WHO, ["pilot"])}

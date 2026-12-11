@@ -144,7 +144,7 @@ test("signed out: /profile is a made-up example; the owner's data needs a login"
     assert.match(r.text, /<h1>Kestrel<span class="tagno">#2187/);
     assert.doesNotMatch(r.text, /Owner secret goal|Owner banner|@owner|Quick log|\/settings|Check-ins|href="\/(games|goals|cues)\//);
   }
-  assert.match((await req("/profile")).text, /Sleep the dive target/);
+  assert.match((await req("/profile")).text, /Dodge roll towards cover, not to advance/);
   assert.equal((await req("/profile/goals")).location, "/profile", "the example is one page now");
   assert.equal((await req("/profile/checkins")).location, "/login?next=%2Fprofile%2Fcheckins");
   assert.equal((await req("/games")).location, "/profile");
@@ -1684,26 +1684,16 @@ test("hero group faces: roles icon + member tooltip, drawn only in layout.js", a
   assert.doesNotMatch(t, /<b>Any hero<\/b>/, "Any hero has no tooltip");
 });
 
-test("the signed-out home's goal example is the Next up panel, item for item", async () => {
+test("the signed-out home's six-months card uses the app's own goal and cue renderers", async () => {
+  const { text } = await setup().req("/");
+  const card = text.slice(text.indexOf('class="goal-panel six-mo"'));
+  assert.ok(card.includes('<div class="pa-focus"'), "the goal is the shared focus-goal row, with its plot");
+  assert.match(card, /Dodge roll towards cover, not to advance/);
+  assert.match(card, /Six months in/);
+  assert.match(card, /class="if-icons|class="tok/, "cues read with pictures in their If");
+  assert.match(card, /class="tag good">Automatic/);
   const { req } = await signedIn();
   await req("/goals/new", { method: "POST", form: { title: "Get to cover before every reload", scope: "", target_pct: "80", status: "active" } });
-  const item = (text) => {
-    const at = text.indexOf('<div class="pa-focus"');
-    assert.ok(at >= 0, "the focus goal row is shown");
-    return text.slice(at, text.indexOf("</p>", at)); // no counts yet: the row ends at its one line
-  };
-  // Tags and classes in order, minus the meter and the note (both depend
-  // on counts) and the attributes that only make sense live (links, the
-  // picker's data-for).
-  const skeleton = (h) => [...h.matchAll(/<(\w+)(?: class="([^"]*)")?/g)].map((m) => `${m[1] === "a" ? "span" : m[1]}.${m[2] ?? ""}`).join(" ");
-  const live = await req("/");
-  const home = await setup().req("/");
-  const panel = (t) => t.slice(t.indexOf('<section class="goal-panel"'));
-  assert.equal(skeleton(item(panel(home.text))), skeleton(item(panel(live.text))));
-  assert.match(item(panel(live.text)), /class="pg-none/, "no counts yet: one quiet line, no empty bars or plot");
-  for (const part of ['class="gp-h"', 'class="gp-goals"', 'class="gp-foot"', "Before you queue", "Any hero"]) {
-    assert.ok(home.text.includes(part) && live.text.includes(part), `${part} on both`);
-  }
   const table = (await req("/goals")).text;
   assert.match(table, /class="goals-table pace-table overview"/);
   assert.match(table, /portrait any-sq sm[^]*?Any hero/, "the table names and pictures the scope the same way");
