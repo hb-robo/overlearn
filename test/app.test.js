@@ -209,7 +209,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.match(r.text, /Review →/);
   assert.match(r.text, /Carried over/, "the after-game check-in carries into the next game");
 
-  r = await req("/profile");
+  r = await req("/games");
   assert.match(r.text, /Busan/);
   assert.match(r.text, /to review/);
   assert.doesNotMatch(r.text, /\b(win|loss)\b/i);
@@ -848,7 +848,7 @@ test("games and cues tables: heroes one per line, no Review link; If and Then co
   body.append("hero", "kiri");
   let r = await req("/log", { method: "POST", form: body });
   const gameId = r.location.split("saved=")[1];
-  r = await req("/profile");
+  r = await req("/games");
   assert.match(r.text, /<td class="when"><a class="stretch" href="\/games\/[0-9A-Z]{26}">3 Dec<\/a><span>Thu 21:15<\/span><\/td>/);
   assert.match(r.text, /<div class="hero-lines"><div>.*?Wuyang.*?<\/div><div>.*?Kiriko/s);
   assert.doesNotMatch(r.text, /Review →|class="arrow"/);
@@ -1208,7 +1208,7 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   const map = s.db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
   s.db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
   s.db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('MH1', '01JIMPORTED000000000000000', (SELECT id FROM heroes WHERE slug = 'ana'))").run();
-  r = await s.req("/profile");
+  r = await s.req("/games");
   assert.match(r.text, /<div class="banner"><img src="\/media\/maps\/busan"[^>]*><div><b>Busan<\/b><span><span class="mi" style="--mi: url\('\/media\/modes\/control'\)" aria-hidden="true"><\/span>Control<\/span>/);
   assert.match(r.text, /<span class="portrait" data-i="A" aria-hidden="true"><img src="\/media\/heroes\/ana"/);
   r = await s.req("/games/01JIMPORTED000000000000000");
@@ -1249,7 +1249,7 @@ test("group size: logged, carried to the next log, shown with queue and format",
   assert.equal(r.status, 303, r.text);
   assert.equal(db.prepare("SELECT stack_size FROM matches").get().stack_size, 3);
   assert.match((await req("/log")).text, /name="stack_size" value="3" checked>Trio/, "the last game's group carries over");
-  r = await req("/profile");
+  r = await req("/games");
   assert.match(r.text, /<td class="queue"><b class="q-competitive">Competitive<\/b><span>5v5 role queue<span class="stack"><svg class="si"[\s\S]*?<\/svg>Trio<\/span><\/span><\/td>/);
   r = await req("/log", { method: "POST", form: logForm({ stack_size: "9", played_at: "2026-12-03T22:15" }) });
   assert.equal(db.prepare("SELECT stack_size FROM matches ORDER BY played_at DESC").get().stack_size, null, "out of range is dropped");

@@ -25,6 +25,9 @@ import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/progress.js";
 import { planActiveRow } from "./goal-bits.js";
 import { calendarHeatmap } from "./calendar-bits.js";
 import { dayCounts } from "../data/calendar.js";
+import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/summary.js";
+import { listPatches } from "../data/patches.js";
+import { lastGamesTable, summaryStrip } from "./summary-bits.js";
 
 export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const SECTIONS = { games, goals, cues, checkins };
@@ -66,7 +69,7 @@ export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
   const rows = RANK_QUEUES.map(([label, qs]) => [label, qs.filter((q) => ranks[q])]).filter(([, qs]) => qs.length);
   const handle = who.username ?? fallbackUsername(who);
   return html`<section class="ident" aria-label="Player">
-  <div class="namecard">${p?.namecard ? html`<img src="${media("namecard")}" alt="" loading="lazy">` : ""}</div>
+  <div class="namecard${p?.namecard ? "" : " none"}">${p?.namecard ? html`<img src="${media("namecard")}" alt="" loading="lazy">` : ""}</div>
   <div class="ident-row">
     <div class="ident-me">
       <div class="pic">${p?.avatar ? html`<img src="${media("avatar")}" alt="">` : html`<span>${(account?.name ?? who.display_name ?? "?").slice(0, 1).toUpperCase()}</span>`}</div>
@@ -77,13 +80,13 @@ export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
       </div>
     </div>
     <div class="aimcol">
+      ${ctx.signedIn && !account ? html`<p class="aim-note">Add your BattleTag in <a href="/settings">settings</a> to show your icon, namecard and ranks here.</p>` : ""}
       ${rows.length ? html`<div class="ranks" title="${p.season ? `Season ${p.season}, ` : ""}from the public career profile">${rows.map(([label, qs]) => html`<div class="rkrow"><span class="rkfmt">${label}</span>${qs.map((q) => html`<span class="rk role ${q}">${raw(ROLE_ICONS[q] ?? "")}${q === "open" && ranks[q].roleIcon && account.id ? flexIcon(media("role/open")) : ""}${ranks[q].icon && account.id ? html`<img class="rk-emblem" src="${media(`rank/${q}`)}" alt="">` : ""}${rankText(ranks[q])}</span>`)}</div>`)}</div>` : ""}
       ${who.banner_goal && html`<div class="aim"><span class="eyebrow">Goal</span><span class="aim-t">${who.banner_goal}</span></div>`}
     </div>
   </div>
   ${extra}
 </section>
-${ctx.signedIn && !account ? html`<p class="small faint">Add your BattleTag in <a href="/settings">settings</a> to show your icon, namecard and ranks here.</p>` : ""}
 ${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "ok" && account.fetch_status !== "private" ? html`<p class="small faint">${
     account.fetch_status === "pick" ? html`Overwatch can't look up ${account.handle} by its number. <a href="/settings#accounts">Pick your profile</a> from the public ones named ${account.name}.`
     : account.fetch_status === "not_found" ? html`Overwatch has no public profile for ${account.handle}. Check the BattleTag in <a href="/settings">settings</a>.`
@@ -135,10 +138,23 @@ async function practicingNow(vctx, mine) {
 // everyone else's. vctx runs the section renderers as the player (nobody
 // signed in for others, so no edit buttons).
 export async function overview(vctx, base, mine) {
-  const [now, recent, counts] = await Promise.all([practicingNow(vctx, mine), games.recent(vctx, 5), dayCounts(vctx.db, vctx.user.id, vctx.game.id, vctx.user.tz)]);
+  const ref = await vctx.ref();
+  const f = readFilter(vctx.url.searchParams);
+  const { db, game } = vctx;
+  const uid = vctx.user.id;
+  const season = (await listPatches(db, game.id)).filter((p) => /^Season/i.test(p.title ?? "") && p.released_at <= new Date().toISOString()).map((p) => p.released_at).sort().pop() ?? null;
+  const [now, counts, ranges, last30, modes, last] = await Promise.all([
+    practicingNow(vctx, mine),
+    dayCounts(db, uid, game.id, vctx.user.tz),
+    rangeRows(db, uid, game.id, vctx.user.tz, f, { seasonStart: season }),
+    breakdowns(db, uid, game.id, ref, f),
+    modeRows(db, uid, game.id),
+    lastGames(db, uid, game.id, f),
+  ]);
   const fix = (m) => (mine ? m : retarget(m, base));
-  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div><div class="pn-row"><div class="pn-goal">${now}</div>${calendarHeatmap(counts, { tz: vctx.user.tz })}</div></section>
-<section class="psec"><div class="panel-h"><h2>Recent games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(recent)}</section>`;
+  const strip = summaryStrip({ action: base, f, range: vctx.url.searchParams.get("range"), ranges, ref, last30, modes });
+  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div><div class="pn-row"><div class="pn-goal">${now}${strip}</div>${calendarHeatmap(counts, { tz: vctx.user.tz })}</div></section>
+<section class="psec"><div class="panel-h"><h2>Last 10 games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(lastGamesTable(ref, last, { mine, tz: vctx.user.tz }))}</section>`;
 }
 
 // /profile is only the signed-out example now: signed in, your profile is
@@ -200,8 +216,10 @@ export async function ownProfile(ctx, tab = "home") {
     : html`<p class="small"><a href="${base}">← Profile</a></p><section class="psec">${tab === "coaching"
       ? html`<span class="statline">Students see this when they open your invite link · <a href="/settings#coach-profile">Edit</a></span>${coachingTab(ctx, ref, cp)}`
       : html`<span class="statline">${plural((await profileCheckinCount(ctx)), "check-in")} · only you see these</span>${sec.body}`}</section>`;
-  const body = html`${banner(ctx, account, ctx.user, badges, cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : "")}
-${links}
+  // The links sit in the banner's foot, not on a row of their own.
+  const foot = html`${cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : ""}${tab === "home" ? links : ""}`;
+  const body = html`${banner(ctx, account, ctx.user, badges, foot)}
+${tab === "home" ? "" : links}
 ${profileNotice(ctx, account)}
 ${main}`;
   const name = account?.name ?? ctx.user.display_name;
