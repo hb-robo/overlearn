@@ -197,7 +197,7 @@ function homeArt(ref) {
 // same goalPanel as /log, so the example can't drift from the real panel.
 const demoGoals = (art) => [
   { title: "Get to cover before every reload", scope_kind: "all", scope_ref: null, games: 5, correct: 14, total: 20, target_pct: 80 },
-  { title: "Sleep only a dive or an ultimate", scope_kind: "hero", scope_ref: art.id(art.ref.heroes, "ana"), games: 3, correct: 9, total: 15, target_pct: 70 },
+  { title: "Dodge roll towards cover, not to advance", scope_kind: "hero", scope_ref: art.id(art.ref.heroes, "cassidy"), games: 3, correct: 9, total: 15, target_pct: 70 },
 ];
 
 // A small example under each step, built from the app's own pieces.
