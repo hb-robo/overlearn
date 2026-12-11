@@ -36,6 +36,7 @@ export async function exportAccount(db, userId) {
   const user = await db.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first();
   const results = await db.batch(OWN.map(([, sql]) => db.prepare(sql).bind(userId)));
   const tables = Object.fromEntries(OWN.map(([name], i) => [name, results[i].results]));
+  delete user.password_hash;
   return { format: "overlearn-export", version: 1, exported_at: nowIso(), user, tables };
 }
 

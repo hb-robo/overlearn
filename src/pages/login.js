@@ -49,6 +49,7 @@ function emailPage(ctx, { error, next, email = "", status = 200 }) {
   ${site && html`<div class="cf-turnstile" data-sitekey="${site}" data-theme="dark" data-size="flexible"></div><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>`}
   <button class="btn big">Email me a code</button>
   <p class="small faint">We only email you sign-in codes and things you turn on.</p>
+  <p class="small faint">Don't want to give an email? <a href="${withNext("/signup", next)}">Sign up with just a handle</a>. Already did? <a href="${withNext("/login/handle", next)}">Log in with your handle</a>.</p>
 </form>`,
   });
 }

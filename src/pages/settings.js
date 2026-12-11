@@ -15,9 +15,11 @@ import { BIO_MAX, checkCoachProfile, coachProfile, HOW_MAX, PICK_MAX, LANG_MAX, 
 import { initialPic, who } from "./coach.js";
 import { mayView, playerById } from "../data/profile.js";
 import { endSession } from "../lib/auth.js";
+import { checkPassword, hashPassword, hasEmail, MAX_LEN, MIN_LEN, verifyPassword } from "../lib/password.js";
 
 const SAVED = {
   profile: "Profile saved.",
+  password: "Password changed.",
   tracking: "Tracking saved.",
   visibility: "Visibility saved.",
   added: "BattleTag added.",
@@ -189,12 +191,20 @@ ${settingsSuggestions(u)}
 
 <form class="panel" id="notifications" method="post" action="/settings/notifications">
   <div class="panel-h"><h2>Notifications</h2><span class="aside">They always show under <a href="/notifications">Notifications</a>.</span></div>
-  <label class="opt"><input type="checkbox" name="notify_email" value="1"${u.notify_email ? raw(" checked") : ""}><span><b>Email me too</b><span class="small muted">When a coach assigns you goals or cues, or a player suggests one, send an email to ${u.email} as well.</span></span></label>
-  <div><button class="primary">Save notifications</button></div>
+  ${hasEmail(u)
+    ? html`<label class="opt"><input type="checkbox" name="notify_email" value="1"${u.notify_email ? raw(" checked") : ""}><span><b>Email me too</b><span class="small muted">When a coach assigns you goals or cues, or a player suggests one, send an email to ${u.email} as well.</span></span></label>
+  <div><button class="primary">Save notifications</button></div>`
+    : html`<p class="small muted">This account has no email, so notifications only show here.</p>`}
 </form>
 
 <section class="panel" id="account">
-  <div class="panel-h"><h2>Account</h2><span class="aside">Signed in as ${u.email}.</span></div>
+  <div class="panel-h"><h2>Account</h2><span class="aside">${hasEmail(u) ? html`Signed in as ${u.email}.` : html`Signed in as @${u.username}. No email on this account.`}</span></div>
+  ${u.password_hash ? html`<form class="stack-lg" method="post" action="/settings/password">
+    <span><b>Password</b><br><span class="small muted">There is no email on this account, so a forgotten password can't be reset. Keep it somewhere safe.</span></span>
+    <label class="fields">Current password<input class="inp" type="password" name="current" autocomplete="current-password" maxlength="${MAX_LEN}" required></label>
+    <label class="fields">New password<input class="inp" type="password" name="password" autocomplete="new-password" minlength="${MIN_LEN}" maxlength="${MAX_LEN}" required></label>
+    <div><button class="btn">Change password</button></div>
+  </form>` : ""}
   <div class="opt"><span><b>Download your data</b><span class="small muted">Every game, goal, cue, grade, check-in and BattleTag on this account, as one JSON file.</span></span></div>
   <div><a class="btn" href="/settings/export" download>Download</a></div>
   <form class="stack-lg" method="post" action="/settings/delete" style="padding-top:12px;border-top:1px solid var(--line)">
@@ -229,6 +239,17 @@ export async function deleteSelf(ctx) {
   if (!(await canDelete(ctx.db, ctx.user))) return render(ctx, { errors: ["You're the only admin. Make another account admin before deleting this one."], status: 400 });
   await deleteAccount(ctx.db, ctx.user);
   return redirect("/?deleted=1", { "set-cookie": await endSession(ctx.request, ctx.env) });
+}
+
+export async function savePassword(ctx) {
+  if (!ctx.user.password_hash) return redirect("/settings");
+  const f = await readForm(ctx.request);
+  const pw = String(f.get("password") ?? "");
+  const bad = checkPassword(pw);
+  if (bad) return render(ctx, { errors: [bad], status: 400 });
+  if (!(await verifyPassword(String(f.get("current") ?? "").slice(0, MAX_LEN), ctx.user.password_hash))) return render(ctx, { errors: ["Your current password doesn't match."], status: 400 });
+  await ctx.db.prepare("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?").bind(await hashPassword(pw), nowIso(), ctx.user.id).run();
+  return redirect("/settings?saved=password");
 }
 
 export async function saveProfile(ctx) {
