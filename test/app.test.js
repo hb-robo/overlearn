@@ -1208,7 +1208,7 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   const map = s.db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
   s.db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
   s.db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('MH1', '01JIMPORTED000000000000000', (SELECT id FROM heroes WHERE slug = 'ana'))").run();
-  r = await s.req("/profile");
+  r = await s.req("/games");
   assert.match(r.text, /<div class="banner"><img src="\/media\/maps\/busan"[^>]*><div><b>Busan<\/b><span><span class="mi" style="--mi: url\('\/media\/modes\/control'\)" aria-hidden="true"><\/span>Control<\/span>/);
   assert.match(r.text, /<span class="portrait" data-i="A" aria-hidden="true"><img src="\/media\/heroes\/ana"/);
   r = await s.req("/games/01JIMPORTED000000000000000");
