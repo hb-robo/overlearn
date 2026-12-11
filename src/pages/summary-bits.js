@@ -9,40 +9,42 @@ import { FORMATS, QUEUES } from "../data/summary.js";
 import { ROLE_ICONS } from "../icons.js";
 import { cueLine } from "./cue-bits.js";
 import { goalCount } from "./goal-bits.js";
-import { heroFace, mapImage, modeIcon } from "./layout.js";
+import { heroFace, mapImage, modeIcon, portrait } from "./layout.js";
 
 const opts = (map, cur) => Object.entries(map).map(([k, v]) => html`<option value="${k}"${k === cur ? " selected" : ""}>${v}</option>`);
 const num = (n) => (n ? String(n) : "0");
 
 export const filterBar = (action, f) => html`<form class="sum-filter" method="get" action="${action}">
-  <label>Queue <select name="queue">${opts(QUEUES, f.q)}</select></label>
+  <label>Queue <select name="queue">${opts(QUEUES, f.queue ?? f.q)}</select></label>
   <label>Format <select name="fmt">${opts(FORMATS, f.f)}</select></label>
   <button class="btn sm">Show</button>
 </form>`;
 
-const rangeTable = (rows) => html`<table class="sum-t range">
-<thead><tr><th>Date range</th><th class="r">Days played</th><th class="r">Days %</th><th class="r">Games</th><th class="r" title="Median games on a day played">Median / day</th><th class="r" title="Average days played per week">Days / wk</th></tr></thead>
-<tbody>${rows.map((r) => html`<tr><th scope="row">${r.label}</th><td class="r">${num(r.days)}</td><td class="r">${r.pct}%</td><td class="r">${num(r.games)}</td><td class="r">${r.median}</td><td class="r">${r.perWeek}</td></tr>`)}</tbody></table>`;
+// The cards share the calendar's look (.cal): a title, a small sub line,
+// then compact rows.
+const card = (cls, title, sub, body) => html`<div class="card ${cls}"><h3>${title}</h3>${sub ? html`<p class="card-sub">${sub}</p>` : ""}${body}</div>`;
 
-const share = (title, rows, first = "Games") => html`<table class="sum-t">
-<thead><tr><th>${title}</th><th class="r">${first}</th><th class="r">Play %</th></tr></thead>
-<tbody>${rows.map((r) => html`<tr><th scope="row">${r.icon ?? ""}${r.name}</th><td class="r">${num(r.n)}</td><td class="r">${r.n ? `${r.pct}%` : "–"}</td></tr>`)}</tbody></table>`;
+const rangeCard = (rows) => card("c-range", "How often", "Days played, games, median games on a day played, days per week", html`<table class="sum-t">
+<thead><tr><th></th><th class="r">Days</th><th class="r">Games</th><th class="r" title="Median games on a day played">Med</th><th class="r" title="Average days played per week">/wk</th></tr></thead>
+<tbody>${rows.map((r) => html`<tr><th scope="row">${r.label}</th><td class="r">${num(r.days)}<span class="faint"> · ${r.pct}%</span></td><td class="r">${num(r.games)}</td><td class="r">${r.median}</td><td class="r">${r.perWeek}</td></tr>`)}</tbody></table>`);
 
-const heroTable = (ref, heroes) => html`<table class="sum-t heroes">
-<thead><tr><th>Hero</th><th class="r">Games</th><th class="r" title="Share of games in its role">In role</th><th class="r" title="Share of all games">All roles</th></tr></thead>
-<tbody>${heroes.length ? heroes.slice(0, 8).map((h) => html`<tr><th scope="row">${heroFace(ref, h.id, "sm")}</th><td class="r">${h.n}</td><td class="r">${h.inRole}%</td><td class="r">${h.all}%</td></tr>`) : html`<tr><td colspan="4" class="faint">No games in this filter.</td></tr>`}</tbody></table>`;
+const heroCard = (ref, heroes, games) => card("c-heroes", "Heroes", `Last 30 days · ${games} ${games === 1 ? "game" : "games"}`, html`<table class="sum-t">
+<thead><tr><th></th><th class="r">Games</th><th class="r" title="Share of games in its role">Role</th><th class="r" title="Share of all games">All</th></tr></thead>
+<tbody>${heroes.length ? heroes.slice(0, 6).map((h) => html`<tr><th scope="row">${heroFace(ref, h.id, "xs")}</th><td class="r">${h.n}</td><td class="r">${h.inRole}%</td><td class="r">${h.all}%</td></tr>`) : html`<tr><td colspan="4" class="faint">No games in this filter.</td></tr>`}</tbody></table>`);
 
-// Last 30 days, plus the range table over all time.
+const mixRows = (rows) => rows.map((r) => html`<div class="mix-r"><span>${r.icon ?? ""}${r.name}</span><span class="r">${num(r.n)}<span class="faint"> · ${r.n ? `${r.pct}%` : "–"}</span></span></div>`);
+const mixCard = ({ roles, group, modes }) => card("c-mix", "Mix", "Last 30 days · games and share", html`<div class="mix">${mixRows(roles)}<hr>${mixRows(group)}<hr>${mixRows(modes)}</div>`);
+
 export function summarySection({ ranges, ref, last30, modes }) {
-  const roles = last30.roles.map((r) => ({ ...r, icon: html`<span class="ri-s" aria-hidden="true">${raw(ROLE_ICONS[r.name.toLowerCase()] ?? "")}</span>` }));
-  return html`<div class="sum-grid">
-  <div class="sum-col">${rangeTable(ranges)}
-    <h3 class="sum-h">Last 30 days · ${last30.games} ${last30.games === 1 ? "game" : "games"}</h3>
-    <div class="sum-pair">${share("Role", roles)}${share("Group", last30.group)}</div>
-  </div>
-  <div class="sum-col">${heroTable(ref, last30.heroes)}${share("Mode", modes)}</div>
-</div>`;
+  const roles = last30.roles.map((r) => ({ ...r, icon: html`<span class="role ${r.name.toLowerCase()}">${raw(ROLE_ICONS[r.name.toLowerCase()] ?? "")}</span>` }));
+  return html`<div class="sum-cards">${rangeCard(ranges)}${heroCard(ref, last30.heroes, last30.games)}${mixCard({ roles, group: last30.group, modes })}</div>`;
 }
+
+// Role icon only (tooltip has the name): the last-10 table drops hero names.
+const heroMark = (ref, id) => {
+  const role = (ref.roleOf.get(id) ?? "").toLowerCase();
+  return html`<span class="hero-mark" title="${ref.name(id)}">${portrait(ref, id, "sm")}<span class="role ${role}">${raw(ROLE_ICONS[role] ?? "")}</span></span>`;
+};
 
 // One game per block of rows: a row per hero (Hero, Goal, Goal notes), with
 // the date, map and Play differently spanning them.
@@ -58,7 +60,7 @@ ${games.map((g) => {
     return html`<tbody>${hs.map((h, i) => html`<tr>
   ${i === 0 ? html`<td class="when" rowspan="${n}">${mine ? html`<a class="stretch" href="/games/${g.id}">${when.day}</a>` : when.day}<span>${when.time}</span></td>
   <td class="map" rowspan="${n}"><div class="banner">${mapImage(ref, g.map_id)}<div><b>${ref.name(g.map_id)}</b><span>${modeIcon(ref, g.mode_id) ?? ""}${ref.name(g.mode_id)}</span></div></div></td>` : ""}
-  <td class="lh">${h.hero_id ? heroFace(ref, h.hero_id) : ""}</td>
+  <td class="lh">${h.hero_id ? heroMark(ref, h.hero_id) : ""}</td>
   <td class="lg">${h.goal_title ? html`<span class="gt">${h.goal_title}</span>${h.total != null ? goalCount({ correct: h.correct, total: h.total, target: h.target_pct }) : ""}` : html`<span class="faint">No goal</span>`}</td>
   ${mine ? html`<td class="ln">${h.note ?? html`<span class="faint">–</span>`}</td>${i === 0 ? html`<td class="lp" rowspan="${n}">${sharp.length ? sharp : g.legacy_note ? html`<div class="pd">${g.legacy_note}</div>` : html`<span class="faint">–</span>`}</td>` : ""}` : ""}
 </tr>`)}</tbody>`;
