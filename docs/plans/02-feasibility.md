@@ -6,15 +6,14 @@ Dec 3, 2026 · Hayden
 
 **Verdict:** worth scaling as a coach–student habit tool, not as another coaching marketplace or stat tracker. (1) The gap is real but paying demand is unproven. (2) The parts are well supported: specific goal-directed practice and self-monitoring of behavior both have meta-analytic backing, though no study tests this exact format in esports. (3) Aim training fits as a second item type with score ladders. (4) Linking works officially for Riot games and Steam/FACEIT. Overwatch has no official rank API, so OW rank must be scraped or self-reported. Reviewed against the [tracker's development plan](https://claude.ai/artifact/FB8WPC8tfYebhiEMGtPQkD).
 
-**Since this review (5 Dec 2026).** The verdict held. The product is now Overlearn ("Practice past correct."), with a repo, staging and prod sites, and a working single-owner app holding the old /ow data. The [data plan](https://claude.ai/artifact/3gn7TLGHrHKsNqXh7K8Se3) and [infrastructure plan](https://claude.ai/artifact/YVx1uNU9xmxQNGCkDL9SsV) are now the reference for schema and hosting, and the [business model](https://claude.ai/artifact/K1CFVVkq4RXimeehLTUd81) for pricing. Decisions that changed the proposals in section 5:
+**Since this review (5 Dec 2026).** The verdict held. The product is now Overlearn ("Practice past correct."), with a repo, staging and prod sites, and a working single-owner app holding the old /ow data. The [data plan](https://claude.ai/artifact/3gn7TLGHrHKsNqXh7K8Se3) and [infrastructure plan](https://claude.ai/artifact/YVx1uNU9xmxQNGCkDL9SsV) are now the reference for schema and hosting,. Decisions that changed the proposals in section 5:
 
 - Cue grades are Missed, Late, Applied, Automatic and Didn't come up. A cue counts as learned after 3 Automatic grades on separate days.
 - Each reviewed game adds exactly one lesson: a new cue, a sharpened cue, or a goal when the only trigger is the hero played. The only free text is a note per goal.
 - A hero stint logs the map parts it covered (sides, Control sub-maps, Stadium rounds) through a link table. Allies and enemies are not tagged by part.
 - Cues are never promoted to goals: their conditions (map, ally, enemy) are outside the player's control. Several cues may share one scope.
 - Check-ins are their own table, not columns on a match context row.
-- One game-generic schema: each game's heroes, maps, modes and parts are lookup rows. No second game is added until the business model's triggers are met.
-- Coaches pay per coach in tiers; students and solo players are free.
+- One game-generic schema: each game's heroes, maps, modes and parts are lookup rows. No second game is added until the pilot shows it is worth it.
 
 ## 1. Is there a need?
 
@@ -170,8 +169,6 @@ Async "return for review" timing:
 3. A condition is met when it hits its goal over min attempts on 2+ play days, or when trend mode shows a rise.
 4. When every condition is met, the student gets "Ready for your next VOD", and the coach's queue moves them to the top.
 5. If 14 days or 20 games pass without that, prompt a check-in anyway, so a stuck student gets help instead of stalling. Both numbers are guesses to tune in the pilot.
-
-Tiers: free for students to log and share with one coach. Paid by the coach for the curriculum builder, the readiness queue, and several students; optionally paid by the student for async question answers. A flat subscription avoids the commission model that hurt Metafy.
 
 Pilot pitch to Tale, in short:
 

@@ -80,7 +80,6 @@ Coaching is turned on per account by an admin: on `/admin/users`, give the **Coa
 - The student opens `/join/<code>`, signs in or signs up, sees what the coach will see, and accepts. Check-in and win/loss summaries are off unless the student ticks them.
 - Students see their coaches in Settings → Coaching, where they change sharing or end coaching. Coaches end it from `/coach`. Ended links are kept (status `ended`) and grant nothing.
 - A student can have more than one coach in a game.
-- Coaching is free during the pilot; `/coach` says it becomes a paid plan later.
 
 ### Coach profile
 

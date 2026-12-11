@@ -6,11 +6,11 @@ Dec 3, 2026 · Hayden
 
 ## Recommendation
 
-Stay on Cloudflare (Workers, D1, R2, Queues, Cron Triggers) for the pilot and the first paid tier, and manage it with Terraform from day one. The app is small, relational and read-heavy, and every piece it needs exists on the platform it already runs on, on the $5/month Workers Paid plan.
+Stay on Cloudflare (Workers, D1, R2, Queues, Cron Triggers) for the pilot, and manage it with Terraform from day one. The app is small, relational and read-heavy, and every piece it needs exists on the platform it already runs on, on the $5/month Workers Paid plan.
 
 AWS is not needed. Terraform state lives in HCP Terraform's free tier (local execution mode) and transactional email goes through Cloudflare Email Service, so the whole platform sits in one Cloudflare account and one bill. Move the database to Postgres only if one of the exit triggers in the comparison below fires. The plan keeps that move cheap by putting all SQL behind one data layer.
 
-The real work for the platform is not infrastructure. It is multi-user auth, row-level authorization on every query, billing entitlements, and the uploader. Those cost the same effort on either cloud.
+The real work for the platform is not infrastructure. It is multi-user auth, row-level authorization on every query, and the uploader. Those cost the same effort on either cloud.
 
 **Status, 5 Dec 2026.** The foundation is built and running: repo [hb-robo/overlearn](https://github.com/hb-robo/overlearn), HCP Terraform (org hb-robo, workspaces overlearn-staging and overlearn-prod, local execution), one D1 database and R2 bucket per environment, and GitHub Actions deploys. Staging serves staging.overlearn.hayden.cool and prod serves overlearn.hayden.cool. The app has a single owner login by password; multi-user auth, Queues, the jobs Worker, Email Service, billing and the uploader are not built yet.
 
@@ -30,7 +30,7 @@ Cloudflare wins on cost floor, ops load and the fact that the app already runs t
 | Isolation and permissions | Account API tokens, coarse | Organizations, IAM, SCPs | AWS |
 | Fixed monthly floor | $5 | about $32 (lean) to $69 (private network), with staging | Cloudflare |
 
-**Concept: the VPC trap.** On AWS, Lambda that talks to RDS usually sits inside a VPC. Reaching the internet from there (OverFast, Stripe) then needs a NAT gateway, about $32/month per AZ before traffic. Aurora's Data API or a public RDS endpoint avoids it but adds its own trade-offs. Cloudflare has no equivalent cost.
+**Concept: the VPC trap.** On AWS, Lambda that talks to RDS usually sits inside a VPC. Reaching the internet from there (OverFast) then needs a NAT gateway, about $32/month per AZ before traffic. Aurora's Data API or a public RDS endpoint avoids it but adds its own trade-offs. Cloudflare has no equivalent cost.
 
 **Exit triggers** (move the database to Postgres when one fires):
 
@@ -42,7 +42,7 @@ If one fires, the cheapest path is Postgres (Neon, or RDS on AWS) reached from t
 
 ## Components
 
-One Worker serves pages and the API; a second consumer Worker runs queued and scheduled jobs. Everything else is a binding (D1, R2, Queues) or an outside API (Stripe, OverFast, email).
+One Worker serves pages and the API; a second consumer Worker runs queued and scheduled jobs. Everything else is a binding (D1, R2, Queues) or an outside API (OverFast, email).
 
 *[Image: platform architecture · Cloudflare plus four outside services (see the live doc)]*
 
@@ -86,14 +86,8 @@ Replay codes are the default review format; video is only for coordinated team p
 
 - **Cue scheduling needs no job.** Compute the next `due_at` when a cue is graded, in the same request. "Due cues" is then an indexed query. This is the usual spaced-repetition pattern.
 - **Note mention extraction** runs synchronously at save time, as already decided. The one-off backfill is a script run with `wrangler`.
-- **Real jobs** (Cron Trigger into a Queue): daily rank snapshots, reminder or digest emails, nightly D1 export, retrying failed Stripe webhook work. Queues retry with backoff and park failures in a dead-letter queue.
+- **Real jobs** (Cron Trigger into a Queue): daily rank snapshots, reminder or digest emails, nightly D1 export. Queues retry with backoff and park failures in a dead-letter queue.
 
-### Billing
-
-- Stripe Managed Payments (Stripe as merchant of record), using Stripe Checkout for sign-up, the Customer Portal for card changes and cancellation, and a webhook endpoint that writes an `entitlements` row. The app checks entitlements, never Stripe, at request time.
-- Verify webhooks with the async signature check (Workers have Web Crypto, not Node crypto) and handle each event id once.
-- **Concept: sales tax.** Selling subscriptions to players in many countries makes you liable for VAT and US sales tax. Stripe Tax calculates it but you still file. A merchant of record (Paddle, Lemon Squeezy) files for you at a higher fee. Decided (2026-12-04): Stripe Managed Payments, about 6.4% + 30¢ a charge, so Stripe files sales tax and VAT. Tips go through Ko-fi: a link on the site, with no integration, no webhook, and nothing unlocked. Connect Ko-fi to PayPal so tips stay out of the coach-billing Stripe account.
-- Decided 4 Dec 2026: the coach pays, per coach, in tiers by student count. Players can buy only the yearly supporter plan.
 
 ## Environments and deploys
 
@@ -106,7 +100,7 @@ Three environments, each with its own Worker, D1 database, R2 bucket and queues,
 | prod | overlearn.hayden.cool | your data now; pilot users later | push a `v*` tag on main, or run the Deploy workflow by hand |
 
 - Put the platform in its own repository and on its own domain, separate from the hayden.cool Worker. Move existing /ow data once with a D1 export and import, assigning it to your new user id.
-- GitHub Actions: lint and test, then `wrangler d1 migrations apply`, then `wrangler deploy --env <env>`. Stripe test mode keys on staging, live keys on prod, all as Worker secrets.
+- GitHub Actions: lint and test, then `wrangler d1 migrations apply`, then `wrangler deploy --env <env>`.
 - **Concept: migrations go forward only.** D1 cannot run a migration inside a rollback-safe deploy. Write additive migrations (add column, backfill, switch reads, drop later) so the previous Worker version still works if you roll back code.
 
 **As built** (`docs/ci.md`): pull requests run tests, a Worker dry-run build for both envs, `terraform validate` and a read-only plan. A deploy runs one at a time per environment, refuses any plan that deletes or replaces a resource, and fails if `wrangler.toml`'s D1 id differs from Terraform's output. GitHub Free has no required reviewers on a private repo, so the prod gate is that only you push tags. Runtime secrets (`OWNER_PASSWORD_HASH`, optional `OWNER_EMAIL`) are set per env with `npm run set-password -- staging|prod`, not in CI. Bot Fight Mode on hayden.cool challenged the `/healthz` check from GitHub's runners; the check now warns on a challenge, and with Bot Fight Mode off it is a real check again.
@@ -123,7 +117,7 @@ Cloudflare costs $5/month through 500 users and about $43 at 5,000; the cheapest
 | 5,000 users, VOD links | $43 | $83 | $119 |
 | 5,000 users, VOD uploads | $73 | $214 | $250 |
 
-"AWS lean" runs Lambda outside a VPC against a publicly reachable RDS instance (TLS, strong credentials). "Private network" puts RDS in private subnets and adds a NAT gateway so Lambda can still reach Stripe and OverFast, which is the usual production setup.
+"AWS lean" runs Lambda outside a VPC against a publicly reachable RDS instance (TLS, strong credentials). "Private network" puts RDS in private subnets and adds a NAT gateway so Lambda can still reach OverFast, which is the usual production setup.
 
 ### Line items
 
@@ -140,7 +134,7 @@ Cloudflare costs $5/month through 500 users and about $43 at 5,000; the cheapest
 | Queues, cron, auth, Terraform state | $0 | $0 | $0 | $0 | $0 | $0 |
 | VOD uploads, if offered (R2; S3 + CloudFront) | $0 | $2.85 | $29.85 | $0 | $4.60 | $131.00 |
 
-Not included because they are the same on both: domain registration, Stripe Managed Payments fees (about 6.4% + $0.30 per charge), the uploader's code-signing certificate, and OverFast.
+Not included because they are the same on both: domain registration, the uploader's code-signing certificate, and OverFast.
 
 ### What drives the difference
 
@@ -208,20 +202,17 @@ If the platform later takes outside money or a co-founder, move it into its own 
 
 ## Rollout and open questions
 
-Build in the order the pilot needs it; billing and the uploader wait until the pilot shows players keep logging.
+Build in the order the pilot needs it; the uploader waits until the pilot shows players keep logging.
 
 1. **Foundation (done 4 Dec 2026):** repo, HCP Terraform workspaces, scoped API tokens, staging and prod D1 and R2, CI deploys. The Email Service sending domain waits for the final domain.
 2. **Owner app (done):** password login for one owner, quick log, self VOD review, goals, cues and check-ins, and the player-zero import of the /ow data. [PR 11](https://github.com/hb-robo/overlearn/pull/11) rebuilt the log and review pages to match the game log sketch and added map parts, goal lessons and widened-cue gaps. [PR 12](https://github.com/hb-robo/overlearn/pull/12) added the public home and Methods pages. Both merged 5 Dec 2026 and deploy to staging from main; prod gets them with the next release tag.
 3. **Multi-user:** auth (magic link + Discord), user_id scoping through the data module, stranger-gets-nothing tests.
 4. **Coach loop:** invites, coach_students, coach views of assigned goals, cues and reviews; replay codes with timestamped notes.
 5. **Pilot** (one coach, 3 to 20 students, about four weeks). Gate: logging retention good enough to justify the next steps.
-6. **Paid tier:** Stripe Managed Payments, entitlements, email.
-7. **Extras:** rank snapshots, KovaaK's uploader (signed), VOD uploads to R2.
+6. **Extras:** rank snapshots, KovaaK's uploader (signed), VOD uploads to R2.
 
 **Open questions for you**
 
-- Decided 2026-12-04: the coach pays, per coach, in tiers by student count (tier prices decided later). Students and solo players are free.
-- Decided 2026-12-04: Stripe Managed Payments as merchant of record, and Ko-fi for tips. Details are in the business model doc: https://claude.ai/artifact/K1CFVVkq4RXimeehLTUd81
 - Is self-reported rank enough for the pilot, so OverFast can wait?
 - Do players need to upload VODs, or are YouTube/Twitch links plus replay codes enough?
 
