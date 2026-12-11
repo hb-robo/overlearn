@@ -40,7 +40,7 @@ function emailPage(ctx, { error, next, email = "", status = 200 }) {
     title: "Log in or start practicing",
     status,
     share: privateShare(next),
-    lead: html`<p class="sub lg">One form for both. Type your email and we send a 6-digit code. If the email is new, the code creates your account. There is no password to forget or leak.</p>`,
+    lead: html`<p class="sub lg">Two ways in. Type your email and we send a 6-digit code; if the email is new, the code creates your account. Or skip the email and use a handle and password instead.</p>`,
     aside: html`<p>Free for players. <a href="/methods">Methods</a> shows how the loop works first.</p>`,
     form: html`${errorBox(error ? [error] : [])}
 <form class="signin-fields" method="post" action="/login">

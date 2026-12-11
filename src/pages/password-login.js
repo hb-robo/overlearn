@@ -31,7 +31,7 @@ function signupPage(ctx, { next, username = "", errors = [], status = 200 }) {
   return shell(ctx, {
     title: "Sign up without an email",
     status,
-    lead: html`<p class="sub lg">Pick a handle and a password. We never ask for an email, and nothing is ever sent to you.</p>`,
+    lead: html`<p class="sub lg">Pick a handle and a password. No email needed, and nothing is sent to you.</p>`,
     aside: html`<p><b>No email means no reset.</b> If you forget the password, nobody can get you back in, so use a password manager or write it down. You can download your data any time from Settings.</p>
 <p>Rather use email? <a href="${keep("/login", next)}">Sign up with an email code</a>.</p>`,
     form: html`${errorBox(errors)}
