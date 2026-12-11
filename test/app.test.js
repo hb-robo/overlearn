@@ -137,14 +137,15 @@ test("signed out: /profile is a made-up example; the owner's data needs a login"
   const goalId = r0.location.split("/").pop();
   db.prepare("UPDATE users SET banner_goal = 'Owner banner', username = 'owner'").run();
   await req("/logout", { method: "POST" });
-  for (const path of ["/profile", "/profile/goals", "/profile/cues"]) {
+  for (const path of ["/profile"]) {
     const r = await req(path);
     assert.equal(r.status, 200, path);
     assert.match(r.text, /Example profile/);
     assert.match(r.text, /<h1>Kestrel<span class="tagno">#2187/);
     assert.doesNotMatch(r.text, /Owner secret goal|Owner banner|@owner|Quick log|\/settings|Check-ins|href="\/(games|goals|cues)\//);
   }
-  assert.match((await req("/profile/goals")).text, /Sleep the dive target/);
+  assert.match((await req("/profile")).text, /Sleep the dive target/);
+  assert.equal((await req("/profile/goals")).location, "/profile", "the example is one page now");
   assert.equal((await req("/profile/checkins")).location, "/login?next=%2Fprofile%2Fcheckins");
   assert.equal((await req("/games")).location, "/profile");
   assert.equal((await req(`/goals/${goalId}`)).status, 303, "real pages need a login");
