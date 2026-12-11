@@ -42,7 +42,7 @@ function render(ctx, { v, errors = [], status = 200 }) {
 export async function form(ctx) {
   const next = safeNext(ctx.url.searchParams.get("next"));
   if (ctx.user.setup_at) return redirect(next);
-  return render(ctx, { v: { next, tz: "", username: "", handle: "" } });
+  return render(ctx, { v: { next, tz: "", username: ctx.user.username ?? "", handle: "" } });
 }
 
 export async function save(ctx) {

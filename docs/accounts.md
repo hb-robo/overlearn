@@ -4,6 +4,18 @@ Players sign in with a 6-digit code sent by email (plan: the "Overlearn
 accounts and first-run plan" Claude doc). One form for both: a new email gets
 an account when its code is used, then picks a handle on `/welcome`.
 
+## Without an email
+
+`/signup` makes an account from a handle and a password (min 10 chars),
+`/login/handle` signs in. No mail is ever sent. `users.email` stays NOT NULL
+UNIQUE, so these accounts hold the placeholder `<id>@no-email.invalid`
+(`hasEmail()` in `src/lib/password.js`; every email send checks it).
+Passwords are PBKDF2-SHA256 at 100k iterations (the Workers cap) in
+`users.password_hash`. Sign-ups (5/hour/IP) and wrong passwords (8/15 min
+per handle, 30 per IP) are throttled via `auth_attempts` (migration 0040).
+There is no reset: with no email nothing can prove who you are. Settings →
+Account lets them change the password. Not built: adding an email later.
+
 ## Moving parts
 
 | Piece | Where |

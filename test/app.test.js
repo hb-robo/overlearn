@@ -2983,3 +2983,46 @@ test("A group goal's focus row names the heroes it was practiced on, on the prof
     assert.match(t, /Practiced on[^]*?title="Ana"[^]*?title="Mercy"[^]*?class="pa-body"/, `${path}: names the heroes, most used first`);
   }
 });
+
+test("no-email sign-up: handle + password, no mail, login, throttle, settings", async () => {
+  const box = mailbox();
+  const { req, db } = setup({ ...box, APP_ORIGIN: ORIGIN, PILOT_SIGNUPS: "1" });
+  assert.match((await req("/login")).text, /Sign up with just a handle/);
+  assert.equal((await req("/signup")).status, 200);
+  const form = { username: "Quiet_One", password: "correct horse battery", password2: "correct horse battery" };
+  assert.equal((await req("/signup", { method: "POST", form: { ...form, password2: "nope nope nope" } })).status, 400);
+  assert.equal((await req("/signup", { method: "POST", form: { ...form, password: "short", password2: "short" } })).status, 400);
+  assert.equal((await req("/signup", { method: "POST", form: { ...form, username: "admin" } })).status, 400);
+  const r = await req("/signup", { method: "POST", form });
+  assert.equal(r.status, 303);
+  assert.match(r.location, /^\/welcome/);
+  const u = db.prepare("SELECT * FROM users WHERE username = 'quiet_one'").get();
+  assert.match(u.email, /@no-email\.invalid$/);
+  assert.match(u.password_hash, /^pbkdf2\$100000\$/);
+  assert.equal(db.prepare("SELECT badge FROM user_badges WHERE user_id = ?").get(u.id).badge, "pilot");
+  assert.equal(box.sent.length, 0);
+  assert.equal((await req("/signup", { method: "POST", form: { ...form, username: "QUIET_one" } })).status, 400, "handle taken");
+  // Welcome is prefilled and finishes the account.
+  assert.match((await req("/welcome")).text, /value="quiet_one"/);
+  assert.equal((await req("/welcome", { method: "POST", form: { username: "quiet_one", tz: "UTC" } })).status, 303);
+  // Settings: no email shown, password form present, export hides the hash.
+  const st = (await req("/settings")).text;
+  assert.match(st, /No email on this account/);
+  assert.match(st, /Change password/);
+  assert.doesNotMatch((await req("/settings/export")).text, /pbkdf2/);
+});
+
+test("no-email login: right password signs in, wrong ones don't and get throttled", async () => {
+  const { req, db } = setup({ PILOT_SIGNUPS: "0" });
+  await req("/signup", { method: "POST", form: { username: "quiet_two", password: "correct horse battery", password2: "correct horse battery" } });
+  const bad = { username: "quiet_two", password: "wrong wrong wrong" };
+  assert.equal((await req("/login/handle", { method: "POST", form: { username: "nobody_here", password: "x" } })).status, 400);
+  assert.match((await req("/login/handle", { method: "POST", form: bad })).text, /don&#39;t match|don't match/);
+  // An email-code account can't be entered this way.
+  assert.equal((await req("/login/handle", { method: "POST", form: { username: "zero", password: "anything at all" } })).status, 400);
+  const ok = await req("/login/handle", { method: "POST", form: { username: "@Quiet_Two", password: "correct horse battery", next: "/log" } });
+  assert.equal(ok.status, 303);
+  for (let i = 0; i < 8; i++) await req("/login/handle", { method: "POST", form: bad });
+  assert.equal((await req("/login/handle", { method: "POST", form: { username: "quiet_two", password: "correct horse battery" } })).status, 429);
+  assert.ok(db.prepare("SELECT COUNT(*) AS n FROM auth_attempts WHERE kind='password_fail'").get().n >= 8);
+});

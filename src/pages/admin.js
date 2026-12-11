@@ -9,6 +9,7 @@ import { fallbackUsername } from "../lib/textcheck.js";
 import { BADGE_ICONS } from "../icons.js";
 import { grantCoach, revokeCoach } from "../data/coaching.js";
 import { deleteAccount } from "../data/account.js";
+import { hasEmail } from "../lib/password.js";
 import { errorBox, page } from "./layout.js";
 
 const NOTE_MAX = 120;
@@ -40,7 +41,7 @@ ${errorBox(errors)}
 <section class="panel" style="overflow-x:auto"><table>
 <thead><tr><th>Player</th><th>Status</th><th>Badges</th><th>Joined</th><th></th></tr></thead>
 <tbody>${rows.map((u) => html`<tr>
-  <td>@${handle(u)} <span class="faint">${u.display_name}</span><div class="small faint">${u.email}</div></td>
+  <td>@${handle(u)} <span class="faint">${u.display_name}</span><div class="small faint">${hasEmail(u) ? u.email : "no email (password)"}</div></td>
   <td class="small">${[u.is_admin ? "Admin" : "", u.is_coach ? "Coach" : ""].filter(Boolean).join(", ") || html`<span class="faint">Player</span>`}
     <form method="post" action="/admin/users/coach" style="margin-top:4px"><input type="hidden" name="user_id" value="${u.id}"><input type="hidden" name="on" value="${u.is_coach ? "0" : "1"}"><button class="btn sm" style="white-space:nowrap">${u.is_coach ? "End coach status" : "Make coach"}</button></form></td>
   <td>${u.badges.map((b) => html`<form method="post" action="/admin/users/revoke" class="row" style="gap:4px;margin-bottom:4px" title="${b.note ?? ""}"><span class="bdg bdg-${BADGES[b.badge].tone}">${raw(BADGE_ICONS[BADGES[b.badge].icon])}<span>${BADGES[b.badge].label}</span></span><input type="hidden" name="user_id" value="${u.id}"><input type="hidden" name="badge" value="${b.badge}"><button class="btn sm">Remove</button>${b.note ? html`<span class="small muted">${b.note}${b.granted_by_name ? html` <span class="faint">(by @${b.granted_by_name})</span>` : ""}</span>` : ""}</form>`)}</td>

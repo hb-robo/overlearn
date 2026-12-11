@@ -2,12 +2,13 @@ import { EmailError, sendEmail } from "./email.js";
 import { assignedWhat } from "../data/notifications.js";
 import { fallbackUsername } from "./textcheck.js";
 import { html } from "./html.js";
+import { hasEmail } from "./password.js";
 
 // Tell a student a coach assigned them something. Best effort: the on-site
 // notice is already saved, so a failed or missing mail never fails the assign.
 export async function assignedEmail(ctx, { studentId, coach, goals, cues }) {
   const s = await ctx.db.prepare("SELECT email, notify_email FROM users WHERE id = ?").bind(studentId).first();
-  if (!s?.notify_email) return;
+  if (!s?.notify_email || !hasEmail(s)) return;
   const origin = ctx.env.APP_ORIGIN || ctx.url.origin;
   const what = assignedWhat({ goals_n: goals, cues_n: cues });
   const name = coach.username ?? fallbackUsername(coach);
@@ -27,7 +28,7 @@ export async function assignedEmail(ctx, { studentId, coach, goals, cues }) {
 // Tell a player someone suggested a goal or cue. Same rules: best effort.
 export async function suggestedEmail(ctx, { toId, from, kind }) {
   const s = await ctx.db.prepare("SELECT email, notify_email FROM users WHERE id = ?").bind(toId).first();
-  if (!s?.notify_email) return;
+  if (!s?.notify_email || !hasEmail(s)) return;
   const origin = ctx.env.APP_ORIGIN || ctx.url.origin;
   const name = from.username ?? fallbackUsername(from);
   const link = `${origin}/plan#suggestions`;
