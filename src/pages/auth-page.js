@@ -17,14 +17,13 @@ const turnstile = (ctx) => {
 export function authPage(ctx, { mode, next, email = "", username = "", errors = {}, status = 200, share }) {
   const login = mode === "login";
   const list = (e) => errorBox(e ? [].concat(e) : []);
-  const body = html`<div class="signin">
+  const body = html`<div class="signin auth">
   <div class="signin-text">
     <h1>${login ? "Log in" : "Sign up"}</h1>
     <div class="seg" role="group" aria-label="Log in or sign up">
       <a href="${withNext("/login", next)}"${login ? html` aria-current="page"` : ""}>Log in</a>
       <a href="${withNext("/signup", next)}"${login ? "" : html` aria-current="page"`}>Sign up</a>
     </div>
-    <div class="signin-aside"><p><a href="/methods">Methods</a> shows how the loop works.</p></div>
   </div>
   <div class="signin-form panel box">
     ${list(errors.email)}
@@ -35,7 +34,7 @@ export function authPage(ctx, { mode, next, email = "", username = "", errors = 
       ${turnstile(ctx)}
       <button class="btn big">Email me a code</button>
     </form>
-    <p class="small faint" style="margin:16px 0">or</p>
+    <p class="small faint" style="margin:4px 0">or</p>
     ${list(errors.password)}
     <form class="signin-fields" method="post" action="${login ? "/login/handle" : "/signup"}">
       <input type="hidden" name="next" value="${next}">

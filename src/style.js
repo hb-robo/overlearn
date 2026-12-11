@@ -305,6 +305,12 @@ form.stack { display: flex; flex-direction: column; gap: 14px; max-width: 760px;
 .signin-form { flex: 0 1 420px; }
 .signin-fields { display: flex; flex-direction: column; gap: 16px; }
 .signin-fields .row { flex-wrap: nowrap; gap: 6px; }
+.signin.auth { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 16px; max-width: 420px; margin: 0 auto; padding-top: 16px; }
+.auth .signin-text { flex: none; gap: 12px; }
+.auth .signin-text h1 { font-size: 32px; }
+.auth .signin-form { flex: none; }
+.auth .signin-fields { gap: 12px; }
+.auth .signin-form .small { margin: 0; }
 .signin-fields .small { margin: 0; font-weight: 400; }
 .ask-results { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .js .ask-results .if-tracked { display: none; }
