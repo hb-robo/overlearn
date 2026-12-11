@@ -592,6 +592,33 @@ html:not(.js) .jsonly { display: none !important; }
 .cal-key { margin: 8px 0 0; font-size: 11px; color: var(--faint); }
 @media (max-width: 760px) { .pn-row { flex-direction: column; } .cal { width: 100%; } }
 .statline { font: 13px var(--sans); color: var(--faint); }
+/* Profile summary: filter, range/breakdown tables, last 10 games. */
+.sum-filter { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; margin-left: auto; font-size: 13px; color: var(--muted); }
+.sum-filter select { height: 30px; padding: 0 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; color: var(--text); font: 13px var(--sans); }
+.sum-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.sum-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sum-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sum-h { margin: 6px 0 -4px; font-size: 14px; font-weight: 600; }
+table.sum-t th, table.sum-t td { padding: 8px 12px; font-size: 13px; }
+table.sum-t th[scope=row] { text-align: left; font: 500 13px var(--sans); text-transform: none; letter-spacing: 0; color: var(--text); white-space: nowrap; }
+table.sum-t .r { text-align: right; font-variant-numeric: tabular-nums; }
+table.sum-t td { border-top: 1px solid var(--line); vertical-align: middle; }
+table.sum-t th[scope=row] { border-top: 1px solid var(--line); }
+table.sum-t .ri-s { display: inline-block; margin-right: 8px; vertical-align: -2px; color: var(--muted); }
+table.sum-t .hero-face { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; }
+table.l10 td { padding: 8px 12px; vertical-align: middle; line-height: 1.35; font-size: 14px; }
+table.l10 tbody { border-top: 1px solid var(--line); }
+table.l10 td.when, table.l10 td.map, table.l10 td.lp { vertical-align: top; }
+table.l10 td.map { width: 1%; white-space: nowrap; }
+table.l10 td.lh { width: 1%; white-space: nowrap; }
+table.l10 .gt { color: var(--accent); font-weight: 500; }
+table.l10 td.ln { color: var(--muted); max-width: 280px; }
+table.l10 .pd + .pd { margin-top: 6px; }
+table.l10 .pd a { color: var(--text); text-decoration: none; }
+@media (max-width: 760px) {
+  .sum-grid { grid-template-columns: minmax(0, 1fr); }
+  table.l10 { display: block; overflow-x: auto; }
+}
 .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
 
 /* Coaching: invite links, the consent page, coach rows in Settings. */

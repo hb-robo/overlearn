@@ -25,6 +25,9 @@ import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/progress.js";
 import { planActiveRow } from "./goal-bits.js";
 import { calendarHeatmap } from "./calendar-bits.js";
 import { dayCounts } from "../data/calendar.js";
+import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/summary.js";
+import { listPatches } from "../data/patches.js";
+import { filterBar, lastGamesTable, summarySection } from "./summary-bits.js";
 
 export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const SECTIONS = { games, goals, cues, checkins };
@@ -135,10 +138,23 @@ async function practicingNow(vctx, mine) {
 // everyone else's. vctx runs the section renderers as the player (nobody
 // signed in for others, so no edit buttons).
 export async function overview(vctx, base, mine) {
-  const [now, recent, counts] = await Promise.all([practicingNow(vctx, mine), games.recent(vctx, 5), dayCounts(vctx.db, vctx.user.id, vctx.game.id, vctx.user.tz)]);
+  const ref = await vctx.ref();
+  const f = readFilter(vctx.url.searchParams);
+  const { db, game } = vctx;
+  const uid = vctx.user.id;
+  const season = (await listPatches(db, game.id)).filter((p) => /^Season/i.test(p.title ?? "") && p.released_at <= new Date().toISOString()).map((p) => p.released_at).sort().pop() ?? null;
+  const [now, counts, ranges, last30, modes, last] = await Promise.all([
+    practicingNow(vctx, mine),
+    dayCounts(db, uid, game.id, vctx.user.tz),
+    rangeRows(db, uid, game.id, vctx.user.tz, f, { seasonStart: season }),
+    breakdowns(db, uid, game.id, ref, f),
+    modeRows(db, uid, game.id),
+    lastGames(db, uid, game.id, f),
+  ]);
   const fix = (m) => (mine ? m : retarget(m, base));
   return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div><div class="pn-row"><div class="pn-goal">${now}</div>${calendarHeatmap(counts, { tz: vctx.user.tz })}</div></section>
-<section class="psec"><div class="panel-h"><h2>Recent games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(recent)}</section>`;
+<section class="psec"><div class="panel-h"><h2>Summary</h2>${filterBar(base, f)}</div>${summarySection({ ranges, ref, last30, modes })}</section>
+<section class="psec"><div class="panel-h"><h2>Last 10 games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(lastGamesTable(ref, last, { mine, tz: vctx.user.tz }))}</section>`;
 }
 
 // /profile is only the signed-out example now: signed in, your profile is
