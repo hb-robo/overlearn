@@ -553,6 +553,7 @@ html:not(.js) .jsonly { display: none !important; }
 .bdg { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 6px; border-radius: 4px; background: var(--raise); font: 600 12px var(--sans); color: var(--text); cursor: default; }
 .bdg .bi { width: 14px; height: 14px; flex: none; }
 .bdg-admin .bi { color: var(--accent); } .bdg-pilot .bi { color: var(--good); } .bdg-supporter .bi { color: var(--bad); }
+.aim-note { margin: 0; max-width: 300px; font-size: 12px; color: var(--faint); text-align: right; }
 .aimcol { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
 .ranks { display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
 .rkrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
@@ -563,7 +564,7 @@ html:not(.js) .jsonly { display: none !important; }
 .rk-emblem { width: 18px; height: 18px; object-fit: contain; flex: none; }
 .aim { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; text-align: right; max-width: 340px; }
 .aim-t { font: 600 20px/1.2 var(--display); color: var(--text); overflow-wrap: anywhere; }
-@media (max-width: 600px) { .aimcol, .ranks, .aim { align-items: flex-start; text-align: left; } .rkrow { justify-content: flex-start; flex-wrap: nowrap; } .rkfmt { text-align: left; min-width: 0; } .rk-div { display: none; } }
+@media (max-width: 600px) { .aimcol, .ranks, .aim { align-items: flex-start; text-align: left; } .aim-note { text-align: left; } .rkrow { justify-content: flex-start; flex-wrap: nowrap; } .rkfmt { text-align: left; min-width: 0; } .rk-div { display: none; } }
 
 /* Profile tabs. A badge only when the tab needs the player. */
 .ptabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line-2); overflow-x: auto; margin-bottom: -10px; }
