@@ -9,6 +9,7 @@ import { endSession, startSession } from "../lib/auth.js";
 import { EmailError, sendEmail, turnstileOk } from "../lib/email.js";
 import { CODE_TTL_MS, createCode, looksLikeEmail, normalEmail, useCode, userForEmail, useToken, waitFor } from "../data/login-codes.js";
 import { errorBox, page } from "./layout.js";
+import { authPage } from "./auth-page.js";
 
 // Only same-site paths, so ?next= can't bounce a login to another site.
 export const safeNext = (n) => (n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/");
@@ -34,24 +35,8 @@ const privateShare = (next) =>
     ? { title: "A private page on Overlearn", description: "Games, goals and cues on Overlearn are only visible to the player who logged them. Overlearn: practice past correct." }
     : { title: "Overlearn: Practice past correct." };
 
-function emailPage(ctx, { error, next, email = "", status = 200 }) {
-  const site = ctx.env.TURNSTILE_SITE_KEY;
-  return shell(ctx, {
-    title: "Log in or start practicing",
-    status,
-    share: privateShare(next),
-    lead: html`<p class="sub lg">Two ways in. Type your email and we send a 6-digit code; if the email is new, the code creates your account. Or skip the email and use a handle and password instead.</p>`,
-    aside: html`<p>Free for players. <a href="/methods">Methods</a> shows how the loop works first.</p>`,
-    form: html`${errorBox(error ? [error] : [])}
-<form class="signin-fields" method="post" action="/login">
-  <input type="hidden" name="next" value="${next}">
-  <label class="lbl">Email<input class="field" type="email" name="email" value="${email}" autocomplete="email" required autofocus maxlength="254"></label>
-  ${site && html`<div class="cf-turnstile" data-sitekey="${site}" data-theme="dark" data-size="flexible"></div><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>`}
-  <button class="btn big">Email me a code</button>
-  <p class="small faint">We only email you sign-in codes and things you turn on.</p>
-  <p class="small faint">Don't want to give an email? <a href="${withNext("/signup", next)}">Sign up with just a handle</a>. Already did? <a href="${withNext("/login/handle", next)}">Log in with your handle</a>.</p>
-</form>`,
-  });
+function emailPage(ctx, { error, next, email = "", status = 200, mode = "login" }) {
+  return authPage(ctx, { mode, next, email, errors: { email: error }, status, share: privateShare(next) });
 }
 
 export async function form(ctx) {
@@ -64,15 +49,16 @@ export async function submit(ctx) {
   const f = await readForm(ctx.request);
   const next = safeNext(f.get("next"));
   const email = normalEmail(f.get("email"));
-  if (!looksLikeEmail(email)) return emailPage(ctx, { error: "That doesn't look like an email address.", next, email, status: 400 });
+  const mode = f.get("mode") === "signup" ? "signup" : "login";
+  if (!looksLikeEmail(email)) return emailPage(ctx, { error: "That doesn't look like an email address.", next, email, status: 400, mode });
   const ip = ipOf(ctx);
   if (!(await turnstileOk(ctx.env, f.get("cf-turnstile-response"), ip))) {
-    return emailPage(ctx, { error: "The bot check didn't pass. Try again.", next, email, status: 400 });
+    return emailPage(ctx, { error: "The bot check didn't pass. Try again.", next, email, status: 400, mode });
   }
   const wait = await waitFor(ctx.db, email, ip);
   if (wait) {
     const when = wait < 90 ? `${wait} seconds` : `${Math.ceil(wait / 60)} minutes`;
-    return emailPage(ctx, { error: `A code was just sent. You can ask for another in ${when}.`, next, email, status: 429 });
+    return emailPage(ctx, { error: `A code was just sent. You can ask for another in ${when}.`, next, email, status: 429, mode });
   }
   const { id, code, token } = await createCode(ctx.db, email, ip);
   const origin = ctx.env.APP_ORIGIN || ctx.url.origin;
@@ -90,7 +76,7 @@ export async function submit(ctx) {
     if (!(e instanceof EmailError)) throw e;
     // Don't count a send that never left against the limits.
     await ctx.db.prepare("DELETE FROM login_codes WHERE id = ?").bind(id).run();
-    return emailPage(ctx, { error: e.message, next, email, status: 503 });
+    return emailPage(ctx, { error: e.message, next, email, status: 503, mode });
   }
   return redirect(withNext(`/login/code?c=${id}`, next));
 }

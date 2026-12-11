@@ -101,6 +101,9 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
 .seg label:has(input:checked) { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .seg label:hover { color: var(--text); }
+.seg a { display: inline-flex; align-items: center; height: 38px; padding: 0 18px; border-radius: 3px; font-size: 14px; font-weight: 600; color: var(--muted); text-decoration: none; }
+.seg a:hover { color: var(--text); }
+.seg a[aria-current] { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 /* Grade choices take the grade's color when picked. */
 .seg label:has(input[value=missed]:checked) { box-shadow: inset 0 -2px 0 var(--bad); color: var(--bad); }
 .seg label:has(input[value=late]:checked) { box-shadow: inset 0 -2px 0 var(--late); color: var(--late); }
