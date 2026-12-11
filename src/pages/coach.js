@@ -38,7 +38,6 @@ export async function students(ctx) {
   const latest = invites[0];
   const body = html`
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
-<p class="notice">Coaching is free during the pilot. It will become a paid plan after the pilot, and you'll hear about prices well before anything is charged.</p>
 <section class="panel">
   <div class="panel-h"><h2>Invite a student</h2><span class="aside">One link per student. It works once and expires in ${INVITE_DAYS} days.</span></div>
   ${latest

@@ -12,7 +12,7 @@ Nov 28, 2026 · Hayden
 - Phase 4's ideas landed in Overlearn's design: several heroes per match with the map parts each covered, allies and enemies, replay codes with patch deadlines, and a 5x5 check-in with a tilt flag instead of a 1 to 5 mental rating.
 - The paths-or-subdomains question below was answered for Overlearn: its own subdomain, overlearn.hayden.cool.
 
-Current plans: [data](https://claude.ai/artifact/3gn7TLGHrHKsNqXh7K8Se3), [infrastructure](https://claude.ai/artifact/YVx1uNU9xmxQNGCkDL9SsV), [business model](https://claude.ai/artifact/K1CFVVkq4RXimeehLTUd81).
+Current plans: [data](https://claude.ai/artifact/3gn7TLGHrHKsNqXh7K8Se3), [infrastructure](https://claude.ai/artifact/YVx1uNU9xmxQNGCkDL9SsV).
 
 ## Overview
 

@@ -87,12 +87,6 @@ Every table also has `id` and `created_at`; owned tables have `user_id` and `upd
 | aim_runs | user_id, scenario, score, accuracy, played_at, source_hash (unique per user) | re-uploads are no-ops |
 | rank_snapshots | user_id, role, rank_tier, rank_division, source (self, overfast), taken_at | peak = max over snapshots |
 
-### Billing
-
-| Table | Key columns | Notes |
-| --- | --- | --- |
-| entitlements | user_id, plan, status, current_period_end, provider, provider_customer_id, provider_subscription_id | the app checks this, never the provider. provider = 'stripe' (Stripe Managed Payments, decided 2026-12-04). plan covers the coach tiers and the yearly supporter plan. Ko-fi tips never create a row. The Academy tier will need an entitlement owned by a coach group, not a single user_id. |
-| webhook_events | provider, event_id (unique), received_at, processed_at | idempotency |
 
 ## Access rules
 
@@ -107,7 +101,6 @@ D1 has no row-level security, so these rules live in one data module that every 
 | match results (win/loss) | read, write | aggregates only | none |
 | aim_runs, rank_snapshots | read, write | read | none |
 | coach_students | student can end it | coach can invite and end it | none |
-| entitlements, webhook_events | read own entitlement | none | server only |
 | reference tables | read | read | read (admin writes) |
 
 Two rules from the product decisions are enforced here, not just in the UI: stats are never returned on the same response as an unsaved check-in, and win/loss never appears in list queries.
@@ -177,7 +170,6 @@ Built (migration 0017, 2026-12-06): `game_patches` gained `title`, `confirmed` (
 | --- | --- |
 | Logs, reviews, goals, cues, check-ins | until the user deletes them or the account |
 | Sessions | until expiry, then purged nightly |
-| webhook_events | 90 days |
 | Replay codes | kept as text; shown as expired after their wiping patch |
 | Team comms video (later) | R2 lifecycle rule, N days |
 | Ended coach_students rows | kept, so past assignments keep their credit; grants no access |
@@ -189,7 +181,7 @@ Built (migration 0017, 2026-12-06): `game_patches` gained `title`, `confirmed` (
 
 **From the current /ow tables (one-time).** Export ow-db, create your user row, then load each table into its new home with `user_id` set to you: matches and their heroes, practice items into `goals`, and focus counts into `goal_results`. Done 4 Dec 2026 with scripts/import-owdb.mjs; the column mapping, the cue_grade_gaps rule and the runbook are in the player zero import plan.
 
-**Scale path.** One database holds everyone through the pilot and the first paid tier; at the plan's heavy-use estimate that is about 300 MB a year per 500 users. Past roughly 5 GB, split by coach: one D1 database per coach roster plus a small shared database for users, sessions, reference data and billing. ULIDs and the single data module make that split a routing change. Postgres through Hyperdrive stays the alternative if cross-coach analytics become important.
+**Scale path.** One database holds everyone through the pilot; at the plan's heavy-use estimate that is about 300 MB a year per 500 users. Past roughly 5 GB, split by coach: one D1 database per coach roster plus a small shared database for users, sessions and reference data. ULIDs and the single data module make that split a routing change. Postgres through Hyperdrive stays the alternative if cross-coach analytics become important.
 
 ## Open questions
 

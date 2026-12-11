@@ -1757,7 +1757,6 @@ test("coaching: admin grants coach, invite link, consent, settings, ending", asy
   r = await s.req("/coach");
   assert.equal(r.status, 200);
   assert.match(r.text, /href="\/coach"[^>]*>Students<\/a>/);
-  assert.match(r.text, /free during the pilot/);
   assert.match(r.text, /Make an invite link/);
 
   // A non-admin can't grant coaching.
