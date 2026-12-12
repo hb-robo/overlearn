@@ -21,6 +21,7 @@ const SAVED = {
   profile: "Profile saved.",
   password: "Password changed.",
   tracking: "Tracking saved.",
+  "queue-break": "Queue break saved.",
   visibility: "Visibility saved.",
   added: "BattleTag added.",
   shown: "That account now shows on your profile.",
@@ -187,6 +188,13 @@ ${cp ? coachForm(ctx, ref, cp) : ""}
   <div><button class="primary">Save tracking</button></div>
 </form>
 
+<form class="panel" id="queue-break" method="post" action="/settings/queue-break">
+  <div class="panel-h"><h2>Queue break</h2><span class="aside">When Home asks you to stop before queueing.</span></div>
+  <label class="fields">Reviews waiting before Home asks you to review<input class="inp mono" type="number" name="queue_break_reviews" min="0" max="50" value="${u.queue_break_reviews ?? 5}" style="max-width:100px"><span class="small faint">Competitive games only. Default 5. 0 turns it off.</span></label>
+  <label class="opt"><input type="checkbox" name="queue_break_tilt" value="1"${(u.queue_break_tilt ?? 1) ? raw(" checked") : ""}><span><b>Tilt break</b><span class="small muted">When a session's check-ins drift down (feeling 2+ steps below where you started, or two tilt games), Home recommends a 30 minute break. Uses your check-ins, so it needs them on.</span></span></label>
+  <div><button class="primary">Save queue break</button></div>
+</form>
+
 ${settingsSuggestions(u)}
 
 <form class="panel" id="notifications" method="post" action="/settings/notifications">
@@ -288,6 +296,17 @@ export async function saveTracking(ctx) {
     .bind(f.get("track_checkins") === "1" ? 1 : 0, f.get("track_results") === "1" ? 1 : 0, nowIso(), ctx.user.id)
     .run();
   return redirect("/settings?saved=tracking#tracking");
+}
+
+export async function saveQueueBreak(ctx) {
+  const f = await readForm(ctx.request);
+  const n = Math.round(Number(f.get("queue_break_reviews")));
+  const limit = Number.isFinite(n) ? Math.min(50, Math.max(0, n)) : 5;
+  await ctx.db
+    .prepare("UPDATE users SET queue_break_reviews = ?, queue_break_tilt = ?, updated_at = ? WHERE id = ?")
+    .bind(limit, f.get("queue_break_tilt") === "1" ? 1 : 0, nowIso(), ctx.user.id)
+    .run();
+  return redirect("/settings?saved=queue-break#queue-break");
 }
 
 const fetchOpts = (ctx) => ({ gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH });

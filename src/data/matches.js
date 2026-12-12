@@ -609,6 +609,12 @@ export async function reviewQueue(db, ref, userId, gameId, limit = 12) {
   return { items, total: count[0]?.n ?? 0 };
 }
 
+// The oldest game still owing a review: where the review banner sends you.
+export async function oldestToReviewId(db, userId, gameId) {
+  const row = await db.prepare(`SELECT m.id FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review} ORDER BY m.played_at ASC LIMIT 1`).bind(userId, gameId).first();
+  return row?.id ?? null;
+}
+
 // The goal a hero plays under: the earliest active goal for that hero, else
 // for a group the hero is in, else for every hero.
 // How far along an active goal is: its pooled rate over the last few counted

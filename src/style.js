@@ -70,6 +70,8 @@ h2 .aside, .aside { font: 400 13px var(--sans); letter-spacing: 0; text-transfor
 .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .grow { flex: 1 1 280px; min-width: 0; position: relative; }
 .empty { padding: 28px; text-align: center; color: var(--faint); background: var(--panel); border: 1px dashed var(--line-2); border-radius: 6px; }
+.nudge { display: flex; gap: 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 8px; padding: 14px 18px; margin-bottom: 16px; }
+.nudge b { font-size: 17px; }
 .notice { padding: 12px 14px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; font-size: 14px; color: var(--muted); }
 .notice.ok { color: var(--good); border-color: #3c5a4c; }
 .notice.due { color: var(--late); border-color: #5a4a3c; }

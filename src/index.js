@@ -137,6 +137,7 @@ const ROUTES = [
   ["POST", "/settings/profile", settings.saveProfile, "user"],
   ["POST", "/settings/visibility", settings.saveVisibility, "user"],
   ["POST", "/settings/tracking", settings.saveTracking, "user"],
+  ["POST", "/settings/queue-break", settings.saveQueueBreak, "user"],
   ["GET", "/notifications", notifications.list, "user"],
   ["POST", "/settings/notifications", notifications.saveEmail, "user"],
   ["GET", "/settings/export", settings.exportData, "user"],
