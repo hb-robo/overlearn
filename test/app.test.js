@@ -3064,3 +3064,44 @@ test("credit for someone with no account shows as a tag, with a safe link", asyn
   assert.equal(r.status, 303, r.text);
   assert.match((await req(r.location)).text, /From Tale&#39;s VOD review/);
 });
+
+test("queue break: review banner at the limit (default 5, adjustable, 0 off); tilt-drift break banner for 30 minutes", async () => {
+  const { req, db } = await signedIn();
+  const recent = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 16);
+  for (let i = 0; i < 4; i++) await req("/log", { method: "POST", form: logForm({ hero: "wu", played_at: recent }) });
+  let r = await req("/");
+  assert.doesNotMatch(r.text, /data-intervention="reviews"/, "4 waiting is under the default 5");
+  await req("/log", { method: "POST", form: logForm({ hero: "wu", played_at: recent }) });
+  r = await req("/");
+  assert.match(r.text, /data-intervention="reviews"[^]*?5 games are waiting for a review[^]*?Review oldest game/, "5 waiting shows the banner");
+  assert.match(r.text, /Before you queue/, "the goals stay visible under it");
+
+  r = await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "8", queue_break_tilt: "1" } });
+  assert.equal(r.location, "/settings?saved=queue-break#queue-break");
+  assert.doesNotMatch((await req("/")).text, /data-intervention="reviews"/, "raised limit");
+  await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "0", queue_break_tilt: "1" } });
+  await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "2", queue_break_tilt: "1" } });
+  assert.match((await req("/")).text, /data-intervention="reviews"/, "lowered limit");
+  await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "99", queue_break_tilt: "" } });
+  assert.equal(db.prepare("SELECT queue_break_reviews AS n, queue_break_tilt AS t FROM users").get().n, 50, "clamped to 50");
+  await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "0", queue_break_tilt: "1" } });
+  assert.doesNotMatch((await req("/")).text, /data-intervention="reviews"/, "0 turns it off");
+
+  // Tilt: two games with after check-ins, feeling 2 steps below the first coming-in reading.
+  const u = db.prepare("SELECT id FROM users").get().id;
+  const gid = db.prepare("SELECT game_id FROM matches LIMIT 1").get().game_id;
+  const at = (minAgo) => new Date(Date.now() - minAgo * 60000).toISOString();
+  const ins = (phase, v, a, minAgo, tilt = 0) => db.prepare("INSERT INTO checkins (id, user_id, match_id, game_id, phase, valence, arousal, in_control, tilt_flag, created_at) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, ?, ?)").run(`ck${phase}${minAgo}`, u, gid, phase, v, a, tilt, at(minAgo));
+  ins("coming_in", 1, 0, 80); ins("now", 0, 0, 55); ins("now", -1, 1, 10);
+  r = await req("/");
+  assert.match(r.text, /data-intervention="tilt"[^]*?Take a 30 minute break/, "feeling 2 below where the session began");
+  await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "0", queue_break_tilt: "" } });
+  assert.doesNotMatch((await req("/")).text, /data-intervention="tilt"/, "off in settings");
+  await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "0", queue_break_tilt: "1" } });
+  db.prepare("DELETE FROM checkins").run();
+  ins("coming_in", 1, 0, 120); ins("now", 0, 0, 95); ins("now", 0, 0, 40);
+  assert.doesNotMatch((await req("/")).text, /data-intervention="tilt"/, "only 1 step down: no break");
+  db.prepare("DELETE FROM checkins").run();
+  ins("coming_in", 1, 0, 150); ins("now", -1, 1, 140, 1); ins("now", -1, 1, 40, 1);
+  assert.doesNotMatch((await req("/")).text, /data-intervention="tilt"/, "the 30 minutes have passed");
+});
