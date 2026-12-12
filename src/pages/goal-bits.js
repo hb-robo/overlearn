@@ -86,9 +86,20 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
     const general = goals.find((g) => g.scope_kind === "all");
     shown = general ? [general] : goals;
   }
+  // A goal pinned by hand (Make focus) is the focus for every hero it fits;
+  // when one is in play it is the only focus shown, and the goals the other
+  // recent heroes would have used (an Any hero goal) drop to the next list.
+  let demoted = [];
+  if (heroes.length) {
+    const pins = shown.filter((g) => g.pinned_at);
+    if (pins.length) {
+      demoted = shown.filter((g) => !g.pinned_at);
+      shown = pins;
+    }
+  }
   const waitingAll = heroes.length ? goals.filter((g) => !shown.includes(g) && (g.scope_kind === "all" || heroes.some((h) => refMatches(ref, g.scope_ref, [h], at, { full: true }) || g.scope_ref === h))) : [];
   // Only the next one (Hayden, 2026-12-10): a longer list is a distraction.
-  const waiting = waitingAll.slice(0, 1);
+  const waiting = [...demoted, ...waitingAll].slice(0, Math.max(1, demoted.length));
   const gaps = gapLine ? heroes.filter((h) => !picked.get(h)) : [];
   return html`<section class="goal-panel" aria-labelledby="pq-h">
   ${head}

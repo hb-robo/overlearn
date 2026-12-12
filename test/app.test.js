@@ -1027,6 +1027,13 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   assert.match(panel, /class="pq-wait"[^]*Shoot from cover/, "waiting: groups before heroes");
   assert.equal((panel.match(/class="pq-wt"/g) ?? []).length, 1, "only the next goal waits in view");
   assert.doesNotMatch(panel, /class="pq-wait"[^]*Sleep only a dive/, "later goals stay out of view");
+  // A pinned goal is the only focus; the Any hero goal drops to the next list.
+  const shoot = db.prepare("SELECT id FROM goals WHERE title = 'Shoot from cover'").get().id;
+  await req("/plan/focus", { method: "POST", form: { g: shoot, h: "all" } });
+  panel = panelOf((await req("/")).text);
+  assert.equal((panel.match(/class="pa-focus"/g) ?? []).length, 1, "one focus with a pin");
+  assert.match(panel, /class="pa-focus"[^]*Shoot from cover[^]*class="pq-wait"/, "the pinned goal is the focus");
+  assert.match(panel, /class="pq-wait"[^]*Any hero/, "the Any hero goal waits in the next list");
 
   r = await req(`/goals/new?scope=${heroId("Kiriko")}`);
   assert.match(r.text, new RegExp(`value="${heroId("Kiriko")}" selected`), "the new-goal form takes the hero from the link");
