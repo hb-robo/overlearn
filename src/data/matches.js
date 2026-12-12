@@ -638,9 +638,15 @@ export function onePerScope(goals, { more = false } = {}) {
 // finish sooner, and a game should have ONE thing to focus on. The widest
 // unfinished goal that fits is the focus; narrower goals wait behind it and
 // take over when it's done. Where a scope has several, the one furthest
-// along. Next up shows this same goal.
+// along. A manually pinned goal (pinned_at) overrides all of this. Next up
+// shows this same goal.
 export function pickGoal(goals, ref, heroId, at) {
-  const active = onePerScope(goals.filter((g) => g.status === "active" && !g.archived_at));
+  const live = goals.filter((g) => g.status === "active" && !g.archived_at);
+  const fits = (g) => g.scope_kind === "all" || (g.scope_kind === "hero" ? g.scope_ref === heroId : refMatches(ref, g.scope_ref, [heroId], at, { full: true }));
+  // A goal pinned by hand beats the natural order; the latest pin wins.
+  const pinned = live.filter((g) => g.pinned_at && fits(g)).sort((a, b) => b.pinned_at.localeCompare(a.pinned_at))[0];
+  if (pinned) return pinned;
+  const active = onePerScope(live);
   return (
     active.find((g) => g.scope_kind === "all") ??
     // A partial member (Kiriko in Speed supports) isn't in the group for a

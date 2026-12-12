@@ -2656,6 +2656,18 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   // Backlog: Start makes it live.
   await req("/plan/cue", { method: "POST", form: { c: "01JCUESUG0000000000000000A", do: "start", h: heroId("Kiriko") } });
   assert.equal(db.prepare("SELECT state FROM cues WHERE id = '01JCUESUG0000000000000000A'").get().state, "learning");
+  // Make focus pins a goal over the widest-first rule; unpin and done release it.
+  const say = db.prepare("SELECT id FROM goals WHERE title = 'Say the ult out loud'").get().id;
+  await req("/plan/focus", { method: "POST", form: { g: a, h: heroId("Kiriko") } });
+  r = await req(`/plan?h=${heroId("Kiriko")}`);
+  assert.match(r.text, /class="pa-focus"[^]*Rush with the tank[^]*Up next[^]*Say the ult out loud/, "the pinned hero goal is the focus over the Any hero goal");
+  assert.match(r.text, /back to widest first/);
+  await req("/plan/focus", { method: "POST", form: { g: a, unpin: "1", h: heroId("Kiriko") } });
+  r = await req(`/plan?h=${heroId("Kiriko")}`);
+  assert.match(r.text, /class="pa-focus"[^]*Say the ult out loud/, "unpinned, the widest goal is the focus again");
+  await req("/plan/focus", { method: "POST", form: { g: c, h: heroId("Kiriko") } });
+  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(c).status, "active", "pinning a queued goal makes it active in its scope");
+  assert.ok(say);
   // The Any hero tab shows only Any hero goals.
   r = await req("/plan?h=all");
   assert.match(r.text, /Say the ult out loud/);

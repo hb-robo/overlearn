@@ -120,9 +120,24 @@ export async function activateGoal(db, userId, gameId, id, { coach = false, now 
   const cur = await db.prepare(`${ACTIVE_IN_SCOPE} LIMIT 1`).bind(...inScope(g)).first();
   if (cur && cur.assigned_by && !coach) return false;
   const stmts = [];
-  if (cur) stmts.push(db.prepare(`UPDATE goals SET status = 'queued', queue_pos = ${frontPos}, updated_at = ? WHERE id = ?`).bind(userId, gameId, now, cur.id));
+  if (cur) stmts.push(db.prepare(`UPDATE goals SET status = 'queued', pinned_at = NULL, queue_pos = ${frontPos}, updated_at = ? WHERE id = ?`).bind(userId, gameId, now, cur.id));
   stmts.push(db.prepare("UPDATE goals SET status = 'active', updated_at = ? WHERE id = ?").bind(now, id));
   await db.batch(stmts);
+  return true;
+}
+
+// Pin a goal as the focus for every hero it fits (it overrides widest-first).
+// A queued goal is made active in its scope first. unpin clears the pin.
+// Returns false when a player isn't allowed to replace a coach's active goal.
+export async function pinGoal(db, userId, gameId, id, { coach = false, unpin = false, now = nowIso() } = {}) {
+  const g = await db.prepare("SELECT * FROM goals WHERE id = ? AND user_id = ? AND game_id = ?").bind(id, userId, gameId).first();
+  if (!g || g.archived_at || g.status === "done") return false;
+  if (unpin) {
+    await db.prepare("UPDATE goals SET pinned_at = NULL WHERE id = ?").bind(id).run();
+    return true;
+  }
+  if (g.status === "queued" && !(await activateGoal(db, userId, gameId, id, { coach, now }))) return false;
+  await db.prepare("UPDATE goals SET pinned_at = ? WHERE id = ?").bind(now, id).run();
   return true;
 }
 
@@ -179,7 +194,7 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
   const taken = await db.prepare(`${ACTIVE_IN_SCOPE} LIMIT 1`).bind(userId, gameId, goal.scope_kind, goal.scope_ref).first();
   const makeActive = !taken || goal.makeActive;
   const stmts = [];
-  if (taken && goal.makeActive) stmts.push(db.prepare(`UPDATE goals SET status = 'queued', queue_pos = ${frontPos}, updated_at = ? WHERE id = ?`).bind(userId, gameId, now, taken.id));
+  if (taken && goal.makeActive) stmts.push(db.prepare(`UPDATE goals SET status = 'queued', pinned_at = NULL, queue_pos = ${frontPos}, updated_at = ? WHERE id = ?`).bind(userId, gameId, now, taken.id));
   stmts.push(
     db
       .prepare(
@@ -262,7 +277,7 @@ export async function markDone(db, userId, id, now = nowIso()) {
     .first();
   const stmts = [
     db
-      .prepare("UPDATE goals SET status = 'done', done_at = ?, check_interval_days = ?, check_ease = 2.5, check_due_at = ?, updated_at = ? WHERE id = ?")
+      .prepare("UPDATE goals SET status = 'done', pinned_at = NULL, done_at = ?, check_interval_days = ?, check_ease = 2.5, check_due_at = ?, updated_at = ? WHERE id = ?")
       .bind(now, FIRST_CHECK_DAYS, due, now, id),
   ];
   if (next && !stillActive) stmts.push(db.prepare("UPDATE goals SET status = 'active', updated_at = ? WHERE id = ?").bind(now, next.id));
