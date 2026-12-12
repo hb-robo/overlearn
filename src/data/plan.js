@@ -5,11 +5,10 @@ import { goalCounts, goalOverlaps, listGoals } from "./goals.js";
 import { nowIso } from "../lib/time.js";
 import { listCues, sortByProgress } from "./cues.js";
 import { goalProgress } from "./progress.js";
-import { pickGoal } from "./matches.js";
+import { compareGoals, rankGoals } from "./matches.js";
 import { refsOverlap } from "./ref.js";
 
 export const PLAN_PAGE = 10;
-const RANK = { all: 0, group: 1, hero: 2 };
 
 // ---- Heroes by share of recent games (Hayden, 2026-12-10) ----
 // Each of the last SHARE_GAMES games carries one game of credit. It splits
@@ -85,21 +84,11 @@ export async function loadPlan(db, { userId, gameId, ref, scope, tz, cp = 1, bp 
   ]);
   const fits = (g) => (scope ? goalOverlaps(ref, g, scope) : g.scope_kind === "all");
   const items = goalProgress(goals.filter((g) => g.status !== "done" && fits(g)), counts, tz);
-  const byQueue = (a, b) => (a.queue_pos ?? 1e9) - (b.queue_pos ?? 1e9) || String(a.created_at).localeCompare(String(b.created_at));
-  const active = items.filter((it) => it.goal.status === "active").sort((a, b) => RANK[a.goal.scope_kind] - RANK[b.goal.scope_kind]);
-  const queued = items.filter((it) => it.goal.status === "queued").map((it) => it.goal).sort(byQueue);
-  // What each queued goal waits behind: the active goal of its scope, and
-  // how many queued goals of that scope are ahead of it.
-  const key = (g) => `${g.scope_kind}:${g.scope_ref ?? ""}`;
-  const seen = new Map();
-  const line = queued.map((g) => {
-    const ahead = seen.get(key(g)) ?? 0;
-    seen.set(key(g), ahead + 1);
-    const front = active.find((it) => key(it.goal) === key(g));
-    return { goal: g, item: items.find((it) => it.goal.id === g.id), first: ahead === 0, behind: ahead + (front ? 1 : 0), front: front?.goal ?? null };
-  });
-  // The goal the next game on this hero counts toward.
-  const counted = scope ? pickGoal(goals.filter((g) => g.status === "active"), ref, scope, null) : null;
+  // One ranked list (see rankGoals): the focus is first, the rest follow.
+  // For a hero, only goals that fit it (a group goal needs a full member).
+  const byId = new Map(items.map((it) => [it.goal.id, it]));
+  const rankedGoals = scope ? rankGoals(goals, ref, scope, null) : goals.filter((g) => g.status !== "done" && !g.archived_at && g.scope_kind === "all").sort(compareGoals);
+  const ranked = rankedGoals.map((g) => byId.get(g.id) ?? { goal: g, rows: [], pace: null });
 
   const mine = (c) => (scope ? !c.me_ref || refsOverlap(ref, scope, c.me_ref) : !c.me_ref);
   const scoped = cues.filter(mine);
@@ -124,7 +113,6 @@ export async function loadPlan(db, { userId, gameId, ref, scope, tz, cp = 1, bp 
     recent: shares,
     planned: planned.filter((id) => !recent.includes(id)),
   };
-  return { active, line, counted, live: page(live, cp), backlog: page(backlog, bp), tabs, pick };
+  return { ranked, live: page(live, cp), backlog: page(backlog, bp), tabs, pick };
 }
 
-export const queuedIds = (plan) => plan.line.map((l) => l.goal.id);

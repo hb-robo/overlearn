@@ -1004,7 +1004,6 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   const panelOf = (t) => t.slice(t.indexOf('class="goal-panel"'), t.indexOf("</section>", t.indexOf('class="goal-panel"')));
   let panel = panelOf(r.text);
   assert.match(panel, /Path to high ground/);
-  assert.doesNotMatch(panel, /Queued for later/, "only active goals");
   assert.doesNotMatch(panel, /Wait it out/, "cues are never shown before a game");
   assert.doesNotMatch(panel, /Sleep only a dive/, "Ana wasn't played lately, so her goal stays out");
   assert.doesNotMatch(panel, /pq_hero|data-for/, "no per-hero picker");
@@ -1012,7 +1011,7 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   // "Current goal"; narrower goals wait below it, muted.
   assert.equal((panel.match(/class="pa-focus"/g) ?? []).length, 1, "a single focus goal");
   assert.match(panel, /class="pa-focus"[^]*Any hero/);
-  assert.match(panel, /class="pq-wait"[^]*Shoot from cover/, "the group goal waits behind it");
+  assert.match(panel, /class="pq-wait"[^]*Queued for later/, "the next goal in the ranked list waits behind it: widest scope first");
   assert.doesNotMatch(panel, /your last \d heroes played/, "the label is gone; the last heroes still decide which goals show");
   assert.doesNotMatch(panel, /No goal of (its|their) own yet/, "the Any hero goal covers every recent hero");
   assert.match(panel, /7\/10/);
@@ -1024,9 +1023,16 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   panel = panelOf((await req("/")).text);
   assert.doesNotMatch(panel, /your last/);
   assert.equal((panel.match(/class="pa-focus"/g) ?? []).length, 1, "still one focus");
-  assert.match(panel, /class="pq-wait"[^]*Shoot from cover/, "waiting: groups before heroes");
+  assert.match(panel, /class="pq-wait"[^]*Queued for later/, "waiting: the ranked list's next goal");
   assert.equal((panel.match(/class="pq-wt"/g) ?? []).length, 1, "only the next goal waits in view");
   assert.doesNotMatch(panel, /class="pq-wait"[^]*Sleep only a dive/, "later goals stay out of view");
+  // A pinned goal is the only focus; the Any hero goal drops to the next list.
+  const shoot = db.prepare("SELECT id FROM goals WHERE title = 'Shoot from cover'").get().id;
+  await req("/plan/focus", { method: "POST", form: { g: shoot, h: "all" } });
+  panel = panelOf((await req("/")).text);
+  assert.equal((panel.match(/class="pa-focus"/g) ?? []).length, 1, "one focus with a pin");
+  assert.match(panel, /class="pa-focus"[^]*Shoot from cover[^]*class="pq-wait"/, "the pinned goal is the focus");
+  assert.match(panel, /class="pq-wait"[^]*Any hero/, "the Any hero goal waits in the next list");
 
   r = await req(`/goals/new?scope=${heroId("Kiriko")}`);
   assert.match(r.text, new RegExp(`value="${heroId("Kiriko")}" selected`), "the new-goal form takes the hero from the link");
@@ -2151,26 +2157,21 @@ test("cue pages say Automatic days, not streak", async () => {
   assert.doesNotMatch(page, /[Ss]treak</);
 });
 
-test("Next up shows one goal per scope, the one furthest along, and the log counts that one", async () => {
+test("Next up shows one focus per hero, and the log counts that one", async () => {
   const { req, db } = await signedIn();
   const mk = async (title) => (await req("/goals/new", { method: "POST", form: { title, scope: heroId("Kiriko"), target_pct: "50", status: "active" } })).location.split("/").pop();
   const a = await mk("Suzu the Dragonblade");
   const b = await mk("Rush with the tank");
   assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(b).status, "queued", "a second goal for the scope waits in line");
-  db.prepare("UPDATE goals SET status = 'active' WHERE id = ?").run(b); // goals saved before the queue rules can share a scope
   const g1 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T20:15" }) })).location.split("saved=")[1];
-  const g2 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1];
   const mh = (id) => db.prepare("SELECT id, goal_id FROM match_heroes WHERE match_id = ?").get(id);
-  assert.equal(mh(g1).goal_id, a, "both uncounted: queue order");
-  db.prepare("UPDATE match_heroes SET goal_id = ? WHERE id = ?").run(b, mh(g2).id);
-  db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('r1', ?, ?, 1, 5), ('r2', ?, ?, 4, 5)").run(mh(g1).id, a, mh(g2).id, b);
+  assert.equal(mh(g1).goal_id, a, "unpinned: the line's order, the active goal first");
+  await req("/plan/focus", { method: "POST", form: { g: b, h: heroId("Kiriko") } });
   const home = (await req("/")).text;
-  assert.match(home, /Rush with the tank/);
-  assert.doesNotMatch(home, /Suzu the Dragonblade/, "only the goal furthest along for Kiriko");
-  assert.match(home, /class="pa-focus"[^]*Rush with the tank/);
-  assert.match(home, /class="pgm"[^]*4\/5[^]*80%/, "its bars show the counts");
-  const g3 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T22:15" }) })).location.split("saved=")[1];
-  assert.equal(mh(g3).goal_id, b, "the next game counts the goal Next up showed");
+  assert.match(home, /class="pa-focus"[^]*Rush with the tank/, "the pinned goal is the focus");
+  assert.doesNotMatch(home.slice(home.indexOf('class="pa-focus"'), home.indexOf("pq-wait")), /Suzu the Dragonblade/, "one focus only");
+  const g2 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T22:15" }) })).location.split("saved=")[1];
+  assert.equal(mh(g2).goal_id, b, "the next game counts the goal Next up showed");
 });
 
 test("a game's focus is the widest active goal that fits the hero, and narrower goals take over when it's done", async () => {
@@ -2621,24 +2622,27 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   assert.match((await req("/goals")).text, /href="\/plan"/, "the Goals tab links to the plan outside /profile, which is rewritten to /u/<you>");
   assert.match(r.text, /class="pa-focus"[^]*Say the ult out loud[^]*Up next[^]*Rush with the tank[^]*Suzu the dive[^]*Swift Step first/, "the widest goal is the one active goal; the rest are up next, in order");
   assert.doesNotMatch(r.text, /Active now|Waiting/);
-  assert.match(r.text, /Waits behind Rush with the tank/);
-  // Reorder: Swift Step above Suzu; a cap at the ends.
+  // Rearrange the rest: Swift Step above Suzu, then above Rush. Arrows only trade places within a kind.
   await req("/plan/move", { method: "POST", form: { g: c, dir: "up", h: heroId("Kiriko") } });
   r = await req(`/plan?h=${heroId("Kiriko")}`);
-  assert.match(r.text, /Swift Step first[^]*Suzu the dive/);
-  // Up from the front of the scope's queue takes the active place; the old one goes to the front.
+  assert.match(r.text, /Rush with the tank[^]*Swift Step first[^]*Suzu the dive/);
   await req("/plan/move", { method: "POST", form: { g: c, dir: "up", h: heroId("Kiriko") } });
-  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(c).status, "active");
-  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(a).status, "queued");
-  // Down on the active goal hands over to the next of its scope.
-  await req("/plan/move", { method: "POST", form: { g: c, dir: "down", h: heroId("Kiriko") } });
-  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(a).status, "active");
-  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(c).status, "queued");
   r = await req(`/plan?h=${heroId("Kiriko")}&all=1`);
-  assert.match(r.text, /Show the next 3|Up next/);
-  await req("/plan/activate", { method: "POST", form: { g: c, h: heroId("Kiriko") } });
-  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(c).status, "active");
-  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(a).status, "queued");
+  assert.match(r.text, /Swift Step first[^]*Rush with the tank[^]*Suzu the dive/, "your order beats the line");
+  // Make focus pins: above the rest, newest first; several allowed; Unpin releases.
+  await req("/plan/focus", { method: "POST", form: { g: a, h: heroId("Kiriko") } });
+  r = await req(`/plan?h=${heroId("Kiriko")}`);
+  assert.match(r.text, /class="pa-focus"[^]*Rush with the tank[^]*Up next[^]*Say the ult out loud/, "the pinned hero goal is the focus over the Any hero goal");
+  await req("/plan/focus", { method: "POST", form: { g: c, h: heroId("Kiriko") } });
+  r = await req(`/plan?h=${heroId("Kiriko")}`);
+  assert.match(r.text, /class="pa-focus"[^]*Swift Step first[^]*Up next[^]*Rush with the tank[^]*Say the ult out loud/, "the newest pin leads, the older pin follows");
+  await req("/plan/move", { method: "POST", form: { g: a, dir: "up", h: heroId("Kiriko") } });
+  r = await req(`/plan?h=${heroId("Kiriko")}`);
+  assert.match(r.text, /class="pa-focus"[^]*Rush with the tank[^]*Up next[^]*Swift Step first/, "pinned goals rearrange within their kind");
+  await req("/plan/focus", { method: "POST", form: { g: a, unpin: "1", h: heroId("Kiriko") } });
+  await req("/plan/focus", { method: "POST", form: { g: c, unpin: "1", h: heroId("Kiriko") } });
+  r = await req(`/plan?h=${heroId("Kiriko")}`);
+  assert.match(r.text, /class="pa-focus"[^]*Say the ult out loud/, "unpinned, the widest goal is the focus again");
   // 13 live cues for Kiriko and one suggested: 10 per page.
   const ins = db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, me_ref, state) VALUES (?, ?, ?, 'As Kiriko', ?, ?, ?)");
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
@@ -2656,18 +2660,6 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   // Backlog: Start makes it live.
   await req("/plan/cue", { method: "POST", form: { c: "01JCUESUG0000000000000000A", do: "start", h: heroId("Kiriko") } });
   assert.equal(db.prepare("SELECT state FROM cues WHERE id = '01JCUESUG0000000000000000A'").get().state, "learning");
-  // Make focus pins a goal over the widest-first rule; unpin and done release it.
-  const say = db.prepare("SELECT id FROM goals WHERE title = 'Say the ult out loud'").get().id;
-  await req("/plan/focus", { method: "POST", form: { g: a, h: heroId("Kiriko") } });
-  r = await req(`/plan?h=${heroId("Kiriko")}`);
-  assert.match(r.text, /class="pa-focus"[^]*Rush with the tank[^]*Up next[^]*Say the ult out loud/, "the pinned hero goal is the focus over the Any hero goal");
-  assert.match(r.text, /back to widest first/);
-  await req("/plan/focus", { method: "POST", form: { g: a, unpin: "1", h: heroId("Kiriko") } });
-  r = await req(`/plan?h=${heroId("Kiriko")}`);
-  assert.match(r.text, /class="pa-focus"[^]*Say the ult out loud/, "unpinned, the widest goal is the focus again");
-  await req("/plan/focus", { method: "POST", form: { g: c, h: heroId("Kiriko") } });
-  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(c).status, "active", "pinning a queued goal makes it active in its scope");
-  assert.ok(say);
   // The Any hero tab shows only Any hero goals.
   r = await req("/plan?h=all");
   assert.match(r.text, /Say the ult out loud/);
@@ -2687,28 +2679,34 @@ test("Practice plan for a student: the coach edits it, the student can't move co
   ins.run("01JGOAL0000000000000000002", gid, "Coach next", "queued", 2, "01JZERO0000000000000000000");
   ins.run("01JGOAL0000000000000000003", gid, "Own queued", "queued", 3, null);
   ins.run("01JGOAL0000000000000000004", gid, "Own queued two", "queued", 4, null);
-  const pos = (id) => s.db.prepare("SELECT queue_pos FROM goals WHERE id = ?").get(id).queue_pos;
+  const C = (n) => `01JGOAL000000000000000000${n}`;
+  const order = async (get, q = "/plan?h=all&all=1") => {
+    const t = (await get(q)).text;
+    return ["Coach active", "Coach next", "Own queued two", "Own queued"].map((x) => [t.search(new RegExp(`>${x}<`)), x]).filter(([i]) => i >= 0).sort((p, q) => p[0] - q[0]).map(([, x]) => x);
+  };
   // The coach sees and edits the student's plan; strangers get nothing.
   let r = await s.req("/coach/plan/01JLINK0000000000000000001?h=all");
   assert.equal(r.status, 200);
   assert.match(r.text, /You're editing/);
   assert.match(r.text, /Own queued two/);
   assert.equal((await other("/coach/plan/01JLINK0000000000000000001?h=all")).status, 404);
-  assert.equal((await other("/coach/plan/01JLINK0000000000000000001/move", { method: "POST", form: { g: "01JGOAL0000000000000000004", dir: "up", h: "all" } })).status, 404);
-  await s.req("/coach/plan/01JLINK0000000000000000001/move", { method: "POST", form: { g: "01JGOAL0000000000000000003", dir: "up", h: "all" } });
-  assert.ok(pos("01JGOAL0000000000000000003") < pos("01JGOAL0000000000000000002"), "a coach can put the student's goal ahead of their own");
-  await s.req("/coach/plan/01JLINK0000000000000000001/move", { method: "POST", form: { g: "01JGOAL0000000000000000003", dir: "down", h: "all" } });
-  // The student: own goals only, and never above a coach's.
+  assert.equal((await other("/coach/plan/01JLINK0000000000000000001/move", { method: "POST", form: { g: C(4), dir: "up", h: "all" } })).status, 404);
+  assert.deepEqual(await order(other), ["Coach active", "Coach next", "Own queued", "Own queued two"], "coach goals first, then the student's, widest first, then the line");
+  // The coach orders their own goals, and can't put a student goal above them.
+  await s.req("/coach/plan/01JLINK0000000000000000001/move", { method: "POST", form: { g: C(2), dir: "up", h: "all" } });
+  assert.deepEqual(await order(other), ["Coach next", "Coach active", "Own queued", "Own queued two"], "coach goals reorder among themselves");
+  await s.req("/coach/plan/01JLINK0000000000000000001/move", { method: "POST", form: { g: C(3), dir: "up", h: "all" } });
+  assert.deepEqual(await order(other), ["Coach next", "Coach active", "Own queued", "Own queued two"], "a student goal never goes above a coach's");
+  // The student: own goals only; pins stay below the coach's goals.
   const mine = async (id, dir) => other("/plan/move", { method: "POST", form: { g: id, dir, h: "all" } });
-  await mine("01JGOAL0000000000000000003", "up");
-  assert.ok(pos("01JGOAL0000000000000000003") > pos("01JGOAL0000000000000000002"), "can't go above a coach goal");
-  await mine("01JGOAL0000000000000000002", "down");
-  assert.ok(pos("01JGOAL0000000000000000002") < pos("01JGOAL0000000000000000003"), "can't move a coach goal");
-  await mine("01JGOAL0000000000000000004", "up");
-  assert.ok(pos("01JGOAL0000000000000000004") < pos("01JGOAL0000000000000000003"), "own goals reorder freely");
-  // The coach's goal in front can't be replaced by the student.
-  await other("/plan/activate", { method: "POST", form: { g: "01JGOAL0000000000000000004", h: "all" } });
-  assert.equal(s.db.prepare("SELECT status FROM goals WHERE id = '01JGOAL0000000000000000001'").get().status, "active");
+  await mine(C(1), "down");
+  assert.deepEqual(await order(other), ["Coach next", "Coach active", "Own queued", "Own queued two"], "can't move a coach goal");
+  await mine(C(4), "up");
+  assert.deepEqual(await order(other), ["Coach next", "Coach active", "Own queued two", "Own queued"], "own goals reorder freely");
+  await other("/plan/focus", { method: "POST", form: { g: C(3), h: "all" } });
+  assert.deepEqual(await order(other), ["Coach next", "Coach active", "Own queued", "Own queued two"], "a pin leads the student's goals but stays under the coach's");
+  await other("/plan/focus", { method: "POST", form: { g: C(1), h: "all" } });
+  assert.equal(s.db.prepare("SELECT pinned_at FROM goals WHERE id = ?").get(C(1)).pinned_at, null, "a coach goal can't be pinned");
   r = await other("/plan?h=all");
   assert.match(r.text, /from your coach/);
 });

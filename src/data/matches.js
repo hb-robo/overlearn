@@ -633,27 +633,31 @@ export function onePerScope(goals, { more = false } = {}) {
   return more ? kept.map((g) => ({ ...g, more: count.get(`${g.scope_kind}:${g.scope_ref ?? ""}`) - 1 })) : kept;
 }
 
-// The goal a game counts for this hero: Any hero, else the hero's group,
-// else the hero (Hayden, 2026-12-10): wide goals are the fundamentals and
-// finish sooner, and a game should have ONE thing to focus on. The widest
-// unfinished goal that fits is the focus; narrower goals wait behind it and
-// take over when it's done. Where a scope has several, the one furthest
-// along. A manually pinned goal (pinned_at) overrides all of this. Next up
-// shows this same goal.
-export function pickGoal(goals, ref, heroId, at) {
-  const live = goals.filter((g) => g.status === "active" && !g.archived_at);
-  const fits = (g) => g.scope_kind === "all" || (g.scope_kind === "hero" ? g.scope_ref === heroId : refMatches(ref, g.scope_ref, [heroId], at, { full: true }));
-  // A goal pinned by hand beats the natural order; the latest pin wins.
-  const pinned = live.filter((g) => g.pinned_at && fits(g)).sort((a, b) => b.pinned_at.localeCompare(a.pinned_at))[0];
-  if (pinned) return pinned;
-  const active = onePerScope(live);
-  return (
-    active.find((g) => g.scope_kind === "all") ??
-    // A partial member (Kiriko in Speed supports) isn't in the group for a
-    // whole game, so a group goal never picks one.
-    active.find((g) => g.scope_kind === "group" && refMatches(ref, g.scope_ref, [heroId], at, { full: true })) ??
-    active.find((g) => g.scope_kind === "hero" && g.scope_ref === heroId) ??
-    null
-  );
+// One ranked list of goals per hero (Hayden, 2026-12-12). A goal fits a hero
+// when its scope does. Order: (1) coach-assigned goals, in the coach's order;
+// (2) pinned goals (Make focus), newest pin first; (3) everything else,
+// widest scope first (Any hero, group, hero) unless the player rearranged
+// them (rank_pos). The first is the focus; a game counts toward it only.
+// Status doesn't matter here beyond "not done": active/queued is just
+// bookkeeping inside a scope. A partial group member (Kiriko in Speed
+// supports) isn't in the group for a whole game, so a group goal never fits it.
+const KIND_RANK = { all: 0, group: 1, hero: 2 };
+const byManual = (a, b) => (a.rank_pos != null && b.rank_pos != null ? a.rank_pos - b.rank_pos : a.rank_pos != null ? -1 : b.rank_pos != null ? 1 : 0);
+export const goalTier = (g) => (g.assigned_by ? 0 : g.pinned_at ? 1 : 2);
+export function compareGoals(a, b) {
+  const ta = goalTier(a), tb = goalTier(b);
+  if (ta !== tb) return ta - tb;
+  const m = byManual(a, b);
+  if (m) return m;
+  if (ta === 1) return b.pinned_at.localeCompare(a.pinned_at) || String(a.created_at).localeCompare(String(b.created_at));
+  if (ta === 2 && a.scope_kind !== b.scope_kind) return KIND_RANK[a.scope_kind] - KIND_RANK[b.scope_kind];
+  // Within a scope the existing line applies: the active goal, then the queue.
+  const live = (g) => (g.status === "active" ? 0 : 1);
+  return live(a) - live(b) || (a.queue_pos ?? 1e9) - (b.queue_pos ?? 1e9) || String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id));
 }
+export function rankGoals(goals, ref, heroId, at) {
+  const fits = (g) => g.scope_kind === "all" || (g.scope_kind === "hero" ? g.scope_ref === heroId : refMatches(ref, g.scope_ref, [heroId], at, { full: true }));
+  return goals.filter((g) => g.status !== "done" && !g.archived_at && fits(g)).sort(compareGoals);
+}
+export const pickGoal = (goals, ref, heroId, at) => rankGoals(goals, ref, heroId, at)[0] ?? null;
 
