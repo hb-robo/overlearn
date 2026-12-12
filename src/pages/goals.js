@@ -9,7 +9,7 @@ import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layo
 
 import { goalFace, goalOverview, goalScopeCell, goalScopeName, markDoneButton } from "./goal-bits.js";
 import { isScopeRef } from "./cue-bits.js";
-import { formActions, formRow, noteRow, scopePicker } from "./form-bits.js";
+import { creditRow, formActions, formRow, noteRow, readCredit, scopePicker } from "./form-bits.js";
 
 // The Goals tab of the profile.
 export async function section(ctx) {
@@ -135,6 +135,7 @@ ${errorBox(errors)}
     <label class="fpick"><span class="fpick-k">Correct when</span><textarea class="field" name="success_text" placeholder="On high ground before the first shot">${v.success_text}</textarea></label>
     <label class="fpick"><span class="fpick-k">A miss when</span><textarea class="field" name="failure_text" placeholder="Took the fight from the low ground">${v.failure_text}</textarea></label>
   </div>`)}
+  ${suggest ? "" : creditRow(v)}
   ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow(editing ? "State" : "Queue", null, html`<div class="row" style="gap:10px 20px">
     ${editing ? html`<span class="tag">${v.status}</span>` : html`<label class="check small"><input type="checkbox" name="make_active" value="1"${v.make_active ? raw(" checked") : ""}>Make this the active goal now</label>`}
     ${editing && html`<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label>`}</div>
@@ -149,14 +150,14 @@ export async function form(ctx) {
   const ref = await ctx.ref();
   if (ctx.params.id) {
     const g = await load(ctx);
-    const v = { ...g, scope: g.scope_ref ?? "", success_text: g.success_text ?? "", failure_text: g.failure_text ?? "", archived: !!g.archived_at };
+    const v = { ...g, scope: g.scope_ref ?? "", success_text: g.success_text ?? "", failure_text: g.failure_text ?? "", archived: !!g.archived_at, credit_text: g.credit_text ?? "", credit_url: g.credit_url ?? "" };
     return goalForm(ctx, { ref, v, action: `/goals/${g.id}/edit`, title: "Edit goal" });
   }
   // ?scope= prefills "For" (the pre-queue panel links here for a hero
   // with no goal of its own); unknown ids are ignored.
   const want = ctx.url.searchParams.get("scope") ?? "";
   const scope = ref.heroes.some((h) => h.id === want) || ref.groups.some((g) => g.id === want) ? want : "";
-  const v = { title: "", scope, target_pct: 80, make_active: false, success_text: "", failure_text: "", archived: false };
+  const v = { title: "", scope, target_pct: 80, make_active: false, success_text: "", failure_text: "", archived: false, credit_text: "", credit_url: "" };
   return goalForm(ctx, { ref, v, action: "/goals/new", title: "New goal" });
 }
 
@@ -167,6 +168,7 @@ export function readGoalForm(ref, f, existing = null) {
     success_text: f.get("success_text"), failure_text: f.get("failure_text"), archived: f.get("archived") === "1",
   };
   const errors = [];
+  Object.assign(v, readCredit(f, errors));
   if (!v.title) errors.push("The goal needs a title.");
   const pct = Number(v.target_pct);
   if (!Number.isInteger(pct) || pct < 1 || pct > 100) errors.push("Target is a whole number from 1 to 100.");
@@ -178,7 +180,7 @@ export function readGoalForm(ref, f, existing = null) {
   }
   let goal = null;
   if (!errors.length) {
-    goal = { ...v, makeActive: v.make_active, target_pct: pct, scope_kind, scope_ref: v.scope || null, success_text: v.success_text || null, failure_text: v.failure_text || null };
+    goal = { ...v, makeActive: v.make_active, target_pct: pct, scope_kind, scope_ref: v.scope || null, success_text: v.success_text || null, failure_text: v.failure_text || null, credit_text: v.credit_text, credit_url: v.credit_url };
   }
   return { v, errors, goal };
 }

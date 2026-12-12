@@ -3023,3 +3023,24 @@ test("no-email login: right password signs in, wrong ones don't and get throttle
   assert.equal((await req("/login/handle", { method: "POST", form: { username: "quiet_two", password: "correct horse battery" } })).status, 429);
   assert.ok(db.prepare("SELECT COUNT(*) AS n FROM auth_attempts WHERE kind='password_fail'").get().n >= 8);
 });
+
+test("credit for someone with no account shows as a tag, with a safe link", async () => {
+  const { req } = await signedIn();
+  const url = "https://publish.obsidian.md/oncetoldtale/notes";
+  const base = { title: "Avoid doubling up", scope: "", target_pct: "70" };
+  let r = await req("/goals/new", { method: "POST", form: { ...base, credit_text: "From Tale's VOD review", credit_url: url } });
+  assert.equal(r.status, 303, r.text);
+  const page = await req(r.location);
+  assert.match(page.text, /From Tale&#39;s VOD review ↗/);
+  assert.ok(page.text.includes(`href="${url}"`));
+  assert.match(page.text, /rel="noopener noreferrer"/);
+  // A javascript: link, or a link with no text, is refused with the typed values back.
+  r = await req("/goals/new", { method: "POST", form: { ...base, credit_text: "x", credit_url: "javascript:alert(1)" } });
+  assert.equal(r.status, 400);
+  r = await req("/goals/new", { method: "POST", form: { ...base, credit_url: url } });
+  assert.equal(r.status, 400);
+  // Cues take it too.
+  r = await req("/cues/new", { method: "POST", form: { then_text: "Overclock", me_ref: heroId("Wuyang"), enemy_ref: heroId("Orisa"), map_id: "", ally_ref: "", part_id: "", state: "learning", credit_text: "From Tale's VOD review" } });
+  assert.equal(r.status, 303, r.text);
+  assert.match((await req(r.location)).text, /From Tale&#39;s VOD review/);
+});

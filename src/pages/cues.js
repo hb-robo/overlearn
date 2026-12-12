@@ -10,7 +10,7 @@ import { owedAfterWidening } from "../data/matches.js";
 import { refsOverlap } from "../data/ref.js";
 import { cueScope, foldOlderIf, gradeBar, gradeTag, ifParts, isScopeRef, olderIf, scopeArt, scopePhrase, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page, whenCell } from "./layout.js";
-import { faceTemplate, formActions, formRow, mapPicker, noteRow, scopePicker, seg } from "./form-bits.js";
+import { creditRow, faceTemplate, formActions, formRow, mapPicker, noteRow, readCredit, scopePicker, seg } from "./form-bits.js";
 
 // If and Then as their own columns, the grade split as one bar, and when
 // it comes up next. Scope, state and full history are on the cue's page.
@@ -214,6 +214,7 @@ ${errorBox(errors)}
 `, { cue: true })}
   ${formRow(html`<label for="c-then">Then</label>`, "what to do when it comes up", html`<textarea class="field" id="c-then" name="then_text" required placeholder="hold sleep until he commits bubble when he jumps the backline">${v.then_text}</textarea>
   <p class="cue-reads" data-cue-preview>${art ? html`${art}, ${then || "…"}.` : "Pick a map, ally or enemy above."}</p>`, { cue: true })}
+  ${suggest ? "" : creditRow(v)}
   ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow("State", "grades set this", html`<div class="row" style="gap:10px 20px">${seg("state", STATES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })), v.state, { label: "State" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
   <span class="tiny faint">State changes from grades on the next review; set it here only to correct it.</span>`)}
 </div>
@@ -231,6 +232,8 @@ export async function form(ctx) {
     const c = await load(ctx);
     const v = Object.fromEntries(FIELDS.map((k) => [k, c[k] ?? ""]));
     v.archived = !!c.archived_at;
+    v.credit_text = c.credit_text ?? "";
+    v.credit_url = c.credit_url ?? "";
     // Guided cleanup: an older If opens already moved, into the picks
     // when it only names one, otherwise into the Then. Saving clears it.
     const older = olderIf(ref, c);
@@ -259,6 +262,7 @@ export function readCueForm(ref, f, { isNew, suggest = false }) {
   // form opens with it already moved into the picks or the Then).
   v.if_text = scopePhrase(ref, v) || "";
   const errors = [];
+  Object.assign(v, readCredit(f, errors));
   const context = v.map_id || v.ally_ref || v.enemy_ref;
   if (!scopePhrase(ref, v)) errors.push("Pick the context for this cue: a map, who you're with or who you're against.");
   // Hero-only lessons are goals: nothing in the game triggers them.
@@ -278,6 +282,8 @@ export async function save(ctx) {
   if (!errors.length) {
     const cue = Object.fromEntries(FIELDS.map((k) => [k, v[k] || null]));
     cue.archived = v.archived;
+    cue.credit_text = v.credit_text;
+    cue.credit_url = v.credit_url;
     const before = ctx.params.id ? await getCue(ctx.db, ctx.user.id, ctx.params.id) : null;
     const id = await saveCue(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: ctx.params.id, cue });
     // A wider scope reaches games it didn't before; the ones whose replay
