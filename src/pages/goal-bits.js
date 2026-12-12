@@ -9,8 +9,7 @@
 import { originTag } from "./origin-bits.js";
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS, ROLE_ICONS } from "../icons.js";
-import { pickGoal } from "../data/matches.js";
-import { refMatches } from "../data/ref.js";
+import { compareGoals, goalTier, rankGoals } from "../data/matches.js";
 import { fmtDate, nowIso } from "../lib/time.js";
 import { meter, slotFace, tok } from "./layout.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalPace } from "../data/progress.js";
@@ -70,36 +69,31 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
 </section>`;
   }
   const at = nowIso();
-  const KIND = { all: 0, group: 1, hero: 2 };
-  // One focus per game (Hayden, 2026-12-10): for each recent hero, the
-  // widest unfinished goal that fits it (pickGoal), so the panel never
-  // asks for several things at once. Heroes often share one focus (Any
-  // hero), so it's usually a single goal. Other active goals for these
-  // heroes wait below, muted, and take over as the focus finishes.
-  const picked = new Map(heroes.map((h) => [h, pickGoal(goals, ref, h, at)]));
+  // One focus per game: for each recent hero, the first goal of its ranked
+  // list (coach-assigned, then pinned, then the rest widest first unless
+  // rearranged; see rankGoals). Heroes often share one focus. When a coach or
+  // pinned goal is a focus, it is the only one shown: the goals the other
+  // recent heroes would use drop to the next list (Hayden, 2026-12-12).
+  const ranked = new Map(heroes.map((h) => [h, rankGoals(goals, ref, h, at)]));
+  const picked = new Map(heroes.map((h) => [h, ranked.get(h)[0] ?? null]));
   let shown;
+  let demoted = [];
   if (heroes.length) {
-    shown = [...new Set(heroes.map((h) => picked.get(h)).filter(Boolean))].sort((a, b) => KIND[a.scope_kind] - KIND[b.scope_kind]);
+    shown = [...new Set(heroes.map((h) => picked.get(h)).filter(Boolean))].sort(compareGoals);
+    if (shown.some((g) => goalTier(g) < 2)) {
+      demoted = shown.filter((g) => goalTier(g) === 2);
+      shown = shown.filter((g) => goalTier(g) < 2);
+    }
   } else if (demo) {
     shown = goals;
   } else {
     const general = goals.find((g) => g.scope_kind === "all");
     shown = general ? [general] : goals;
   }
-  // A goal pinned by hand (Make focus) is the focus for every hero it fits;
-  // when one is in play it is the only focus shown, and the goals the other
-  // recent heroes would have used (an Any hero goal) drop to the next list.
-  let demoted = [];
-  if (heroes.length) {
-    const pins = shown.filter((g) => g.pinned_at);
-    if (pins.length) {
-      demoted = shown.filter((g) => !g.pinned_at);
-      shown = pins;
-    }
-  }
-  const waitingAll = heroes.length ? goals.filter((g) => !shown.includes(g) && (g.scope_kind === "all" || heroes.some((h) => refMatches(ref, g.scope_ref, [h], at, { full: true }) || g.scope_ref === h))) : [];
+  const rest = heroes.length ? [...new Set(heroes.flatMap((h) => ranked.get(h)))].filter((g) => !shown.includes(g) && !demoted.includes(g)).sort(compareGoals) : [];
+  const waitingAll = [...demoted, ...rest];
   // Only the next one (Hayden, 2026-12-10): a longer list is a distraction.
-  const waiting = [...demoted, ...waitingAll].slice(0, Math.max(1, demoted.length));
+  const waiting = waitingAll.slice(0, Math.max(1, demoted.length));
   const gaps = gapLine ? heroes.filter((h) => !picked.get(h)) : [];
   return html`<section class="goal-panel" aria-labelledby="pq-h">
   ${head}

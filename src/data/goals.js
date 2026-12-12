@@ -1,9 +1,9 @@
 import { refsOverlap } from "./ref.js";
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { onePerScope } from "./matches.js";
 import { FIRST_CHECK_DAYS, replayGoalChecks } from "./schedule.js";
 import { refMatches } from "./ref.js";
+import { goalTier } from "./matches.js";
 
 // Goals with their all-time counts. Aggregates only; per-game rows are on
 // the goal page.
@@ -126,42 +126,43 @@ export async function activateGoal(db, userId, gameId, id, { coach = false, now 
   return true;
 }
 
-// Pin a goal as the focus for every hero it fits (it overrides widest-first).
-// A queued goal is made active in its scope first. unpin clears the pin.
-// Returns false when a player isn't allowed to replace a coach's active goal.
-export async function pinGoal(db, userId, gameId, id, { coach = false, unpin = false, now = nowIso() } = {}) {
+// Pin a goal as the focus for every hero it fits: it ranks above the
+// unpinned goals (below the coach's), newest pin first. unpin clears it.
+// A coach's own goals are already first and can't be pinned.
+export async function pinGoal(db, userId, gameId, id, { unpin = false, now = new Date().toISOString() } = {}) {
   const g = await db.prepare("SELECT * FROM goals WHERE id = ? AND user_id = ? AND game_id = ?").bind(id, userId, gameId).first();
-  if (!g || g.archived_at || g.status === "done") return false;
-  if (unpin) {
-    await db.prepare("UPDATE goals SET pinned_at = NULL WHERE id = ?").bind(id).run();
-    return true;
-  }
-  if (g.status === "queued" && !(await activateGoal(db, userId, gameId, id, { coach, now }))) return false;
-  await db.prepare("UPDATE goals SET pinned_at = ? WHERE id = ?").bind(now, id).run();
+  if (!g || g.archived_at || g.status === "done" || g.assigned_by) return false;
+  if (unpin) await db.prepare("UPDATE goals SET pinned_at = NULL, updated_at = ? WHERE id = ?").bind(now, id).run();
+  else await db.prepare("UPDATE goals SET pinned_at = ?, rank_pos = NULL, updated_at = ? WHERE id = ?").bind(now, now, id).run();
   return true;
 }
 
-// Move a queued goal one place up or down among `visible`, the queued goal
-// ids a page shows in order (so a move always changes what the person sees).
-// A player moves only their own goals, and never above a coach's; a coach
-// moves any. Returns whether anything moved.
+// Move a goal one place up or down in the ranked list a page shows
+// (`visible`: goal ids in the order shown). It only trades places with a
+// neighbour of its own kind (coach-assigned, pinned, or the rest), by
+// rank_pos; goals never moved are numbered after the ones that were, in the
+// order shown. A player can't move a coach's goals; a coach can.
 export async function moveGoal(db, userId, gameId, id, dir, visible, { coach = false } = {}) {
-  await normalizeQueue(db, userId, gameId);
   const { results } = await db
-    .prepare("SELECT id, queue_pos, assigned_by FROM goals WHERE user_id = ? AND game_id = ? AND status = 'queued' AND archived_at IS NULL")
+    .prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND status != 'done' AND archived_at IS NULL")
     .bind(userId, gameId)
     .all();
   const by = new Map(results.map((g) => [g.id, g]));
-  const line = visible.filter((v) => by.has(v)).sort((a, b) => by.get(a).queue_pos - by.get(b).queue_pos);
-  const i = line.indexOf(id);
+  const me = by.get(id);
+  if (!me || (goalTier(me) === 0 && !coach)) return false;
+  const list = visible.map((v) => by.get(v)).filter((g) => g && goalTier(g) === goalTier(me));
+  const i = list.findIndex((g) => g.id === id);
   const j = i + (dir === "up" ? -1 : 1);
-  if (i < 0 || j < 0 || j >= line.length) return false;
-  const me = by.get(id), other = by.get(line[j]);
-  if (!coach && (me.assigned_by || (dir === "up" && other.assigned_by))) return false;
-  await db.batch([
-    db.prepare("UPDATE goals SET queue_pos = ? WHERE id = ?").bind(other.queue_pos, id),
-    db.prepare("UPDATE goals SET queue_pos = ? WHERE id = ?").bind(me.queue_pos, other.id),
-  ]);
+  if (i < 0 || j < 0 || j >= list.length) return false;
+  const top = await db.prepare("SELECT COALESCE(MAX(rank_pos), 0) AS n FROM goals WHERE user_id = ? AND game_id = ?").bind(userId, gameId).first();
+  let next = top.n;
+  const pos = new Map(list.map((g) => [g.id, g.rank_pos]));
+  for (const g of list) if (pos.get(g.id) == null) pos.set(g.id, ++next);
+  const a = list[i].id, b = list[j].id;
+  const pa = pos.get(a);
+  pos.set(a, pos.get(b));
+  pos.set(b, pa);
+  await db.batch(list.map((g) => db.prepare("UPDATE goals SET rank_pos = ? WHERE id = ?").bind(pos.get(g.id), g.id)));
   return true;
 }
 
@@ -237,7 +238,7 @@ export async function preQueue(db, userId, gameId) {
   const [goals, heroes] = await db.batch([
     db
       .prepare(
-        `${COUNTED_GOALS} AND g.status = 'active'
+        `${COUNTED_GOALS} AND g.status IN ('active', 'queued')
          GROUP BY g.id
          ORDER BY CASE g.scope_kind WHEN 'all' THEN 0 WHEN 'group' THEN 1 ELSE 2 END, g.queue_pos, g.created_at`,
       )
@@ -251,7 +252,7 @@ export async function preQueue(db, userId, gameId) {
       )
       .bind(userId, gameId, `-${RECENT_DAYS} days`, PLAYING_HEROES),
   ]);
-  return { goals: onePerScope(goals.results, { more: true }), recentHeroes: heroes.results.map((h) => h.hero_id) };
+  return { goals: goals.results, recentHeroes: heroes.results.map((h) => h.hero_id) };
 }
 
 // ---- Done goals and spot checks (migration 0030) ----

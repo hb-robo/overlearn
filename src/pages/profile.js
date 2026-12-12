@@ -21,6 +21,7 @@ import { profileNotice } from "./private-bits.js";
 import { coachProfile } from "../data/coaching.js";
 import { coachingTab, coachLine } from "./coach-bits.js";
 import { goalCounts, preQueue } from "../data/goals.js";
+import { compareGoals } from "../data/matches.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/progress.js";
 import { planActiveRow } from "./goal-bits.js";
 import { calendarHeatmap } from "./calendar-bits.js";
@@ -125,7 +126,7 @@ export function retarget(markup, base) {
 async function practicingNow(vctx, mine) {
   const ref = await vctx.ref();
   const { goals } = await preQueue(vctx.db, vctx.user.id, vctx.game.id);
-  const g = goals[0];
+  const g = [...goals].sort(compareGoals)[0];
   const counts = await goalCounts(vctx.db, vctx.user.id, vctx.game.id, {});
   const pace = goalProgress(goals, counts, vctx.user.tz).find((it) => it.goal.id === g?.id);
   if (!g || !pace) return html`<div class="empty">No active goal yet.${mine ? html` <a href="/plan">Pick one on your plan</a>.` : ""}</div>`;
