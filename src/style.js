@@ -160,6 +160,8 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .tag.bad { color: var(--bad); background: rgba(229,138,123,.12); }
 .tag.late { color: var(--late); background: rgba(201,165,138,.12); }
 .tag.info { color: var(--accent-2); background: var(--accent-2-soft); }
+.tag.origin { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.tag.origin a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .tag.st { display: inline-flex; align-items: center; gap: 5px; }
 .tag.st .gi { width: 13px; height: 13px; }
 .tag.st .st-s { display: none; }
@@ -1281,8 +1283,8 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
 .pa-faces { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .pa-hero { display: inline-flex; }
 .pa-top { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 8px 16px; align-items: start; }
-.pa-focus .ti a { font: 600 22px/1.25 var(--display); color: var(--text); text-decoration: none; }
-.pa-focus .ti a:hover { text-decoration: underline; }
+.pa-focus .ti > a { font: 600 22px/1.25 var(--display); color: var(--text); text-decoration: none; }
+.pa-focus .ti > a:hover { text-decoration: underline; }
 .pg-none { margin: 0; grid-column: 1 / -1; }
 .pg.pa .pg-none { grid-column: 3 / 6; }
 .pa-body { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; gap: 10px 28px; align-items: start; }
@@ -1292,8 +1294,8 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
 .pg.pq { grid-template-columns: 150px minmax(0, 1fr) 190px 200px auto; }
 .pg.pq .pace-chart { width: 200px; height: auto; }
 .pg .sc { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; font-size: 13px; color: var(--muted); }
-.pg .ti a { font-weight: 600; color: var(--text); text-decoration: none; }
-.pg .ti a:hover { text-decoration: underline; }
+.pg .ti > a { font-weight: 600; color: var(--text); text-decoration: none; }
+.pg .ti > a:hover { text-decoration: underline; }
 .pg .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 3px; }
 .pgn { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .pg .rt { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
