@@ -2,7 +2,7 @@ import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { activateGoal, moveGoal } from "../data/goals.js";
 import { removeCue, startCue } from "../data/cues.js";
-import { loadPlan, queuedIds } from "../data/plan.js";
+import { loadPlan } from "../data/plan.js";
 import { GOAL_DAYS, GOAL_WINDOW } from "../data/progress.js";
 import { loadRef } from "../data/ref.js";
 import { cueLine, ifParts, olderIf, stateTag } from "./cue-bits.js";
@@ -49,6 +49,7 @@ async function view(ctx, sub) {
   return { scope, p };
 }
 
+const q0 = (ctx) => ctx.url.searchParams;
 const hq = (scope) => (scope ? scope : "all");
 const post = (action, fields, label, cls = "linkish") =>
   html`<form method="post" action="${action}">${Object.entries(fields).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<button class="${cls}">${label}</button></form>`;
@@ -87,8 +88,17 @@ function render(ctx, sub, { scope, p }, sugg = []) {
       <optgroup label="All heroes">${rest.map((h) => sel(h.id, h.name))}</optgroup>
     </select></label><button class="btn sm">Show</button></form>`;
   // A player can't move a coach's goals, or put their own above one.
+  // Arrows move a goal within its own scope's order: the active goal, then
+  // the queued ones. Up from the front of the queue takes the active place.
+  const sameScope = (a, b) => a.scope_kind === b.scope_kind && (a.scope_ref ?? "") === (b.scope_ref ?? "");
   const canMove = (l) => sub.coach || !l.goal.assigned_by;
-  const upOk = (l, i) => i > 0 && (sub.coach || (canMove(l) && !p.line[i - 1].goal.assigned_by));
+  const mates = (g) => p.line.filter((x) => sameScope(x.goal, g));
+  const upOk = (l) => {
+    const m = mates(l.goal), i = m.indexOf(l);
+    if (i > 0) return sub.coach || (canMove(l) && !m[i - 1].goal.assigned_by);
+    return !!l.front && (sub.coach || (canMove(l) && !l.front.assigned_by));
+  };
+  const downOk = (l) => canMove(l) && mates(l.goal).indexOf(l) < mates(l.goal).length - 1;
   // One goal is active: the focus. Every other goal, the active ones
   // waiting behind it first, then the queue, is "up next"; show three.
   const focusId = (p.counted ?? p.active[0]?.goal)?.id;
@@ -97,7 +107,10 @@ function render(ctx, sub, { scope, p }, sugg = []) {
   const waiting = p.active.filter((it) => it !== focus).map((it) => ({ goal: it.goal, item: it, waiting: true, why: focusGoal ? `Counts once ${focusGoal.title} is done` : "" }));
   for (const l of p.line) l.why = l.front ? `Waits behind ${l.behind === 1 ? l.front.title : `${l.behind} goals`}` : l.behind ? `Waits behind ${l.behind} goal${l.behind === 1 ? "" : "s"}` : "";
   const all = [...waiting, ...p.line];
-  const upNext = all.slice(0, UP_NEXT);
+  const showAll = q0(ctx).get("all") === "1";
+  const nextMate = p.line.find((l) => focusGoal && sameScope(l.goal, focusGoal));
+  const activeControls = nextMate && (sub.coach || !focusGoal.assigned_by) ? html`<span class="mv">${arrow(sub, scope, focusGoal.id, "up", false)}${arrow(sub, scope, focusGoal.id, "down", true)}</span>` : "";
+  const upNext = showAll ? all : all.slice(0, UP_NEXT);
   const upTotal = all.length;
   const canActivate = (l) => sub.coach || !l.front?.assigned_by;
   const body = html`
@@ -109,16 +122,16 @@ ${suggestionsSection(ref, sugg, ctx.user.tz)}
   <h2>Goals</h2>
   <p class="lead">One goal is active for a game: the widest unfinished goal that fits the hero, Any hero first, then its group, then the hero. The next three wait behind it, in order, and move up as goals are done.</p>
   <div class="pp-sub">Active</div>
-  <div class="pa-list">${focus ? planActiveRow(ref, focus, { tz: ctx.user.tz, rule: RULE, focus: true }) : html`<p class="faint">No active goal${scope ? ` for ${scopeName}` : ""}. <a href="/goals/new${scope ? `?scope=${scope}` : ""}">Add one</a>.</p>`}</div>
+  <div class="pa-list">${focus ? planActiveRow(ref, focus, { tz: ctx.user.tz, rule: RULE, focus: true, controls: activeControls }) : html`<p class="faint">No active goal${scope ? ` for ${scopeName}` : ""}. <a href="/goals/new${scope ? `?scope=${scope}` : ""}">Add one</a>.</p>`}</div>
   ${upNext.length ? html`<div class="pp-sub">Up next <span>${upTotal > upNext.length ? `${upNext.length} of ${upTotal}` : "in order"}</span></div>
   <div>${upNext.map((l) => {
     const g = l.goal;
-    const i = p.line.indexOf(l);
     const controls = l.waiting ? "" : html`${canActivate(l) && l.first && post(`${sub.base}/activate`, { g: g.id, h: hq(scope) }, "Make active")}
-      ${canMove(l) || sub.coach ? html`<span class="mv">${arrow(sub, scope, g.id, "up", i > 0 && upOk(l, i))}${arrow(sub, scope, g.id, "down", i < p.line.length - 1 && canMove(l))}</span>` : html`<span class="tiny faint">from your coach</span>`}`;
+      ${canMove(l) || sub.coach ? html`<span class="mv">${arrow(sub, scope, g.id, "up", upOk(l))}${arrow(sub, scope, g.id, "down", downOk(l))}</span>` : html`<span class="tiny faint">from your coach</span>`}`;
     return planQueueRow(ref, g, { item: l.item, tz: ctx.user.tz, rule: RULE, why: l.why, controls });
   })}</div>
-  ${upTotal > upNext.length && html`<p class="small muted">${upTotal - upNext.length} more in line. <a href="/profile/goals">All goals</a></p>`}` : ""}
+  ${upTotal > upNext.length && html`<p class="small muted">${upTotal - upNext.length} more in line. <a href="${sub.base}?h=${hq(scope)}&all=1">Show all in order</a> · <a href="/goals">All goals</a></p>`}
+  ${showAll && upTotal > UP_NEXT && html`<p class="small muted"><a href="${sub.base}?h=${hq(scope)}">Show the next ${UP_NEXT}</a></p>`}` : ""}
   <p class="small muted">Done goals leave this list and come back as spot checks in reviews. A spot check below target puts the goal back at the front of its line.</p>
 </section>
 
@@ -139,6 +152,7 @@ ${suggestionsSection(ref, sugg, ctx.user.tz)}
 <details class="rules" open><summary>How goals queue</summary><ol class="small muted">
 <li>A new goal joins the back of the line unless nothing else is active for its hero, group or Any hero.</li>
 <li>When the active goal is marked done, the next goal in line takes over.</li>
+<li>The arrows reorder goals within one scope (one hero, one group, or Any hero). Moving the first queued goal up makes it the active one for that scope.</li>
 <li>Coach goals go ahead of your own, in the order they were assigned.</li>
 <li>A done goal that fails a spot check goes to the front of its line.</li>
 </ol></details>
@@ -166,7 +180,21 @@ export async function move(ctx) {
   const scope = f.get("h") === "all" ? "" : heroParam(sub.ref, f.get("h"));
   const p = await plan(ctx, sub, scope);
   const dir = f.get("dir") === "up" ? "up" : "down";
-  await moveGoal(ctx.db, sub.userId, ctx.game.id, f.get("g"), dir, queuedIds(p), { coach: sub.coach });
+  const id = f.get("g");
+  const active = p.active.find((it) => it.goal.id === id)?.goal;
+  const g = active ?? p.line.find((l) => l.goal.id === id)?.goal;
+  if (!g) return back(sub, f.get("h"));
+  const same = (o) => o.scope_kind === g.scope_kind && (o.scope_ref ?? "") === (g.scope_ref ?? "");
+  const mates = p.line.filter((l) => same(l.goal));
+  const i = mates.findIndex((l) => l.goal.id === id);
+  if (active) {
+    // Down from the front: the next goal of this scope takes over.
+    if (dir === "down" && mates[0]) await activateGoal(ctx.db, sub.userId, ctx.game.id, mates[0].goal.id, { coach: sub.coach });
+  } else if (dir === "up" && i === 0) {
+    await activateGoal(ctx.db, sub.userId, ctx.game.id, id, { coach: sub.coach });
+  } else {
+    await moveGoal(ctx.db, sub.userId, ctx.game.id, id, dir, mates.map((l) => l.goal.id), { coach: sub.coach });
+  }
   return back(sub, f.get("h"));
 }
 

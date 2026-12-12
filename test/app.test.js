@@ -2626,6 +2626,16 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   await req("/plan/move", { method: "POST", form: { g: c, dir: "up", h: heroId("Kiriko") } });
   r = await req(`/plan?h=${heroId("Kiriko")}`);
   assert.match(r.text, /Swift Step first[^]*Suzu the dive/);
+  // Up from the front of the scope's queue takes the active place; the old one goes to the front.
+  await req("/plan/move", { method: "POST", form: { g: c, dir: "up", h: heroId("Kiriko") } });
+  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(c).status, "active");
+  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(a).status, "queued");
+  // Down on the active goal hands over to the next of its scope.
+  await req("/plan/move", { method: "POST", form: { g: c, dir: "down", h: heroId("Kiriko") } });
+  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(a).status, "active");
+  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(c).status, "queued");
+  r = await req(`/plan?h=${heroId("Kiriko")}&all=1`);
+  assert.match(r.text, /Show the next 3|Up next/);
   await req("/plan/activate", { method: "POST", form: { g: c, h: heroId("Kiriko") } });
   assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(c).status, "active");
   assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(a).status, "queued");
