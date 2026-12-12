@@ -13,6 +13,26 @@ export const formRow = (title, aside, body, { cue = false } = {}) => html`<secti
   <div class="lp-v">${body}</div>
 </section>`;
 
+// Optional credit for someone who isn't on Overlearn (goal and cue forms).
+export const creditRow = (v) => formRow("Credit", "optional, shown as a tag", html`<div class="pair">
+  <label class="fpick"><span class="fpick-k">Where it came from</span><input class="field" name="credit_text" maxlength="120" value="${v.credit_text ?? ""}" placeholder="From a coach's VOD review"></label>
+  <label class="fpick"><span class="fpick-k">Link</span><input class="field" name="credit_url" maxlength="500" inputmode="url" value="${v.credit_url ?? ""}" placeholder="https://"></label></div>
+  <p class="small faint" style="margin:8px 0 0">Credits someone who isn't on Overlearn. It makes no account for them and sends them nothing.</p>`);
+
+// Reads the credit fields: { credit_text, credit_url } (nulls when blank) and
+// pushes a message onto errors for a link that isn't http(s) or has no text.
+export function readCredit(f, errors) {
+  const text = String(f.get("credit_text") ?? "").trim().slice(0, 120) || null;
+  let url = String(f.get("credit_url") ?? "").trim().slice(0, 500) || null;
+  if (url) {
+    let ok;
+    try { ok = /^https?:$/.test(new URL(url).protocol); } catch { ok = false; }
+    if (!ok) { errors.push("The credit link has to be a web address starting with http:// or https://."); url = null; }
+    else if (!text) errors.push("Say where it came from, or clear the link.");
+  }
+  return { credit_text: text, credit_url: url };
+}
+
 export function seg(name, items, value, { sub = false, label } = {}) {
   return html`<div class="seg${sub ? " sub-seg" : ""}" role="radiogroup" aria-label="${label ?? name}">${items.map(
     (o) => html`<label><input type="radio" name="${name}" value="${o.value}"${String(o.value) === String(value ?? "") ? raw(" checked") : ""}${o.disabled ? raw(" disabled") : ""}${o.toggle ? raw(" data-toggleable") : ""}>${o.label}</label>`,

@@ -15,6 +15,11 @@ export const originLabel = (x) =>
   : null;
 
 export function originTag(x) {
+  // Credit typed by the player for someone with no account: text + optional link.
+  if (x?.credit_text) {
+    const t = x.credit_url ? html`<a href="${x.credit_url}" target="_blank" rel="noopener noreferrer">${x.credit_text} ↗</a>` : x.credit_text;
+    return html`<span class="tag origin" title="Credited by the player who added this">${t}</span>`;
+  }
   const label = originLabel(x);
   return label ? html`<span class="tag origin" title="How you got this">${label}</span>` : "";
 }

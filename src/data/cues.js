@@ -65,11 +65,11 @@ const SLOTS = ["if_text", "then_text", "me_ref", "map_id", "part_id", "ally_ref"
 export async function saveCue(db, { userId, gameId, id, cue }) {
   const now = nowIso();
   const archived = cue.archived ? now : null;
-  const vals = SLOTS.map((k) => cue[k]);
+  const vals = [...SLOTS.map((k) => cue[k]), cue.credit_text ?? null, cue.credit_url ?? null];
   if (id) {
     await db
       .prepare(
-        `UPDATE cues SET ${SLOTS.map((k) => `${k} = ?`).join(", ")},
+        `UPDATE cues SET ${[...SLOTS, "credit_text", "credit_url"].map((k) => `${k} = ?`).join(", ")},
            archived_at = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(archived_at, ?) END, updated_at = ?
          WHERE id = ? AND user_id = ?`,
       )
@@ -80,8 +80,8 @@ export async function saveCue(db, { userId, gameId, id, cue }) {
   const newId = ulid();
   await db
     .prepare(
-      `INSERT INTO cues (id, user_id, author_id, game_id, ${SLOTS.join(", ")}, archived_at)
-       VALUES (?, ?, ?, ?, ${SLOTS.map(() => "?").join(", ")}, ?)`,
+      `INSERT INTO cues (id, user_id, author_id, game_id, ${SLOTS.join(", ")}, credit_text, credit_url, archived_at)
+       VALUES (?, ?, ?, ?, ${SLOTS.map(() => "?").join(", ")}, ?, ?, ?)`,
     )
     .bind(newId, userId, userId, gameId, ...vals, archived)
     .run();

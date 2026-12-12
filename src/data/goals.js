@@ -159,11 +159,11 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
     const before = await getGoal(db, userId, id);
     await db
       .prepare(
-        `UPDATE goals SET scope_kind = ?, scope_ref = ?, title = ?, success_text = ?, failure_text = ?, target_pct = ?,
+        `UPDATE goals SET scope_kind = ?, scope_ref = ?, title = ?, success_text = ?, failure_text = ?, target_pct = ?, credit_text = ?, credit_url = ?,
            archived_at = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(archived_at, ?) END, updated_at = ?
          WHERE id = ? AND user_id = ?`,
       )
-      .bind(goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, archived, archived, now, id, userId)
+      .bind(goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, goal.credit_text ?? null, goal.credit_url ?? null, archived, archived, now, id, userId)
       .run();
     // Archiving or moving an active goal to another scope frees its old
     // scope; a goal brought back or moved into a taken scope queues.
@@ -183,10 +183,10 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
   stmts.push(
     db
       .prepare(
-        `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos, archived_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ${makeActive ? "NULL" : "(SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3)"}, ?11)`,
+        `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos, archived_at, credit_text, credit_url)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ${makeActive ? "NULL" : "(SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3)"}, ?11, ?12, ?13)`,
       )
-      .bind(newId, userId, gameId, goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, makeActive ? "active" : "queued", archived),
+      .bind(newId, userId, gameId, goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, makeActive ? "active" : "queued", archived, goal.credit_text ?? null, goal.credit_url ?? null),
   );
   await db.batch(stmts);
   return newId;
