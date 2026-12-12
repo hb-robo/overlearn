@@ -1,6 +1,6 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { activateGoal, moveGoal } from "../data/goals.js";
+import { activateGoal, moveGoal, pinGoal } from "../data/goals.js";
 import { removeCue, startCue } from "../data/cues.js";
 import { loadPlan } from "../data/plan.js";
 import { GOAL_DAYS, GOAL_WINDOW } from "../data/progress.js";
@@ -109,7 +109,9 @@ function render(ctx, sub, { scope, p }, sugg = []) {
   const all = [...waiting, ...p.line];
   const showAll = q0(ctx).get("all") === "1";
   const nextMate = p.line.find((l) => focusGoal && sameScope(l.goal, focusGoal));
-  const activeControls = nextMate && (sub.coach || !focusGoal.assigned_by) ? html`<span class="mv">${arrow(sub, scope, focusGoal.id, "up", false)}${arrow(sub, scope, focusGoal.id, "down", true)}</span>` : "";
+  const pinBtn = focusGoal?.pinned_at ? post(`${sub.base}/focus`, { g: focusGoal.id, unpin: "1", h: hq(scope) }, "Pinned · back to widest first") : "";
+  const activeControls0 = nextMate && (sub.coach || !focusGoal.assigned_by) ? html`<span class="mv">${arrow(sub, scope, focusGoal.id, "up", false)}${arrow(sub, scope, focusGoal.id, "down", true)}</span>` : "";
+  const activeControls = html`${pinBtn}${activeControls0}`;
   const upNext = showAll ? all : all.slice(0, UP_NEXT);
   const upTotal = all.length;
   const canActivate = (l) => sub.coach || !l.front?.assigned_by;
@@ -120,13 +122,14 @@ ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their 
 ${suggestionsSection(ref, sugg, ctx.user.tz)}
 <section class="pp-sec">
   <h2>Goals</h2>
-  <p class="lead">One goal is active for a game: the widest unfinished goal that fits the hero, Any hero first, then its group, then the hero. The next three wait behind it, in order, and move up as goals are done.</p>
+  <p class="lead">One goal is the focus for a game. Unless you pick one, it is the widest unfinished goal that fits the hero: Any hero first, then its group, then the hero. "Make focus" pins a goal and overrides that order. The next three wait behind it and move up as goals are done.</p>
   <div class="pp-sub">Active</div>
   <div class="pa-list">${focus ? planActiveRow(ref, focus, { tz: ctx.user.tz, rule: RULE, focus: true, controls: activeControls }) : html`<p class="faint">No active goal${scope ? ` for ${scopeName}` : ""}. <a href="/goals/new${scope ? `?scope=${scope}` : ""}">Add one</a>.</p>`}</div>
   ${upNext.length ? html`<div class="pp-sub">Up next <span>${upTotal > upNext.length ? `${upNext.length} of ${upTotal}` : "in order"}</span></div>
   <div>${upNext.map((l) => {
     const g = l.goal;
-    const controls = l.waiting ? "" : html`${canActivate(l) && l.first && post(`${sub.base}/activate`, { g: g.id, h: hq(scope) }, "Make active")}
+    const pin = canActivate(l) && post(`${sub.base}/focus`, { g: g.id, h: hq(scope) }, "Make focus");
+    const controls = l.waiting ? pin : html`${pin}
       ${canMove(l) || sub.coach ? html`<span class="mv">${arrow(sub, scope, g.id, "up", upOk(l))}${arrow(sub, scope, g.id, "down", downOk(l))}</span>` : html`<span class="tiny faint">from your coach</span>`}`;
     return planQueueRow(ref, g, { item: l.item, tz: ctx.user.tz, rule: RULE, why: l.why, controls });
   })}</div>
@@ -151,6 +154,7 @@ ${suggestionsSection(ref, sugg, ctx.user.tz)}
 
 <details class="rules" open><summary>How goals queue</summary><ol class="small muted">
 <li>A new goal joins the back of the line unless nothing else is active for its hero, group or Any hero.</li>
+<li>A goal you pin with "Make focus" is the focus wherever it fits, even over a wider goal. Coach pins work the same way.</li>
 <li>When the active goal is marked done, the next goal in line takes over.</li>
 <li>The arrows reorder goals within one scope (one hero, one group, or Any hero). Moving the first queued goal up makes it the active one for that scope.</li>
 <li>Coach goals go ahead of your own, in the order they were assigned.</li>
@@ -195,6 +199,14 @@ export async function move(ctx) {
   } else {
     await moveGoal(ctx.db, sub.userId, ctx.game.id, id, dir, mates.map((l) => l.goal.id), { coach: sub.coach });
   }
+  return back(sub, f.get("h"));
+}
+
+// Pin a goal as the focus (or release it): a manual pick beats widest-first.
+export async function focus(ctx) {
+  const sub = await subject(ctx);
+  const f = await readForm(ctx.request);
+  await pinGoal(ctx.db, sub.userId, ctx.game.id, f.get("g"), { coach: sub.coach, unpin: f.get("unpin") === "1" });
   return back(sub, f.get("h"));
 }
 
