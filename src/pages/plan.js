@@ -2,7 +2,7 @@ import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { activateGoal, moveGoal } from "../data/goals.js";
 import { removeCue, startCue } from "../data/cues.js";
-import { loadPlan, queuedIds } from "../data/plan.js";
+import { loadPlan } from "../data/plan.js";
 import { GOAL_DAYS, GOAL_WINDOW } from "../data/progress.js";
 import { loadRef } from "../data/ref.js";
 import { cueLine, ifParts, olderIf, stateTag } from "./cue-bits.js";
@@ -126,7 +126,6 @@ ${suggestionsSection(ref, sugg, ctx.user.tz)}
   ${upNext.length ? html`<div class="pp-sub">Up next <span>${upTotal > upNext.length ? `${upNext.length} of ${upTotal}` : "in order"}</span></div>
   <div>${upNext.map((l) => {
     const g = l.goal;
-    const i = p.line.indexOf(l);
     const controls = l.waiting ? "" : html`${canActivate(l) && l.first && post(`${sub.base}/activate`, { g: g.id, h: hq(scope) }, "Make active")}
       ${canMove(l) || sub.coach ? html`<span class="mv">${arrow(sub, scope, g.id, "up", upOk(l))}${arrow(sub, scope, g.id, "down", downOk(l))}</span>` : html`<span class="tiny faint">from your coach</span>`}`;
     return planQueueRow(ref, g, { item: l.item, tz: ctx.user.tz, rule: RULE, why: l.why, controls });
