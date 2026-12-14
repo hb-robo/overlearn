@@ -5,7 +5,7 @@
 // gets those columns (mine = true), everyone else sees Map, Hero and Goal.
 import { html, raw } from "../lib/html.js";
 import { fmtPlayed } from "../lib/time.js";
-import { FORMATS, QUEUES } from "../data/summary.js";
+import { FORMATS, QUEUES, STACKS } from "../data/summary.js";
 import { ROLE_ICONS } from "../icons.js";
 import { cueLine } from "./cue-bits.js";
 import { goalCount } from "./goal-bits.js";
@@ -47,19 +47,12 @@ ${games.map((g) => {
 
 // EXPERIMENT: the whole summary as one card. A range picker replaces the
 // range table, heroes are a row of chips, the mix is a few inline counts.
-export function summaryStrip({ action, f, range, ranges, ref, last30, modes }) {
+export function summaryStrip({ range, ranges, ref, last30, modes }) {
   const cur = ranges.find((r) => r.key === range) ?? ranges.find((r) => r.key === "30");
-  const sel = ranges.map((r) => html`<option value="${r.key}"${r.key === cur.key ? " selected" : ""}>${r.label}</option>`);
-  const tile = (v, l, tip) => html`<div class="st" title="${tip}"><b>${v}</b><span>${l}</span></div>`;
+    const tile = (v, l, tip) => html`<div class="st" title="${tip}"><b>${v}</b><span>${l}</span></div>`;
   const roles = last30.roles.map((r) => ({ ...r, icon: html`<span class="role ${r.name.toLowerCase()}">${raw(ROLE_ICONS[r.name.toLowerCase()] ?? "")}</span>` }));
   return html`<div class="card sum-strip">
-  <form class="sum-filter strip-f" method="get" action="${action}">
-    <h3>Summary</h3>
-    <label>Queue <select name="queue">${opts(QUEUES, f.q)}</select></label>
-    <label>Format <select name="fmt">${opts(FORMATS, f.f)}</select></label>
-    <label>Range <select name="range">${sel}</select></label>
-    <button class="btn sm">Show</button>
-  </form>
+  <h3 class="strip-h">Summary <span class="faint small">· ${cur.label.toLowerCase()}</span></h3>
   <div class="st-row">${tile(`${cur.days}`, `days played · ${cur.pct}%`, "Days with at least one game")}${tile(cur.games, "games", "")}${tile(cur.median, "median per playday", "Median games on a day played")}${tile(cur.perWeek, "days per week", "Average days played per week")}</div>
   <div class="mixsec">
     <div class="mixc heroes"><span class="st-k">Heroes</span><div class="mixgrid">${last30.heroes.slice(0, 6).map((h) => html`<span class="mg" title="${ref.name(h.id)}: ${h.n} games, ${h.inRole}% of ${h.role}, ${h.all}% of all">${portrait(ref, h.id, "xs")}<em>${ref.name(h.id)}</em><b>${h.n}</b></span>`)}</div></div>
@@ -67,4 +60,19 @@ export function summaryStrip({ action, f, range, ranges, ref, last30, modes }) {
   </div>
   <p class="card-sub">Heroes, roles, group and mode: last 30 days, ${last30.games} ${last30.games === 1 ? "game" : "games"}</p>
 </div>`;
+}
+
+// The one filter for the whole profile (Hayden, 2026-12-14): mode, format,
+// group size and the summary's range. Every part below follows it.
+export function profileFilter({ action, f, range, ranges }) {
+  const cur = ranges.find((r) => r.key === range) ?? ranges.find((r) => r.key === "30");
+  const sel = ranges.map((r) => html`<option value="${r.key}"${r.key === cur.key ? " selected" : ""}>${r.label}</option>`);
+  return html`<form class="pf-bar" method="get" action="${action}" aria-label="Filter this profile">
+  <span class="pf-t">Showing</span>
+  <label>Mode <select name="queue">${opts(QUEUES, f.q)}</select></label>
+  <label>Format <select name="fmt">${opts(FORMATS, f.f)}</select></label>
+  <label>Group <select name="stack">${opts(STACKS, f.s)}</select></label>
+  <label>Range <select name="range">${sel}</select></label>
+  <button class="btn sm">Show</button>
+</form>`;
 }

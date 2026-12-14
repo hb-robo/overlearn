@@ -10,8 +10,8 @@ import { d1, migratedDb } from "./helpers/d1.js";
 const NOW = "2026-12-10T21:00:00Z";
 
 test("filter defaults to Competitive 5v5 and ignores junk", () => {
-  assert.deepEqual(readFilter(new URLSearchParams("")), { q: "comp", f: "5v5" });
-  assert.deepEqual(readFilter(new URLSearchParams("queue=bogus&fmt=all")), { q: "comp", f: "all" });
+  assert.deepEqual(readFilter(new URLSearchParams("")), { q: "comp", f: "5v5", s: "all" });
+  assert.deepEqual(readFilter(new URLSearchParams("queue=bogus&fmt=all")), { q: "comp", f: "all", s: "all" });
 });
 
 test("range rows count days played, games and median per playday", async () => {
@@ -25,7 +25,7 @@ test("range rows count days played, games and median per playday", async () => {
   await ins("B", "2026-12-09T16:00:00Z", 1);
   await ins("C", "2026-12-08T15:00:00Z", 1);
   await ins("D", "2026-12-08T16:00:00Z", 0);
-  const rows = await rangeRows(db, "U1", g.id, "UTC", { q: "comp", f: "all" }, { now: NOW });
+  const rows = await rangeRows(db, "U1", g.id, "UTC", { q: "comp", f: "all", s: "all" }, { now: NOW });
   const d7 = rows.find((r) => r.label === "Last 7 days");
   assert.equal(d7.days, 2);
   assert.equal(d7.games, 3, "Quick Play is filtered out");
@@ -46,4 +46,26 @@ test("last-10 notes and lessons show only to the owner", async () => {
   const other = String(lastGamesTable(deps.ref, deps.games, { mine: false, tz: "UTC" }));
   assert.match(mine, /secret note/);
   assert.doesNotMatch(other, /secret note|Play differently|Goal notes/);
+});
+
+test("one filter narrows calendar and goal counts by mode, format and group", async () => {
+  const { dayCounts } = await import("../src/data/calendar.js");
+  const db = d1(migratedDb());
+  const q = (sql, ...a) => db.prepare(sql).bind(...a).run();
+  const g = await db.prepare("SELECT id FROM games LIMIT 1").first();
+  const stadium = await db.prepare("SELECT id FROM game_modes WHERE slug = 'stadium'").first();
+  const m = await db.prepare("SELECT id, mode_id FROM maps WHERE mode_id != ? LIMIT 1").bind(stadium.id).first();
+  await q("INSERT INTO users (id, email, display_name) VALUES ('U1', 'a@b.c', 'U')");
+  const ins = (id, comp, stack, mode) => q("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, competitive, stack_size) VALUES (?, 'U1', ?, '2026-12-09T20:00:00Z', ?, ?, ?, ?)", id, g.id, m.id, mode, comp, stack);
+  await ins("M1", 1, 1, m.mode_id);
+  await ins("M2", 1, 3, m.mode_id);
+  await ins("M3", 0, 1, m.mode_id);
+  await ins("M4", null, 1, stadium.id);
+  const n = async (f) => (await dayCounts(db, "U1", g.id, "UTC", { q: "all", f: "all", s: "all", ...f }, "2026-12-10T21:00:00Z")).get("2026-12-09")?.n ?? 0;
+  assert.equal(await n({}), 4);
+  assert.equal(await n({ q: "comp" }), 2);
+  assert.equal(await n({ q: "qp" }), 1);
+  assert.equal(await n({ q: "stadium" }), 1);
+  assert.equal(await n({ q: "comp", s: "stacked" }), 1);
+  assert.equal(await n({ q: "comp", s: "solo" }), 1);
 });

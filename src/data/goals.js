@@ -4,6 +4,7 @@ import { ulid } from "../lib/ulid.js";
 import { FIRST_CHECK_DAYS, replayGoalChecks } from "./schedule.js";
 import { refMatches } from "./ref.js";
 import { goalTier } from "./matches.js";
+import { filterSql } from "./summary.js";
 
 // Goals with their all-time counts. Aggregates only; per-game rows are on
 // the goal page.
@@ -23,15 +24,16 @@ export async function listGoals(db, userId, gameId, { archived = false } = {}) {
 
 // Every counted game of the player's goals (current or archived), oldest
 // first, for the Goals tab's trend charts. Same shape as loadProgress results.
-export async function goalCounts(db, userId, gameId, { archived = false } = {}) {
+export async function goalCounts(db, userId, gameId, { archived = false, filter = null } = {}) {
+  const w = filter ? filterSql(filter) : { sql: "", args: [] };
   const { results } = await db
     .prepare(
       `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM goal_results r
        JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
-       WHERE g.user_id = ? AND g.game_id = ? AND (g.archived_at IS NULL) = ? AND r.total > 0
+       WHERE g.user_id = ? AND g.game_id = ? AND (g.archived_at IS NULL) = ? AND r.total > 0${w.sql}
        ORDER BY m.played_at`,
     )
-    .bind(userId, gameId, archived ? 0 : 1)
+    .bind(userId, gameId, archived ? 0 : 1, ...w.args)
     .all();
   return results;
 }
