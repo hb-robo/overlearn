@@ -849,7 +849,7 @@ test("games and cues tables: heroes one per line, no Review link; If and Then co
   let r = await req("/log", { method: "POST", form: body });
   const gameId = r.location.split("saved=")[1];
   r = await req("/games");
-  assert.match(r.text, /<td class="when"><a class="stretch" href="\/games\/[0-9A-Z]{26}">3 Dec<\/a><span>Thu 21:15<\/span><\/td>/);
+  assert.match(r.text, /<td class="when[^"]*"><a class="stretch" href="\/games\/[0-9A-Z]{26}">3 Dec<\/a><span>Thu 21:15<\/span>(<em class="qn">[^<]*<\/em>)?<\/td>/);
   assert.match(r.text, /<div class="hero-lines"><div>.*?Wuyang.*?<\/div><div>.*?Kiriko/s);
   assert.doesNotMatch(r.text, /Review →|class="arrow"/);
   const grade = (id, g) => db.prepare("INSERT INTO cue_grades (id, cue_id, match_id, grade, graded_at) VALUES (?, ?, ?, ?, '2026-12-04T00:00:00Z')").run(id, cueId, gameId, g);
@@ -1256,7 +1256,8 @@ test("group size: logged, carried to the next log, shown with queue and format",
   assert.equal(db.prepare("SELECT stack_size FROM matches").get().stack_size, 3);
   assert.match((await req("/log")).text, /name="stack_size" value="3" checked>Trio/, "the last game's group carries over");
   r = await req("/games");
-  assert.match(r.text, /<td class="queue"><b class="q-competitive">Competitive<\/b><span>5v5 role queue<span class="stack"><svg class="si"[\s\S]*?<\/svg>Trio<\/span><\/span><\/td>/);
+  assert.match(r.text, /<td class="when q-comp">.*?<em class="qn">Comp<\/em><\/td>/s, "queue colour and name on the Played cell");
+  assert.match(r.text, /<i class="fmt">5v5 RQ<span class="fmt-n" title="Group of 3"><svg class="si"[\s\S]*?<\/svg>3<\/span><\/i>/, "format and group size badge on the map");
   r = await req("/log", { method: "POST", form: logForm({ stack_size: "9", played_at: "2026-12-03T22:15" }) });
   assert.equal(db.prepare("SELECT stack_size FROM matches ORDER BY played_at DESC").get().stack_size, null, "out of range is dropped");
 });

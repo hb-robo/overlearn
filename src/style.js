@@ -664,7 +664,8 @@ table.l10 td.when, table.l10 td.map, table.l10 td.lp { vertical-align: top; }
 table.l10 td.map { width: 1%; white-space: nowrap; }
 table.l10 td.lh { width: 1%; white-space: nowrap; }
 table.l10 .gt { color: var(--accent); font-weight: 500; }
-table.l10 td.ln { color: var(--muted); max-width: 280px; }
+table.l10 td.ln, table.l10 td.lp { width: 27%; }
+table.l10 td.ln { color: var(--muted); }
 table.l10 .pd + .pd { margin-top: 6px; }
 table.l10 .pd a { color: var(--text); text-decoration: none; }
 @media (max-width: 760px) { table.l10 { display: block; overflow-x: auto; } }
@@ -812,11 +813,17 @@ table.games td.map { white-space: nowrap; width: 1%; padding-top: 8px; padding-b
 .map-face { display: inline-flex; align-items: center; gap: 10px; }
 .map-face .thumb { width: 72px; height: 28px; border-radius: 3px; overflow: hidden; background: var(--raise); flex: none; }
 .map-face .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Queue colour on the Played cell and the format/group badge on the map banner
+   (profile last-10 and the Games table). */
+table.l10 td.when.q-comp, table.games td.when.q-comp { background: rgba(229,85,75,.14); --qc: #F0766B; }
+table.l10 td.when.q-qp, table.games td.when.q-qp { background: rgba(95,180,240,.14); --qc: #5FB4F0; }
+table.l10 td.when.q-stadium, table.games td.when.q-stadium { background: rgba(242,150,50,.16); --qc: #F2A03C; }
+td.when .qn { display: block; font-style: normal; font-size: 11px; font-weight: 600; color: var(--qc); margin-top: 2px; }
+.banner .fmt { position: absolute; bottom: 3px; right: 3px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; font-style: normal; font-size: 10px; font-weight: 600; line-height: 1; padding: 2px 4px; border-radius: 3px; background: rgba(10,13,18,.8); color: #E8E6E1; }
+.banner .fmt-n { display: inline-flex; align-items: center; gap: 2px; margin: 0; font-size: 10px; color: inherit; }
+.banner .fmt-n .si { width: 10px; height: 10px; }
 /* Queue column: mode icon in the banner, queue over format and group. */
 .mi { display: inline-block; width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; background-color: currentColor; -webkit-mask: var(--mi) center / contain no-repeat; mask: var(--mi) center / contain no-repeat; }
-table.games td.queue { white-space: nowrap; width: 1%; }
-table.games td.queue b { display: block; font-weight: 600; font-size: 14px; }
-table.games td.queue > span { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 10px; font-size: 13px; color: var(--faint); margin-top: 2px; }
 /* Queue colors, after the in-game match history labels. */
 .q-competitive { color: #F0883E; }
 .q-quickplay { color: #5FB4F0; }
@@ -891,15 +898,15 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games tr:last-child { border-bottom: 0; }
   table.games td { border: 0; padding: 0; }
   table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
+  table.games td.when[class] { background: none !important; }
   table.games .banner { width: 100%; height: 52px; }
   table.games td.goals { display: none; }
   table.games .goal-inline { display: contents; }
-  table.games td:nth-child(6) { grid-column: 2; grid-row: 1; align-self: start; }
+  table.games td:nth-child(5) { grid-column: 2; grid-row: 1; align-self: start; }
   table.games.feed td.player { grid-column: 1 / -1; grid-row: 1; width: auto; }
   table.games.feed td.map { grid-row: 2; grid-column: 1 / -1; }
   table.games.feed td.when { grid-row: 3; }
-  table.games.feed td.queue { grid-row: 4; }
-  table.games.feed td.heroes { grid-row: 5; }
+  table.games.feed td.heroes { grid-row: 4; }
   table.games .outcome { height: 52px; justify-content: center; align-items: flex-end; }
   table.games .cstrip { max-width: 112px; flex-wrap: nowrap; justify-content: flex-end; }
   table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
@@ -911,9 +918,6 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games .tag.st .st-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   table.games td.when { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 8px; align-items: baseline; }
   table.games td.when span { margin-top: 0; }
-  table.games td.queue { grid-column: 1 / -1; grid-row: 3; width: auto; }
-  table.games td.queue b { display: inline; margin-right: 8px; }
-  table.games td.queue > span { display: inline-flex; }
   table.games td.heroes { grid-column: 1 / -1; grid-row: 4; }
 }
 .hero-lines { display: flex; flex-direction: column; gap: 6px; }
