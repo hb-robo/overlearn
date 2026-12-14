@@ -147,6 +147,8 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
         .bind(id, ...cols, nowIso(), gameId, userId),
       db.prepare("DELETE FROM match_heroes WHERE match_id = ?").bind(id),
       db.prepare("DELETE FROM match_others WHERE match_id = ?").bind(id),
+      // A game's check-ins sit at its Played time, so editing it moves them.
+      db.prepare("UPDATE checkins SET created_at = ?1, updated_at = ?2 WHERE match_id = ?3 AND user_id = ?4").bind(match.played_at, nowIso(), id, userId),
     );
   } else {
     stmts.push(
