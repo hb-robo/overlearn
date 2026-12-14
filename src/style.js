@@ -664,7 +664,13 @@ table.l10 td.when, table.l10 td.map, table.l10 td.lp { vertical-align: top; }
 table.l10 td.map { width: 1%; white-space: nowrap; }
 table.l10 td.lh { width: 1%; white-space: nowrap; }
 table.l10 .gt { color: var(--accent); font-weight: 500; }
-table.l10 td.ln { color: var(--muted); max-width: 280px; }
+table.l10 td.ln, table.l10 td.lp { width: 27%; }
+table.l10 td.ln { color: var(--muted); }
+table.l10 td.when.q-comp { background: rgba(229,85,75,.14); --qc: #F0766B; }
+table.l10 td.when.q-qp { background: rgba(95,180,240,.14); --qc: #5FB4F0; }
+table.l10 td.when.q-stadium { background: rgba(242,150,50,.16); --qc: #F2A03C; }
+table.l10 td.when .qn { display: block; font-style: normal; font-size: 11px; font-weight: 600; color: var(--qc); margin-top: 2px; }
+table.l10 .banner .fmt { position: absolute; bottom: 3px; right: 3px; z-index: 1; font-style: normal; font-size: 10px; font-weight: 600; line-height: 1; padding: 2px 4px; border-radius: 3px; background: rgba(10,13,18,.8); color: #E8E6E1; }
 table.l10 .pd + .pd { margin-top: 6px; }
 table.l10 .pd a { color: var(--text); text-decoration: none; }
 @media (max-width: 760px) { table.l10 { display: block; overflow-x: auto; } }
