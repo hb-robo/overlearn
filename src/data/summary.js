@@ -127,7 +127,7 @@ export async function modeRows(db, userId, gameId, { now = nowIso() } = {}) {
 export async function lastGames(db, userId, gameId, filter, n = 10, { now = nowIso() } = {}) {
   const w = where(filter);
   const { results: ms } = await db
-    .prepare(`SELECT m.id, m.played_at, m.map_id, m.mode_id, m.competitive, m.format_id, m.legacy_note FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at <= ?${w.sql} ORDER BY m.played_at DESC LIMIT ${n}`)
+    .prepare(`SELECT m.id, m.played_at, m.map_id, m.mode_id, m.competitive, m.format_id, m.stack_size, m.legacy_note FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at <= ?${w.sql} ORDER BY m.played_at DESC LIMIT ${n}`)
     .bind(userId, gameId, now, ...w.args)
     .all();
   if (!ms.length) return [];

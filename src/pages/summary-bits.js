@@ -9,7 +9,7 @@ import { FORMATS, QUEUES } from "../data/summary.js";
 import { ROLE_ICONS } from "../icons.js";
 import { cueLine } from "./cue-bits.js";
 import { goalCount } from "./goal-bits.js";
-import { mapImage, modeIcon, portrait } from "./layout.js";
+import { mapBadge, mapImage, modeIcon, portrait } from "./layout.js";
 
 const opts = (map, cur) => Object.entries(map).map(([k, v]) => html`<option value="${k}"${k === cur ? " selected" : ""}>${v}</option>`);
 
@@ -22,7 +22,6 @@ const heroMark = (ref, id) => {
 // Queue of a game for the colour band: Stadium is its own mode, otherwise the
 // competitive flag (null = unknown, shown plain).
 const queueKey = (ref, g) => (ref.byId.get(g.mode_id)?.slug === "stadium" ? ["stadium", "Stadium"] : g.competitive == null ? [null, ""] : g.competitive ? ["comp", "Comp"] : ["qp", "QP"]);
-const shortFormat = (name) => name.replace(/ role queue$/i, " RQ").replace(/ open queue$/i, " OQ");
 
 // One game per block of rows: a row per hero (Hero, Goal, Goal notes), with
 // the date, map and Play differently spanning them.
@@ -35,11 +34,10 @@ ${games.map((g) => {
     const hs = g.heroes.length ? g.heroes : [{}];
     const n = hs.length;
     const [qk, ql] = queueKey(ref, g);
-    const fmt = g.format_id ? shortFormat(ref.name(g.format_id)) : "";
     const sharp = g.lessons.map((l) => html`<div class="pd">${mine ? html`<a href="/cues/${l.cue_id}">${cueLine(ref, l)}</a>` : cueLine(ref, l)}${l.kind === "sharpen" ? html` <span class="faint small">sharpened</span>` : ""}</div>`);
     return html`<tbody>${hs.map((h, i) => html`<tr>
   ${i === 0 ? html`<td class="when${qk ? ` q-${qk}` : ""}" rowspan="${n}">${mine ? html`<a class="stretch" href="/games/${g.id}">${when.day}</a>` : when.day}<span>${when.time}</span>${ql ? html`<em class="qn">${ql}</em>` : ""}</td>
-  <td class="map" rowspan="${n}"><div class="banner">${mapImage(ref, g.map_id)}${fmt ? html`<i class="fmt">${fmt}</i>` : ""}<div><b>${ref.name(g.map_id)}</b><span>${modeIcon(ref, g.mode_id) ?? ""}${ref.name(g.mode_id)}</span></div></div></td>` : ""}
+  <td class="map" rowspan="${n}"><div class="banner">${mapImage(ref, g.map_id)}${mapBadge(g.format_id ? ref.name(g.format_id) : null, g.stack_size)}<div><b>${ref.name(g.map_id)}</b><span>${modeIcon(ref, g.mode_id) ?? ""}${ref.name(g.mode_id)}</span></div></div></td>` : ""}
   <td class="lh">${h.hero_id ? heroMark(ref, h.hero_id) : ""}</td>
   <td class="lg">${h.goal_title ? html`<span class="gt">${h.goal_title}</span>${h.total != null ? goalCount({ correct: h.correct, total: h.total, target: h.target_pct }) : ""}` : html`<span class="faint">No goal</span>`}</td>
   ${mine ? html`<td class="ln">${h.note ?? html`<span class="faint">–</span>`}</td>${i === 0 ? html`<td class="lp" rowspan="${n}">${sharp.length ? sharp : g.legacy_note ? html`<div class="pd">${g.legacy_note}</div>` : html`<span class="faint">–</span>`}</td>` : ""}` : ""}

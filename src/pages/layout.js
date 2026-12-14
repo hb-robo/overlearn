@@ -1,7 +1,7 @@
 import { html, raw } from "../lib/html.js";
 import { htmlResponse } from "../lib/http.js";
 import { assetUrl } from "../assets.js";
-import { ROLE_ICONS, STATUS_ICONS } from "../icons.js";
+import { ROLE_ICONS, STACK_ICONS, STATUS_ICONS } from "../icons.js";
 import { SITE } from "../site.js";
 import { fmtPlayed } from "../lib/time.js";
 import { fallbackUsername } from "../lib/textcheck.js";
@@ -227,6 +227,16 @@ export function modeIcon(ref, id) {
 export function mapImage(ref, id) {
   const m = id && ref.byId.get(id);
   return m ? html`<img src="${mediaUrl("maps", m.slug)}" alt="" loading="lazy" decoding="async">` : "";
+}
+
+// Corner badge on a map banner: format (5v5 RQ, 6v6 OQ) and group size as a
+// person/people icon with the number. Either may be missing.
+const shortFormat = (name) => name.replace(/ role queue$/i, " RQ").replace(/ open queue$/i, " OQ");
+export function mapBadge(formatName, stackSize) {
+  const f = formatName ? shortFormat(formatName) : "";
+  if (!f && !stackSize) return "";
+  const n = stackSize ? html`<span class="fmt-n" title="${stackSize === 1 ? "Solo" : `Group of ${stackSize}`}">${raw(STACK_ICONS[stackSize > 1 ? "group" : "solo"])}${stackSize}</span>` : "";
+  return html`<i class="fmt">${f}${n}</i>`;
 }
 
 // Small uppercase tags for the parts a hero played: ATT, DEF, OT,

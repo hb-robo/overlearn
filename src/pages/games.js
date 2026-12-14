@@ -5,7 +5,7 @@ import { deleteMatch, FILTERS, getMatch, listMatches, reviewExpected } from "../
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replaySince, replayState } from "../data/patches.js";
 import { replayTag, replayWarn, wipeNotice } from "./patches.js";
 import { cueLine, cueSentence } from "./cue-bits.js";
-import { heroFace, mapImage, meter, modeIcon, page, partTags, portrait, statusTag } from "./layout.js";
+import { heroFace, mapBadge, mapImage, meter, modeIcon, page, partTags, portrait, statusTag } from "./layout.js";
 import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
 import { goalCount } from "./goal-bits.js";
@@ -20,13 +20,15 @@ const FILTER_LABELS = { all: "All", to_review: "Needs review", optional: "Option
 // feed: the followed-players list on Next up. Same rows, with a Player
 // column and without the review columns (goal counts, status, cues), which
 // belong to the player.
+// Queue colour band on the Played cell (red Comp, blue QP, orange Stadium).
+const QKEY = { Competitive: "comp", "Quick Play": "qp", Stadium: "stadium" };
+const QSHORT = { Competitive: "Comp", "Quick Play": "QP", Stadium: "Stadium" };
 export const gamesTable = (rows, { feed = false } = {}) => html`<table class="games${feed ? " feed" : ""}">
-<thead><tr><th>Played</th>${feed ? html`<th>Player</th>` : ""}<th>Map</th><th>Queue</th><th>Heroes</th>${feed ? "" : html`<th class="goals">Goal counts</th><th>Status</th>`}</tr></thead>
+<thead><tr><th>Played</th>${feed ? html`<th>Player</th>` : ""}<th>Map</th><th>Heroes</th>${feed ? "" : html`<th class="goals">Goal counts</th><th>Status</th>`}</tr></thead>
 <tbody>${rows.map((g) => html`<tr${g.href ? raw(' class="rowlink"') : ""}>
-  <td class="when">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span></td>
+  <td class="when${g.queue ? ` q-${QKEY[g.queue]}` : ""}">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span>${g.queue ? html`<em class="qn">${QSHORT[g.queue]}</em>` : ""}</td>
   ${feed ? html`<td class="player">${g.player}</td>` : ""}
-  <td class="map"><div class="banner">${g.mapImg}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
-  <td class="queue">${g.queue ? html`<b class="q-${g.queue.toLowerCase().replace(/\s+/g, "")}">${g.queue}</b>` : ""}<span>${g.format ?? ""}${g.stack ? html`<span class="stack">${raw(STACK_ICONS[g.stack.n > 1 ? "group" : "solo"])}${g.stack.label}</span>` : ""}</span></td>
+  <td class="map"><div class="banner">${g.mapImg}${mapBadge(g.format, g.stack?.n)}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
   <td class="heroes"><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${feed ? "" : html`<span class="goal-inline">${heroGoal(h)}</span>`}</div>`)}</div></td>
   ${feed ? "" : html`<td class="goals"><div class="hero-lines">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div></td>
   <td><div class="tag-stack">${g.tags}${g.cues ? cueStrip(g.cues, g.lessons) : ""}</div></td>`}
