@@ -898,7 +898,7 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games tr:last-child { border-bottom: 0; }
   table.games td { border: 0; padding: 0; }
   table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
-  table.games td.when { background: none; }
+  table.games td.when[class] { background: none !important; }
   table.games .banner { width: 100%; height: 52px; }
   table.games td.goals { display: none; }
   table.games .goal-inline { display: contents; }
