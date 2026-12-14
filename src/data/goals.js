@@ -6,13 +6,20 @@ import { refMatches } from "./ref.js";
 import { goalTier } from "./matches.js";
 import { filterSql } from "./summary.js";
 
+// goal_results has one row per hero played, so a game with two heroes that
+// share a goal has two rows for it. A game counts once: pool them per
+// (goal, match). Use as a table: FROM ${GOAL_GAMES} r ... (r.id = a result id).
+export const GOAL_GAMES = `(SELECT MIN(gr.id) AS id, gr.goal_id, SUM(gr.correct) AS correct, SUM(gr.total) AS total, MIN(gr.note) AS note,
+    mh.match_id, MIN(mh.hero_id) AS hero_id, MIN(mh.id) AS match_hero_id
+  FROM goal_results gr JOIN match_heroes mh ON mh.id = gr.match_hero_id GROUP BY gr.goal_id, mh.match_id)`;
+
 // Goals with their all-time counts. Aggregates only; per-game rows are on
 // the goal page.
 export async function listGoals(db, userId, gameId, { archived = false } = {}) {
   const { results } = await db
     .prepare(
       `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(g.assigned_by, g.suggested_by)) AS coach_name, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
-       FROM goals g LEFT JOIN goal_results r ON r.goal_id = g.id
+       FROM goals g LEFT JOIN ${GOAL_GAMES} r ON r.goal_id = g.id
        WHERE g.user_id = ? AND g.game_id = ? AND (g.archived_at IS NULL) = ?
        GROUP BY g.id
        ORDER BY CASE g.status WHEN 'active' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END, g.queue_pos, g.created_at`,
@@ -28,7 +35,7 @@ export async function goalCounts(db, userId, gameId, { archived = false, filter 
   const w = filter ? filterSql(filter) : { sql: "", args: [] };
   const { results } = await db
     .prepare(
-      `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM goal_results r
+      `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM ${GOAL_GAMES} r
        JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
        WHERE g.user_id = ? AND g.game_id = ? AND (g.archived_at IS NULL) = ? AND r.total > 0${w.sql}
        ORDER BY m.played_at`,
@@ -53,7 +60,7 @@ export async function goalResults(db, goalId, limit = 100) {
   const { results } = await db
     .prepare(
       `SELECT r.correct, r.total, r.note, m.id AS match_id, m.played_at, m.map_id, mh.hero_id
-       FROM goal_results r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
+       FROM ${GOAL_GAMES} r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
        WHERE r.goal_id = ? ORDER BY m.played_at DESC LIMIT ?`,
     )
     .bind(goalId, limit)
@@ -216,7 +223,7 @@ const COUNTED_GOALS = `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = 
          FROM goals g LEFT JOIN (
            SELECT r.id, r.goal_id, r.correct, r.total,
              ROW_NUMBER() OVER (PARTITION BY r.goal_id ORDER BY m.played_at DESC) AS n
-           FROM goal_results r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
+           FROM ${GOAL_GAMES} r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
            WHERE r.total > 0
          ) r ON r.goal_id = g.id AND r.n <= ?3
          WHERE g.user_id = ?1 AND g.game_id = ?2 AND g.archived_at IS NULL`;

@@ -677,6 +677,9 @@ table.l10 .gt { color: var(--accent); font-weight: 500; }
 table.l10 td.ln, table.l10 td.lp { width: 27%; }
 table.l10 td.ln { color: var(--muted); }
 table.l10 .pd + .pd { margin-top: 6px; }
+/* Hover marks the whole game: every hero row plus the spanning Map and Play differently cells (a tr:hover only paints its own row). */
+table.l10 tbody tr:hover { background: none; }
+table.l10 tbody:hover td:not(.when) { background: var(--mid); }
 table.l10 .pd a { color: var(--text); text-decoration: none; }
 @media (max-width: 760px) { table.l10 { display: block; overflow-x: auto; } }
 .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
