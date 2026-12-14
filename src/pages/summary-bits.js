@@ -69,10 +69,10 @@ export function profileFilter({ action, f, range, ranges }) {
   const sel = ranges.map((r) => html`<option value="${r.key}"${r.key === cur.key ? " selected" : ""}>${r.label}</option>`);
   return html`<form class="pf-bar" method="get" action="${action}" aria-label="Filter this profile">
   <span class="pf-t">Showing</span>
-  <label>Mode <select name="queue">${opts(QUEUES, f.q)}</select></label>
-  <label>Format <select name="fmt">${opts(FORMATS, f.f)}</select></label>
-  <label>Group <select name="stack">${opts(STACKS, f.s)}</select></label>
-  <label>Range <select name="range">${sel}</select></label>
-  <button class="btn sm">Show</button>
+  <label>Mode <select data-autosubmit name="queue">${opts(QUEUES, f.q)}</select></label>
+  <label>Format <select data-autosubmit name="fmt">${opts(FORMATS, f.f)}</select></label>
+  <label>Group <select data-autosubmit name="stack">${opts(STACKS, f.s)}</select></label>
+  <label>Range <select data-autosubmit name="range">${sel}</select></label>
+  <button class="btn sm">Apply</button>
 </form>`;
 }

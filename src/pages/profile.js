@@ -156,7 +156,7 @@ export async function overview(vctx, base, mine) {
   const strip = summaryStrip({ range: vctx.url.searchParams.get("range"), ranges, ref, last30, modes });
   const bar = profileFilter({ action: base, f, range: vctx.url.searchParams.get("range"), ranges });
   const mode = f.q === "all" ? null : f.q;
-  return html`${bar}<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div><div class="pn-row"><div class="pn-goal m-${mode ?? "any"}">${now}${strip}</div>${calendarHeatmap(counts, { tz: vctx.user.tz, mode })}</div></section>
+  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}${bar}</div><div class="pn-row"><div class="pn-goal m-${mode ?? "any"}">${now}${strip}</div>${calendarHeatmap(counts, { tz: vctx.user.tz, mode })}</div></section>
 <section class="psec"><div class="panel-h"><h2>Last 10 games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(lastGamesTable(ref, last, { mine, tz: vctx.user.tz }))}</section>`;
 }
 
@@ -213,14 +213,14 @@ export async function ownProfile(ctx, tab = "home") {
   if (account && isStale(account) && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast") {
     ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
   }
-  const links = html`<p class="own-links small muted">${fc ? html`<a href="${base}/followers">${plural(fc.followers, "follower")}</a> · <a href="${base}/following">${fc.following} following</a> · ` : ""}${withCheckins ? html`<a href="${base}/checkins">Check-ins</a> · ` : ""}${cp ? html`<a href="${base}/coaching">Coaching</a> · ` : ""}<a href="/settings#profile">Edit profile</a></p>`;
+  const links = html`<div class="own-links"><span class="muted">${fc ? html`<a href="${base}/followers">${plural(fc.followers, "follower")}</a> · <a href="${base}/following">${fc.following} following</a>` : ""}</span><span class="ol-btns">${withCheckins ? html`<a class="btn sm" href="${base}/checkins">Check-ins</a>` : ""}${cp ? html`<a class="btn sm" href="${base}/coaching">Coaching</a>` : ""}<a class="btn sm" href="/settings#profile">Edit profile</a></span></div>`;
   const sec = tab === "checkins" ? await checkins.section(ctx) : null;
   const main = tab === "home" ? await overview(ctx, base, true)
     : html`<p class="small"><a href="${base}">← Profile</a></p><section class="psec">${tab === "coaching"
       ? html`<span class="statline">Students see this when they open your invite link · <a href="/settings#coach-profile">Edit</a></span>${coachingTab(ctx, ref, cp)}`
       : html`<span class="statline">${plural((await profileCheckinCount(ctx)), "check-in")} · only you see these</span>${sec.body}`}</section>`;
   // The links sit in the banner's foot, not on a row of their own.
-  const foot = html`${cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : ""}${tab === "home" ? links : ""}`;
+  const foot = html`${tab === "home" ? links : ""}${cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : ""}`;
   const body = html`${banner(ctx, account, ctx.user, badges, foot)}
 ${tab === "home" ? "" : links}
 ${profileNotice(ctx, account)}
