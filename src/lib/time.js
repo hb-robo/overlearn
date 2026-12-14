@@ -73,3 +73,9 @@ export function localDay(iso, tz) {
   const p = parts(Date.parse(iso), tz);
   return `${p.year}-${p.month}-${p.day}`;
 }
+
+// Hour of the day (0-23) of an instant in the player's zone: for bucketing
+// by time of day, never for display.
+export function localHour(iso, tz) {
+  return Number(parts(Date.parse(iso), tz).hour) % 24;
+}

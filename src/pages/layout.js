@@ -252,7 +252,7 @@ function accountNav(ctx, path) {
   const m = me(ctx);
   const mine = ctx.user?.username ? `/u/${ctx.user.username}` : "/profile";
   const onProfile = under(path.toLowerCase(), mine.toLowerCase());
-  const items = html`<a href="/notifications">Notifications</a><a href="/players">Find a player</a><a href="/methods">Methods</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/users">Users</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
+  const items = html`<a href="/notifications">Notifications</a><a href="/analysis">Analysis</a><a href="/players">Find a player</a><a href="/methods">Methods</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/users">Users</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
   const unread = ctx.unread ?? 0;
   return html`<a class="notif-link${path === "/notifications" ? " on" : ""}" href="/notifications" aria-label="${unread > 0 ? `${unread} new notification${unread === 1 ? "" : "s"}` : "Notifications"}" title="Notifications">${raw(BELL)}${unread > 0 && html`<b>${unread}</b>`}</a><a class="btn solid qlog" href="/log">+ Quick log</a>
   <div class="me-chip${onProfile ? " on" : ""}${path === "/settings" ? " set" : ""}">
