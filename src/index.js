@@ -23,6 +23,7 @@ import * as cues from "./pages/cues.js";
 import * as games from "./pages/games.js";
 import * as goals from "./pages/goals.js";
 import * as plan from "./pages/plan.js";
+import * as analysis from "./pages/analysis.js";
 import * as log from "./pages/log.js";
 import * as login from "./pages/login.js";
 import * as welcome from "./pages/welcome.js";
@@ -103,6 +104,7 @@ const ROUTES = [
   ["GET", "/profile/goals", profile.goalsTab, "public"],
   ["GET", "/profile/cues", profile.cuesTab, "public"],
   ["GET", "/profile/progress", profile.progressTab, "public"],
+  ["GET", "/analysis", analysis.show, "user"],
   ["GET", "/plan", plan.show, "user"],
   ["POST", "/plan/move", plan.move, "user"],
   ["POST", "/plan/activate", plan.activate, "user"],

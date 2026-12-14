@@ -148,3 +148,42 @@ test("game of the sitting: games within 90 min chain, 5th and later pooled", () 
   assert.equal(rows[0].good, 1 / 3);
   assert.deepEqual([rows[0].atTarget, rows[0].goalGames, rows[1].atTarget], [1, 1, 0]);
 });
+
+test("analysis: conditions per role bucket by sitting, time, mode and group", async () => {
+  const { conditionsForRole, conditionsOf, sittingPlaces } = await import("../src/data/analysis.js");
+  const mk = (id, h, extra = {}) => ({ id, played_at: day(1, h), competitive: 1, stack_size: 1, ...extra });
+  const matches = [mk("a", 20), mk("b", 21, { stack_size: 3 }), mk("c", 23, { competitive: 0 }), mk("d", 2)];
+  const place = sittingPlaces(matches);
+  assert.deepEqual(["d", "a", "b", "c"].map((id) => place.get(id)), [1, 1, 2, 1]);
+  assert.equal(conditionsOf(matches[1], 2, "UTC").group, "stack");
+  assert.equal(conditionsOf(matches[2], 3, "UTC").mode, "qp");
+  const data = {
+    matches,
+    heroes: matches.map((m) => ({ match_id: m.id, hero_id: m.id === "d" ? "h2" : "h1" })),
+    grades: [{ match_id: "a", grade: "automatic" }, { match_id: "b", grade: "missed" }, { match_id: "d", grade: "applied" }],
+    goals: [{ id: "G", target_pct: 80 }],
+    results: [{ goal_id: "G", match_id: "a", hero_id: "h1", correct: 9, total: 10 }, { goal_id: "G", match_id: "b", hero_id: "h1", correct: 2, total: 10 }],
+  };
+  const roleOf = new Map([["h1", "Tank"], ["h2", "Support"]]);
+  const tank = conditionsForRole(data, roleOf, "Tank", "UTC");
+  assert.equal(tank.games, 3);
+  const sit = tank.conditions.find((c) => c.key === "sitting").rows;
+  assert.equal(sit[0].games, 2);
+  assert.equal(sit[0].good, 1);
+  assert.equal(sit[1].good, 0);
+  assert.equal(sit[0].atTarget, 1);
+  assert.equal(sit[1].atTarget, 0);
+  // The support game never counts toward Tank.
+  assert.equal(conditionsForRole(data, roleOf, "Support", "UTC").games, 1);
+});
+
+test("the Analysis page renders for a player with no games", async () => {
+  const db = migratedDb();
+  const uid = "01JZERO0000000000000000000";
+  db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at, start_seen_at, results_asked_at, log_hints_left, first_loop_at) VALUES (?, 'z@example.com', 'Zero', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, '2026-01-01T00:00:00Z')").run(uid, TZ);
+  const env = { DB: d1(db) };
+  const cookie = (await startSession(env, uid)).split(";")[0];
+  const res = await worker.fetch(new Request("https://overlearn.test/analysis", { headers: { cookie }, redirect: "manual" }), env);
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /Analysis/);
+});

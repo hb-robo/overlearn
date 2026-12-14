@@ -39,7 +39,7 @@ const median = (xs) => {
 // narrows it to a period and a hero or group with narrow().
 export async function loadProgress(db, userId, gameId) {
   const [matches, heroes, enemies, grades, cues, goals, results, ranks] = await db.batch([
-    db.prepare("SELECT id, played_at, reviewed_at, competitive, map_id FROM matches WHERE user_id = ? AND game_id = ? ORDER BY played_at").bind(userId, gameId),
+    db.prepare("SELECT id, played_at, reviewed_at, competitive, stack_size, map_id FROM matches WHERE user_id = ? AND game_id = ? ORDER BY played_at").bind(userId, gameId),
     db.prepare("SELECT mh.match_id, mh.hero_id FROM match_heroes mh JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ? AND m.game_id = ?").bind(userId, gameId),
     db.prepare("SELECT o.match_id, o.hero_id FROM match_others o JOIN matches m ON m.id = o.match_id WHERE m.user_id = ? AND m.game_id = ? AND o.side = 'enemy'").bind(userId, gameId),
     db
