@@ -31,7 +31,7 @@ test("dayCounts buckets by the player's local day", async () => {
   await ins("M1", "2026-12-10T02:00:00Z", "2026-12-10T03:00:00Z");
   await ins("M2", "2026-12-09T20:00:00Z", null);
   await ins("M3", "2026-10-01T20:00:00Z", null);
-  const c = await dayCounts(db, "U1", g.id, "America/New_York", "2026-12-10T21:00:00Z");
+  const c = await dayCounts(db, "U1", g.id, "America/New_York", null, "2026-12-10T21:00:00Z");
   assert.deepEqual(c.get("2026-12-09"), { n: 2, rev: 1 });
   assert.equal(c.size, 1);
 });

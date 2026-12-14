@@ -28,7 +28,7 @@ import { calendarHeatmap } from "./calendar-bits.js";
 import { dayCounts } from "../data/calendar.js";
 import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/summary.js";
 import { listPatches } from "../data/patches.js";
-import { lastGamesTable, summaryStrip } from "./summary-bits.js";
+import { lastGamesTable, profileFilter, summaryStrip } from "./summary-bits.js";
 
 export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const SECTIONS = { games, goals, cues, checkins };
@@ -123,11 +123,11 @@ export function retarget(markup, base) {
 // the same planActiveRow as the Plan page so goals look alike everywhere. The focus is the
 // widest active goal (Any hero > group > hero), as on Home. Everything else
 // (queue, cues, finished goals) lives on /plan, which is yours only.
-async function practicingNow(vctx, mine) {
+async function practicingNow(vctx, mine, f) {
   const ref = await vctx.ref();
   const { goals } = await preQueue(vctx.db, vctx.user.id, vctx.game.id);
   const g = [...goals].sort(compareGoals)[0];
-  const counts = await goalCounts(vctx.db, vctx.user.id, vctx.game.id, {});
+  const counts = await goalCounts(vctx.db, vctx.user.id, vctx.game.id, { filter: f });
   const pace = goalProgress(goals, counts, vctx.user.tz).find((it) => it.goal.id === g?.id);
   if (!g || !pace) return html`<div class="empty">No active goal yet.${mine ? html` <a href="/plan">Pick one on your plan</a>.` : ""}</div>`;
   const row = planActiveRow(ref, pace, { tz: vctx.user.tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS }, focus: true });
@@ -145,16 +145,18 @@ export async function overview(vctx, base, mine) {
   const uid = vctx.user.id;
   const season = (await listPatches(db, game.id)).filter((p) => /^Season/i.test(p.title ?? "") && p.released_at <= new Date().toISOString()).map((p) => p.released_at).sort().pop() ?? null;
   const [now, counts, ranges, last30, modes, last] = await Promise.all([
-    practicingNow(vctx, mine),
-    dayCounts(db, uid, game.id, vctx.user.tz),
+    practicingNow(vctx, mine, f),
+    dayCounts(db, uid, game.id, vctx.user.tz, f),
     rangeRows(db, uid, game.id, vctx.user.tz, f, { seasonStart: season }),
     breakdowns(db, uid, game.id, ref, f),
-    modeRows(db, uid, game.id),
+    modeRows(db, uid, game.id, f),
     lastGames(db, uid, game.id, f),
   ]);
   const fix = (m) => (mine ? m : retarget(m, base));
-  const strip = summaryStrip({ action: base, f, range: vctx.url.searchParams.get("range"), ranges, ref, last30, modes });
-  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div><div class="pn-row"><div class="pn-goal">${now}${strip}</div>${calendarHeatmap(counts, { tz: vctx.user.tz })}</div></section>
+  const strip = summaryStrip({ range: vctx.url.searchParams.get("range"), ranges, ref, last30, modes });
+  const bar = profileFilter({ action: base, f, range: vctx.url.searchParams.get("range"), ranges });
+  const mode = f.q === "all" ? null : f.q;
+  return html`${bar}<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}</div><div class="pn-row"><div class="pn-goal m-${mode ?? "any"}">${now}${strip}</div>${calendarHeatmap(counts, { tz: vctx.user.tz, mode })}</div></section>
 <section class="psec"><div class="panel-h"><h2>Last 10 games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(lastGamesTable(ref, last, { mine, tz: vctx.user.tz }))}</section>`;
 }
 

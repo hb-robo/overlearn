@@ -6,28 +6,40 @@
 import { localDay, nowIso } from "../lib/time.js";
 
 export const RANGES = [["7 days", 7], ["14 days", 14], ["30 days", 30], ["90 days", 90]];
-export const QUEUES = { comp: "Competitive", qp: "Quick Play", all: "All queues" };
+export const QUEUES = { comp: "Competitive", qp: "Quick Play", stadium: "Stadium", all: "All modes" };
+export const STACKS = { all: "Solo and stacked", solo: "Solo", stacked: "Stacked" };
 export const FORMATS = { "5v5": "5v5", "6v6": "6v6", all: "All formats" };
-export const DEFAULTS = { q: "comp", f: "5v5" };
+export const DEFAULTS = { q: "comp", f: "5v5", s: "all" };
 
 // Filter from the query string, falling back to Competitive 5v5.
 export function readFilter(params) {
-  const pick = (k, allowed) => (allowed.includes(params.get(k)) ? params.get(k) : DEFAULTS[k === "queue" ? "q" : "f"]);
-  return { q: pick("queue", Object.keys(QUEUES)), f: pick("fmt", Object.keys(FORMATS)) };
+  const pick = (k, key, allowed) => (allowed.includes(params.get(k)) ? params.get(k) : DEFAULTS[key]);
+  return { q: pick("queue", "q", Object.keys(QUEUES)), f: pick("fmt", "f", Object.keys(FORMATS)), s: pick("stack", "s", Object.keys(STACKS)) };
 }
 
-// Games that never recorded a queue or format (older imports) stay in.
-const where = (f) => {
+// Games that never recorded a queue, format or group size (older imports)
+// stay in, except under Stadium, which is its own mode. One filter drives
+// every part of the profile: summary, calendar, goal counts, last 10 games.
+// Pass alias "" for a query on matches with no alias.
+export const filterSql = (f, { alias = "m", skip = [] } = {}) => {
+  const a = alias ? `${alias}.` : "";
+  const stadium = `COALESCE(${a}mode_id, '') IN (SELECT id FROM game_modes WHERE slug = 'stadium')`;
   const sql = [];
   const args = [];
-  if (f.q === "comp") sql.push("(m.competitive = 1 OR m.competitive IS NULL)");
-  if (f.q === "qp") sql.push("(m.competitive = 0 OR m.competitive IS NULL)");
+  if (!skip.includes("q")) {
+    if (f.q === "comp") sql.push(`(${a}competitive = 1 OR ${a}competitive IS NULL) AND NOT ${stadium}`);
+    if (f.q === "qp") sql.push(`(${a}competitive = 0 OR ${a}competitive IS NULL) AND NOT ${stadium}`);
+    if (f.q === "stadium") sql.push(stadium);
+  }
   if (f.f !== "all") {
-    sql.push("(m.format_id IS NULL OR m.format_id IN (SELECT id FROM game_formats WHERE game_id = m.game_id AND slug LIKE ?))");
+    sql.push(`(${a}format_id IS NULL OR ${a}format_id IN (SELECT id FROM game_formats WHERE game_id = ${a}game_id AND slug LIKE ?))`);
     args.push(`${f.f}%`);
   }
+  if (f.s === "solo") sql.push(`(${a}stack_size IS NULL OR ${a}stack_size <= 1)`);
+  if (f.s === "stacked") sql.push(`${a}stack_size > 1`);
   return { sql: sql.length ? ` AND ${sql.join(" AND ")}` : "", args };
 };
+const where = filterSql;
 
 const median = (xs) => {
   if (!xs.length) return 0;
@@ -103,17 +115,18 @@ export async function breakdowns(db, userId, gameId, ref, filter, { now = nowIso
   return { games, roles, heroes, group };
 }
 
-// Mode block ignores the queue and format filter: it is what the filter
-// chooses between. Last 30 days, one row per game.
-export async function modeRows(db, userId, gameId, { now = nowIso() } = {}) {
+// The Mode block ignores the mode filter (it is what that filter chooses
+// between) but follows format and group size. Last 30 days, one row per game.
+export async function modeRows(db, userId, gameId, filter = { f: "all", s: "all" }, { now = nowIso() } = {}) {
+  const w = filterSql(filter, { skip: ["q"] });
   const since = new Date(Date.parse(now) - 30 * 86400000).toISOString();
   const { results } = await db
     .prepare(
       `SELECT m.competitive, f.slug AS fmt, mo.slug AS mode FROM matches m
        LEFT JOIN game_formats f ON f.id = m.format_id LEFT JOIN game_modes mo ON mo.id = m.mode_id
-       WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND m.played_at <= ?`,
+       WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND m.played_at <= ?${w.sql}`,
     )
-    .bind(userId, gameId, since, now)
+    .bind(userId, gameId, since, now, ...w.args)
     .all();
   const key = (r) => (r.mode === "stadium" ? "Stadium" : r.competitive === 0 ? "Quick Play" : r.competitive === 1 ? (r.fmt?.startsWith("6v6") ? "Comp 6v6" : "Comp 5v5") : "Other");
   const counts = new Map(["Comp 5v5", "Comp 6v6", "Quick Play"].map((k) => [k, 0]));

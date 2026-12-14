@@ -602,6 +602,16 @@ html:not(.js) .jsonly { display: none !important; }
 @media (max-width: 760px) { .pn-row { flex-direction: column; } .cal, .pn-side { width: 100%; } }
 .statline { font: 13px var(--sans); color: var(--faint); }
 /* Profile summary: filter, range/breakdown tables, last 10 games. */
+/* Profile filter bar and mode colouring (Hayden, 2026-12-14): the same hues as the game tables. */
+.pf-bar { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; margin: 14px 0 4px; font-size: 13px; color: var(--muted); }
+.pf-bar .pf-t { font-weight: 600; color: var(--text); }
+.pf-bar select { height: 30px; padding: 0 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; color: var(--text); font: 13px var(--sans); }
+.strip-h { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.m-comp { --mc: #F0766B; } .m-qp { --mc: #5FB4F0; } .m-stadium { --mc: #F2A03C; }
+.m-comp .st b, .m-qp .st b, .m-stadium .st b { color: var(--mc); }
+.cal-comp .cal-c.l1 { background: #5c2a26; color: #f3d2ce; } .cal-comp .cal-c.l2 { background: #9b3f38; color: #f3d2ce; } .cal-comp .cal-c.l3 { background: #E5554B; color: #2a0f0d; } .cal-comp .cal-c.l4 { background: #F68B82; color: #2a0f0d; }
+.cal-qp .cal-c.l1 { background: #24465e; color: #d2e6f5; } .cal-qp .cal-c.l2 { background: #34779f; color: #d2e6f5; } .cal-qp .cal-c.l3 { background: #4DA6E8; color: #0b1c29; } .cal-qp .cal-c.l4 { background: #8BCBF7; color: #0b1c29; }
+.cal-stadium .cal-c.l1 { background: #5a3a1a; color: #f3dcc0; } .cal-stadium .cal-c.l2 { background: #9a5f21; color: #f3dcc0; } .cal-stadium .cal-c.l3 { background: #F2962F; color: #2a1706; } .cal-stadium .cal-c.l4 { background: #FFBC66; color: #2a1706; }
 .sum-filter { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; margin-left: auto; font-size: 13px; color: var(--muted); }
 .sum-filter select { height: 30px; padding: 0 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; color: var(--text); font: 13px var(--sans); }
 .sum-strip { display: flex; flex-direction: column; gap: 10px; flex: 1; }

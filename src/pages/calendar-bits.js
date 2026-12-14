@@ -18,7 +18,7 @@ function windowDays(tz, nowMs, n = CAL_DAYS) {
 
 // One calendar block over the last n days. Wider screens show the longer
 // one, phones the 30-day one (CSS .cal-long / .cal-short).
-export function calendarBlock(counts, { tz = "UTC", nowMs = Date.now(), n = CAL_DAYS, cls = "" } = {}) {
+export function calendarBlock(counts, { tz = "UTC", nowMs = Date.now(), n = CAL_DAYS, cls = "", mode = null } = {}) {
   const days = windowDays(tz, nowMs, n);
   const iso = (d) => d.toISOString().slice(0, 10);
   const today = iso(days[days.length - 1]);
@@ -34,7 +34,7 @@ export function calendarBlock(counts, { tz = "UTC", nowMs = Date.now(), n = CAL_
     const tip = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}: ${c.n ? `${c.n} ${c.n === 1 ? "game" : "games"} · ${c.rev} reviewed` : "no games"}`;
     cells.push(html`<div class="cal-c l${level(c.n)}${iso(d) === today ? " today" : ""}" title="${tip}"><span>${label}</span>${c.n ? html`<i class="cal-bar"><b style="width:${Math.round((100 * c.rev) / c.n)}%"></b></i>` : ""}</div>`);
   }
-  return html`<div class="cal ${cls}" role="group" aria-label="Last ${n} days">
+  return html`<div class="cal ${cls}${mode ? ` cal-${mode}` : ""}" role="group" aria-label="Last ${n} days">
   <h3>Last ${n} days</h3>
   <p class="cal-sub">${logged} logged · ${reviewed} reviewed</p>
   <div class="cal-g">${[..."MTWTFSS"].map((d) => html`<div class="cal-h">${d}</div>`)}${cells}</div>
