@@ -580,7 +580,8 @@ html:not(.js) .jsonly { display: none !important; }
 .pn-row { display: flex; gap: 16px; align-items: stretch; }
 .pn-goal { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .namecard.none { height: 64px; }
-.ident .own-links { margin: 0; padding: 0 20px 14px; }
+.ident .own-links { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 0; padding: 10px 20px; border-top: 1px solid var(--line); font-size: 13px; }
+.own-links .ol-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .cal { flex: none; width: 292px; box-sizing: border-box; padding: 16px 18px; background: var(--panel); border-radius: 8px; }
 .cal h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .cal-sub { margin: 2px 0 10px; font-size: 12px; color: var(--faint); }
@@ -603,7 +604,11 @@ html:not(.js) .jsonly { display: none !important; }
 .statline { font: 13px var(--sans); color: var(--faint); }
 /* Profile summary: filter, range/breakdown tables, last 10 games. */
 /* Profile filter bar and mode colouring (Hayden, 2026-12-14): the same hues as the game tables. */
-.pf-bar { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; margin: 14px 0 4px; font-size: 13px; color: var(--muted); }
+.panel-h .pf-bar { margin-left: auto; gap: 6px 10px; }
+.panel-h .pf-bar .pf-t { display: none; }
+.js .pf-bar .btn { display: none; } /* selects apply on change (data-autosubmit); the button is the no-JS fallback */
+@media (max-width: 760px) { .panel-h .pf-bar { margin-left: 0; width: 100%; } }
+.pf-bar { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; margin: 0; font-size: 13px; color: var(--muted); }
 .pf-bar .pf-t { font-weight: 600; color: var(--text); }
 .pf-bar select { height: 30px; padding: 0 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; color: var(--text); font: 13px var(--sans); }
 .strip-h { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
