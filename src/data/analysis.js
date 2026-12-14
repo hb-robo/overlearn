@@ -110,3 +110,39 @@ export function conditionsForRole(data, roleOf, role, tz) {
   }
   return { games: inRole.length, conditions: out };
 }
+
+// ---- Banner ----
+
+// Choices within EQUAL points of each other count as the same (Hayden,
+// 2026-12-14). A category whose best and worst are that close is ignored;
+// choices within it of the best are all named ("1st or 2nd game").
+export const EQUAL = 0.05;
+const SAY = {
+  sitting: (keys) => `${keys.map((k) => ({ 1: "1st", 2: "2nd", 3: "3rd or later" })[k]).join(" or ")} game of a sitting`,
+  time: (keys) => keys.map((k) => ({ morning: "in the morning", afternoon: "in the afternoon", evening: "in the evening", night: "late at night" })[k]).join(" or "),
+  mode: (keys) => keys.map((k) => ({ comp: "in Competitive", qp: "in Quick Play" })[k]).join(" or "),
+  group: (keys) => keys.map((k) => ({ solo: "solo", stack: "stacked" })[k]).join(" or "),
+};
+
+// One line naming the best choice in every category that makes a real
+// difference, biggest gap first; null when none does. Choices are scored by
+// the share of cue grades Applied or better (goal counts at target when
+// nothing was graded); rows under MIN_GAMES don't count.
+export function bestConditions(conditions, role) {
+  const found = [];
+  for (const c of conditions) {
+    const rows = c.rows
+      .map((r) => ({ r, score: r.good ?? r.goalRate }))
+      .filter((x) => x.r.games >= MIN_GAMES && x.score != null);
+    if (rows.length < 2) continue;
+    const best = Math.max(...rows.map((x) => x.score));
+    const gap = best - Math.min(...rows.map((x) => x.score));
+    if (gap < EQUAL) continue;
+    const keys = rows.filter((x) => best - x.score < EQUAL).map((x) => x.r.key);
+    found.push({ key: c.key, gap, keys });
+  }
+  if (!found.length) return null;
+  found.sort((a, b) => b.gap - a.gap);
+  const parts = found.map((f) => SAY[f.key](f.keys));
+  return { found, text: `Best conditions for ${role}: ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")}, ${parts.at(-1)}` : parts[0]}.` };
+}

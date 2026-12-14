@@ -3,7 +3,7 @@
 // table each. Process only; ground rules in src/data/progress.js.
 import { html, raw } from "../lib/html.js";
 import { loadProgress } from "../data/progress.js";
-import { MIN_GAMES, conditionsForRole, rolesPlayed } from "../data/analysis.js";
+import { MIN_GAMES, bestConditions, conditionsForRole, rolesPlayed } from "../data/analysis.js";
 import { gradeBar } from "./cue-bits.js";
 import { page } from "./layout.js";
 
@@ -25,6 +25,11 @@ function table(c) {
   })}</tbody></table>`;
 }
 
+// One line over the tables: where cues and goals go best, or that nothing
+// stands out yet.
+const banner = (b) =>
+  b ? html`<div class="panel" style="padding:12px 16px"><b>${b.text}</b></div>` : html`<p class="small faint">No condition made a clear difference yet (needs ${MIN_GAMES}+ games per row).</p>`;
+
 export async function show(ctx) {
   const ref = await ctx.ref();
   const data = await loadProgress(ctx.db, ctx.user.id, ctx.game.id);
@@ -40,6 +45,7 @@ export async function show(ctx) {
   const body = html`
 ${roles.length ? html`<div class="bar"><div class="tabs">${roles.map((r) => html`<a href="/analysis?role=${encodeURIComponent(r)}"${r === role ? raw(' class="on" aria-current="true"') : ""}>${r}</a>`)}</div>
 <span class="small faint">${res.games} ${res.games === 1 ? "game" : "games"} as ${role}</span></div>
+${banner(bestConditions(res.conditions, role))}
 <p class="small faint">When your cues and goals go better. A game counts toward every role you played in it; goal counts go to the role of the hero they were counted on. Rows under ${MIN_GAMES} games show a dash.</p>
 ${res.conditions.map((c) => html`<section class="pgroup"><h2>${c.label}${c.note ? html` <span class="aside">${c.note}</span>` : ""}</h2>${table(c)}</section>`)}`
     : html`<div class="empty">Log some games and this page shows when your cues and goals go better, by role.</div>`}`;

@@ -187,3 +187,17 @@ test("the Analysis page renders for a player with no games", async () => {
   assert.equal(res.status, 200);
   assert.match(await res.text(), /Analysis/);
 });
+
+test("analysis banner: biggest gap first, ties named, equalish categories left out", async () => {
+  const { bestConditions } = await import("../src/data/analysis.js");
+  const row = (key, games, good) => ({ key, games, good, goalRate: null });
+  const cat = (key, rows) => ({ key, rows });
+  const c = [
+    cat("sitting", [row("1", 20, 0.82), row("2", 16, 0.79), row("3", 12, 0.49)]),
+    cat("time", [row("evening", 30, 0.7), row("night", 18, 0.52)]),
+    cat("mode", [row("comp", 30, 0.7), row("qp", 18, 0.68)]),
+    cat("group", [row("solo", 40, 0.7), row("stack", 3, 0.1)]), // stacked has under 5 games: ignored
+  ];
+  assert.equal(bestConditions(c, "Support").text, "Best conditions for Support: 1st or 2nd game of a sitting, in the evening.");
+  assert.equal(bestConditions([c[2], c[3]], "Support"), null);
+});
