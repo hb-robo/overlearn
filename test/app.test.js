@@ -207,7 +207,9 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   r = await req(`/log?saved=${gameId}`);
   assert.match(r.text, /Saved Busan/);
   assert.match(r.text, /Review →/);
-  assert.match(r.text, /Carried over/, "the after-game check-in carries into the next game");
+  // Check-ins sit at the game's Played time (Dec 4), so a game logged long
+  // afterwards does not carry them over.
+  assert.doesNotMatch(r.text, /Carried over/, "a stale game's check-in is not carried into a game logged much later");
 
   r = await req("/games");
   assert.match(r.text, /Busan/);
@@ -374,6 +376,15 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.equal(r.status, 303, r.text);
   assert.equal(db.prepare("SELECT correct FROM goal_results").get().correct, 7);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM match_others WHERE match_id = ?").get(gameId).n, 2);
+
+  // Editing Played moves the game's check-ins with it (session continuity).
+  const at = (id) => db.prepare("SELECT DISTINCT created_at FROM checkins WHERE match_id = ?").all(id).map((c) => c.created_at);
+  assert.deepEqual(at(gameId), ["2026-12-04T02:15:00Z"]);
+  r = await req(`/games/${gameId}/edit`, { method: "POST", form: logForm({ hero: "Wuyang", enemies: "Orisa", played_at: "2026-12-03T20:00" }) });
+  assert.equal(r.status, 303, r.text);
+  const moved = db.prepare("SELECT played_at FROM matches WHERE id = ?").get(gameId).played_at;
+  assert.notEqual(moved, "2026-12-04T02:15:00Z");
+  assert.deepEqual(at(gameId), [moved], "check-ins follow the edited Played time");
 
   r = await req(`/games/${gameId}`);
   assert.match(r.text, /Held the left side\./);
