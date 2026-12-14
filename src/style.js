@@ -607,11 +607,11 @@ html:not(.js) .jsonly { display: none !important; }
 .pf-bar .pf-t { font-weight: 600; color: var(--text); }
 .pf-bar select { height: 30px; padding: 0 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; color: var(--text); font: 13px var(--sans); }
 .strip-h { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
-.m-comp { --mc: #F0766B; } .m-qp { --mc: #5FB4F0; } .m-stadium { --mc: #F2A03C; }
+.m-comp { --mc: #F0766B; } .m-qp { --mc: #5FB4F0; } .m-stadium { --mc: #B48CF0; }
 .m-comp .st b, .m-qp .st b, .m-stadium .st b { color: var(--mc); }
 .cal-comp .cal-c.l1 { background: #5c2a26; color: #f3d2ce; } .cal-comp .cal-c.l2 { background: #9b3f38; color: #f3d2ce; } .cal-comp .cal-c.l3 { background: #E5554B; color: #2a0f0d; } .cal-comp .cal-c.l4 { background: #F68B82; color: #2a0f0d; }
 .cal-qp .cal-c.l1 { background: #24465e; color: #d2e6f5; } .cal-qp .cal-c.l2 { background: #34779f; color: #d2e6f5; } .cal-qp .cal-c.l3 { background: #4DA6E8; color: #0b1c29; } .cal-qp .cal-c.l4 { background: #8BCBF7; color: #0b1c29; }
-.cal-stadium .cal-c.l1 { background: #5a3a1a; color: #f3dcc0; } .cal-stadium .cal-c.l2 { background: #9a5f21; color: #f3dcc0; } .cal-stadium .cal-c.l3 { background: #F2962F; color: #2a1706; } .cal-stadium .cal-c.l4 { background: #FFBC66; color: #2a1706; }
+.cal-stadium .cal-c.l1 { background: #3f3260; color: #e4d8f8; } .cal-stadium .cal-c.l2 { background: #6a53a3; color: #e4d8f8; } .cal-stadium .cal-c.l3 { background: #A07CE8; color: #1a1030; } .cal-stadium .cal-c.l4 { background: #C8AEF7; color: #1a1030; }
 .sum-filter { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; margin-left: auto; font-size: 13px; color: var(--muted); }
 .sum-filter select { height: 30px; padding: 0 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; color: var(--text); font: 13px var(--sans); }
 .sum-strip { display: flex; flex-direction: column; gap: 10px; flex: 1; }
@@ -827,7 +827,7 @@ table.games td.map { white-space: nowrap; width: 1%; padding-top: 8px; padding-b
    (profile last-10 and the Games table). */
 table.l10 td.when.q-comp, table.games td.when.q-comp { background: rgba(229,85,75,.14); --qc: #F0766B; }
 table.l10 td.when.q-qp, table.games td.when.q-qp { background: rgba(95,180,240,.14); --qc: #5FB4F0; }
-table.l10 td.when.q-stadium, table.games td.when.q-stadium { background: rgba(242,150,50,.16); --qc: #F2A03C; }
+table.l10 td.when.q-stadium, table.games td.when.q-stadium { background: rgba(180,140,240,.16); --qc: #B48CF0; }
 td.when .qn { display: block; font-style: normal; font-size: 11px; font-weight: 600; color: var(--qc); margin-top: 2px; }
 .banner .fmt { position: absolute; bottom: 3px; right: 3px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; font-style: normal; font-size: 10px; font-weight: 600; line-height: 1; padding: 2px 4px; border-radius: 3px; background: rgba(10,13,18,.8); color: #E8E6E1; }
 .banner .fmt-n { display: inline-flex; align-items: center; gap: 2px; margin: 0; font-size: 10px; color: inherit; }
