@@ -6,6 +6,7 @@
 //   the page says so instead of guessing.
 // SQL loads the raw rows; the pure functions below do the math so tests can
 // feed them plain arrays.
+import { GOAL_GAMES } from "./goals.js";
 import { replaySchedule } from "./schedule.js";
 import { localDay } from "../lib/time.js";
 
@@ -52,7 +53,7 @@ export async function loadProgress(db, userId, gameId) {
     db.prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status = 'active' ORDER BY queue_pos, created_at").bind(userId, gameId),
     db
       .prepare(
-        `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM goal_results r
+        `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM ${GOAL_GAMES} r
          JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
          WHERE g.user_id = ? AND g.game_id = ? AND g.archived_at IS NULL AND g.status = 'active' AND r.total > 0
          ORDER BY m.played_at`,

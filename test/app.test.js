@@ -1726,6 +1726,22 @@ test("goal page: games at target stand out; Hero column only for multi-hero goal
   assert.match((await req(`/goals/${anyGoal}`)).text, /<th>Hero<\/th>/, "an Any hero goal keeps it");
 });
 
+test("a game with two heroes on one shared goal counts once", async () => {
+  const { req, db } = await signedIn();
+  let r = await req("/goals/new", { method: "POST", form: { title: "Cover before reload", scope: "", target_pct: "70", status: "active" } });
+  const goal = r.location.split("/").pop();
+  const id = (await req("/log", { method: "POST", form: logForm({ hero: "ana", played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1];
+  const first = db.prepare("SELECT * FROM match_heroes WHERE match_id = ?").get(id);
+  const cols = Object.keys(first);
+  const second = { ...first, id: "MH2".padEnd(26, "0"), hero_id: heroId("Kiriko"), ordinal: first.ordinal + 1 };
+  db.prepare(`INSERT INTO match_heroes (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`).run(...cols.map((c) => second[c]));
+  db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('s1', ?, ?, 6, 10), ('s2', ?, ?, 8, 10)").run(first.id, goal, second.id, goal);
+  const { GOAL_GAMES } = await import("../src/data/goals.js");
+  const row = db.prepare(`SELECT COUNT(r.id) AS games, SUM(r.correct) AS correct, SUM(r.total) AS total FROM ${GOAL_GAMES} r WHERE r.goal_id = ?`).get(goal);
+  assert.deepEqual({ ...row }, { games: 1, correct: 14, total: 20 }, "two heroes in one game pool into one counted game");
+  assert.equal((await req(`/goals/${goal}`)).status, 200);
+});
+
 test("dates are formatted only by src/lib/time.js", async () => {
   const { readdirSync } = await import("node:fs");
   for (const dir of ["../src/pages/", "../src/data/", "../src/lib/"]) {
