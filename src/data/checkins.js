@@ -26,6 +26,12 @@ export async function getCheckin(db, userId, id) {
 
 export async function saveCheckin(db, { userId, gameId, id, c }) {
   const now = nowIso();
+  // A check-in tied to a game takes that game's Played time, so sessions
+  // follow the game's place in the day however late it was logged or edited.
+  if (c.match_id) {
+    const m = await db.prepare("SELECT played_at FROM matches WHERE id = ? AND user_id = ?").bind(c.match_id, userId).first();
+    if (m) c = { ...c, created_at: m.played_at };
+  }
   if (id) {
     await db
       .prepare(
@@ -63,7 +69,7 @@ const SESSION_GAP_MIN = 90; // a longer gap between check-ins starts a new sessi
 export async function tiltDrift(db, userId, gameId, now = new Date()) {
   const since = new Date(now.getTime() - 12 * 3600_000).toISOString();
   const { results } = await db
-    .prepare("SELECT phase, valence, arousal, tilt_flag, created_at FROM checkins WHERE user_id = ? AND game_id = ? AND created_at >= ? ORDER BY created_at ASC")
+    .prepare("SELECT phase, valence, arousal, tilt_flag, created_at FROM checkins WHERE user_id = ? AND game_id = ? AND created_at >= ? ORDER BY created_at ASC, CASE phase WHEN 'coming_in' THEN 0 ELSE 1 END")
     .bind(userId, gameId, since)
     .all();
   if (!results.length) return null;

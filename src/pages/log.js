@@ -351,7 +351,7 @@ export async function save(ctx) {
   match.coming_in_skipped = ctx.user.track_checkins && !v.start && v.startSkip;
   if (v.now) {
     const tilt = isSpike(start, v.now);
-    checkins.push({ phase: "now", ...v.now, in_control: CONTROL.some((c) => c.value === v.ctrl) ? v.ctrl : null, tilt_flag: tilt, created_at: nowIso() });
+    checkins.push({ phase: "now", ...v.now, in_control: CONTROL.some((c) => c.value === v.ctrl) ? v.ctrl : null, tilt_flag: tilt, created_at: match.played_at });
   }
   const id = await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, match, heroes: rows, others, checkins });
   if (answered || ctx.user.log_hints_left > 0) {
