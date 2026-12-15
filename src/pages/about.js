@@ -131,7 +131,7 @@ const STEPS = [
   ["From your coach or review", "Pick one measurable thing to work on", "Whatever your coach, a guide or your own VOD review turns up. Write it as an event you can count in a replay."],
   ["After the game", "Log it in a minute", "Map, heroes, stack size, mode, who you played, played with and against. Wins and losses are omitted unless you turn them on."],
   ["Watching the replay", "Count your successes", "Tally how often you acted on your practice item correctly."],
-  ["Still in the replay", "Grade your cues, write new ones", "Grade each cue that came up, then save what you learned as a cue for next time."],
+  ["Still in the replay", "Review your cues, write new ones", "A cue is a small if-then reminder, like a callout in a VOD. Grade each one that came up, then save what you learned as a new one."],
 ];
 
 const TOPICS = [
