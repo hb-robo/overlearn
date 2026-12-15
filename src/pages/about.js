@@ -295,7 +295,7 @@ export async function home(ctx) {
       </div>
     </div>
   </div>
-  <p class="home-note">Goals and cues can be tagged by the name a coach or link to a guide, so you always know where a point came from.</p>
+  <p class="home-note">You don't have to write everything yourself. A coach can assign goals and cues straight to your practice plan, and players you follow can suggest one for you to accept or dismiss. You can send suggestions to other players too. Each one is tagged with where it came from, whether that's a coach, a player or a guide's link, so you always know the source.</p>
 </section>
 
 <section class="home-sec home-why">

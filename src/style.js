@@ -954,9 +954,9 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
 .hd-card table.games td { padding: 0; border: 0; }
 .hd.hd-card { padding: 0; overflow: hidden; }
 .hd-card table.games tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0; align-items: center; padding: 0; border: 0; }
-.hd-card table.games td.when { grid-column: 1; grid-row: 1 / 3; align-self: stretch; width: auto; padding: 0 14px; display: flex; flex-direction: column; justify-content: center; border-radius: 0; }
+.hd-card table.games td.when { grid-column: 1; grid-row: 1; align-self: stretch; width: auto; padding: 0 10px; display: flex; flex-direction: column; justify-content: center; border-radius: 0; }
 .hd-card table.games td.map { grid-column: 2; grid-row: 1; width: auto; min-width: 0; padding: 10px 12px 0; }
-.hd-card table.games td.heroes { grid-column: 2; grid-row: 2; padding: 8px 12px 10px; }
+.hd-card table.games td.heroes { grid-column: 1 / -1; grid-row: 2; padding: 10px 12px; }
 .hd-card table.games .banner { width: 100%; }
 .hero-lines { display: flex; flex-direction: column; gap: 6px; }
 .hero-lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
