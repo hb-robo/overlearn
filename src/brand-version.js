@@ -6,7 +6,7 @@ export const BRAND_V = {
   "icon-maskable-512.png": "caec5bde83",
   "favicon-32.png": "9a122648b8",
   "favicon-16.png": "7e06fa2999",
-  "og/home.png": "0d7cc20a05",
+  "og/home.png": "5b0dab9fcd",
   "og/methods.png": "2fecfe214c",
   "og/reference.png": "47316fe179",
   "favicon.ico": "96561e395b",
