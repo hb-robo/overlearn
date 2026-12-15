@@ -570,6 +570,30 @@ export function client() {
       syncStart();
     });
     const played = form.querySelector("input[name=played_at]");
+    // Opening Change prefills the time with now (in the account's time zone),
+    // so only the part that differs needs editing; closing it unchanged goes
+    // back to "now, when you save".
+    const playedBox = form.querySelector("details.played-d");
+    if (played && playedBox) {
+      let filled = "";
+      const nowLocal = () => {
+        const p = {};
+        for (const x of new Intl.DateTimeFormat("en-CA", { timeZone: played.dataset.tz || undefined, hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date())) p[x.type] = x.value;
+        return `${p.year}-${p.month}-${p.day}T${p.hour === "24" ? "00" : p.hour}:${p.minute}`;
+      };
+      playedBox.addEventListener("toggle", () => {
+        if (playedBox.open && !played.value) {
+          filled = nowLocal();
+          played.max = filled;
+          played.value = filled;
+          played.dispatchEvent(new Event("change", { bubbles: true }));
+        } else if (!playedBox.open && filled && played.value === filled) {
+          played.value = "";
+          filled = "";
+          played.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      });
+    }
     if (played && carriedInput && startText) {
       let asked = 0;
       const lookup = async () => {

@@ -119,6 +119,25 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
   <div class="grow"><input class="field" id="map" name="map" value="${v.map}" placeholder="King's Row, or kr" autocomplete="off" data-combo="maps" required></div>
   <span class="mode-tag" data-mode-label>${v.map ? ref.findMap(v.map) ? ref.name(ref.findMap(v.map).mode_id) : "—" : "—"}</span>
 </div>`));
+  // Like the in-game report: map, mode, format, outcome and time come before
+  // the scoreboard (heroes, lobby, check-ins).
+  // The first log asks once whether to track win/loss; the answer becomes
+  // the setting. Without JavaScript both seg rows show.
+  if (!editing && !ctx.user.results_asked_at) {
+    sections.push(panel("Result", "asked once", html`<div class="ask-results">
+  <p class="small muted" style="margin:0">Track wins and losses? Some players find the score pulls focus from the goal; others want it for their own notes. It never shows in game lists either way, and Settings changes it later.</p>
+  ${seg("track_results", [{ value: "1", label: "Track it" }, { value: "0", label: "Don't track" }], v.trackChoice, { label: "Track wins and losses" })}
+  <div class="if-tracked">${seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })}</div>
+</div>`));
+  } else if (ctx.user.track_results) {
+    sections.push(panel("Result", "optional, never shown in lists",
+      seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })));
+  }
+
+  sections.push(panel("Time", null, html`<details${v.played_at ? raw(" open") : ""} class="row played-d" style="gap:10px">
+    <summary class="row" style="gap:10px"><span class="mono">${v.played_at ? "" : "now, when you save"}</span><span class="btn sm">Change</span></summary>
+    <input class="field sm" type="datetime-local" name="played_at" data-tz="${tz}" value="${v.played_at}" max="${toLocalInput(nowIso(), tz)}" aria-label="When this game was played">
+  </details>`));
   sections.push(panel("Played", null, html`<div style="display:flex;flex-direction:column;gap:10px" data-hero-rows>
   ${heroes.map((h, i) => heroRow(ref, i, h, available, { first: i === 0 }))}
   ${Array.from({ length: spares }, (_, k) => heroRow(ref, heroes.length + k, { text: "", parts: null }, available, { spare: true }))}
@@ -156,30 +175,10 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
 <span class="tiny faint">Tap a selected square again to clear it.</span>
 <input type="hidden" name="carried" value="${carried ? `${carried.valence},${carried.arousal}` : ""}" data-carried-url="/log/carried">`));
   }
-  // The first log asks once whether to track win/loss; the answer becomes
-  // the setting. Without JavaScript both seg rows show.
-  if (!editing && !ctx.user.results_asked_at) {
-    sections.push(panel("Result", "asked once", html`<div class="ask-results">
-  <p class="small muted" style="margin:0">Track wins and losses? Some players find the score pulls focus from the goal; others want it for their own notes. It never shows in game lists either way, and Settings changes it later.</p>
-  ${seg("track_results", [{ value: "1", label: "Track it" }, { value: "0", label: "Don't track" }], v.trackChoice, { label: "Track wins and losses" })}
-  <div class="if-tracked">${seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })}</div>
-</div>`));
-  } else if (ctx.user.track_results) {
-    sections.push(panel("Result", "optional, never shown in lists",
-      seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })));
-  }
-
   const form = html`<form class="main" method="post" action="${action}" data-log>
 ${errorBox(errors)}
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 <div class="lp">${sections}</div>
-<div class="row small" style="gap:10px;padding-top:6px">
-  <span class="muted">Played</span>
-  <details${v.played_at ? raw(" open") : ""} class="row played-d" style="gap:10px">
-    <summary class="row" style="gap:10px"><span class="mono">${v.played_at ? "" : "now, when you save"}</span><span class="btn sm">Change</span></summary>
-    <input class="field sm" type="datetime-local" name="played_at" value="${v.played_at}" max="${toLocalInput(nowIso(), tz)}" aria-label="When this game was played">
-  </details>
-</div>
 <div class="row" style="gap:14px">
   <button class="btn big">${editing ? "Save changes" : "Save, review later"}</button>
   ${!editing && html`<button class="btn big ghost" name="next" value="review">Save and review now</button>`}
