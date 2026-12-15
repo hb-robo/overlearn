@@ -1541,7 +1541,7 @@ test("first run: handle, first goal from an example, first log asks about win/lo
   assert.ok(u.first_loop_at);
   r = await req("/");
   assert.doesNotMatch(r.text, /Your first game/);
-  assert.match(r.text, /Practice past/);
+  assert.match(r.text, /over·learn, verb/);
 });
 
 test("account: download everything as JSON; delete removes it all, and the only admin can't", async () => {
