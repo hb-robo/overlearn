@@ -330,7 +330,7 @@ export async function home(ctx) {
   <h2 class="home-h">What you won't find here</h2>
   <p class="home-note">Overlearn doesn't put an emphasis on win streaks, SR or rank predictions. The focus is to maximize the value of your play in the areas you can control.</p>
 </section>`;
-  return page(ctx, { title: "", body, share: { image: "home" } });
+  return page(ctx, { title: "", body, share: { image: "home", title: "Overlearn: a practice log for the coaching you already get" } });
 }
 
 // ---------- methods ----------

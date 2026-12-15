@@ -1583,7 +1583,7 @@ test("link previews: absolute OG tags per section, private links say so, staging
   const { req } = setup();
   const meta = (text, prop) => text.match(new RegExp(`<meta (?:property|name)="${prop}" content="([^"]*)"`))?.[1];
   const home = (await req("/")).text;
-  assert.equal(meta(home, "og:title"), "Overlearn: Practice past correct.");
+  assert.equal(meta(home, "og:title"), "Overlearn: a practice log for the coaching you already get");
   assert.match(meta(home, "og:image"), /^https:\/\/overlearn\.test\/og\/home\.png\?v=\w+$/);
   assert.equal(meta(home, "twitter:card"), "summary_large_image");
   assert.ok(!home.includes('name="robots"'));

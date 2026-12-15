@@ -20,10 +20,10 @@ export const tileSvg = ({ r = 14, bg = "#1A2029" } = {}) =>
 // relative to the site origin; the URL gets ?v= so a re-render busts the
 // caches that Discord, Slack and X keep per URL.
 export const SITE_DESCRIPTION =
-  "Get better at a competitive game one habit at a time. Take one goal into each match, check it in the replay, and keep each lesson as an if-then cue until it comes without thinking.";
+  "A practice log for the coaching you already get. Turn notes from a coach, a guide or your own VOD review into goals and cues, and track them game to game until they come without thinking.";
 
 export const OG_IMAGES = {
-  home: { path: "/og/home.png", alt: "Overlearn: Practice past correct. A goal and an if-then cue, as they appear in the app." },
+  home: { path: "/og/home.png", alt: "Overlearn: over·learn, verb. To keep practicing a skill after you can already do it correctly, until it happens without thinking. A goal and an if-then cue, as they appear in the app." },
   methods: { path: "/og/methods.png", alt: "Overlearn methods: process goals, implementation intentions, spaced retrieval, overlearning." },
   reference: { path: "/og/reference.png", alt: "Overlearn reference: heroes, maps, modes and patches." },
 };
