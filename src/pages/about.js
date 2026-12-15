@@ -11,7 +11,7 @@ import { cueLine, gradeTag, ifParts, streakDots } from "./cue-bits.js";
 import { gamesTable } from "./games.js";
 import { stackName } from "./log.js";
 import { focusGoal } from "./example.js";
-import { heroFace, mapImage, mapThumb, modeIcon, page, portrait, statusTag } from "./layout.js";
+import { heroFace, mapImage, mapThumb, modeIcon, page, portrait } from "./layout.js";
 import { GRADES } from "../data/cues.js";
 import { gradeChip, rgWhat, score } from "./review.js";
 
@@ -228,8 +228,8 @@ function exGame(art) {
     queue: "Competitive", format: "5v5 role queue", stack: { n: 2, label: stackName(2) },
     modeIcon: art.mode("escort"), played: { day: "5 Dec", time: "Fri 21:42" },
     map: "Circuit Royal", mapImg: mapImage(ref, art.id(ref.maps, "circuit-royal")), mode: "Escort",
-    heroes: [{ face: heroFace(ref, cass), parts: [], goal: { correct: 14, total: 20, target: 80 } }],
-    tags: [statusTag("to_review", "accent", "to review", { short: "review" })], cues: null, lessons: null,
+    heroes: [{ face: heroFace(ref, cass), parts: ["ATT", "DEF"].map((x) => html` <span class="ptag">${x}</span>`) }],
+    tags: [], cues: null, lessons: null,
   }]);
 }
 

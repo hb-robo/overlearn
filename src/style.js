@@ -947,33 +947,17 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games td.when span { margin-top: 0; }
   table.games td.heroes { grid-column: 1 / -1; grid-row: 4; }
 }
-/* The home page's step 2 example: the same row as a phone shows it, at any width. */
+/* The home page's step 2 example: the Games table's Played, Map and Heroes columns only. */
+.hd-card table.games { width: 100%; }
+.hd-card table.games th.goals, .hd-card table.games td.goals, .hd-card table.games th:last-child, .hd-card table.games td:last-child { display: none; }
 .hd-card table.games thead { display: none; }
-.hd-card table.games tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
-.hd-card table.games tr:last-child { border-bottom: 0; }
-.hd-card table.games td { border: 0; padding: 0; }
-.hd-card table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
-.hd-card table.games td.when[class] { background: none !important; }
-.hd-card table.games .banner { width: 100%; height: 52px; }
-.hd-card table.games td.goals { display: none; }
-.hd-card table.games .goal-inline { display: contents; }
-.hd-card table.games td:nth-child(5) { grid-column: 2; grid-row: 1; align-self: start; }
-.hd-card table.games.feed td.player { grid-column: 1 / -1; grid-row: 1; width: auto; }
-.hd-card table.games.feed td.map { grid-row: 2; grid-column: 1 / -1; }
-.hd-card table.games.feed td.when { grid-row: 3; }
-.hd-card table.games.feed td.heroes { grid-row: 4; }
-.hd-card table.games .outcome { height: 52px; justify-content: center; align-items: flex-end; }
-.hd-card table.games .cstrip { max-width: 112px; flex-wrap: nowrap; justify-content: flex-end; }
-.hd-card table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
-.hd-card table.games .tag-stack { gap: 6px; flex-wrap: nowrap; }
-.hd-card table.games .tag.st { height: 52px; min-width: 52px; padding: 0 6px; flex-direction: column; justify-content: center; gap: 3px; border-radius: 4px; line-height: 1.1; }
-.hd-card table.games .tag.st .gi { width: 20px; height: 20px; }
-.hd-card table.games .tag.st .st-s { font-size: 11px; }
-.hd-card table.games .tag.st .st-s { display: inline; }
-.hd-card table.games .tag.st .st-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.hd-card table.games td.when { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 8px; align-items: baseline; }
-.hd-card table.games td.when span { margin-top: 0; }
-.hd-card table.games td.heroes { grid-column: 1 / -1; grid-row: 4; }
+.hd-card table.games td { padding: 0; border: 0; }
+.hd.hd-card { padding: 0; overflow: hidden; }
+.hd-card table.games tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0; align-items: center; padding: 0; border: 0; }
+.hd-card table.games td.when { grid-column: 1; grid-row: 1 / 3; align-self: stretch; width: auto; padding: 0 14px; display: flex; flex-direction: column; justify-content: center; border-radius: 0; }
+.hd-card table.games td.map { grid-column: 2; grid-row: 1; width: auto; min-width: 0; padding: 10px 12px 0; }
+.hd-card table.games td.heroes { grid-column: 2; grid-row: 2; padding: 8px 12px 10px; }
+.hd-card table.games .banner { width: 100%; }
 .hero-lines { display: flex; flex-direction: column; gap: 6px; }
 .hero-lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .hero-lines .hero-face { margin-right: 2px; }
