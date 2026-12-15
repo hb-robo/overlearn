@@ -24,11 +24,10 @@ import { goalCounts, preQueue } from "../data/goals.js";
 import { compareGoals } from "../data/matches.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/progress.js";
 import { planActiveRow } from "./goal-bits.js";
-import { calendarHeatmap } from "./calendar-bits.js";
 import { dayCounts } from "../data/calendar.js";
 import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/summary.js";
 import { listPatches } from "../data/patches.js";
-import { lastGamesTable, profileFilter, summaryStrip } from "./summary-bits.js";
+import { overviewBody } from "./profile-view.js";
 
 export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const SECTIONS = { games, goals, cues, checkins };
@@ -153,11 +152,7 @@ export async function overview(vctx, base, mine) {
     lastGames(db, uid, game.id, f),
   ]);
   const fix = (m) => (mine ? m : retarget(m, base));
-  const strip = summaryStrip({ range: vctx.url.searchParams.get("range"), ranges, ref, last30, modes });
-  const bar = profileFilter({ action: base, f, range: vctx.url.searchParams.get("range"), ranges });
-  const mode = f.q === "all" ? null : f.q;
-  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}${bar}</div><div class="pn-row"><div class="pn-goal m-${mode ?? "any"}">${now}${strip}</div>${calendarHeatmap(counts, { tz: vctx.user.tz, mode })}</div></section>
-<section class="psec"><div class="panel-h"><h2>Last 10 games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(lastGamesTable(ref, last, { mine, tz: vctx.user.tz }))}</section>`;
+  return overviewBody({ ref, base, mine, tz: vctx.user.tz, f, range: vctx.url.searchParams.get("range"), nowRow: now, counts, ranges, last30, modes, last, fix, allGames: mine ? "/games" : `${base}/games`, planHref: mine ? "/plan" : null });
 }
 
 // /profile is only the signed-out example now: signed in, your profile is

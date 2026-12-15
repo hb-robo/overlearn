@@ -3134,3 +3134,19 @@ test("queue break: review banner at the limit (default 5, adjustable, 0 off); ti
   ins("coming_in", 1, 0, 150); ins("now", -1, 1, 140, 1); ins("now", -1, 1, 40, 1);
   assert.doesNotMatch((await req("/")).text, /data-intervention="tilt"/, "the 30 minutes have passed");
 });
+
+// The example profile must be the page another player's profile is: same
+// banner, follow bar, Practicing now (focus goal, Summary, calendar) and
+// Last 10 games, drawn by the shared pieces in profile-view.js, with no
+// markup of its own (Hayden, 2026-12-15: "these things should never drift").
+test("the example profile is drawn by the same pieces as a real profile", async () => {
+  const { text } = await setup().req("/profile");
+  for (const marker of ['class="ident"', 'class="follow-bar"', 'class="pf-bar"', "Practicing now", 'class="card sum-strip"', 'class="cal cal-long', 'class="l10"', "Last 10 games"]) {
+    assert.ok(text.includes(marker), `example profile has ${marker}`);
+  }
+  assert.ok(text.indexOf("follow-bar") < text.indexOf("Practicing now") && text.indexOf("Practicing now") < text.indexOf("Last 10 games"), "same order as a real profile");
+  const src = readFileSync(new URL("../src/pages/example.js", import.meta.url), "utf8");
+  assert.match(src, /overviewBody\(/);
+  assert.match(src, /followBar\(/);
+  assert.doesNotMatch(src, /gamesTable|calendarHeatmap|summaryStrip|lastGamesTable/, "example.js must not draw profile parts itself");
+});
