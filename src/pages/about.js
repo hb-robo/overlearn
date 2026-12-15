@@ -9,7 +9,7 @@ import { GRADE_ICONS } from "../icons.js";
 import { goalItem, goalKey, goalPanel } from "./goal-bits.js";
 import { cueLine, gradeTag, streakDots } from "./cue-bits.js";
 import { focusGoal } from "./example.js";
-import { mapThumb, meter, modeIcon, page, portrait, tok } from "./layout.js";
+import { mapThumb, meter, modeIcon, page, portrait } from "./layout.js";
 
 // key -> citation. url is a DOI or a stable record (PubMed, publisher,
 // university repository). A source without a url is cited, not linked.
