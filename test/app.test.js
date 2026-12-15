@@ -689,7 +689,8 @@ test("home and methods pages are public and cite their sources", async () => {
   const { req } = setup();
   const home = await req("/");
   assert.equal(home.status, 200);
-  assert.match(home.text, /Practice past <span class="alt">correct\.<\/span>/);
+  assert.match(home.text, /<span class="alt">over·learn<\/span>/);
+  assert.match(home.text, /To keep practicing a skill after you can already do it correctly/);
   assert.match(home.text, /href="\/methods#if-then-cues"/);
   const m = await req("/methods");
   assert.equal(m.status, 200);
@@ -932,8 +933,8 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   assert.deepEqual({ ...db.prepare("SELECT if_text, then_text FROM cues WHERE id = ?").get(id) }, { if_text: "As Ana, vs. Winston", then_text: "when Winston jumps the backline, hold sleep" });
   assert.doesNotMatch((await req("/cues")).text, /typed before the pickers/);
   r = await setup().req("/");
-  const ifLine = r.text.match(/<div class="cue-demo"><span class="k">If<\/span>(.*?)<\/div>/)[1].replace(/<[^>]+>/g, "");
-  assert.equal(ifLine, "As Ana, with Genji", "home mock uses a picker-built If");
+  const ifThen = [...r.text.matchAll(/<div class="cue-demo"><span class="k">(If|Then)<\/span><span>(.*?)<\/span><\/div>/g)].map((x) => `${x[1]}: ${x[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim()}`);
+  assert.deepEqual(ifThen, ["If: As Cassidy, vs. Tracer", "Then: flashbang to prevent her from blinking away"], "home example cue shows If and Then lines, the If built from pickers");
 });
 
 test("BattleTag Blizzard can't find by number: pick the profile from the name search, then fetch by Blizzard ID", async () => {
@@ -1540,7 +1541,7 @@ test("first run: handle, first goal from an example, first log asks about win/lo
   assert.ok(u.first_loop_at);
   r = await req("/");
   assert.doesNotMatch(r.text, /Your first game/);
-  assert.match(r.text, /Practice past/);
+  assert.match(r.text, /over·learn, verb/);
 });
 
 test("account: download everything as JSON; delete removes it all, and the only admin can't", async () => {
@@ -1582,7 +1583,7 @@ test("link previews: absolute OG tags per section, private links say so, staging
   const { req } = setup();
   const meta = (text, prop) => text.match(new RegExp(`<meta (?:property|name)="${prop}" content="([^"]*)"`))?.[1];
   const home = (await req("/")).text;
-  assert.equal(meta(home, "og:title"), "Overlearn: Practice past correct.");
+  assert.equal(meta(home, "og:title"), "Overlearn: a practice log for the coaching you already get");
   assert.match(meta(home, "og:image"), /^https:\/\/overlearn\.test\/og\/home\.png\?v=\w+$/);
   assert.equal(meta(home, "twitter:card"), "summary_large_image");
   assert.ok(!home.includes('name="robots"'));
@@ -1707,7 +1708,7 @@ test("the signed-out home's six-months card uses the app's own goal and cue rend
   const card = text.slice(text.indexOf('class="goal-panel six-mo"'));
   assert.ok(card.includes('<div class="pa-focus"'), "the goal is the shared focus-goal row, with its plot");
   assert.match(card, /Dodge roll towards cover, not to advance/);
-  assert.match(card, /Six months in/);
+  assert.doesNotMatch(card, /Six months in/);
   assert.match(card, /class="if-icons|class="tok/, "cues read with pictures in their If");
   assert.match(card, /class="tag good">Automatic/);
   const { req } = await signedIn();

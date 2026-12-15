@@ -53,8 +53,6 @@ function art(kind, slug) {
   return `data:${type};base64,${out.subarray(0, cut).toString("base64")}`;
 }
 const face = (slug, size) => `<img class="face" src="${art("heroes", slug)}" width="${size}" height="${size}" alt="">`;
-const roleIcon = (role) => `<i class="ri ${role}" style="--ri:url('${art("roles", role)}')"></i>`;
-const anyHero = `<span class="any">${roleIcon("tank")}${roleIcon("damage")}${roleIcon("support")}</span>`;
 
 const C = { bg: "#12161C", panel: "#1A2029", line: "#252E3A", text: "#E8E6E1", soft: "#C3C9D1", muted: "#9AA3AF", faint: "#6B7685", amber: "#F2A541", blue: "#7FB8E6" };
 
@@ -82,6 +80,8 @@ body { width: 1200px; height: 630px; background: ${C.bg}; color: ${C.text}; font
 h1 { font: 600 92px/1.02 "IBM Plex Sans"; letter-spacing: -.015em; margin-top: 56px; }
 h1.sm { font-size: 72px; }
 h1 .alt { color: ${C.blue}; }
+h1 .pron { font: 400 34px "IBM Plex Sans"; color: ${C.faint}; letter-spacing: 0; margin-left: 14px; }
+.lede i { color: ${C.faint}; }
 .lede { margin-top: 22px; color: ${C.soft}; font-size: 28px; max-width: 980px; }
 .foot { margin-top: auto; display: flex; gap: 56px; padding-top: 28px; border-top: 2px solid ${C.line}; }
 .foot > div { flex: 1; display: flex; flex-direction: column; gap: 8px; }
@@ -112,11 +112,11 @@ const top = (where = "") => `<div class="top"><svg viewBox="0 0 64 64">${MARK_PA
 
 const OG = {
   home: `${top()}
-<h1>Practice past <span class="alt">correct.</span></h1>
-<p class="lede">One habit at a time: a goal for every match, checked in the replay, and lessons kept until they come without thinking.</p>
+<h1><span class="alt">over·learn</span> <span class="pron">/ˌōvərˈlərn/</span></h1>
+<p class="lede"><i>verb.</i> To keep practicing a skill after you can already do it correctly, until it happens without thinking.</p>
 <div class="foot">
-  <div class="goalrow">${anyHero}<div><span class="k">Goal on any hero</span><span class="t">Get to cover before every reload</span><div class="meter"><i></i><b></b></div></div></div>
-  <div class="cue"><span class="k">Cue</span><div class="ifthen"><span>If</span><span>${face("ana", 32)}As Ana, with ${face("genji", 32)}Genji</span><span>Then</span><span>save Nano for his Dragonblade</span></div></div>
+  <div class="goalrow">${face("cassidy", 56)}<div><span class="k">Goal on Cassidy</span><span class="t">Dodge roll towards cover, not to advance</span><div class="meter"><i></i><b></b></div></div></div>
+  <div class="cue"><span class="k">Cue</span><div class="ifthen"><span>If</span><span>As ${face("cassidy", 32)}Cassidy, vs. ${face("tracer", 32)}Tracer</span><span>Then</span><span>flashbang to prevent her from blinking away</span></div></div>
 </div>`,
   methods: `${top("Methods")}
 <h1 class="sm">The research behind each part</h1>

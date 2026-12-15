@@ -388,6 +388,10 @@ h1.display { font-size: clamp(40px, 7vw, 68px); line-height: 1; }
 @media (max-width: 900px) { .home-hero { grid-template-columns: 1fr; gap: 32px; padding-top: 40px; } }
 .home-hero h1.display { font-family: var(--display); font-weight: 600; text-transform: none; letter-spacing: -.01em; line-height: 1.02; font-size: clamp(44px, 7vw, 76px); }
 .home-hero h1 .alt { color: var(--accent-2); }
+.home-hero h1.dict { font-size: clamp(40px, 6vw, 64px); }
+.home-hero h1 .pron { font: 400 clamp(16px, 2vw, 20px) var(--sans); color: var(--muted); letter-spacing: 0; margin-left: 10px; }
+.dict-def { margin: 0; font-size: 22px; line-height: 1.5; color: var(--text); max-width: 560px; }
+.dict-def i { color: var(--muted); margin-right: 6px; }
 .home-hero .lede { font-size: 19px; line-height: 1.65; color: #C3C9D1; }
 .home-sec { display: flex; flex-direction: column; gap: 20px; padding: 48px 0 8px; border-top: 1px solid var(--line); scroll-margin-top: 16px; }
 h2.home-h { font-size: 24px; }
@@ -432,6 +436,10 @@ a.gi-t:hover { color: var(--accent); }
 .gp-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 20px; padding: 12px 0; border-top: 1px solid var(--line); }
 .gp-foot p { margin: 0; }
 .hd .goal-item { padding: 0; border: 0; }
+.rg-demo .rg-body { grid-template-columns: minmax(0, 1fr); }
+.rg-demo .rg-score { flex-direction: row; flex-wrap: wrap; align-items: center; min-width: 0; gap: 8px 12px; }
+.rg-demo .cue-row { padding: 0; border: 0; }
+.rg-demo .grades-seg { pointer-events: none; flex-wrap: wrap; }
 /* home: the small example under each step */
 .steps { align-items: stretch; }
 .step .hd { margin-top: auto; }
@@ -448,8 +456,12 @@ a.gi-t:hover { color: var(--accent); }
 .hd-heroes { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .hd-hero { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; }
 .hd-hero .ptag { margin-left: 2px; }
-.hd-cue { display: flex; gap: 10px; align-items: baseline; }
-.hd-cue .k { font: 600 13px var(--sans); color: var(--accent-2); }
+.hd-cue { font-size: 14px; line-height: 1.5; }
+.cue-ex { font-size: 15px; line-height: 1.6; }
+.pair-card .demo .goal-item { padding: 0; border: 0; }
+.pair.social { align-items: start; }
+.pair.social .pair-card { display: flex; flex-direction: column; grid-row: auto; }
+.pair-card .demo .tag.origin { align-self: flex-start; }
 .hd-grades { display: flex; gap: 6px; }
 .hd-grade { display: inline-grid; place-items: center; width: 30px; height: 26px; border-radius: 4px; background: var(--bg); }
 .hd-grade.on { background: var(--raise); box-shadow: inset 0 -2px 0 var(--accent); }
@@ -938,6 +950,17 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games td.when span { margin-top: 0; }
   table.games td.heroes { grid-column: 1 / -1; grid-row: 4; }
 }
+/* The home page's step 2 example: the Games table's Played, Map and Heroes columns only. */
+.hd-card table.games { width: 100%; }
+.hd-card table.games th.goals, .hd-card table.games td.goals, .hd-card table.games th:last-child, .hd-card table.games td:last-child { display: none; }
+.hd-card table.games thead { display: none; }
+.hd-card table.games td { padding: 0; border: 0; }
+.hd.hd-card { padding: 0; overflow: hidden; }
+.hd-card table.games tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0; align-items: center; padding: 0; border: 0; }
+.hd-card table.games td.when { grid-column: 1; grid-row: 1; align-self: stretch; width: auto; padding: 0 10px; display: flex; flex-direction: column; justify-content: center; border-radius: 0; }
+.hd-card table.games td.map { grid-column: 2; grid-row: 1; width: auto; min-width: 0; padding: 10px 12px 0; }
+.hd-card table.games td.heroes { grid-column: 1 / -1; grid-row: 2; padding: 10px 12px; }
+.hd-card table.games .banner { width: 100%; }
 .hero-lines { display: flex; flex-direction: column; gap: 6px; }
 .hero-lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .hero-lines .hero-face { margin-right: 2px; }

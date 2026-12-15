@@ -36,9 +36,30 @@ function panel(title, aside, body, id = null) {
 </section>`;
 }
 
+// The goal tally, shared with the home page's example: the goal and its two
+// criteria, each beside the button that counts it, and the running count.
+// demo: static copy, buttons shown, counts as text.
+const tallyBtn = (kind, demo) => kind === "hit"
+  ? html`<button type="button" class="tally hit" data-tally="hit" aria-label="Correct: add one to both"${demo ? "" : raw(" hidden")}>${raw(GRADE_ICONS.applied)}+1</button>`
+  : html`<button type="button" class="tally miss" data-tally="miss" aria-label="Miss: add one to the total"${demo ? "" : raw(" hidden")}>${raw(GRADE_ICONS.missed)}+1</button>`;
+const crit = (kind, text, demo) => html`<div class="rg-crit">${tallyBtn(kind, demo)}<span>${kind === "hit" ? html`<span class="ok-t">Correct</span>` : html`<span class="fail-t">Miss</span>`}${text ? html`<span class="faint"> when</span> ${text}` : ""}</span></div>`;
+export const rgWhat = (g, demo = false) => html`<div class="rg-what">
+      <span class="gr-title">${g.title}</span>
+      ${crit("hit", g.success_text, demo)}
+      ${crit("miss", g.failure_text, demo)}
+    </div>`;
+export const score = (prefix, id, c, t, target, demo = false) => {
+  const p = t ? Math.round((100 * c) / t) : 0;
+  return html`<div class="rg-score">
+  <div class="counts">${demo ? html`<span class="mono">${c}</span><span class="faint">/</span><span class="mono">${t}</span>` : html`<input type="number" min="0" name="${prefix}c_${id}" value="${c}" inputmode="numeric" aria-label="Correct" data-c><span class="faint">/</span><input type="number" min="0" name="${prefix}t_${id}" value="${t}" inputmode="numeric" aria-label="Total" data-t>`}</div>
+  <span class="rg-pct${target != null && t && p >= target ? " hit" : ""}" data-pct><span data-ratio>${t ? `${p}%` : "—"}</span>${target != null ? html`<span class="rg-tgt">target ${target}%</span>` : ""}</span>
+  <span class="gmeter rg-meter"><i data-meter style="width:${p}%"></i>${target != null ? html`<b style="left:${target}%"></b>` : ""}</span>
+  ${demo ? "" : html`<button type="button" class="linkish tally-undo" data-tally="undo" hidden>undo last</button>`}
+</div>`;
+};
 // One grade button: the icon, with the name for screen readers and as a
 // tooltip.
-const gradeChip = (name, g, on) =>
+export const gradeChip = (name, g, on) =>
   html`<label class="gr-${g.value}" title="${g.label}"><input type="radio" name="${name}" value="${g.value}"${on ? raw(" checked") : ""} data-toggleable>${raw(GRADE_ICONS[g.value])}<span class="vh">${g.label}</span></label>`;
 
 const chip = (name, value, label, on, { type = "radio", toggle = true } = {}) =>
@@ -147,19 +168,6 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   // numbers, a miss to the total only), and the running count against the
   // target on the right. /app.js shows the buttons; without JavaScript the
   // two boxes are typed in as before and the criteria read as text.
-  const tallyBtn = (kind) => kind === "hit"
-    ? html`<button type="button" class="tally hit" data-tally="hit" aria-label="Correct: add one to both" hidden>${raw(GRADE_ICONS.applied)}+1</button>`
-    : html`<button type="button" class="tally miss" data-tally="miss" aria-label="Miss: add one to the total" hidden>${raw(GRADE_ICONS.missed)}+1</button>`;
-  const crit = (kind, text) => html`<div class="rg-crit">${tallyBtn(kind)}<span>${kind === "hit" ? html`<span class="ok-t">Correct</span>` : html`<span class="fail-t">Miss</span>`}${text ? html`<span class="faint"> when</span> ${text}` : ""}</span></div>`;
-  const score = (prefix, id, c, t, target) => {
-    const p = t ? Math.round((100 * c) / t) : 0;
-    return html`<div class="rg-score">
-    <div class="counts"><input type="number" min="0" name="${prefix}c_${id}" value="${c}" inputmode="numeric" aria-label="Correct" data-c><span class="faint">/</span><input type="number" min="0" name="${prefix}t_${id}" value="${t}" inputmode="numeric" aria-label="Total" data-t></div>
-    <span class="rg-pct${target != null && t && p >= target ? " hit" : ""}" data-pct><span data-ratio>${t ? `${p}%` : "—"}</span>${target != null ? html`<span class="rg-tgt">target ${target}%</span>` : ""}</span>
-    <span class="gmeter rg-meter"><i data-meter style="width:${p}%"></i>${target != null ? html`<b style="left:${target}%"></b>` : ""}</span>
-    <button type="button" class="linkish tally-undo" data-tally="undo" hidden>undo last</button>
-  </div>`;
-  };
   const goalRows = m.heroes.map((h) => {
     const g = goals.find((x) => x.id === h.goal_id);
     const c = values?.goals?.[h.id]?.correct ?? h.correct ?? 0;
@@ -173,11 +181,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
     </details>
   </div>
   ${g ? html`<div class="rg-body">
-    <div class="rg-what">
-      <span class="gr-title">${g.title}</span>
-      ${crit("hit", g.success_text)}
-      ${crit("miss", g.failure_text)}
-    </div>
+    ${rgWhat(g)}
     ${score("", h.id, c, t, g.target_pct)}
   </div>` : html`<span class="small faint">No goal for this hero. Pick one to count it this game.</span>${score("", h.id, c, t, null)}`}
   <label class="rg-note"><span class="rg-note-k">Note</span>
@@ -197,11 +201,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
     <label class="small check"><input type="checkbox" name="ck_none_${k.id}" value="1"${v.none ? raw(" checked") : ""} data-check-none> Didn't come up</label>
   </div>
   <div class="rg-body">
-    <div class="rg-what">
-      <span class="gr-title">${k.title}</span>
-      ${crit("hit", k.success_text)}
-      ${crit("miss", k.failure_text)}
-    </div>
+    ${rgWhat(k)}
     ${score("ck_", k.id, v.correct, v.total, k.target_pct)}
   </div>
 </div>`;
