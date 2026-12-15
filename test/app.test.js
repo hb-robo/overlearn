@@ -3145,11 +3145,23 @@ test("the example profile is drawn by the same pieces as a real profile", async 
     assert.ok(text.includes(marker), `example profile has ${marker}`);
   }
   assert.ok(text.indexOf("own-links") < text.indexOf("Practicing now") && text.indexOf("Practicing now") < text.indexOf("Last 10 games"), "same order as a real profile");
-  assert.match(text, /<div class="pic"><img src="\/media\/heroes\/cassidy"/, "the example player has an avatar from the game art");
-  assert.match(text, /<div class="namecard"><img src="\/media\/maps\/circuit-royal"/, "and a banner");
+  assert.match(text, /<div class="pic"><img src="\/media\/example\/avatar"/, "the example player has an avatar from the game art");
+  assert.match(text, /<div class="namecard"><img src="\/media\/example\/namecard"/, "and a banner");
   const src = readFileSync(new URL("../src/pages/example.js", import.meta.url), "utf8");
   assert.match(src, /overviewBody\(/);
   assert.match(src, /ownLinksBar\(/);
   assert.ok(text.includes("Goal notes") && text.includes("Play differently"), "the example shows the owner's notes columns");
   assert.doesNotMatch(src, /gamesTable|calendarHeatmap|summaryStrip|lastGamesTable/, "example.js must not draw profile parts itself");
+});
+
+test("the example player's avatar and namecard are served from fixed art only", async () => {
+  const fetched = [];
+  const env = { FETCH: async (url) => { fetched.push(url); return new Response("png", { headers: { "content-type": "image/png" } }); } };
+  const { req } = setup(env);
+  for (const kind of ["avatar", "namecard"]) {
+    const r = await req(`/media/example/${kind}`, { raw: true });
+    assert.equal(r.status, 200, kind);
+  }
+  assert.ok(fetched.every((u) => u.startsWith("https://d15f34w2p8l1cc.cloudfront.net/overwatch/")), "only the two fixed art URLs");
+  assert.equal((await req("/media/example/other")).status, 404);
 });

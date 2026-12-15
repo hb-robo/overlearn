@@ -12,12 +12,32 @@ import { DEFAULTS } from "../data/summary.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalPace } from "../data/progress.js";
 import { localDay } from "../lib/time.js";
 
+// The two pictures behind /media/example/avatar and /media/example/namecard.
+// Fixed URLs only, so this is not an open proxy.
+const EXAMPLE_ART = {
+  avatar: "https://d15f34w2p8l1cc.cloudfront.net/overwatch/00881f08632a5e94f2343ad02f35504a90421dc5c9470235ce06065c7d0ce2a7.png",
+  namecard: "https://d15f34w2p8l1cc.cloudfront.net/overwatch/04a8f21d5928a8aa0b25b83edd64822aab280383fde0ef380dc033bfa4cf155f.png",
+};
+export async function exampleMedia(ctx) {
+  const src = EXAMPLE_ART[ctx.url.pathname.split("/").pop()];
+  let res;
+  try {
+    res = await (ctx.env.FETCH ?? fetch)(src, { cf: { cacheEverything: true, cacheTtl: 86400 }, signal: AbortSignal.timeout(8000) });
+  } catch {
+    return new Response("Not found", { status: 404 });
+  }
+  const type = res.headers.get("content-type") ?? "";
+  if (!res.ok || !type.startsWith("image/")) return new Response("Not found", { status: 404 });
+  return new Response(res.body, { headers: { "content-type": type, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
+}
+
 const WHO = { display_name: "Kestrel", username: "kestrel", twitch: null, banner_goal: "Reach Master on support" };
 const ACCOUNT = {
   name: "Kestrel",
   number: "2187",
-  // Game art through the public /media routes, since there's no real account to fetch from.
-  art: { avatar: "/media/heroes/cassidy", namecard: "/media/maps/circuit-royal" },
+  // The example player borrows a real public career profile's avatar and
+  // namecard (Hayden picked it), served by exampleMedia below.
+  art: { avatar: "/media/example/avatar", namecard: "/media/example/namecard" },
   profile: { title: null, avatar: "x", namecard: "x", ranks: { tank: { division: "platinum", tier: 2 }, support: { division: "diamond", tier: 3 }, open: { division: "diamond", tier: 5 } } },
 };
 
