@@ -123,9 +123,9 @@ const refList = (keys) => html`<ol class="refs">${keys.map((k) => {
 // person, and the details (grades, schedules, citations) left to /methods.
 
 const STEPS = [
-  ["From your coach or review", "Pick the one point to work on", "Whatever your coach, a guide or your own VOD review turns up. Write it as something you can count in a replay, like getting to cover before you reload."],
-  ["After the game", "Log it in a minute", "Map, heroes, who you played with and against. Results stay optional and off unless you turn them on."],
-  ["Watching the replay", "Count it, grade the lessons", "See how often you did it, and whether each lesson came up. Over games you can see which points are sticking."],
+  ["From your coach or review", "Pick one measurable thing to work on", "Whatever your coach, a guide or your own VOD review turns up. Write it as an event you can count in a replay."],
+  ["After the game", "Log it in a minute", "Map, heroes, stack size, mode, who you played, played with and against. Wins and losses are omitted unless you turn them on."],
+  ["Watching the replay", "Count your successes", "Tally how often you acted on your practice item correctly, and make a note of narrower lessons learned."],
 ];
 
 const TOPICS = [
@@ -192,8 +192,8 @@ function homeArt(ref) {
 // Goals come from the shared focus-goal renderer, cues from cueLine, so the
 // card can't drift from the app.
 const SIX_MONTH_CUES = [
-  { me: "cassidy", enemy: "genji", then_text: "flashbang him the moment he dashes in" },
-  { me: "cassidy", enemy: "winston", then_text: "don't take the Silver Bullet perk" },
+  { me: "cassidy", enemy: "tracer", then_text: "flashbang to prevent her from blinking away" },
+  { me: "cassidy", enemy: "winston", then_text: "don't take Silver Bullet perk" },
 ];
 // 40 games of 14 attempts, from about 60% to about 93%.
 const SIX_MONTH_RATES = Array.from({ length: 40 }, (_, i) => Math.min(13, 8 + Math.round(i / 7) + (i % 3 === 0 ? 0 : 1)));
@@ -238,7 +238,7 @@ export async function home(ctx) {
   <div class="hero">
     <h1 class="display dict"><span class="alt">over·learn</span> <span class="pron">/ˌōvərˈlərn/</span></h1>
     <p class="dict-def"><i>verb.</i> To keep practicing a skill after you can already do it correctly, until it happens without thinking.</p>
-    <p class="lede">A practice log for the coaching you already get. Take the points from your coach, a community guide or your own VOD review, then track them game to game until they come without thinking. It works with whatever you're doing now. It doesn't replace it.</p>
+    <p class="lede">A clean, feature-rich practice log for the coaching you already get. Take the points from your coach, a community guide or your own VOD review, then track them game to game until they come without thinking.</p>
     <div class="row">
       ${ctx.signedIn ? html`<a class="btn big" href="/log">Open the log</a>` : html`<a class="btn big" href="/signup">Sign up</a><a class="btn" href="/login">Log in</a>`}
       <a class="btn" href="#how">See how it works</a>
@@ -271,7 +271,7 @@ export async function home(ctx) {
     </div>
     <div class="pair-card cue">
       <h3>Cue</h3>
-      <p>A smaller if-then reminder, the kind a coach calls out in a VOD. It only comes up in games where its if applies, and you note whether it happened. If-then plans have been shown to help people follow through (<a class="cite" href="/methods#if-then-cues">if-then cues</a>).</p>
+      <p>A smaller if-then reminder, the kind a coach calls out in a VOD. It only comes up in games where its "if" applies, and you note whether it happened. If-then plans have been shown to help people follow through (<a class="cite" href="/methods#if-then-cues">if-then cues</a>).</p>
       <div class="demo">
         <span class="eyebrow">Example</span>
         <div class="cue-demo"><span class="k">If</span><span>${tok(art.face("ana", "xxs"), "As Ana")}, with ${tok(art.face("genji", "xxs"), "Genji")}</span></div>
@@ -279,18 +279,18 @@ export async function home(ctx) {
       </div>
     </div>
   </div>
-  <p class="home-note">Goals and cues can carry the name of who gave them to you, a coach or a guide, so you always know where a point came from.</p>
+  <p class="home-note">Goals and cues can be tagged by the name a coach or link to a guide, so you always know where a point came from.</p>
 </section>
 
 <section class="home-sec home-why">
   <h2 class="home-h">Built on research, not a new method</h2>
-  <p class="home-note">Nothing here is a new way to coach. It's a way to keep track of the points you're given, using findings on how people learn skills and retain them. The Methods page cites the studies, including what they don't show.</p>
+  <p class="home-note">Nothing here is a new, it just synthesizes game coaching with real science on how people learn skills and retain them. The Methods page cites the studies used to design Overlearn's mechanics.</p>
   <div class="topics">${TOPICS.map(([id, t]) => html`<a href="/methods#${id}">${t}</a>`)}</div>
 </section>
 
 <section class="home-sec home-quiet">
   <h2 class="home-h">What you won't find here</h2>
-  <p class="home-note">No streaks, badges or rank predictions. Wins and losses stay optional and out of your game lists. The point is the part of your play you control.</p>
+  <p class="home-note">Overlearn doesn't put an emphasis on win streaks, SR or rank predictions. The focus is to maximize the value of your play in the areas you can control.</p>
 </section>`;
   return page(ctx, { title: "", body, share: { image: "home" } });
 }
