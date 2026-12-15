@@ -689,7 +689,8 @@ test("home and methods pages are public and cite their sources", async () => {
   const { req } = setup();
   const home = await req("/");
   assert.equal(home.status, 200);
-  assert.match(home.text, /Practice past <span class="alt">correct\.<\/span>/);
+  assert.match(home.text, /<span class="alt">over·learn<\/span>/);
+  assert.match(home.text, /To keep practicing a skill after you can already do it correctly/);
   assert.match(home.text, /href="\/methods#if-then-cues"/);
   const m = await req("/methods");
   assert.equal(m.status, 200);
@@ -1707,7 +1708,7 @@ test("the signed-out home's six-months card uses the app's own goal and cue rend
   const card = text.slice(text.indexOf('class="goal-panel six-mo"'));
   assert.ok(card.includes('<div class="pa-focus"'), "the goal is the shared focus-goal row, with its plot");
   assert.match(card, /Dodge roll towards cover, not to advance/);
-  assert.match(card, /Six months in/);
+  assert.doesNotMatch(card, /Six months in/);
   assert.match(card, /class="if-icons|class="tok/, "cues read with pictures in their If");
   assert.match(card, /class="tag good">Automatic/);
   const { req } = await signedIn();

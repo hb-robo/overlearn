@@ -202,7 +202,6 @@ function sixMonths(art) {
   const cass = art.id(ref.heroes, "cassidy");
   const cues = SIX_MONTH_CUES.map((c) => ({ me_ref: cass, enemy_ref: art.id(ref.heroes, c.enemy), then_text: c.then_text }));
   return html`<div class="goal-panel six-mo">
-  <div class="gp-h"><h2>Six months in</h2></div>
   <div class="six-goal">${focusGoal(ref, cass, SIX_MONTH_RATES)}</div>
   <div class="six-sec"><span class="small muted">Now automatic</span>
     <ul class="six-cues">${cues.map((c) => html`<li><span>${cueLine(ref, c)}</span><span class="six-g">${streakDots(3)}${gradeTag("automatic")}</span></li>`)}</ul>
@@ -237,7 +236,8 @@ export async function home(ctx) {
   const body = html`${gone}${first && homeBanner(ctx.me)}${first ?? html`
 <section class="home-hero">
   <div class="hero">
-    <h1 class="display">Practice past <span class="alt">correct.</span></h1>
+    <h1 class="display dict"><span class="alt">over·learn</span> <span class="pron">/ˌōvərˈlərn/</span></h1>
+    <p class="dict-def"><i>verb.</i> To keep practicing a skill after you can already do it correctly, until it happens without thinking.</p>
     <p class="lede">A practice log for the coaching you already get. Take the points from your coach, a community guide or your own VOD review, then track them game to game until they come without thinking. It works with whatever you're doing now. It doesn't replace it.</p>
     <div class="row">
       ${ctx.signedIn ? html`<a class="btn big" href="/log">Open the log</a>` : html`<a class="btn big" href="/signup">Sign up</a><a class="btn" href="/login">Log in</a>`}

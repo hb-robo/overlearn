@@ -388,6 +388,10 @@ h1.display { font-size: clamp(40px, 7vw, 68px); line-height: 1; }
 @media (max-width: 900px) { .home-hero { grid-template-columns: 1fr; gap: 32px; padding-top: 40px; } }
 .home-hero h1.display { font-family: var(--display); font-weight: 600; text-transform: none; letter-spacing: -.01em; line-height: 1.02; font-size: clamp(44px, 7vw, 76px); }
 .home-hero h1 .alt { color: var(--accent-2); }
+.home-hero h1.dict { font-size: clamp(40px, 6vw, 64px); }
+.home-hero h1 .pron { font: 400 clamp(16px, 2vw, 20px) var(--sans); color: var(--muted); letter-spacing: 0; margin-left: 10px; }
+.dict-def { margin: 0; font-size: 22px; line-height: 1.5; color: var(--text); max-width: 560px; }
+.dict-def i { color: var(--muted); margin-right: 6px; }
 .home-hero .lede { font-size: 19px; line-height: 1.65; color: #C3C9D1; }
 .home-sec { display: flex; flex-direction: column; gap: 20px; padding: 48px 0 8px; border-top: 1px solid var(--line); scroll-margin-top: 16px; }
 h2.home-h { font-size: 24px; }
