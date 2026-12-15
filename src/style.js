@@ -436,6 +436,10 @@ a.gi-t:hover { color: var(--accent); }
 .gp-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 20px; padding: 12px 0; border-top: 1px solid var(--line); }
 .gp-foot p { margin: 0; }
 .hd .goal-item { padding: 0; border: 0; }
+.rg-demo .rg-body { grid-template-columns: minmax(0, 1fr); }
+.rg-demo .rg-score { flex-direction: row; flex-wrap: wrap; align-items: center; min-width: 0; gap: 8px 12px; }
+.rg-demo .cue-row { padding: 0; border: 0; }
+.rg-demo .grades-seg { pointer-events: none; flex-wrap: wrap; }
 /* home: the small example under each step */
 .steps { align-items: stretch; }
 .step .hd { margin-top: auto; }

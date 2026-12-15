@@ -9,7 +9,9 @@ import { GRADE_ICONS } from "../icons.js";
 import { goalItem, goalKey, goalPanel } from "./goal-bits.js";
 import { cueLine, gradeTag, streakDots } from "./cue-bits.js";
 import { focusGoal } from "./example.js";
-import { mapThumb, meter, modeIcon, page, portrait } from "./layout.js";
+import { mapThumb, modeIcon, page, portrait } from "./layout.js";
+import { GRADES } from "../data/cues.js";
+import { gradeChip, rgWhat, score } from "./review.js";
 
 // key -> citation. url is a DOI or a stable record (PubMed, publisher,
 // university repository). A source without a url is cited, not linked.
@@ -125,7 +127,8 @@ const refList = (keys) => html`<ol class="refs">${keys.map((k) => {
 const STEPS = [
   ["From your coach or review", "Pick one measurable thing to work on", "Whatever your coach, a guide or your own VOD review turns up. Write it as an event you can count in a replay."],
   ["After the game", "Log it in a minute", "Map, heroes, stack size, mode, who you played, played with and against. Wins and losses are omitted unless you turn them on."],
-  ["Watching the replay", "Count your successes", "Tally how often you acted on your practice item correctly, and make a note of narrower lessons learned."],
+  ["Watching the replay", "Count your successes", "Tally how often you acted on your practice item correctly."],
+  ["Still in the replay", "Grade your cues, write new ones", "Grade each cue that came up, then save what you learned as a cue for next time."],
 ];
 
 const TOPICS = [
@@ -217,19 +220,15 @@ const exCue = (art) => ({ me_ref: art.id(art.ref.heroes, "cassidy"), enemy_ref: 
 
 // A small example under each step, built from the app's own pieces.
 function stepDemos(art) {
-  const grade = (g, label, on) => html`<span class="hd-grade gr-${g}${on ? " on" : ""}" title="${label}">${raw(GRADE_ICONS[g])}</span>`;
   return [
     html`<div class="hd">${art.ref && goalItem(art.ref, exGoal(art), { note: "not counted yet" })}</div>`,
     html`<div class="hd hd-game">
   <span class="hd-map">${art.map("circuit-royal", "lg")}<span><b>Circuit Royal</b><span class="tiny muted">${art.mode("escort")}Escort · Competitive</span></span></span>
   <span class="hd-heroes"><span class="hd-hero">${art.face("ana", "sm")}Ana <span class="ptag">ATT</span></span><span class="hd-hero">${art.face("kiriko", "sm")}Kiriko <span class="ptag">DEF</span></span></span>
 </div>`,
-    html`<div class="hd">
-  <span class="small">${meter(14, 20, 80)}</span>
-  <span class="hd-cue">${art.ref && cueLine(art.ref, exCue(art))}</span>
-  <span class="hd-grades" aria-label="Grades: missed, late, applied, automatic">${grade("missed", "Missed")}${grade("late", "Late")}${grade("applied", "Applied", true)}${grade("automatic", "Automatic")}</span>
-</div>`,
-  ];
+    html`<div class="hd rg-demo">${art.ref && html`<div class="rg-body">${rgWhat({ ...exGoal(art), success_text: "I dodge-rolled to cover", failure_text: "I rolled forward into the open" }, true)}${score("", "ex", 14, 20, 80, true)}</div>`}</div>`,
+    html`<div class="hd rg-demo">${art.ref && html`<div class="cue-row"><span class="cue-text">${cueLine(art.ref, exCue(art))}</span><div class="seg grades-seg">${GRADES.map((g) => gradeChip("g_ex", g, g.value === "applied"))}</div></div>`}</div>`,
+];
 }
 
 export async function home(ctx) {
