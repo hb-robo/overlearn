@@ -8,6 +8,7 @@ import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { goalItem, goalKey, goalPanel } from "./goal-bits.js";
 import { cueLine, gradeTag, ifParts, streakDots } from "./cue-bits.js";
+import { originTag } from "./origin-bits.js";
 import { gamesTable } from "./games.js";
 import { stackName } from "./log.js";
 import { focusGoal } from "./example.js";
@@ -226,7 +227,7 @@ function exGame(art) {
   const cass = art.id(ref.heroes, "cassidy");
   return gamesTable([{
     queue: "Competitive", format: "5v5 role queue", stack: { n: 2, label: stackName(2) },
-    modeIcon: art.mode("escort"), played: { day: "5 Dec", time: "Fri 21:42" },
+    modeIcon: art.mode("escort"), played: { day: "5 Dec", time: "21:42" },
     map: "Circuit Royal", mapImg: mapImage(ref, art.id(ref.maps, "circuit-royal")), mode: "Escort",
     heroes: [{ face: heroFace(ref, cass), parts: ["ATT", "DEF"].map((x) => html` <span class="ptag">${x}</span>`) }],
     tags: [], cues: null, lessons: null,
@@ -296,6 +297,20 @@ export async function home(ctx) {
     </div>
   </div>
   <p class="home-note">You don't have to write everything yourself. A coach can assign goals and cues straight to your practice plan, and players you follow can suggest one for you to accept or dismiss. You can send suggestions to other players too. Each one is tagged with where it came from, whether that's a coach, a player or a guide's link, so you always know the source.</p>
+  <div class="pair">
+    <div class="pair-card">
+      <div class="demo">
+        <span class="eyebrow">Assigned by your coach</span>
+        ${art.ref && goalItem(art.ref, { title: "Team check before every engagement", scope_kind: "all", scope_ref: null, origin: "coach", coach_name: "ember" }, { note: "next in your queue" })}
+      </div>
+    </div>
+    <div class="pair-card">
+      <div class="demo">
+        <span class="eyebrow">Suggested by a player you follow</span>
+        ${art.ref && html`<div class="cue-ex">${cueLine(art.ref, { ...exCue(art), then_text: SIX_MONTH_CUES[1].then_text, enemy_ref: art.id(art.ref.heroes, "winston") })}</div><div>${originTag({ suggested_by: "x", coach_name: "sage" })}</div>`}
+      </div>
+    </div>
+  </div>
 </section>
 
 <section class="home-sec home-why">
