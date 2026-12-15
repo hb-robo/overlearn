@@ -459,6 +459,8 @@ a.gi-t:hover { color: var(--accent); }
 .hd-cue { font-size: 14px; line-height: 1.5; }
 .cue-ex { font-size: 15px; line-height: 1.6; }
 .pair-card .demo .goal-item { padding: 0; border: 0; }
+.pair.social { align-items: start; }
+.pair.social .pair-card { display: flex; flex-direction: column; grid-row: auto; }
 .pair-card .demo .tag.origin { align-self: flex-start; }
 .hd-grades { display: flex; gap: 6px; }
 .hd-grade { display: inline-grid; place-items: center; width: 30px; height: 26px; border-radius: 4px; background: var(--bg); }

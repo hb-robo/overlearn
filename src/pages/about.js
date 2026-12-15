@@ -296,17 +296,24 @@ export async function home(ctx) {
       </div>
     </div>
   </div>
-  <p class="home-note">You don't have to write everything yourself. A coach can assign goals and cues straight to your practice plan, and players you follow can suggest one for you to accept or dismiss. You can send suggestions to other players too. Each one is tagged with where it came from, whether that's a coach, a player or a guide's link, so you always know the source.</p>
-  <div class="pair">
-    <div class="pair-card">
+</section>
+
+<section class="home-sec">
+  <h2 class="home-h">Coaching and social features</h2>
+  <div class="pair social">
+    <div class="pair-card goal">
+      <h3>Assigned by your coach</h3>
+      <p>A coach can assign goals and cues straight to your practice plan, ahead of your own in the queue. You do the counting and grading in your own reviews, and your coach can follow how each point is going.</p>
       <div class="demo">
-        <span class="eyebrow">Assigned by your coach</span>
+        <span class="eyebrow">Example</span>
         ${art.ref && goalItem(art.ref, { title: "Team check before every engagement", scope_kind: "all", scope_ref: null, origin: "coach", coach_name: "ember" }, { note: "next in your queue" })}
       </div>
     </div>
-    <div class="pair-card">
+    <div class="pair-card cue">
+      <h3>Suggested by other players</h3>
+      <p>Players you follow can suggest a goal or cue for you to accept or dismiss, and you can suggest them to other players. Everything that isn't self-made is tagged with where it came from, whether that's a coach, a player or a guide's link.</p>
       <div class="demo">
-        <span class="eyebrow">Suggested by a player you follow</span>
+        <span class="eyebrow">Example</span>
         ${art.ref && html`<div class="cue-ex">${cueLine(art.ref, { ...exCue(art), then_text: SIX_MONTH_CUES[1].then_text, enemy_ref: art.id(art.ref.heroes, "winston") })}</div><div>${originTag({ suggested_by: "x", coach_name: "sage" })}</div>`}
       </div>
     </div>
