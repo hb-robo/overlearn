@@ -123,16 +123,9 @@ const refList = (keys) => html`<ol class="refs">${keys.map((k) => {
 // person, and the details (grades, schedules, citations) left to /methods.
 
 const STEPS = [
-  ["Before you queue", "Pick one thing to practice", "Something you'd be able to spot in a replay, like getting to cover before you reload. Not “win” or “play better”, just one thing you can count."],
-  ["After the game", "Jot it down", "Map, heroes, who you played with and against, and how you're feeling if you want to note it. Results stay optional and off unless you turn them on."],
-  ["Watching the replay", "Count it, keep a lesson", "See how often you did the thing. Then save a lesson as a small if-then reminder for the next time that moment comes up."],
-];
-
-// The stages a cue moves through, named by the grades that mark them.
-const LADDER = [
-  [["missed", "late"], "Thinking it through", "You know what to do but have to remember it, so it comes late or not at all."],
-  [["applied"], "Doing it on purpose", "Right and on time, with effort. That's correct, and it isn't the finish."],
-  [["automatic"], "Doing it without thinking", "It happens on its own, and your attention is free for the fight."],
+  ["From your coach or review", "Pick the one point to work on", "Whatever your coach, a guide or your own VOD review turns up. Write it as something you can count in a replay, like getting to cover before you reload."],
+  ["After the game", "Log it in a minute", "Map, heroes, who you played with and against. Results stay optional and off unless you turn them on."],
+  ["Watching the replay", "Count it, grade the lessons", "See how often you did it, and whether each lesson came up. Over games you can see which points are sticking."],
 ];
 
 const TOPICS = [
@@ -245,9 +238,9 @@ export async function home(ctx) {
 <section class="home-hero">
   <div class="hero">
     <h1 class="display">Practice past <span class="alt">correct.</span></h1>
-    <p class="lede">Overlearn helps you get better at a competitive game one habit at a time. Bring one thing to work on into each match, see how it went in the replay, and keep the lessons until they come without thinking. It's for players on their own and for the coaches who work with them.</p>
+    <p class="lede">A practice log for the coaching you already get. Take the points from your coach, a community guide or your own VOD review, then track them game to game until they come without thinking. It works with whatever you're doing now. It doesn't replace it.</p>
     <div class="row">
-      ${ctx.signedIn ? html`<a class="btn big" href="/log">Open the log</a>` : html`<a class="btn big" href="/login">Log in</a>`}
+      ${ctx.signedIn ? html`<a class="btn big" href="/log">Open the log</a>` : html`<a class="btn big" href="/signup">Sign up</a><a class="btn" href="/login">Log in</a>`}
       <a class="btn" href="#how">See how it works</a>
     </div>
   </div>
@@ -255,22 +248,21 @@ export async function home(ctx) {
 </section>`}
 
 <section class="home-sec" id="how">
-  <h2 class="home-h">How it works</h2>
+  <h2 class="home-h">How it fits with your coaching</h2>
   <ol class="steps">${STEPS.map(([when, t, d], i) => html`<li class="step">
     <span class="step-k"><i>${i + 1}</i>${when}</span>
     <h3>${t}</h3>
     <p>${d}</p>
     ${demos[i]}
   </li>`)}</ol>
-  <p class="home-note">Then do it again. Getting something right once is where practice starts. Overlearn keeps a lesson in front of you until you've done it without thinking on <b>three different days</b>, then brings it back less and less often.</p>
 </section>
 
 <section class="home-sec">
-  <h2 class="home-h">Two things you carry into a match</h2>
+  <h2 class="home-h">How you write a coaching note down</h2>
   <div class="pair">
     <div class="pair-card goal">
       <h3>Goal</h3>
-      <p>One thing you choose to practice before a match, written so you can count it in the replay. You're measured on how often you did it, which is up to you, not on the result, which you share with everyone else in the game.</p>
+      <p>The one thing you're working on, written so you can count it in a replay. It measures what you did, not whether you won. Research on learning skills favors this kind of process goal (<a class="cite" href="/methods#process-goals">process goals</a>).</p>
       <div class="demo">
         <span class="eyebrow">Example</span>
         <div class="goal-demo">Get to cover before every reload</div>
@@ -279,7 +271,7 @@ export async function home(ctx) {
     </div>
     <div class="pair-card cue">
       <h3>Cue</h3>
-      <p>An if-then reminder saved from a past game. The if is where it applies: your hero, a map, an ally or an enemy. The then is what to watch for and what to do. It only comes up in matches where that context is there, and you note each time whether it happened.</p>
+      <p>A smaller if-then reminder, the kind a coach calls out in a VOD. It only comes up in games where its if applies, and you note whether it happened. If-then plans have been shown to help people follow through (<a class="cite" href="/methods#if-then-cues">if-then cues</a>).</p>
       <div class="demo">
         <span class="eyebrow">Example</span>
         <div class="cue-demo"><span class="k">If</span><span>${tok(art.face("ana", "xxs"), "As Ana")}, with ${tok(art.face("genji", "xxs"), "Genji")}</span></div>
@@ -287,30 +279,18 @@ export async function home(ctx) {
       </div>
     </div>
   </div>
-</section>
-
-<section class="home-sec home-auto">
-  <h2 class="home-h">Do your thinking in the replay</h2>
-  <p class="home-note">Watch a top player and it looks like instinct. Research on skilled performance says it's both. Practiced mechanics run without attention, and that frees attention for the thinking that matters in a fight: reading the play, guessing what comes next, adapting. Even the reads that look instinctive are fast pattern recognition built up through practice.</p>
-  <p class="home-note">Thinking through the steps of a skill you've already mastered makes you worse at it. Beginners are the opposite, and attending to the steps helps them. So a new habit needs your attention at first, and then it needs to stop needing it.</p>
-  <ol class="ladder">${LADDER.map(([grades, t, d]) => html`<li>
-    <span class="ladder-g" aria-label="${grades.map((g) => g[0].toUpperCase() + g.slice(1)).join(" or ")}">${grades.map((g) => html`<span class="hd-grade gr-${g}">${raw(GRADE_ICONS[g])}</span>`)}</span>
-    <h3>${t}</h3>
-    <p>${d}</p>
-  </li>`)}</ol>
-  <p class="home-note">That's how Overlearn splits the work. In a match you carry one goal and the cues that apply, with nothing to fill in. The slow thinking happens in the replay, where you count, grade and pick the next lesson, and a cue stays in practice until it's <b>Automatic</b>.</p>
-  <div class="topics"><a href="/methods#automaticity">Read the research on automatic skill</a></div>
+  <p class="home-note">Goals and cues can carry the name of who gave them to you, a coach or a guide, so you always know where a point came from.</p>
 </section>
 
 <section class="home-sec home-why">
-  <h2 class="home-h">Why it works</h2>
-  <p class="home-note">Every part of this comes from research on how people learn skills and keep them. The Methods page walks through the studies, including what they don't show.</p>
+  <h2 class="home-h">Built on research, not a new method</h2>
+  <p class="home-note">Nothing here is a new way to coach. It's a way to keep track of the points you're given, using findings on how people learn skills and retain them. The Methods page cites the studies, including what they don't show.</p>
   <div class="topics">${TOPICS.map(([id, t]) => html`<a href="/methods#${id}">${t}</a>`)}</div>
 </section>
 
 <section class="home-sec home-quiet">
   <h2 class="home-h">What you won't find here</h2>
-  <p class="home-note">No streaks, badges or rank predictions. Wins and losses stay optional and out of your game lists, and you'll never see a stat right before you rate how a game felt. The point is the part of your play you control.</p>
+  <p class="home-note">No streaks, badges or rank predictions. Wins and losses stay optional and out of your game lists. The point is the part of your play you control.</p>
 </section>`;
   return page(ctx, { title: "", body, share: { image: "home" } });
 }
