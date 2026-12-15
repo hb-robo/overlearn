@@ -3,10 +3,10 @@
 // It is the page another player's profile is (players.js), drawn by the
 // same banner, followBar and overviewBody, from made-up games shaped like
 // what the database returns. Nothing here lays out markup of its own.
-import { html } from "../lib/html.js";
+import { html, raw } from "../lib/html.js";
 import { page } from "./layout.js";
 import { banner } from "./profile.js";
-import { followBar, overviewBody } from "./profile-view.js";
+import { overviewBody, ownLinksBar } from "./profile-view.js";
 import { planActiveRow } from "./goal-bits.js";
 import { DEFAULTS } from "../data/summary.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalPace } from "../data/progress.js";
@@ -50,6 +50,11 @@ const PLAN = [
 ];
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return !s.length ? 0 : s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
+// What the player wrote in review: a note on the goal, and the cues the
+// review made ("new") or sharpened, by index into the last 10 games.
+const NOTES = { 0: "Rolled forward twice on the first push", 1: "Three misses were all on Point B", 2: "Held the roll until I saw the flash", 3: "Forgot after the second death", 5: "Better with a teammate close by", 8: "Rolls toward high ground worked" };
+const LESSONS = { 0: ["new", "Tracer", "flashbang to prevent her from blinking away"], 1: ["sharpen", "Winston", "don't take Silver Bullet perk"], 3: ["new", "Genji", "save the flashbang for his dash"] };
+
 // The same shapes data/summary.js and data/calendar.js return.
 function exampleData(ref, nowMs) {
   const id = (list, name) => list.find((x) => x.name === name)?.id;
@@ -85,8 +90,8 @@ function exampleData(ref, nowMs) {
   const last = comp.slice(0, 10).map((g, i) => ({
     ...g,
     legacy_note: null,
-    lessons: [],
-    heroes: [g.hero === "Cassidy" ? { hero_id: g.heroId, goal_title: GOAL.title, target_pct: GOAL.target_pct, correct: RATES[RATES.length - 1 - i] ?? 11, total: 14 } : { hero_id: g.heroId }],
+    lessons: LESSONS[i] ? [{ kind: LESSONS[i][0], cue_id: `ex${i}`, if_text: null, then_text: LESSONS[i][2], me_ref: g.heroId, enemy_ref: id(ref.heroes, LESSONS[i][1]) }] : [],
+    heroes: [g.hero === "Cassidy" ? { hero_id: g.heroId, goal_title: GOAL.title, target_pct: GOAL.target_pct, correct: RATES[RATES.length - 1 - i] ?? 11, total: 14, note: NOTES[i] ?? null } : { hero_id: g.heroId }],
   }));
   return { counts, ranges, last30: { games: g30.length, roles, heroes, group }, modes, last };
 }
@@ -98,10 +103,12 @@ export async function example(ctx) {
   const nowMs = Date.now();
   const cass = ref.heroes.find((x) => x.name === "Cassidy")?.id;
   const data = exampleData(ref, nowMs);
+  const login = `/login?next=${encodeURIComponent(ctx.url.pathname)}`;
+  // The rows' game and cue links have nothing behind them: send them to log in.
+  const fix = (m) => raw(String(m).replace(/ href="\/(games|cues)\/[^"]*"/g, ` href="${login}"`));
   const body = html`<div class="notice" role="note"><b>Example profile.</b> A made-up player, to show what Overlearn keeps.
   <a href="/login?next=${encodeURIComponent(ctx.url.pathname)}">Log in</a> to see yours, or read <a href="/methods">the method</a>.</div>
-${banner(ctx, ACCOUNT, WHO, ["pilot"])}
-${followBar({ base: ctx.url.pathname, following: false, mayJoin: true, fc: { followers: 12, following: 8 }, demo: true })}
-${overviewBody({ ref, base: ctx.url.pathname, mine: false, tz: "UTC", f: DEFAULTS_F, range: null, nowRow: focusGoal(ref, cass), ...data, allGames: `/login?next=${encodeURIComponent(ctx.url.pathname)}`, nowMs })}`;
+${banner(ctx, ACCOUNT, WHO, ["pilot"], ownLinksBar({ base: ctx.url.pathname, fc: { followers: 12, following: 8 }, withCheckins: true, hasCoaching: false, demo: true }))}
+${overviewBody({ ref, base: ctx.url.pathname, mine: true, tz: "UTC", f: DEFAULTS_F, range: null, nowRow: focusGoal(ref, cass), ...data, allGames: login, planHref: login, fix, nowMs })}`;
   return page(ctx, { title: "Example profile", body, share: { description: "What an Overlearn profile keeps, shown with a made-up player: the goal they're practicing now, a summary and calendar of recent play, and the last 10 games with the goal worked on." } });
 }

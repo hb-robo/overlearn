@@ -142,7 +142,7 @@ test("signed out: /profile is a made-up example; the owner's data needs a login"
     assert.equal(r.status, 200, path);
     assert.match(r.text, /Example profile/);
     assert.match(r.text, /<h1>Kestrel<span class="tagno">#2187/);
-    assert.doesNotMatch(r.text, /Owner secret goal|Owner banner|@owner|Quick log|\/settings|Check-ins|href="\/(games|goals|cues)\//);
+    assert.doesNotMatch(r.text, /Owner secret goal|Owner banner|@owner|Quick log|href="\/(games|goals|cues)\//);
   }
   assert.match((await req("/profile")).text, /Dodge roll towards cover, not to advance/);
   assert.equal((await req("/profile/goals")).location, "/profile", "the example is one page now");
@@ -3141,12 +3141,13 @@ test("queue break: review banner at the limit (default 5, adjustable, 0 off); ti
 // markup of its own (Hayden, 2026-12-15: "these things should never drift").
 test("the example profile is drawn by the same pieces as a real profile", async () => {
   const { text } = await setup().req("/profile");
-  for (const marker of ['class="ident"', 'class="follow-bar"', 'class="pf-bar"', "Practicing now", 'class="card sum-strip"', 'class="cal cal-long', 'class="l10"', "Last 10 games"]) {
+  for (const marker of ['class="ident"', 'class="own-links"', 'class="pf-bar"', "Practicing now", 'class="card sum-strip"', 'class="cal cal-long', 'class="l10 mine"', "Last 10 games"]) {
     assert.ok(text.includes(marker), `example profile has ${marker}`);
   }
-  assert.ok(text.indexOf("follow-bar") < text.indexOf("Practicing now") && text.indexOf("Practicing now") < text.indexOf("Last 10 games"), "same order as a real profile");
+  assert.ok(text.indexOf("own-links") < text.indexOf("Practicing now") && text.indexOf("Practicing now") < text.indexOf("Last 10 games"), "same order as a real profile");
   const src = readFileSync(new URL("../src/pages/example.js", import.meta.url), "utf8");
   assert.match(src, /overviewBody\(/);
-  assert.match(src, /followBar\(/);
+  assert.match(src, /ownLinksBar\(/);
+  assert.ok(text.includes("Goal notes") && text.includes("Play differently"), "the example shows the owner's notes columns");
   assert.doesNotMatch(src, /gamesTable|calendarHeatmap|summaryStrip|lastGamesTable/, "example.js must not draw profile parts itself");
 });

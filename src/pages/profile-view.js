@@ -30,3 +30,11 @@ export function followBar({ base, following, mayJoin, fc, demo = false }) {
   ${mayJoin && html`<a class="btn sm${following ? " accent" : ""}" href="${demo ? login : `${base}/suggest`}">Suggest a goal or cue</a>`}
   <span class="small muted">${demo ? html`${plural(fc.followers, "follower")} · ${fc.following} following` : html`<a href="${base}/followers">${plural(fc.followers, "follower")}</a> · <a href="${base}/following">${fc.following} following</a>${following ? " · their recent games show on your home page" : ""}`}</span></div>`;
 }
+
+// Your own profile's links: follower counts on the left, Check-ins,
+// Coaching and Edit profile on the right. The example passes demo: every
+// link goes to the login page.
+export function ownLinksBar({ base, fc, withCheckins, hasCoaching, demo = false }) {
+  const to = (path) => (demo ? `/login?next=${encodeURIComponent(base)}` : path);
+  return html`<div class="own-links"><span class="muted">${fc ? html`<a href="${to(`${base}/followers`)}">${plural(fc.followers, "follower")}</a> · <a href="${to(`${base}/following`)}">${fc.following} following</a>` : ""}</span><span class="ol-btns">${withCheckins ? html`<a class="btn sm" href="${to(`${base}/checkins`)}">Check-ins</a>` : ""}${hasCoaching ? html`<a class="btn sm" href="${to(`${base}/coaching`)}">Coaching</a>` : ""}<a class="btn sm" href="${to("/settings#profile")}">Edit profile</a></span></div>`;
+}

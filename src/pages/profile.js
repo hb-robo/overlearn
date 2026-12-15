@@ -27,7 +27,7 @@ import { planActiveRow } from "./goal-bits.js";
 import { dayCounts } from "../data/calendar.js";
 import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/summary.js";
 import { listPatches } from "../data/patches.js";
-import { overviewBody } from "./profile-view.js";
+import { overviewBody, ownLinksBar } from "./profile-view.js";
 
 export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const SECTIONS = { games, goals, cues, checkins };
@@ -208,7 +208,7 @@ export async function ownProfile(ctx, tab = "home") {
   if (account && isStale(account) && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast") {
     ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
   }
-  const links = html`<div class="own-links"><span class="muted">${fc ? html`<a href="${base}/followers">${plural(fc.followers, "follower")}</a> · <a href="${base}/following">${fc.following} following</a>` : ""}</span><span class="ol-btns">${withCheckins ? html`<a class="btn sm" href="${base}/checkins">Check-ins</a>` : ""}${cp ? html`<a class="btn sm" href="${base}/coaching">Coaching</a>` : ""}<a class="btn sm" href="/settings#profile">Edit profile</a></span></div>`;
+  const links = ownLinksBar({ base, fc, withCheckins, hasCoaching: !!cp });
   const sec = tab === "checkins" ? await checkins.section(ctx) : null;
   const main = tab === "home" ? await overview(ctx, base, true)
     : html`<p class="small"><a href="${base}">← Profile</a></p><section class="psec">${tab === "coaching"
