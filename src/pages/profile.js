@@ -64,7 +64,8 @@ export const badgeRow = (keys) =>
 // extra: markup for the banner's foot (a coach's coaching line).
 export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
   const p = account?.profile;
-  const media = (kind) => `/media/accounts/${account.id}/${kind}?v=${encodeURIComponent(account.fetched_at ?? "")}`;
+  // account.art: fixed pictures for the example player (no real account behind them).
+  const media = (kind) => account.art?.[kind] ?? `/media/accounts/${account.id}/${kind}?v=${encodeURIComponent(account.fetched_at ?? "")}`;
   const ranks = p?.ranks ?? {};
   const rows = RANK_QUEUES.map(([label, qs]) => [label, qs.filter((q) => ranks[q])]).filter(([, qs]) => qs.length);
   const handle = who.username ?? fallbackUsername(who);

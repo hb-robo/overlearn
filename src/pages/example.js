@@ -16,7 +16,9 @@ const WHO = { display_name: "Kestrel", username: "kestrel", twitch: null, banner
 const ACCOUNT = {
   name: "Kestrel",
   number: "2187",
-  profile: { title: null, ranks: { tank: { division: "platinum", tier: 2 }, support: { division: "diamond", tier: 3 }, open: { division: "diamond", tier: 5 } } },
+  // Game art through the public /media routes, since there's no real account to fetch from.
+  art: { avatar: "/media/heroes/cassidy", namecard: "/media/maps/circuit-royal" },
+  profile: { title: null, avatar: "x", namecard: "x", ranks: { tank: { division: "platinum", tier: 2 }, support: { division: "diamond", tier: 3 }, open: { division: "diamond", tier: 5 } } },
 };
 
 // The focus goal, drawn by the same planActiveRow as a real profile.

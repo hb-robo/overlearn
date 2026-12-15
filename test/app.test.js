@@ -3145,6 +3145,8 @@ test("the example profile is drawn by the same pieces as a real profile", async 
     assert.ok(text.includes(marker), `example profile has ${marker}`);
   }
   assert.ok(text.indexOf("own-links") < text.indexOf("Practicing now") && text.indexOf("Practicing now") < text.indexOf("Last 10 games"), "same order as a real profile");
+  assert.match(text, /<div class="pic"><img src="\/media\/heroes\/cassidy"/, "the example player has an avatar from the game art");
+  assert.match(text, /<div class="namecard"><img src="\/media\/maps\/circuit-royal"/, "and a banner");
   const src = readFileSync(new URL("../src/pages/example.js", import.meta.url), "utf8");
   assert.match(src, /overviewBody\(/);
   assert.match(src, /ownLinksBar\(/);
