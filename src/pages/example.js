@@ -31,9 +31,9 @@ export async function exampleMedia(ctx) {
   return new Response(res.body, { headers: { "content-type": type, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
 }
 
-const WHO = { display_name: "Kestrel", username: "kestrel", twitch: null, banner_goal: "Reach Master on support" };
+const WHO = { display_name: "Pachimari", username: "pachimari", twitch: null, banner_goal: "Reach Master on support" };
 const ACCOUNT = {
-  name: "Kestrel",
+  name: "Pachimari",
   number: "2187",
   // The example player borrows a real public career profile's avatar and
   // namecard (Hayden picked it), served by exampleMedia below.

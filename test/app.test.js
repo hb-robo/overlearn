@@ -141,7 +141,7 @@ test("signed out: /profile is a made-up example; the owner's data needs a login"
     const r = await req(path);
     assert.equal(r.status, 200, path);
     assert.match(r.text, /Example profile/);
-    assert.match(r.text, /<h1>Kestrel<span class="tagno">#2187/);
+    assert.match(r.text, /<h1>Pachimari<span class="tagno">#2187/);
     assert.doesNotMatch(r.text, /Owner secret goal|Owner banner|@owner|Quick log|href="\/(games|goals|cues)\//);
   }
   assert.match((await req("/profile")).text, /Dodge roll towards cover, not to advance/);
