@@ -209,18 +209,24 @@ function sixMonths(art) {
 </div>`;
 }
 
+// The example goal and cue, as real rows for the shared renderers. Same
+// wording as the hero card.
+const EX_GOAL = "Dodge roll towards cover, not to advance";
+const exGoal = (art, stats = {}) => ({ title: EX_GOAL, scope_kind: "hero", scope_ref: art.id(art.ref.heroes, "cassidy"), target_pct: 80, ...stats });
+const exCue = (art) => ({ me_ref: art.id(art.ref.heroes, "cassidy"), enemy_ref: art.id(art.ref.heroes, "tracer"), then_text: SIX_MONTH_CUES[0].then_text });
+
 // A small example under each step, built from the app's own pieces.
 function stepDemos(art) {
   const grade = (g, label, on) => html`<span class="hd-grade gr-${g}${on ? " on" : ""}" title="${label}">${raw(GRADE_ICONS[g])}</span>`;
   return [
-    html`<div class="hd">${art.ref && goalItem(art.ref, { title: "Get to cover before every reload", scope_kind: "all", scope_ref: null }, { note: "not counted yet" })}</div>`,
+    html`<div class="hd">${art.ref && goalItem(art.ref, exGoal(art), { note: "not counted yet" })}</div>`,
     html`<div class="hd hd-game">
   <span class="hd-map">${art.map("circuit-royal", "lg")}<span><b>Circuit Royal</b><span class="tiny muted">${art.mode("escort")}Escort · Competitive</span></span></span>
   <span class="hd-heroes"><span class="hd-hero">${art.face("ana", "sm")}Ana <span class="ptag">ATT</span></span><span class="hd-hero">${art.face("kiriko", "sm")}Kiriko <span class="ptag">DEF</span></span></span>
 </div>`,
     html`<div class="hd">
   <span class="small">${meter(14, 20, 80)}</span>
-  <span class="hd-cue"><span class="k">If</span><span>${tok(art.face("ana", "xxs"), "As Ana")}, with ${tok(art.face("genji", "xxs"), "Genji")}</span></span>
+  <span class="hd-cue">${art.ref && cueLine(art.ref, exCue(art))}</span>
   <span class="hd-grades" aria-label="Grades: missed, late, applied, automatic">${grade("missed", "Missed")}${grade("late", "Late")}${grade("applied", "Applied", true)}${grade("automatic", "Automatic")}</span>
 </div>`,
   ];
@@ -265,8 +271,7 @@ export async function home(ctx) {
       <p>The one thing you're working on, written so you can count it in a replay. It measures what you did, not whether you won. Research on learning skills favors this kind of process goal (<a class="cite" href="/methods#process-goals">process goals</a>).</p>
       <div class="demo">
         <span class="eyebrow">Example</span>
-        <div class="goal-demo">Get to cover before every reload</div>
-        <div class="small">${meter(14, 20, 80)}</div>
+        ${art.ref && goalItem(art.ref, exGoal(art, { correct: 14, total: 20, games: 4 }))}
       </div>
     </div>
     <div class="pair-card cue">
@@ -274,8 +279,7 @@ export async function home(ctx) {
       <p>A smaller if-then reminder, the kind a coach calls out in a VOD. It only comes up in games where its "if" applies, and you note whether it happened. If-then plans have been shown to help people follow through (<a class="cite" href="/methods#if-then-cues">if-then cues</a>).</p>
       <div class="demo">
         <span class="eyebrow">Example</span>
-        <div class="cue-demo"><span class="k">If</span><span>${tok(art.face("ana", "xxs"), "As Ana")}, with ${tok(art.face("genji", "xxs"), "Genji")}</span></div>
-        <div class="cue-demo"><span class="k">Then</span><span>save Nano for his Dragonblade</span></div>
+        <div class="cue-ex">${art.ref && cueLine(art.ref, exCue(art))}</div>
       </div>
     </div>
   </div>

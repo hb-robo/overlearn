@@ -452,8 +452,9 @@ a.gi-t:hover { color: var(--accent); }
 .hd-heroes { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .hd-hero { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; }
 .hd-hero .ptag { margin-left: 2px; }
-.hd-cue { display: flex; gap: 10px; align-items: baseline; }
-.hd-cue .k { font: 600 13px var(--sans); color: var(--accent-2); }
+.hd-cue { font-size: 14px; line-height: 1.5; }
+.cue-ex { font-size: 15px; line-height: 1.6; }
+.pair-card .demo .goal-item { padding: 0; border: 0; }
 .hd-grades { display: flex; gap: 6px; }
 .hd-grade { display: inline-grid; place-items: center; width: 30px; height: 26px; border-radius: 4px; background: var(--bg); }
 .hd-grade.on { background: var(--raise); box-shadow: inset 0 -2px 0 var(--accent); }
