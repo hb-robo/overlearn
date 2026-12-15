@@ -276,7 +276,7 @@ export async function home(ctx) {
 </section>
 
 <section class="home-sec">
-  <h2 class="home-h">How you write a coaching note down</h2>
+  <h2 class="home-h">Build coaching notes into action items...</h2>
   <div class="pair">
     <div class="pair-card goal">
       <h3>Goal</h3>
@@ -299,7 +299,7 @@ export async function home(ctx) {
 </section>
 
 <section class="home-sec">
-  <h2 class="home-h">Coaching and social features</h2>
+  <h2 class="home-h">...or receive them from coaches and players</h2>
   <div class="pair social">
     <div class="pair-card goal">
       <h3>Assigned by your coach</h3>
