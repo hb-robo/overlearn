@@ -7,9 +7,11 @@ import { nextUp } from "./next-up.js";
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { goalItem, goalKey, goalPanel } from "./goal-bits.js";
-import { cueLine, gradeTag, streakDots } from "./cue-bits.js";
+import { cueLine, gradeTag, ifParts, streakDots } from "./cue-bits.js";
+import { gamesTable } from "./games.js";
+import { stackName } from "./log.js";
 import { focusGoal } from "./example.js";
-import { mapThumb, modeIcon, page, portrait } from "./layout.js";
+import { heroFace, mapImage, mapThumb, modeIcon, page, portrait, statusTag } from "./layout.js";
 import { GRADES } from "../data/cues.js";
 import { gradeChip, rgWhat, score } from "./review.js";
 
@@ -218,14 +220,24 @@ const EX_GOAL = "Dodge roll towards cover, not to advance";
 const exGoal = (art, stats = {}) => ({ title: EX_GOAL, scope_kind: "hero", scope_ref: art.id(art.ref.heroes, "cassidy"), target_pct: 80, ...stats });
 const exCue = (art) => ({ me_ref: art.id(art.ref.heroes, "cassidy"), enemy_ref: art.id(art.ref.heroes, "tracer"), then_text: SIX_MONTH_CUES[0].then_text });
 
+// Step 2's example: one row of the Games table, through gamesTable itself.
+function exGame(art) {
+  const ref = art.ref;
+  const cass = art.id(ref.heroes, "cassidy");
+  return gamesTable([{
+    queue: "Competitive", format: "5v5 role queue", stack: { n: 2, label: stackName(2) },
+    modeIcon: art.mode("escort"), played: { day: "5 Dec", time: "Fri 21:42" },
+    map: "Circuit Royal", mapImg: mapImage(ref, art.id(ref.maps, "circuit-royal")), mode: "Escort",
+    heroes: [{ face: heroFace(ref, cass), parts: [], goal: { correct: 14, total: 20, target: 80 } }],
+    tags: [statusTag("to_review", "accent", "to review", { short: "review" })], cues: null, lessons: null,
+  }]);
+}
+
 // A small example under each step, built from the app's own pieces.
 function stepDemos(art) {
   return [
     html`<div class="hd">${art.ref && goalItem(art.ref, exGoal(art), { note: "not counted yet" })}</div>`,
-    html`<div class="hd hd-game">
-  <span class="hd-map">${art.map("circuit-royal", "lg")}<span><b>Circuit Royal</b><span class="tiny muted">${art.mode("escort")}Escort · Competitive</span></span></span>
-  <span class="hd-heroes"><span class="hd-hero">${art.face("ana", "sm")}Ana <span class="ptag">ATT</span></span><span class="hd-hero">${art.face("kiriko", "sm")}Kiriko <span class="ptag">DEF</span></span></span>
-</div>`,
+    html`<div class="hd hd-card">${art.ref && exGame(art)}</div>`,
     html`<div class="hd rg-demo">${art.ref && html`<div class="rg-body">${rgWhat({ ...exGoal(art), success_text: "I dodge-rolled to cover", failure_text: "I rolled forward into the open" }, true)}${score("", "ex", 14, 20, 80, true)}</div>`}</div>`,
     html`<div class="hd rg-demo">${art.ref && html`<div class="cue-row"><span class="cue-text">${cueLine(art.ref, exCue(art))}</span><div class="seg grades-seg">${GRADES.map((g) => gradeChip("g_ex", g, g.value === "applied"))}</div></div>`}</div>`,
 ];
@@ -278,7 +290,8 @@ export async function home(ctx) {
       <p>A smaller if-then reminder, the kind a coach calls out in a VOD. It only comes up in games where its "if" applies, and you note whether it happened. If-then plans have been shown to help people follow through (<a class="cite" href="/methods#if-then-cues">if-then cues</a>).</p>
       <div class="demo">
         <span class="eyebrow">Example</span>
-        <div class="cue-ex">${art.ref && cueLine(art.ref, exCue(art))}</div>
+        ${art.ref && html`<div class="cue-demo"><span class="k">If</span><span>${ifParts(art.ref, exCue(art)).art}</span></div>
+        <div class="cue-demo"><span class="k">Then</span><span>${SIX_MONTH_CUES[0].then_text}</span></div>`}
       </div>
     </div>
   </div>
@@ -286,8 +299,8 @@ export async function home(ctx) {
 </section>
 
 <section class="home-sec home-why">
-  <h2 class="home-h">Built on research, not a new method</h2>
-  <p class="home-note">Nothing here is a new, it just synthesizes game coaching with real science on how people learn skills and retain them. The Methods page cites the studies used to design Overlearn's mechanics.</p>
+  <h2 class="home-h">Backed by real skill acquisition research</h2>
+  <p class="home-note">Nothing here is new, it just synthesizes game coaching with real science on how people learn skills and retain them. The Methods page cites the studies used to design Overlearn's mechanics.</p>
   <div class="topics">${TOPICS.map(([id, t]) => html`<a href="/methods#${id}">${t}</a>`)}</div>
 </section>
 
