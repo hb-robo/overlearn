@@ -33,6 +33,7 @@ import * as about from "./pages/about.js";
 import * as reference from "./pages/reference.js";
 import * as review from "./pages/review.js";
 import * as profile from "./pages/profile.js";
+import { exampleMedia } from "./pages/example.js";
 import * as players from "./pages/players.js";
 import * as settings from "./pages/settings.js";
 import * as notifications from "./pages/notifications.js";
@@ -151,6 +152,7 @@ const ROUTES = [
   ["POST", `/settings/accounts/${ID}/pick`, settings.pickHandle, "user"],
   ["POST", "/settings/private-notice/dismiss", settings.dismissPrivateNotice, "user"],
   ["GET", `/media/accounts/${ID}/(?:avatar|namecard|candidate/\\d{1,2}|rank/(?:tank|damage|support|open)|role/open)`, settings.media, "user"],
+  ["GET", "/media/example/(?:avatar|namecard)", exampleMedia, "public"],
   ["GET", "/media/ranks/[a-z]{3,12}", reference.rankEmblem, "public"],
   ["GET", "/media/(heroes|maps|modes|roles)/[a-z0-9-]{1,40}", reference.image, "public"],
   ["GET", "/games", profile.gamesPage, "public"],

@@ -8,7 +8,7 @@
 // (no edit buttons). They link to the owner's own pages, so links are
 // pointed at /u/<username> afterwards, and links to a single game, goal or
 // cue (owner-only pages) are dropped.
-import { html, raw } from "../lib/html.js";
+import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { emblemTiers, isStale, refreshAccount, shownAccount } from "../data/accounts.js";
 import { badgesFor } from "../data/badges.js";
@@ -23,11 +23,11 @@ import { initialPic, who } from "./coach.js";
 import { fmtDate, fmtPlayed } from "../lib/time.js";
 import { heroFace, mapImage, modeIcon, page, partTags } from "./layout.js";
 import { banner, overview, ownProfile, retarget } from "./profile.js";
+import { followBar as followBarView } from "./profile-view.js";
 export { retarget };
 
 const SECTIONS = { games };
 const LABELS = { games: "Games" };
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function view(tab) {
   return async (ctx) => {
@@ -70,10 +70,7 @@ function view(tab) {
     // Buttons first (Follow, Suggest), then the counts. Suggest shows only
     // when their settings let this player send one.
     const mayJoin = !(await suggestBlock(ctx.db, ctx.user.id, subject.id));
-    const followBar = html`<div class="follow-bar">
-  <form method="post" action="${base}/${following ? "unfollow" : "follow"}"><button class="btn sm${following ? "" : " accent"}"${following ? raw(' title="Unfollow"') : ""}>${following ? "Following" : "Follow"}</button></form>
-  ${mayJoin && html`<a class="btn sm${following ? " accent" : ""}" href="${base}/suggest">Suggest a goal or cue</a>`}
-  <span class="small muted"><a href="${base}/followers">${plural(fc.followers, "follower")}</a> · <a href="${base}/following">${fc.following} following</a>${following ? " · their recent games show on your home page" : ""}</span></div>
+    const followBar = html`${followBarView({ base, following, mayJoin, fc })}
 ${ctx.url.searchParams.has("suggested") && html`<div class="notice" role="status">Suggestion sent to @${subject.username}. They can accept or dismiss it.</div>`}`;
     const body = html`${banner(vctx, account, subject, badges, line)}
 ${followBar}

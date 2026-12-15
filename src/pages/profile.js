@@ -24,11 +24,10 @@ import { goalCounts, preQueue } from "../data/goals.js";
 import { compareGoals } from "../data/matches.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/progress.js";
 import { planActiveRow } from "./goal-bits.js";
-import { calendarHeatmap } from "./calendar-bits.js";
 import { dayCounts } from "../data/calendar.js";
 import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/summary.js";
 import { listPatches } from "../data/patches.js";
-import { lastGamesTable, profileFilter, summaryStrip } from "./summary-bits.js";
+import { overviewBody, ownLinksBar } from "./profile-view.js";
 
 export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const SECTIONS = { games, goals, cues, checkins };
@@ -65,7 +64,8 @@ export const badgeRow = (keys) =>
 // extra: markup for the banner's foot (a coach's coaching line).
 export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
   const p = account?.profile;
-  const media = (kind) => `/media/accounts/${account.id}/${kind}?v=${encodeURIComponent(account.fetched_at ?? "")}`;
+  // account.art: fixed pictures for the example player (no real account behind them).
+  const media = (kind) => account.art?.[kind] ?? `/media/accounts/${account.id}/${kind}?v=${encodeURIComponent(account.fetched_at ?? "")}`;
   const ranks = p?.ranks ?? {};
   const rows = RANK_QUEUES.map(([label, qs]) => [label, qs.filter((q) => ranks[q])]).filter(([, qs]) => qs.length);
   const handle = who.username ?? fallbackUsername(who);
@@ -153,11 +153,7 @@ export async function overview(vctx, base, mine) {
     lastGames(db, uid, game.id, f),
   ]);
   const fix = (m) => (mine ? m : retarget(m, base));
-  const strip = summaryStrip({ range: vctx.url.searchParams.get("range"), ranges, ref, last30, modes });
-  const bar = profileFilter({ action: base, f, range: vctx.url.searchParams.get("range"), ranges });
-  const mode = f.q === "all" ? null : f.q;
-  return html`<section class="psec"><div class="panel-h"><h2>Practicing now</h2>${mine ? html`<span class="aside"><a href="/plan">Practice plan</a></span>` : ""}${bar}</div><div class="pn-row"><div class="pn-goal m-${mode ?? "any"}">${now}${strip}</div>${calendarHeatmap(counts, { tz: vctx.user.tz, mode })}</div></section>
-<section class="psec"><div class="panel-h"><h2>Last 10 games</h2><span class="aside"><a href="${mine ? "/games" : `${base}/games`}">All games</a></span></div>${fix(lastGamesTable(ref, last, { mine, tz: vctx.user.tz }))}</section>`;
+  return overviewBody({ ref, base, mine, tz: vctx.user.tz, f, range: vctx.url.searchParams.get("range"), nowRow: now, counts, ranges, last30, modes, last, fix, allGames: mine ? "/games" : `${base}/games`, planHref: mine ? "/plan" : null });
 }
 
 // /profile is only the signed-out example now: signed in, your profile is
@@ -213,7 +209,7 @@ export async function ownProfile(ctx, tab = "home") {
   if (account && isStale(account) && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast") {
     ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
   }
-  const links = html`<div class="own-links"><span class="muted">${fc ? html`<a href="${base}/followers">${plural(fc.followers, "follower")}</a> · <a href="${base}/following">${fc.following} following</a>` : ""}</span><span class="ol-btns">${withCheckins ? html`<a class="btn sm" href="${base}/checkins">Check-ins</a>` : ""}${cp ? html`<a class="btn sm" href="${base}/coaching">Coaching</a>` : ""}<a class="btn sm" href="/settings#profile">Edit profile</a></span></div>`;
+  const links = ownLinksBar({ base, fc, withCheckins, hasCoaching: !!cp });
   const sec = tab === "checkins" ? await checkins.section(ctx) : null;
   const main = tab === "home" ? await overview(ctx, base, true)
     : html`<p class="small"><a href="${base}">← Profile</a></p><section class="psec">${tab === "coaching"

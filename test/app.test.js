@@ -141,8 +141,8 @@ test("signed out: /profile is a made-up example; the owner's data needs a login"
     const r = await req(path);
     assert.equal(r.status, 200, path);
     assert.match(r.text, /Example profile/);
-    assert.match(r.text, /<h1>Kestrel<span class="tagno">#2187/);
-    assert.doesNotMatch(r.text, /Owner secret goal|Owner banner|@owner|Quick log|\/settings|Check-ins|href="\/(games|goals|cues)\//);
+    assert.match(r.text, /<h1>Pachimari<span class="tagno">#2187/);
+    assert.doesNotMatch(r.text, /Owner secret goal|Owner banner|@owner|Quick log|href="\/(games|goals|cues)\//);
   }
   assert.match((await req("/profile")).text, /Dodge roll towards cover, not to advance/);
   assert.equal((await req("/profile/goals")).location, "/profile", "the example is one page now");
@@ -3133,4 +3133,35 @@ test("queue break: review banner at the limit (default 5, adjustable, 0 off); ti
   db.prepare("DELETE FROM checkins").run();
   ins("coming_in", 1, 0, 150); ins("now", -1, 1, 140, 1); ins("now", -1, 1, 40, 1);
   assert.doesNotMatch((await req("/")).text, /data-intervention="tilt"/, "the 30 minutes have passed");
+});
+
+// The example profile must be the page another player's profile is: same
+// banner, follow bar, Practicing now (focus goal, Summary, calendar) and
+// Last 10 games, drawn by the shared pieces in profile-view.js, with no
+// markup of its own (Hayden, 2026-12-15: "these things should never drift").
+test("the example profile is drawn by the same pieces as a real profile", async () => {
+  const { text } = await setup().req("/profile");
+  for (const marker of ['class="ident"', 'class="own-links"', 'class="pf-bar"', "Practicing now", 'class="card sum-strip"', 'class="cal cal-long', 'class="l10 mine"', "Last 10 games"]) {
+    assert.ok(text.includes(marker), `example profile has ${marker}`);
+  }
+  assert.ok(text.indexOf("own-links") < text.indexOf("Practicing now") && text.indexOf("Practicing now") < text.indexOf("Last 10 games"), "same order as a real profile");
+  assert.match(text, /<div class="pic"><img src="\/media\/example\/avatar"/, "the example player has an avatar from the game art");
+  assert.match(text, /<div class="namecard"><img src="\/media\/example\/namecard"/, "and a banner");
+  const src = readFileSync(new URL("../src/pages/example.js", import.meta.url), "utf8");
+  assert.match(src, /overviewBody\(/);
+  assert.match(src, /ownLinksBar\(/);
+  assert.ok(text.includes("Goal notes") && text.includes("Play differently"), "the example shows the owner's notes columns");
+  assert.doesNotMatch(src, /gamesTable|calendarHeatmap|summaryStrip|lastGamesTable/, "example.js must not draw profile parts itself");
+});
+
+test("the example player's avatar and namecard are served from fixed art only", async () => {
+  const fetched = [];
+  const env = { FETCH: async (url) => { fetched.push(url); return new Response("png", { headers: { "content-type": "image/png" } }); } };
+  const { req } = setup(env);
+  for (const kind of ["avatar", "namecard"]) {
+    const r = await req(`/media/example/${kind}`, { raw: true });
+    assert.equal(r.status, 200, kind);
+  }
+  assert.ok(fetched.every((u) => u.startsWith("https://d15f34w2p8l1cc.cloudfront.net/overwatch/")), "only the two fixed art URLs");
+  assert.equal((await req("/media/example/other")).status, 404);
 });
