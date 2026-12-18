@@ -43,7 +43,7 @@ export async function section(ctx) {
     g[c.phase] ??= c;
   }
   const body = html`
-<p class="sub">How you felt coming in and after each game, so you can see what helps you play well. Only you see these. Check-ins are added from a game's page or when you log one. A game that drops two or more steps is flagged as tilt, and only then do we ask whether the cause was in your control.</p>
+<p class="sub">How you felt coming in and after each game, so you can see what helps you play well. Only you see these. Check-ins are added from a game's page or when you log one. If a game leaves you feeling much worse than you started, we'll ask what happened, so you can see what was in your control.</p>
 ${groups.length ? html`<div class="ck-list">${groups.map((g) => html`<div class="ck-row${g.now?.tilt_flag ? " tilt" : ""}">
   <div class="ck-game">${g.now?.tilt_flag ? html`<span class="ck-tilt" title="Feeling dropped two or more steps from coming in">Tilt game${g.now.in_control ? html`: ${TILT_CAUSE[g.now.in_control]}` : ""}</span>` : ""}${g.match_id ? html`<a href="/games/${g.match_id}">${tok(mapThumb(ref, g.map_id), ref.name(g.map_id))}</a>` : html`<span class="faint">No game</span>`}<span class="ck-when"><b>${fmtPlayed(g.at, ctx.user.tz).day}</b><span>${fmtPlayed(g.at, ctx.user.tz).time}</span></span></div>
   ${moodCell(g.coming_in, "Coming in")}${moodCell(g.now, "After the game")}
