@@ -39,7 +39,6 @@ export async function nextUp(ctx) {
   // games from this session, then older reviews. A session is the games
   // from the last 6 hours; anything older moves to "From earlier".
   const cut = new Date(Date.now() - SESSION_HOURS * 3600e3).toISOString();
-  const logBtn = html`<div class="gp-foot"><a class="btn solid" href="/log">Log a game</a></div>`;
   const items = queue.items.filter((it) => it.m.played_at < cut);
   const earlier = { ...queue, items, total: items.length };
   // This session is the Games table's own row, reviewed or not.
@@ -47,8 +46,7 @@ export async function nextUp(ctx) {
   const { rows } = await listMatches(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, filter: "all", liveSince: replaySince(ctx.game, patches) });
   const tonight = rows.filter((m) => m.played_at >= cut);
   const sessionList = html`<section class="session" data-rq="now" aria-labelledby="rq-now">
-  <div class="card-h"><h2 id="rq-now">This session</h2><span class="small muted">${tonight.length} game${tonight.length === 1 ? "" : "s"}</span></div>
-  ${logBtn}
+  <div class="sess-h"><h2 id="rq-now">This session</h2><span class="small muted">${tonight.length} game${tonight.length === 1 ? "" : "s"}</span><a class="btn solid sm" href="/log">Log a game</a></div>
   ${tonight.length ? gamesTable(gameRows(ctx, ref, patches, tonight)) : html`<div class="empty">No games yet this session.</div>`}
 </section>`;
   const body = html`${homeBanner(ctx.me)}${interventions(breaks)}<p class="notice ok ld-note" role="status" data-ld-note hidden></p><div class="cols next-up">
