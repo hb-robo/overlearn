@@ -33,8 +33,8 @@ button:focus-visible, .seg label:has(input:focus-visible), .chipsel label:has(in
 /* shell */
 .wrap { max-width: 1160px; margin: 0 auto; padding: 20px 16px 72px; display: flex; flex-direction: column; gap: 24px; }
 .topbar { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.brand { display: inline-flex; align-items: center; gap: 9px; font: 600 18px var(--display); letter-spacing: .01em; text-transform: none; color: var(--text); text-decoration: none; }
-.brand .mark { width: 22px; height: 22px; flex: none; }
+.brand { display: inline-flex; align-items: baseline; gap: 0; font: 600 18px var(--display); letter-spacing: .01em; text-transform: none; color: var(--text); text-decoration: none; }
+.brand .mark { width: .76em; height: .76em; margin-right: .05em; transform: translateY(.04em); overflow: visible; flex: none; }
 .brand b { color: var(--accent); font-weight: 600; }
 .topnav { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; font: 500 14px var(--sans); }
 .topnav a { color: var(--muted); text-decoration: none; padding: 4px 0; }
