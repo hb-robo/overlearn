@@ -45,7 +45,7 @@ function entryHtml(ctx, e, { link = true } = {}) {
 export async function list(ctx) {
   const entries = await listEntries(ctx.db);
   const body = html`
-<p class="sub" style="margin:0">What changed on Overlearn. <a href="/changelog/feed.xml">Atom feed</a>${ctx.user?.is_admin ? html` · <a href="/admin/changelog">Write notes</a>` : ""}</p>
+<p class="sub" style="margin:0">A feed of recent changes and design decisions on Overlearn. <a href="/changelog/feed.xml">Atom feed</a>${ctx.user?.is_admin ? html` · <a href="/admin/changelog">Write notes</a>` : ""}</p>
 ${entries.length ? entries.map((e) => entryHtml(ctx, e)) : html`<div class="card empty">Nothing here yet.</div>`}`;
   return page(ctx, { title: "Changelog", heading: "Changelog", body });
 }
