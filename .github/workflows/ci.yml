@@ -1,5 +1,8 @@
 # Runs on every pull request. Nothing here can change Cloudflare: tests run
 # against in-memory SQLite, the Worker bundle is built with --dry-run.
+# The `changes` job diffs the PR against its base and each job below runs only
+# when files in its component changed (a skipped job counts as passing). A
+# manual run executes everything. Secret scanning always runs.
 name: CI
 
 on:
@@ -17,7 +20,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.f.outputs.app }}
+      sql: ${{ steps.f.outputs.sql }}
+      deps: ${{ steps.f.outputs.deps }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: f
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"; echo "sql=true" >> "$GITHUB_OUTPUT"; echo "deps=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only "$BASE"...HEAD)
+          echo "$files"
+          check() { echo "$files" | grep -Eq "$1" && echo true || echo false; }
+          # App: code, tests (they apply migrations), static assets, build config.
+          echo "app=$(check '^(src|test|public|scripts|migrations)/|^(package\.json|package-lock\.json|wrangler\.toml|eslint\.config\.js|\.github/workflows/ci\.yml)$')" >> "$GITHUB_OUTPUT"
+          echo "sql=$(check '^migrations/|^\.sqlfluff$|^\.github/workflows/ci\.yml$')" >> "$GITHUB_OUTPUT"
+          echo "deps=$(check '^(package\.json|package-lock\.json|\.github/workflows/ci\.yml)$')" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -37,6 +68,8 @@ jobs:
 
   # Lint the D1 migrations (SQLite dialect). Config in .sqlfluff.
   sql:
+    needs: changes
+    if: needs.changes.outputs.sql == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -48,6 +81,8 @@ jobs:
 
   # Known-vulnerable dependencies (high and critical fail the build).
   audit:
+    needs: changes
+    if: needs.changes.outputs.deps == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
