@@ -189,7 +189,7 @@ export function lessonSummary(ref, l) {
 </div></div>`;
   }
   return html`<div class="lesson-now"><div style="display:flex;flex-direction:column;gap:2px;min-width:0">
-  ${tag(l.kind === "new" ? "new cue" : "sharpened cue")}
+  ${tag(l.kind === "new" ? "new cue" : "rewritten cue")}
   <span>${cueSentence(l)}</span>
   ${l.kind === "sharpen" && l.before_then ? html`<span class="was">${cueSentence({ if_text: l.before_if, then_text: l.before_then })}</span>` : ""}
 </div></div>`;

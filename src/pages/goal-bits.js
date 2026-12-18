@@ -222,15 +222,17 @@ const games = (n) => `${n} more game${n === 1 ? "" : "s"}`;
 export function paceNote(g, p, rule) {
   switch (p.state) {
     case "few":
-      return html`<span class="faint">Counted in ${p.games} of the ${p.games + p.need} games an estimate needs</span>`;
+      return html`<span class="faint">Counted in ${p.games} of the ${p.games + p.need} games needed to judge it</span>`;
     case "complete":
       return html`<span class="pace-k done">${raw(GRADE_ICONS.automatic)}Completed</span><span class="small faint">Last ${rule.window} at target over ${p.days} days. </span>${markDoneButton(g)}`;
     case "days":
       return html`<span class="pace-k on">At target</span><span class="small faint">Needs ${p.need} more play day${p.need === 1 ? "" : "s"}${p.moreGames ? ` and ${games(p.moreGames)}` : ""}</span>`;
     case "pace":
-      return html`<span class="pace-k on">On pace</span><span class="small faint">About ${games(p.eta)} at the current rate</span>`;
+      // At target but short of the completion window: a rule, not a forecast.
+      if (p.rate >= p.target) return html`<span class="pace-k on">At target</span><span class="small faint">Needs ${games(p.eta)} to complete</span>`;
+      return html`<span class="pace-k">Below target</span>`;
     default:
-      return html`<span class="pace-k">Not on pace yet</span><span class="small faint">${p.slope > 0 ? "Rising too slowly to estimate" : p.slope < 0 ? "Rate is falling" : "Rate is flat"} over the last ${Math.min(p.games, 20)} games</span>`;
+      return html`<span class="pace-k">Below target</span>`;
   }
 }
 

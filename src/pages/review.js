@@ -225,7 +225,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   <div class="seg grades-seg" role="radiogroup" aria-label="Grade this cue">${GRADES.map((g) => gradeChip(`g_${c.id}`, g, current[c.id] === g.value))}</div>
   <div class="dashed" data-narrow${isNarrow(r, current[c.id], partial.length > 0) ? "" : raw(" hidden")}>
     <span class="small"><b>May be too narrow.</b> Counting this game, its situation came up in <span data-narrow-text>${r?.cameUp ?? 0} of ${(r?.shown ?? 0) + 1}</span> games where the cue was in play. If the moment happens but looks different from how the cue describes it, rewrite the then so you'd recognize it.</span>
-    <button type="button" class="btn sm jsonly" style="align-self:flex-start" data-sharpen="${c.id}">Sharpen it</button>
+    <button type="button" class="btn sm jsonly" style="align-self:flex-start" data-sharpen="${c.id}">Rewrite it</button>
   </div>
 </div>`;
   });
@@ -282,7 +282,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   ${has && html`<div class="lessons">${m.lessons.map((l) => lessonSummary(ref, l))}</div>`}
   <details${has && !values && !justSaved ? "" : raw(" open")} style="display:flex;flex-direction:column;gap:12px">
     ${has ? html`<summary class="btn sm" style="margin-bottom:12px">Add another lesson</summary>` : html`<summary hidden></summary>`}
-    <div class="seg" role="radiogroup" aria-label="Lesson type" style="margin-bottom:12px">${chip("lesson_mode", "new", "New cue", lessonMode === "new", { toggle: false })}${chip("lesson_mode", "sharpen", "Sharpen a cue", lessonMode === "sharpen", { toggle: false })}</div>
+    <div class="seg" role="radiogroup" aria-label="Lesson type" style="margin-bottom:12px">${chip("lesson_mode", "new", "New cue", lessonMode === "new", { toggle: false })}${chip("lesson_mode", "sharpen", "Rewrite a cue", lessonMode === "sharpen", { toggle: false })}</div>
     ${sharpenPick}${builder}
     <div class="row" style="margin-top:12px"><button class="btn" name="action" value="lesson">Save lesson</button><span class="small muted">Keeps the rest of the review and clears this for another.</span></div>
   </details>
@@ -308,7 +308,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   ${panel("Goals", null, html`<div class="rv-rows">${goalRows}</div>`)}
   ${checkRows.length ? panel("Spot check", "a goal you've marked done", html`<p class="small muted rv-note">You didn't carry this one into the game. Count it anyway: holding the target without thinking about it is how you know it stuck.</p><div class="rv-rows">${checkRows}</div>`) : ""}
   ${panel("Cues that came up", null, cueRows.length ? html`<div class="rv-rows">${cueRows}</div>` : ctx.user.first_loop_at ? html`<span class="small muted">No cues match this game's heroes, map, allies or enemies yet.</span>` : html`<span class="small muted">None yet, which is expected. The lesson below becomes your first cue, and later reviews ask you to grade it whenever its situation shows up.</span>`)}
-  ${panel("Lessons", "a new or sharpened cue, or a goal", lessonBody, "lessons")}
+  ${panel("Lessons", "a new or rewritten cue, or a goal", lessonBody, "lessons")}
   <div class="finish">
     <button class="btn big" name="action" value="finish" data-finish>Mark reviewed</button>
     <button class="btn" name="action" value="save">Save for later</button>
@@ -365,7 +365,7 @@ export async function form(ctx) {
   const sp = ctx.url.searchParams;
   const justSaved = sp.has("lesson");
   const owed = Number(sp.get("owed")) || 0;
-  const notice = owed > 0 ? `The sharpened If fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} that cue a grade.` : sp.has("saved") ? "Saved. Not marked reviewed yet." : sp.has("edited") ? "Game updated." : null;
+  const notice = owed > 0 ? `The rewritten If fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} that cue a grade.` : sp.has("saved") ? "Saved. Not marked reviewed yet." : sp.has("edited") ? "Game updated." : null;
   return render(ctx, { ref, m, surfaced, cues: rows, goals, checks, notice, justSaved, hints: await hintData(ctx, m, rows) });
 }
 
@@ -456,8 +456,8 @@ export async function save(ctx) {
     }
   } else if (mode === "sharpen" && values.sharpenCue) {
     const c = rows.find((x) => x.id === values.sharpenCue);
-    if (!c) errors.push("Pick a cue from this game to sharpen.");
-    else if (!then) errors.push("Write the sharpened then.");
+    if (!c) errors.push("Pick a cue from this game to rewrite.");
+    else if (!then) errors.push("Write the rewritten then.");
     else if (values.sharpenFrom !== c.id) {
       // The builder wasn't loaded from this cue (no JavaScript): only the
       // then changes.
@@ -476,7 +476,7 @@ export async function save(ctx) {
     }
   }
 
-  if (f.get("action") === "lesson" && lesson.kind === "keep" && !errors.length) errors.push(mode === "sharpen" ? "Pick a cue to sharpen and write the sharper then." : "Write the lesson's then first.");
+  if (f.get("action") === "lesson" && lesson.kind === "keep" && !errors.length) errors.push(mode === "sharpen" ? "Pick a cue to rewrite and write the new then." : "Write the lesson's then first.");
   if (errors.length) {
     m.tilt = await tiltLine(ctx, m);
     return render(ctx, { ref, m, surfaced, cues: rows, goals: goalsList, checks, errors: [...new Set(errors)], values, hints: await hintData(ctx, m, rows) });
@@ -487,7 +487,7 @@ export async function save(ctx) {
   const missing = reviewGaps(m, surfaced, grades, hasLesson || noLesson, checkSave);
   const finish = f.get("action") === "finish";
   await saveReview(ctx.db, { m, replay_code: values.replay || null, goals, grades, lesson, noLesson, checks: checkSave, reviewed: finish && !missing.length ? true : finish ? false : !!m.reviewed_at && !missing.length });
-  // A sharpened If that reaches games it didn't before: the ones whose
+  // A rewritten If that reaches games it didn't before: the ones whose
   // replay can still be watched now owe the cue a grade.
   let owed = 0;
   if (lesson.kind === "sharpen" && lesson.scope) {

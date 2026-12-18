@@ -15,6 +15,7 @@ import { focusGoal } from "./example.js";
 import { heroFace, mapImage, mapThumb, modeIcon, page, portrait } from "./layout.js";
 import { GRADES } from "../data/cues.js";
 import { gradeChip, rgWhat, score } from "./review.js";
+import { moodGrid } from "./mood.js";
 
 // key -> citation. url is a DOI or a stable record (PubMed, publisher,
 // university repository). A source without a url is cited, not linked.
@@ -69,6 +70,7 @@ const SOURCES = {
   },
   fitts1967: {
     cite: "Fitts, P. M., & Posner, M. I. (1967). Human performance. Brooks/Cole.",
+    url: "https://catalog.hathitrust.org/Record/009804692",
   },
   anderson1982: {
     cite: "Anderson, J. R. (1982). Acquisition of cognitive skill. Psychological Review, 89(4), 369–406.",
@@ -322,7 +324,7 @@ export async function home(ctx) {
 
 <section class="home-sec home-why">
   <h2 class="home-h">Backed by real skill acquisition research</h2>
-  <p class="home-note">Nothing here is new, it just synthesizes game coaching with real science on how people learn skills and retain them. The Methods page cites the studies used to design Overlearn's mechanics.</p>
+  <p class="home-note">Nothing here is new. It's a log built around what research says about how people learn and keep skills, and it sits alongside whatever coaching you already use. The Methods page cites the studies behind each part. Goals you mark done don't disappear: they come back later as unannounced spot checks in a review, spaced further apart each time you hold the target, and a goal that has slipped goes back in your queue.</p>
   <div class="topics">${TOPICS.map(([id, t]) => html`<a href="/methods#${id}">${t}</a>`)}</div>
 </section>
 
@@ -340,12 +342,12 @@ const SECTIONS = [
     id: "overlearning",
     title: "Overlearning",
     body: html`
-<p>Overlearning is practice that continues after a skill is first performed correctly. The idea dates to early memory research, and the clearest summary is a meta-analysis of overlearning studies: extra practice past the first correct performance reliably improved retention, more overlearning helped more, and the advantage shrank as the time between practice and test grew (${cite("driskell1992", "Driskell, Willis & Copper, 1992")}).</p>
+<p>Overlearning is practice that continues after a skill is first performed correctly. The clearest summary is a meta-analysis of overlearning studies: extra practice past the first correct performance improved retention, and the advantage shrank as the time between practice and test grew (${cite("driskell1992", "Driskell, Willis & Copper, 1992")}).</p>
 <p>A neuroimaging study found a second effect that matters more for games, where one skill is learned on top of another. People who kept training a visual task for a short time after their performance had plateaued were protected from interference when a second task was learned straight afterward. People who stopped at the plateau lost the first skill to the second. The overlearned skill showed a fast shift toward inhibitory brain chemistry, which the authors read as the skill being locked in (${cite("shibata2017", "Shibata et al., 2017")}).</p>
 <h3>In Overlearn</h3>
 <p>A grade of <b>Applied</b> means you did the right thing, on time, with deliberate thought. That is correct, and it isn't enough. A cue stays in the <i>learning</i> state, due in every game it applies to, until it has been graded <b>Automatic</b> on three separate days. Only then does it move to <i>learned</i> and start spacing out. A Missed grade on a learned cue puts it back into learning.</p>
 <h3>Limits</h3>
-<p>A follow-up with long retention intervals found that the benefit of overlearning fades over weeks and is a poor use of time compared to spacing (${cite("rohrer2005", "Rohrer et al., 2005")}). That is why Overlearn uses overlearning to get a cue to automatic and then hands it to a spaced schedule, rather than drilling it indefinitely.</p>`,
+<p>The earlier studies mostly tested retention after a week or less. A follow-up with longer intervals found that the benefit of overlearning fades within several weeks and is a poor use of time compared to spacing (${cite("rohrer2005", "Rohrer et al., 2005")}). That is why Overlearn uses overlearning to get a cue to automatic and then hands it to a spaced schedule, rather than drilling it indefinitely.</p>`,
     refs: ["driskell1992", "shibata2017", "rohrer2005"],
   },
   {
@@ -353,24 +355,25 @@ const SECTIONS = [
     title: "If-then cues",
     body: html`
 <p>A goal says what you want ("stop overextending"). An implementation intention says when and how: "If <i>situation</i>, then I will <i>response</i>." Gollwitzer's work showed that linking a specific cue to a specific response hands control of the action to the situation, so the response starts with less deliberate effort when the cue appears (${cite("gollwitzer1999", "Gollwitzer, 1999")}).</p>
-<p>A meta-analysis of 94 independent tests with more than 8,000 participants found a medium-to-large effect of forming if-then plans on reaching goals, over and above the goal itself (${cite("gollwitzer2006", "Gollwitzer & Sheeran, 2006")}). In sport, a field study with competitive tennis players found that if-then plans aimed at disruptive thoughts and feelings during matches improved performance (${cite("achtziger2008", "Achtziger, Gollwitzer & Sheeran, 2008")}).</p>
+<p>A meta-analysis of 94 independent tests with more than 8,000 participants found a medium-to-large effect of forming if-then plans on reaching goals, over and above the goal itself (${cite("gollwitzer2006", "Gollwitzer & Sheeran, 2006")}). In sport, a field study with 107 competitive tennis players found that those who made if-then plans for coping with disruptive thoughts and feelings rated their performance in a critical match higher than players without plans, and so did their trainers or teammates (${cite("achtziger2008", "Achtziger, Gollwitzer & Sheeran, 2008")}).</p>
 <h3>In Overlearn</h3>
 <p>Every lesson from a review becomes a cue with an <b>if</b> and a <b>then</b>. The if is scoped to the context that makes it true (you, a map, a part of a map, an ally, an enemy), so the cue only comes up for grading in games where that context was present. If a lesson has no trigger the game hands you (for example, "on this hero, track the enemy's cooldown"), it is saved as a goal instead, because there is nothing to react to.</p>
 <h3>Limits</h3>
-<p>Most of this research uses simple, one-off goals. A fast game has many triggers at once, so the method relies on keeping the active list short (a lesson or two per game, not a list of everything that went wrong) and on narrowing a cue when it fires in the wrong places.</p>`,
+<p>The studies behind these reviews mostly test one simple goal at a time (${cite("gollwitzer2006", "Gollwitzer & Sheeran, 2006")}). A fast game has many triggers at once, so the method relies on keeping the active list short (a lesson or two per game, not a list of everything that went wrong) and on narrowing a cue when it fires in the wrong places.</p>`,
     refs: ["gollwitzer1999", "gollwitzer2006", "achtziger2008"],
   },
   {
     id: "spacing",
     title: "Spaced review and retrieval",
     body: html`
-<p>The spacing effect is one of the most replicated results in learning research: the same amount of practice spread out over time is remembered far better than practice massed together. A review of hundreds of experiments also found that the best gap between sessions grows with how long you need to remember the material (${cite("cepeda2006", "Cepeda et al., 2006")}).</p>
+<p>The spacing effect: the same amount of practice spread out over time is remembered better than practice massed together. A review of 317 experiments found this across the literature, and that the best gap between sessions grows with how long you need to remember the material (${cite("cepeda2006", "Cepeda et al., 2006")}).</p>
 <p>The testing effect is its partner. Retrieving something from memory strengthens it more than reviewing it again. Students who were tested on a passage remembered more a week later than students who reread it, even though rereading looked better on a test five minutes later (${cite("roediger2006", "Roediger & Karpicke, 2006")}).</p>
 <h3>In Overlearn</h3>
+<p>Done goals are spaced too. When you mark a goal done it leaves your pre-queue list, then comes back as an unannounced spot check in a later review of a game it applies to: you count it as usual, with no warning beforehand. If you hold the target the next check is further out, and if you fall below it the goal goes back to the front of your queue.</p>
 <p>Cue scheduling follows the approach of the SM-2 algorithm behind SuperMemo and Anki (${cite("wozniak1990", "Woźniak, 1990")}). Each cue has an interval and an ease. Automatic stretches the interval and raises the ease, Applied stretches it, Late stretches it only a little, and Missed resets it to a day and lowers the ease. Didn't come up never moves the schedule. The schedule is replayed from the cue's whole grade history, so correcting an old grade gives the same result as grading it right the first time.</p>
 <p>Grading is the retrieval step. In review you recall what the cue asks, find the moment in the replay, and judge whether you did it. That is a test, not a reread of a list.</p>
 <h3>Limits</h3>
-<p>The spacing and testing literature is mostly about verbal and factual memory. Cues in a game are closer to perceptual-motor decisions, and the intervals that work best for them are not established. The schedule is a reasonable default, not a tuned model.</p>`,
+<p>The spacing and testing literature is mostly about verbal and factual memory (${cite("cepeda2006", "Cepeda et al., 2006")}). Cues in a game are closer to perceptual-motor decisions, and the intervals that work best for them are not established. The schedule is a reasonable default, not a tuned model.</p>`,
     refs: ["cepeda2006", "roediger2006", "wozniak1990"],
   },
   {
@@ -406,10 +409,10 @@ const SECTIONS = [
 <p>After-action reviews come from military and aviation training. A meta-analysis of debriefs across settings found that teams and individuals who debriefed improved by about 20 to 25 percent on average over those who didn't, and that debriefs with a clear structure and focus worked better than open-ended ones (${cite("tannenbaum2013", "Tannenbaum & Cerasoli, 2013")}).</p>
 <p>Order matters in self-assessment. When people see a number before making a judgment, the number pulls the judgment toward it, even when it is irrelevant (${cite("tversky1974", "Tversky & Kahneman, 1974")}).</p>
 <h3>In Overlearn</h3>
-<p>Review has a fixed structure. Every goal gets counts. Every cue whose trigger came up gets a grade. Each game ends with at least one lesson, a new cue or a sharper version of an old one, so a review produces something to practice instead of a list of complaints. Reviews are done from replay codes where the game supports them, which give a free camera, and the log tracks when a patch is about to make replays unplayable.</p>
+<p>Review has a fixed structure. Every goal gets counts. Every cue whose trigger came up gets a grade. Each game ends with at least one lesson, a new cue or a rewritten version of an old one, so a review produces something to practice instead of a list of complaints. Reviews are done from replay codes where the game supports them, which give a free camera, and the log tracks when a patch is about to make replays unplayable.</p>
 <p>Stats are never shown before or beside a self-report, so your grade and your mood ratings are your own read, not an echo of the numbers.</p>
 <h3>Limits</h3>
-<p>The debrief research mostly studies facilitated debriefs, often with a team. Solo review is the same structure with no second reader, which is where a coach fits.</p>`,
+<p>The debrief meta-analysis includes both team and individual debriefs (${cite("tannenbaum2013", "Tannenbaum & Cerasoli, 2013")}). Solo review is the same structure with no second reader, which is where a coach fits.</p>`,
     refs: ["tannenbaum2013", "tversky1974"],
   },
   {
@@ -419,6 +422,7 @@ const SECTIONS = [
 <p>Russell's circumplex model describes moods as points on two dimensions: how pleasant or unpleasant a state is, and how activated or calm (${cite("russell1980", "Russell, 1980")}). The Affect Grid turns that into a single-item measure: one tap on a grid whose axes are pleasure and arousal. It is quick enough to repeat often and tracks longer mood questionnaires reasonably well (${cite("russell1989", "Russell, Weiss & Mendelsohn, 1989")}).</p>
 <p>Naming a feeling has an effect of its own. In an fMRI study, labeling the emotion in a face reduced amygdala response compared to other ways of attending to it (${cite("lieberman2007", "Lieberman et al., 2007")}).</p>
 <h3>In Overlearn</h3>
+<figure class="mood-fig">${moodGrid({ name: "methods-grid", value: { valence: -1, arousal: 1 }, was: { valence: 1, arousal: 0 }, label: "Example mood grid", large: true })}<figcaption class="small muted">The check-in grid is 5 columns by 5 rows. Across is how pleasant you feel, from unpleasant on the left to pleasant on the right. Up and down is how much energy you have, from calm at the bottom to wired at the top. The outlined square is where this player was coming in, the filled one is where they ended up after the game: less pleasant, more activated.</figcaption></figure>
 <p>Each game has two taps on a 5×5 grid: one coming in (carried over if you check in again within 30 minutes) and one after the game. If the after-game tap is two or more steps less pleasant than coming in, with energy the same or higher, that is the tilt pattern. When it shows up you're asked whether you felt in control, and the game is flagged quietly, shown only on its own review page. Over time the flags show which conditions tilt you, without a number in your face mid-session.</p>
 <p>Both taps are optional. You can leave either one blank for a game, clear a carried-over state, or turn check-ins off entirely if they aren't useful to you or feel intrusive.</p>
 <h3>Limits</h3>
@@ -449,7 +453,8 @@ export function methods(ctx) {
     <a href="#sources"><span class="num-tag">—</span> All sources</a>
   </nav>
   <div class="prose">
-    <p class="lede">Overlearn doesn't add a new theory of practice. It puts several well-studied ones into one routine you can follow after every game. The sections follow that routine in order, from the goal you take into a match to how a cue is repeated until it sticks. Each says what the research found, what Overlearn does with it, and where the evidence runs out.</p>
+    <p class="lede">This page explains why Overlearn's log asks what it does, with a source link for each claim. You don't need it to use the site.</p>
+    <p>Overlearn doesn't add a new theory of practice, and it isn't meant to replace your coach, a community guide or your own review. It is an optional place to keep the points you already work on. The sections follow the routine in order, from the goal you take into a match to how a cue is repeated until it sticks. Each says what the research found, what Overlearn does with it, and where the evidence runs out.</p>
     ${ORDERED.map((s, i) => html`<section id="${s.id}" class="msec">
       <span class="eyebrow">The loop · ${s.step}</span>
       <div class="panel-h"><span class="num-tag">${String(i + 1).padStart(2, "0")}</span><h2>${s.title}</h2></div>

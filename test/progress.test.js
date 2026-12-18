@@ -201,3 +201,15 @@ test("analysis banner: biggest gap first, ties named, equalish categories left o
   assert.equal(bestConditions(c, "Support").text, "Best conditions for Support: 1st or 2nd game of a sitting, in the evening.");
   assert.equal(bestConditions([c[2], c[3]], "Support"), null);
 });
+
+test("pace note states the rule, never a forecast of when a goal finishes", async () => {
+  const { paceNote } = await import("../src/pages/goal-bits.js");
+  const rule = { window: 10, days: 3 };
+  const g = { id: "g" };
+  for (const p of [
+    { state: "pace", rate: 60, target: 80, eta: 4, games: 12 },
+    { state: "pace", rate: 85, target: 80, eta: 2, games: 8 },
+    { state: "flat", slope: 0.2, games: 12 },
+    { state: "days", need: 1, moreGames: 0 },
+  ]) assert.doesNotMatch(String(paceNote(g, p, rule)), /current rate|on pace|estimate|About \d+ more/i);
+});
