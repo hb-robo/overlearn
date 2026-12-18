@@ -3351,3 +3351,21 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
   assert.match((await req("/reference/modes")).text, /5v5 roles[^]*3v3 arcade|3v3 arcade/);
   assert.ok(db.prepare("SELECT 1 FROM game_modes WHERE slug = 'test-mode' AND game_id = ?").get(gameId));
 });
+
+test("patch check button: admin-only, runs the watcher now and reports what it found", async () => {
+  const s = await signedIn();
+  const other = await asOther(s);
+  clearPatches(s.db);
+  assert.equal((await other("/reference/patches/check", { method: "POST", form: { x: "1" } })).status, 404);
+  assert.match((await s.req("/reference/patches")).text, /action="\/reference\/patches\/check"/);
+  let served = false; // the real clock decides which months are read; give the notes to the first only
+  s.env.FETCH = async () => new Response(served ? "<html>nothing</html>" : ((served = true), NOTES), { status: 200 });
+  let r = await s.req("/reference/patches/check", { method: "POST", form: { x: "1" } });
+  assert.equal(r.status, 303);
+  assert.match(r.location, /^\/reference\/patches\?checked=\d+\.[1-9]\d*\.0$/, "found and added patches, no errors");
+  assert.match((await s.req(r.location)).text, /Read \d+ patches? from the notes; \d+ new or updated\./);
+  s.env.FETCH = async () => new Response("down", { status: 503 });
+  r = await s.req("/reference/patches/check", { method: "POST", form: { x: "1" } });
+  assert.match(r.location, /checked=0\.0\.\d+$/);
+  assert.match((await s.req(r.location)).text, /couldn&#39;t be read/);
+});
