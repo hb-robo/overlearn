@@ -108,7 +108,7 @@ async function lists(ctx, sub, scope) {
   const pool = ct === "archived" ? archCues.filter(mine) : ct === "review" ? live.filter(flagged) : live;
   const cueRows = sortByProgress(filterCues(ref, pool, active));
   return {
-    gt, ct, active, goalItems,
+    gt, ct, active, goalItems, goalRows: pageOf(goalItems, Number(q.get("gp")) || 1),
     nGoals: { current: goalsHere.filter((g) => g.status !== "done").length, done: goalsHere.filter((g) => g.status === "done").length, archived: arch.filter(fitsGoal).length },
     nCues: { live: live.length, review: live.filter(flagged).length, archived: archCues.filter(mine).length },
     cueRows: pageOf(cueRows, Number(q.get("cp")) || 1), cueTotal: pool.length,
@@ -153,7 +153,8 @@ function render(ctx, sub, { scope, p }, sugg = [], L) {
   const nFilt = Object.keys(L.active).length;
   const focus = list[0] ?? null;
   const later = list.slice(1).map((it, k) => ({ it, i: k + 1 }));
-  const upNext = showAll ? later : later.slice(0, UP_NEXT);
+  const laterPage = pageOf(later, Number(q0(ctx).get("gp")) || 1);
+  const upNext = showAll ? laterPage.rows : later.slice(0, UP_NEXT);
   const upTotal = later.length;
   const body = html`
 ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their own goals stay theirs to reorder; yours stay ahead of them.</p>`}
@@ -162,7 +163,7 @@ ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their 
 ${suggestionsSection(ref, sugg, ctx.user.tz)}
 <section class="pp-sec" id="goals">
   <div class="pp-head"><h2>Goals${every ? "" : html` <span class="count">${L.nGoals.current}</span>`}</h2><span class="pp-acts">${own && html`<a class="btn sm" href="/goals/library">Starter goals</a><a class="btn solid sm" href="/goals/new${hero ? `?scope=${hero}` : ""}">+ New goal</a>`}</span></div>
-  <div class="tabs fit pp-lens" role="tablist">${[["current", "Current", L.nGoals.current], ["done", "Done", L.nGoals.done], ["archived", "Archived", L.nGoals.archived]].map(([k, label, n]) => html`<a href="${to(ctx, sub, { goals: k === "current" ? "" : k })}"${L.gt === k ? raw(' class="on"') : ""}>${label}${k !== "current" && n ? html` <span class="faint">${n}</span>` : ""}</a>`)}</div>
+  <div class="tabs fit pp-lens" role="tablist">${[["current", "Current", L.nGoals.current], ["done", "Done", L.nGoals.done], ["archived", "Archived", L.nGoals.archived]].map(([k, label, n]) => html`<a href="${to(ctx, sub, { goals: k === "current" ? "" : k, gp: "" })}"${L.gt === k ? raw(' class="on"') : ""}>${label}${k !== "current" && n ? html` <span class="faint">${n}</span>` : ""}</a>`)}</div>
   ${L.gt === "current" && !every ? html`
   <p class="lead">One goal is the focus for a game: the first one below. Your coach's goals come first, then goals you pin with "Make focus", then the rest, widest scope first until you rearrange them. Only the focus counts in reviews.</p>
   <div class="pp-sub">Focus</div>
@@ -170,10 +171,11 @@ ${suggestionsSection(ref, sugg, ctx.user.tz)}
   ${upNext.length ? html`<div class="pp-sub">Up next <span>${upTotal > upNext.length ? `${upNext.length} of ${upTotal}` : "in order"}</span></div>
   <div>${upNext.map(({ it, i }) => planQueueRow(ref, it.goal, { item: it, tz: ctx.user.tz, rule: RULE, why: goalTier(it.goal) === 1 ? "Pinned" : "", controls: ctl(it, i) }))}</div>
   ${upTotal > upNext.length && html`<p class="small muted">${upTotal - upNext.length} more in line. <a href="${sub.base}?h=${hq(scope)}&all=1">Show all in order</a></p>`}
-  ${showAll && upTotal > UP_NEXT && html`<p class="small muted"><a href="${sub.base}?h=${hq(scope)}">Show the next ${UP_NEXT}</a></p>`}` : ""}
+  ${showAll && upTotal > UP_NEXT && html`${pager(ctx, sub, laterPage, "gp")}<p class="small muted"><a href="${sub.base}?h=${hq(scope)}">Show the next ${UP_NEXT}</a></p>`}` : ""}
   <p class="small muted">Done goals leave this list and come back as spot checks in reviews. A spot check below target puts the goal back at the front of its line.</p>`
   : html`<p class="lead">${L.gt === "done" ? "Goals you finished. They come back as spot checks in reviews." : L.gt === "archived" ? "Goals you put away." : "Every current goal, closest to done first. Pick a hero above to set the order for that hero."}</p>
-  ${L.goalItems.length ? goalOverview(ref, L.goalItems, { tz: ctx.user.tz, rule: RULE }) : html`<div class="empty">No ${L.gt === "current" ? "current" : L.gt} goals${every ? "" : ` for ${scopeName}`}.</div>`}`}
+  ${L.goalRows.rows.length ? goalOverview(ref, L.goalRows.rows, { tz: ctx.user.tz, rule: RULE }) : html`<div class="empty">No ${L.gt === "current" ? "current" : L.gt} goals${every ? "" : ` for ${scopeName}`}.</div>`}
+  ${pager(ctx, sub, L.goalRows, "gp")}`}
 </section>
 
 <section class="pp-sec" id="cues">
