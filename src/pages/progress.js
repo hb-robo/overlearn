@@ -18,7 +18,7 @@ import { scopePicker } from "./form-bits.js";
 import { refMatches } from "../data/ref.js";
 import { mapThumb, slotFace, tok } from "./layout.js";
 
-const GRADES = [["automatic", "Automatic"], ["applied", "Applied"], ["late", "Late"], ["missed", "Slipped"]];
+const GRADES = [["automatic", "Automatic"], ["applied", "Applied"], ["late", "Late"], ["missed", "Missed"]];
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const pctOf = (a, b) => (b ? Math.round((100 * a) / b) : 0);
 const few = (what) => html`<p class="faint small">${what}</p>`;
@@ -94,7 +94,7 @@ ${flags.length ? flagTable(ref, flags, tz) : few("Nothing slipped, stuck or rare
 </section>
 
 <section class="pgroup" aria-labelledby="pg-slip">
-<h2 id="pg-slip">Where cues slip <span class="aside">Share of cue grades Slipped or Late, in contexts with ${MIN_GAMES}+ graded games${slips.overall != null ? html`. All games: <span class="num">${Math.round(100 * slips.overall)}%</span>` : ""}</span></h2>
+<h2 id="pg-slip">Where cues slip <span class="aside">Share of cue grades Missed or Late, in contexts with ${MIN_GAMES}+ graded games${slips.overall != null ? html`. All games: <span class="num">${Math.round(100 * slips.overall)}%</span>` : ""}</span></h2>
 ${slips.games >= MIN_GAMES && (slips.map.length || slips.vs.length || slips.me.length) ? slipColumns(ref, slips) : few(`Shows once this view has ${MIN_GAMES} graded games in one map, matchup or hero (${slips.games} graded games so far).`)}
 </section>
 
@@ -184,7 +184,7 @@ const FLAG = {
 };
 const FLAG_ROWS = 6;
 function flagWhy(f, tz) {
-  if (f.kind === "slipped") return html`Slipped ${fmtDate(f.at, tz)}, after it was learned ${fmtDate(f.learnedAt, tz)}.${f.patch ? ` A patch came out ${fmtDate(f.patch.released_at, tz)}.` : ""} <span class="faint">Check whether the Then still holds.</span>`;
+  if (f.kind === "slipped") return html`Missed ${fmtDate(f.at, tz)}, after it was learned ${fmtDate(f.learnedAt, tz)}.${f.patch ? ` A patch came out ${fmtDate(f.patch.released_at, tz)}.` : ""} <span class="faint">Check whether the Then still holds.</span>`;
   if (f.kind === "stuck") return html`Came up ${f.seen} times, no Automatic in the last 5. <span class="faint">Rewrite the Then, or split it in two.</span>`;
   return html`You graded it Didn't come up in ${f.didnt} of ${f.asked} games where its If happened. <span class="faint">Narrow the If to where the Then happens, or archive it.</span>`;
 }

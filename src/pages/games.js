@@ -41,7 +41,7 @@ const heroGoal = (h) => (h.goal ? goalCount(h.goal) : h.counts ? html`<span clas
 // What the review found, in place of a "reviewed" tag: the review's grade
 // icon for each cue that came up, sorted and colored Missed..Automatic
 // (cues that didn't come up are left out), then the lessons it saved.
-const GRADE_LABEL = { missed: "Slipped", late: "Late", applied: "Applied", automatic: "Automatic" };
+const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic" };
 export function cueStrip(cues, lessons = null) {
   const order = Object.keys(GRADE_LABEL);
   const came = cues.filter((c) => GRADE_LABEL[c.grade]).sort((a, b) => order.indexOf(a.grade) - order.indexOf(b.grade));

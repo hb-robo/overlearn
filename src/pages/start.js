@@ -124,7 +124,7 @@ export async function done(ctx) {
     <p class="sub lg" style="margin:0">Nice work. From here every game follows the same three steps. Here's what you've set up:</p>
     <div class="loop-rows">
       ${goals.map((g) => html`<div class="loop-row"><span class="loop-k goal">Goal</span><span class="loop-v"><b>${g.title}</b><span class="small">${meter(g.correct ?? 0, g.total ?? 0, g.target_pct)}</span><span class="tiny faint">last 1 game · the average settles after about five</span></span></div>`)}
-      ${cue && html`<div class="loop-row"><span class="loop-k cue">First cue</span><span class="loop-v"><b>${cueSentence(cue)}</b><span class="small muted">You won't see it before you queue. The next time a game you log matches it, the review asks how it went: Slipped, Late, Applied or Automatic.</span></span></div>`}
+      ${cue && html`<div class="loop-row"><span class="loop-k cue">First cue</span><span class="loop-v"><b>${cueSentence(cue)}</b><span class="small muted">You won't see it before you queue. The next time a game you log matches it, the review asks how it went: Missed, Late, Applied or Automatic.</span></span></div>`}
     </div>
     <div class="row" style="gap:16px"><a class="btn big" href="/log">Log the next game</a><a class="small" href="/profile">See your profile</a></div>
   </div>
