@@ -121,7 +121,7 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .btn.sm { height: 36px; padding: 0 12px; font-size: 13px; }
 .btn.accent { border-color: var(--accent); color: var(--text); font-weight: 600; }
 .btn.dashed { border-style: dashed; }
-.btn.quiet { color: var(--muted); }
+.btn.quiet { border-color: var(--line-2); }
 .btn.solid { border: 0; background: var(--accent); color: var(--bg); font-weight: 600; }
 .btn.big { justify-content: center; height: 44px; padding: 0 20px; border: 0; background: var(--accent); color: var(--bg); font: 600 15px var(--sans); }
 .btn.big:hover, .btn.solid:hover, button.primary:hover, .btn.primary:hover { color: var(--bg); filter: brightness(1.08); }
@@ -967,7 +967,7 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
 .goal-inline { display: none; }
 /* Games table, right of the heroes: goal counts lined up with the hero
    lines, a divider, then one line per cue the review graded. */
-table.games td.result { width: auto; vertical-align: middle; }
+table.games td.result { width: auto; vertical-align: middle; padding-right: 16px; }
 .result-in { display: flex; align-items: flex-start; gap: 28px; }
 .result-in .vsep { align-self: stretch; width: 1px; background: var(--line); }
 .cue-lines { display: flex; flex-direction: column; justify-content: center; align-self: center; gap: 6px; font-size: 13px; min-width: 0; padding: 6px 0; }
@@ -985,7 +985,8 @@ table.games td.result, .result-in { min-width: 0; }
 .cue-lines .more:not([open]) .mo-o, .cue-lines .more[open] .mo-c { display: none; }
 .cue-lines .more[open] { display: contents; }
 .cue-lines .more[open] summary { order: 99; }
-.pending { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 40px; }
+.pending { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-height: 40px; }
+.pending .rv-desk { order: 2; }
 .hero-lines.goals > div { justify-content: flex-end; }
 table.games .hero-lines > div { min-height: 32px; }
 table.games .hero-lines.goals .gcount { margin-left: 0; }
