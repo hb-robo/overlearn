@@ -1320,6 +1320,11 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
 .pp-tabs a { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 6px; border: 1px solid var(--line-2); border-radius: 4px; color: var(--muted); font-size: 14px; font-weight: 600; text-decoration: none; }
 .pp-tabs a.on { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .pp-tabs .portrait { width: 28px; height: 28px; }
+.pp-tabs a.pp-all { padding-left: 14px; }
+.pp-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pp-head h2 { margin: 0; }
+.pp-acts { display: flex; gap: 8px; }
+.pp-lens { align-self: flex-start; } .pp-lens .faint { margin-left: 4px; }
 .pg { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .pg.pa { grid-template-columns: 150px minmax(0, 1fr) 210px 230px 190px auto; }
 .pa-list { display: flex; flex-direction: column; }

@@ -399,7 +399,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   db.prepare("UPDATE game_patches SET released_at = '2026-12-04T19:00:00Z', version = '2026-12-04', confirmed = 1 WHERE id = 'P9'").run();
   r = await req(`/games/${gameId}`);
   assert.match(r.text, /<span class="rp-warn bad" title="Wiped by Season 99 on 4 Dec( 2026)?\.">.*?Wiped 4 Dec( 2026)?<\/span>/);
-  r = await req("/goals");
+  r = await req("/plan?h=*");
   assert.match(r.text, /7\/9/);
 
   r = await req(`/games/${gameId}/delete`, { method: "POST" });
@@ -707,8 +707,8 @@ test("old profile tab URLs forward to the pages that replaced them, query kept",
   const { req, db } = await signedIn();
   db.prepare("UPDATE users SET username = 'zero'").run();
   assert.equal((await req("/profile?f=to_review", { raw: true })).location, "/games?f=to_review");
-  assert.equal((await req("/profile/goals?archived=1", { raw: true })).location, "/plan?archived=1");
-  assert.equal((await req("/profile/cues", { raw: true })).location, "/plan");
+  assert.equal((await req("/profile/goals?archived=1", { raw: true })).location, "/plan?h=*#goals");
+  assert.equal((await req("/profile/cues", { raw: true })).location, "/plan?h=*#cues");
   assert.equal((await req("/profile/progress?p=all", { raw: true })).location, "/games?p=all");
   assert.equal((await req("/profile", { raw: true })).location, "/u/zero");
   assert.equal((await req("/profile/checkins", { raw: true })).location, "/u/zero/checkins");
@@ -735,7 +735,7 @@ test("header: Home, Games, Plan, Quick log and the account chip (Methods in its 
   assert.doesNotMatch(r.text, /class="ident"|class="ptabs"|class="badge"/);
   assert.doesNotMatch(r.text, /<nav class="topnav">[^]*?href="\/methods"[^]*?<a class="notif-link/, "Methods is in the account menu, not the bar");
   await req("/log", { method: "POST", form: logForm({ played_at: "" }) });
-  r = await req("/goals");
+  r = await req("/plan?h=*");
   assert.match(r.text, /<a href="\/plan" class="on"/, "the full goal list sits under Plan");
   r = await req(`/games/${(await req("/profile")).text.match(/href="\/games\/([0-9A-Z]{26})"/)[1]}`);
   assert.match(r.text, /<nav class="crumb" aria-label="Back to"><a href="\/games">Games<\/a><\/nav>/);
@@ -867,11 +867,11 @@ test("games and cues tables: heroes one per line, no Review link; If and Then co
   const grade = (id, g) => db.prepare("INSERT INTO cue_grades (id, cue_id, match_id, grade, graded_at) VALUES (?, ?, ?, ?, '2026-12-04T00:00:00Z')").run(id, cueId, gameId, g);
   grade("G1", "late");
   db.prepare("UPDATE cues SET if_text = 'Orisa has javelin up' WHERE id = ?").run(cueId);
-  r = await req("/cues");
+  r = await req("/plan?h=*");
   assert.match(r.text, /<th>If<\/th><th>Then<\/th><th>Status<\/th><th>Automatic days<\/th><th[^>]*>Grades<\/th><th class="r">Seen<\/th>/);
   assert.match(r.text, /<a class="stretch" href="\/cues\/[0-9A-Z]{26}"><span class="if-icons"><span class="if-pic" title="Wuyang"><span class="portrait sm" data-i="W" aria-hidden="true"><img src="\/media\/heroes\/wuyang"[^>]*><\/span><span class="vh">Wuyang<\/span><\/span><span class="if-w">vs\.<\/span><span class="if-pic" title="Orisa">.*?<\/span><\/span><\/a><span class="if-extra">Orisa has javelin up<\/span><\/td>\s*<td class="then">Wait it out<\/td>/, "If is pictures: hero vs. hero; hand-typed if text shows under it");
   db.prepare("UPDATE cues SET if_text = 'Vs Orisa' WHERE id = ?").run(cueId);
-  r = await req("/cues");
+  r = await req("/plan?h=*");
   assert.doesNotMatch(r.text, /class="if-extra"/, "the old tracker's imported 'Vs Orisa' isn't repeated under the pictures");
   db.prepare("UPDATE cues SET if_text = 'Orisa has javelin up' WHERE id = ?").run(cueId);
   assert.match(r.text, /<div class="gbar ic" role="img" aria-label="Late 1"/);
@@ -918,10 +918,10 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   db.prepare("UPDATE cues SET if_text = 'Winston jumps the backline' WHERE id = ?").run(id);
   // Guided cleanup: the Cues tab points at it, Needs review links to its
   // edit form, which opens with the situation moved into the Then.
-  r = await req("/cues");
+  r = await req("/plan?h=*");
   assert.match(r.text, /1 cue still has If text typed before the pickers/);
-  assert.match(r.text, />Needs review<span class="tab-dot bad"/);
-  r = await req("/cues?review=1");
+  assert.match(r.text, /Needs review <span class="faint">1</);
+  r = await req("/plan?h=*&cues=review");
   assert.match(r.text, new RegExp(`href="/cues/${id}/edit">`));
   assert.match(r.text, /tag late[^>]*>older If/);
   assert.match((await req(`/cues/${id}`)).text, /Move it into the Then/);
@@ -931,7 +931,7 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   assert.match(r.text, /<textarea class="field" id="c-then" name="then_text"[^>]*>when Winston jumps the backline, hold sleep<\/textarea>/);
   await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, then_text: "when Winston jumps the backline, hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), was_if: "Winston jumps the backline" } });
   assert.deepEqual({ ...db.prepare("SELECT if_text, then_text FROM cues WHERE id = ?").get(id) }, { if_text: "As Ana, vs. Winston", then_text: "when Winston jumps the backline, hold sleep" });
-  assert.doesNotMatch((await req("/cues")).text, /typed before the pickers/);
+  assert.doesNotMatch((await req("/plan?h=*")).text, /typed before the pickers/);
   r = await setup().req("/");
   const ifThen = [...r.text.matchAll(/<div class="cue-demo"><span class="k">(If|Then)<\/span><span>(.*?)<\/span><\/div>/g)].map((x) => `${x[1]}: ${x[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim()}`);
   assert.deepEqual(ifThen, ["If: As Cassidy, vs. Tracer", "Then: flashbang to prevent her from blinking away"], "home example cue shows If and Then lines, the If built from pickers");
@@ -1695,7 +1695,7 @@ test("hero group faces: roles icon + member tooltip, drawn only in layout.js", a
     await req("/goals/new", { method: "POST", form: { title, scope: gid(name), target_pct: "70", status: "active" } });
   }
   await req("/goals/new", { method: "POST", form: { title: "Cover before reload", scope: "", target_pct: "70", status: "queued" } });
-  const t = (await req("/goals")).text;
+  const t = (await req("/plan?h=*")).text;
   assert.match(t, /class="portrait grp-sq n1 has-tip[^>]*><span class="ri ri-support"/, "Speed supports (supports only) is one support icon");
   assert.match(t, /<span class="grp-tip" role="tooltip"><b>Speed supports<\/b><span class="gt-l">Full members<\/span>/);
   assert.match(t, /<span class="gt-l">Partial members <i>\(only part of a game\)<\/i><\/span>[^]*?<small>ult<\/small>/, "partial members listed with their note");
@@ -1713,7 +1713,7 @@ test("the signed-out home's six-months card uses the app's own goal and cue rend
   assert.match(card, /class="tag good">Automatic/);
   const { req } = await signedIn();
   await req("/goals/new", { method: "POST", form: { title: "Get to cover before every reload", scope: "", target_pct: "80", status: "active" } });
-  const table = (await req("/goals")).text;
+  const table = (await req("/plan?h=*")).text;
   assert.match(table, /class="goals-table pace-table overview"/);
   assert.match(table, /portrait any-sq sm[^]*?Any hero/, "the table names and pictures the scope the same way");
 });
@@ -2304,16 +2304,16 @@ test("Goals tab: hero filter, hide completed, soonest-to-complete first, done la
   await mk("Ana goal", heroId("Ana"));
   const done = await mk("Finished goal", heroId("Ana"));
   db.prepare("UPDATE goals SET status = 'done', done_at = '2026-01-01T00:00:00Z' WHERE id = ?").run(done);
-  const at = (t) => t.indexOf("Finished goal");
-  let t = (await req("/goals")).text;
-  assert.ok(t.indexOf("Any goal") < at(t) && t.indexOf("Ana goal") < at(t), "done goals last");
-  t = (await req("/goals?hc=1")).text;
-  assert.doesNotMatch(t, /Finished goal/, "hide completed");
-  assert.match(t, /Any goal/);
-  t = (await req(`/goals?h=${heroId("Mercy")}`)).text;
+  let t = (await req("/plan?h=*")).text;
+  assert.match(t, /Any goal/); assert.match(t, /Ana goal/); assert.doesNotMatch(t, /Finished goal/, "Current leaves done goals out");
+  t = (await req("/plan?h=*")).text;
+  t = (await req("/plan?h=*&goals=done")).text;
+  assert.match(t, /Finished goal/, "the Done lens");
+  assert.doesNotMatch(t, /Any goal/);
+  t = (await req(`/plan?h=${heroId("Mercy")}`)).text;
   assert.match(t, /Any goal/, "an any-hero goal fits every filter");
   assert.doesNotMatch(t, /Ana goal/, "a goal on another hero is filtered out");
-  t = (await req(`/goals?h=${heroId("Ana")}`)).text;
+  t = (await req(`/plan?h=${heroId("Ana")}`)).text;
   assert.match(t, /Ana goal/);
 });
 
@@ -2339,39 +2339,40 @@ test("Cues tab filters: collapsed until used, by slot, map, wording and owed gra
   const mk = async (then_text, me, enemy) => req("/cues/new", { method: "POST", form: { then_text, me_ref: me, enemy_ref: enemy, map_id: "", ally_ref: "", part_id: "", state: "learning" } });
   await mk("hold sleep for the dive", heroId("Ana"), heroId("Winston"));
   await mk("shield the flank", heroId("Mercy"), heroId("Genji"));
-  let t = (await req("/cues")).text;
+  let t = (await req("/plan?h=*")).text;
   assert.match(t, /id="cf-toggle" class="vh">/, "closed with no filter");
   assert.match(t, /hold sleep/); assert.match(t, /shield the flank/);
-  t = (await req(`/cues?me=${heroId("Ana")}`)).text;
-  assert.match(t, /id="cf-toggle" class="vh" checked>/, "open once a filter is on");
+  t = (await req(`/plan?h=${heroId("Ana")}`)).text;
+  assert.match(t, /id="cf-toggle" class="vh">/, "the hero tab is a scope, not a filter");
   assert.match(t, /hold sleep/); assert.doesNotMatch(t, /shield the flank/);
-  t = (await req(`/cues?vs=${heroId("Genji")}`)).text;
+  t = (await req(`/plan?h=*&vs=${heroId("Genji")}`)).text;
+  assert.match(t, /id="cf-toggle" class="vh" checked>/, "open once a filter is on");
   assert.match(t, /shield the flank/); assert.doesNotMatch(t, /hold sleep/);
-  t = (await req("/cues?q=FLANK")).text;
+  t = (await req("/plan?h=*&q=FLANK")).text;
   assert.match(t, /shield the flank/); assert.doesNotMatch(t, /hold sleep/);
-  t = (await req("/cues?owes=1")).text;
-  assert.match(t, /No cues match these filters/);
-  t = (await req("/cues?me=nonsense")).text;
+  t = (await req("/plan?h=*&owes=1")).text;
+  assert.match(t, /No live cues match these filters/);
+  t = (await req("/plan?h=*&vs=nonsense")).text;
   assert.match(t, /hold sleep/, "unknown values are ignored");
 });
 
 test("Cues tab: Suggested and Needs review tabs show only when something is in them", async () => {
   const { req, db } = await signedIn();
   await req("/cues/new", { method: "POST", form: { then_text: "hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
-  let t = (await req("/cues")).text;
-  assert.doesNotMatch(t, />Suggested/); assert.doesNotMatch(t, />Needs review/);
+  let t = (await req("/plan?h=*")).text;
+  assert.doesNotMatch(t, /Needs review <span/); assert.match(t, /<h2>Backlog <span class="count">0</);
   const id = db.prepare("SELECT id FROM cues").get().id;
   // Hero-only cues come from imports; the form refuses them.
   db.prepare("UPDATE cues SET state = 'suggested' WHERE id = ?").run(id);
-  t = (await req("/cues")).text;
-  assert.match(t, />Suggested<span class="tab-dot good"[^>]*>1</);
+  t = (await req("/plan?h=*")).text;
+  assert.match(t, /<h2>Backlog <span class="count">1</, "suggested cues wait in the Backlog");
   db.prepare("UPDATE cues SET state = 'learning', enemy_ref = NULL WHERE id = ?").run(id);
-  t = (await req("/cues")).text;
-  assert.match(t, />Needs review<span class="tab-dot bad"[^>]*>1</); assert.match(t, /tag late[^>]*>needs review/);
-  t = (await req("/cues?review=1")).text;
+  t = (await req("/plan?h=*")).text;
+  assert.match(t, /Needs review <span class="faint">1</); assert.match(t, /tag late[^>]*>needs review/);
+  t = (await req("/plan?h=*&cues=review")).text;
   assert.match(t, /hold sleep/);
   db.prepare("UPDATE cues SET enemy_ref = ? WHERE id = ?").run(heroId("Winston"), id);
-  t = (await req("/cues?review=1")).text;
+  t = (await req("/plan?h=*&cues=review")).text;
   assert.doesNotMatch(t, /hold sleep/);
 });
 
@@ -2424,7 +2425,7 @@ test("other players' profiles: public by default, opt out, search, coach link, n
   assert.match(own.text, /href="\/u\/zero\/followers"[^>]*>0 followers/, "your own page links your followers");
   assert.match(own.text, /href="\/u\/zero\/following"/);
   assert.doesNotMatch(own.text, /Follow<\/button>/, "no Follow button on yourself");
-  assert.equal((await req("/profile/goals?archived=1", { raw: true })).location, "/plan?archived=1", "/profile forwards, keeping the query");
+  assert.equal((await req("/profile/goals?archived=1", { raw: true })).location, "/plan?h=*#goals", "/profile forwards, keeping the query");
   assert.equal((await req("/u/anaplays/checkins")).status, 404);
 
   const found = await req("/players?q=ana");
@@ -2475,7 +2476,7 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM goals").get().n, 4);
   assert.match((await s.req("/goals/library")).text, /On your list/);
   // The tag shows in the Goals tab and on the goal page, not on the hand-made one.
-  r = await s.req("/goals");
+  r = await s.req("/plan?h=*");
   assert.equal((r.text.match(/class="tag origin"/g) ?? []).length, 3);
   const id = s.db.prepare("SELECT id FROM goals WHERE origin = 'starter' LIMIT 1").get().id;
   assert.match((await s.req(`/goals/${id}`)).text, /Starter pack/);
@@ -2488,7 +2489,7 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   const cid = s.db.prepare("SELECT id FROM cues LIMIT 1").get().id;
   s.db.prepare("UPDATE cues SET origin = 'coach', author_id = '01JCOACH0000000000000000000' WHERE id = ?").run(cid);
   assert.match((await s.req(`/cues/${cid}`)).text, /From coach @tale/);
-  assert.match((await s.req("/cues")).text, /From coach @tale/);
+  assert.match((await s.req("/plan?h=*")).text, /From coach @tale/);
 });
 
 test("New players feed on Next up: newest first, finished setup and public only, never yourself", async () => {
@@ -2648,7 +2649,7 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   await mk("Say the ult out loud", "");
   let r = await req(`/plan?h=${heroId("Kiriko")}`);
   assert.equal(r.status, 200);
-  assert.match((await req("/goals")).text, /href="\/plan"/, "the Goals tab links to the plan outside /profile, which is rewritten to /u/<you>");
+  assert.match((await req("/goals", { raw: true })).location, /^\/plan\?h=\*/, "/goals lands on the plan's Everything view");
   assert.match(r.text, /class="pa-focus"[^]*Say the ult out loud[^]*Up next[^]*Rush with the tank[^]*Suzu the dive[^]*Swift Step first/, "the widest goal is the one active goal; the rest are up next, in order");
   assert.doesNotMatch(r.text, /Active now|Waiting/);
   // Rearrange the rest: Swift Step above Suzu, then above Rush. Arrows only trade places within a kind.
@@ -2753,7 +2754,7 @@ test("signed-in nav never links to a profile tab; the profile is identity plus w
   assert.match(r.text, /Count the first fight/);
   assert.doesNotMatch(r.text, /class="ptabs"|href="\/u\/zero\/(goals|cues|games|progress)"/, "no own-profile tabs");
   assert.match(r.text, /href="\/games">All games/);
-  for (const path of ["/games", "/plan", "/goals", "/cues"]) {
+  for (const path of ["/games", "/plan"]) {
     const t = (await req(path)).text;
     assert.doesNotMatch(t, /<nav class="topnav">[^]*?href="\/(?:profile|u\/)[^"]*"[^>]*>(?:Games|Goals|Cues)<[^]*?notif-link/, `${path}: bar has no profile tab`);
   }

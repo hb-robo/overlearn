@@ -102,7 +102,7 @@ export const tabNav = (tabs, tab) =>
 // example (/profile/...). For your own pages they go to the real ones.
 export function ownLinks(markup, base = "/profile") {
   return raw(String(markup).replace(/(href|action)="\/profile(\/?[a-z]*)(?=[/?#"])/g, (_, attr, sub) =>
-    `${attr}="${["/goals", "/cues"].includes(sub) ? sub : sub ? `${base}${sub}` : "/games"}`));
+    `${attr}="${["/goals", "/cues"].includes(sub) ? "/plan" : sub ? `${base}${sub}` : "/games"}`));
 }
 
 // Someone else's pages: the same links pointed at /u/<name>, and links to
@@ -161,7 +161,7 @@ export async function overview(vctx, base, mine) {
 // page lives now. Accounts that haven't picked a username have no /u page
 // yet and stay on /profile.
 const ownBase = (ctx) => (ctx.user.username ? `/u/${ctx.user.username}` : "/profile");
-const FORWARD = { goals: "/plan", cues: "/plan", progress: "/games" };
+const FORWARD = { goals: "/plan?h=*#goals", cues: "/plan?h=*#cues", progress: "/games" };
 
 function show(tab) {
   return async (ctx) => {
@@ -169,7 +169,7 @@ function show(tab) {
     if (!ctx.signedIn) return tab === "games" ? example(ctx) : redirect(PATHS.games);
     const q = ctx.url.searchParams;
     const to = FORWARD[tab] ?? (tab === "games" && (q.has("f") || q.has("before") || q.has("reviewed")) ? "/games" : null);
-    if (to) return redirect(to + ctx.url.search, { "cache-control": "no-store" });
+    if (to) return redirect(to.includes("#") ? to : to + ctx.url.search, { "cache-control": "no-store" });
     if (!ctx.user.username) return ownProfile(ctx, tab === "games" ? "home" : tab);
     return redirect(ownBase(ctx) + (tab === "games" ? "" : PATHS[tab].slice("/profile".length)) + ctx.url.search, { "cache-control": "no-store" });
   };
@@ -187,8 +187,24 @@ function ownList(key, title) {
   };
 }
 export const gamesPage = ownList("games", "Games");
-export const goalsPage = ownList("goals", "Goals");
-export const cuesPage = ownList("cues", "Cues");
+// /goals and /cues were lists of what the Practice plan now shows (Hayden,
+// 2026-12-18): old links and bookmarks land on the Everything view, with the
+// old filters carried over (archived/hide-completed and the cue filters).
+const planLens = (key) => async (ctx) => {
+  if (!ctx.signedIn) return redirect(PATHS[key]);
+  const q = ctx.url.searchParams;
+  const u = new URLSearchParams({ h: "*" });
+  if (key === "goals" && q.get("archived") === "1") u.set("goals", "archived");
+  if (key === "cues") {
+    if (q.get("archived") === "1") u.set("cues", "archived");
+    else if (q.get("review") === "1") u.set("cues", "review");
+    for (const k of ["with", "vs", "map", "q", "owes"]) if (q.get(k)) u.set(k, q.get(k));
+    if (q.get("me")) u.set("h", q.get("me"));
+  }
+  return redirect(`/plan?${u}#${key}`, { "cache-control": "no-store" });
+};
+export const goalsPage = planLens("goals");
+export const cuesPage = planLens("cues");
 
 // Your own profile at /u/<username>: the banner and what you're practicing
 // now, with follower counts, Check-ins and Coaching links. tab: "home",

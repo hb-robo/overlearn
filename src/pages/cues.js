@@ -35,7 +35,7 @@ export const needsReview = (c) => !!c.me_ref && !c.map_id && !c.ally_ref && !c.e
 //   kind "scope": a hero or group picked into one of the cue's slots; a cue
 //   matches when its slot names that hero or a group sharing a hero (an
 //   unset slot matches nothing).
-const FILTERS = [
+export const FILTERS = [
   { key: "me", label: "Playing", kind: "scope", slot: "me_ref" },
   { key: "with", label: "With", kind: "scope", slot: "ally_ref" },
   { key: "vs", label: "Against", kind: "scope", slot: "enemy_ref" },
@@ -71,6 +71,14 @@ export function filterCues(ref, cues, active) {
   );
 }
 
+// One filter's input (shared by the Cues list and the Plan page).
+export function cueFilterField(ref, f, v) {
+  if (f.kind === "scope") return html`<div class="pickf"><span>${f.label}</span>${scopePicker(ref, { name: f.key, value: v, anyLabel: "Any", label: f.label, autosubmit: true, cls: "" })}</div>`;
+  if (f.kind === "map") return html`<div class="pickf"><span>${f.label}</span>${mapPicker(ref, { name: f.key, value: v, label: f.label, autosubmit: true, cls: "" })}</div>`;
+  if (f.kind === "text") return html`<label>${f.label}<input type="search" name="${f.key}" value="${v}" maxlength="60" placeholder="Contains…" data-autosubmit></label>`;
+  return html`<label class="check"><input type="checkbox" name="${f.key}" value="1" data-autosubmit${v ? raw(" checked") : ""}> ${f.label}</label>`;
+}
+
 // The Cues tab of the profile.
 export async function section(ctx) {
   const ref = await ctx.ref();
@@ -99,13 +107,7 @@ export async function section(ctx) {
   const clear = `/profile/cues${review ? "?review=1" : state ? `?state=${state}` : archived ? "?archived=1" : ""}`;
   const dot = (n, tone) => html`<span class="tab-dot ${tone}" title="${n} to look at">${n}</span>`;
   const tab = (to, label, on) => html`<a href="${to}"${on ? raw(' class="on"') : ""}>${label}</a>`;
-  const field = (f) => {
-    const v = active[f.key] ?? "";
-    if (f.kind === "scope") return html`<div class="pickf"><span>${f.label}</span>${scopePicker(ref, { name: f.key, value: v, anyLabel: "Any", label: f.label, autosubmit: true, cls: "" })}</div>`;
-    if (f.kind === "map") return html`<div class="pickf"><span>${f.label}</span>${mapPicker(ref, { name: f.key, value: v, label: f.label, autosubmit: true, cls: "" })}</div>`;
-    if (f.kind === "text") return html`<label>${f.label}<input type="search" name="${f.key}" value="${v}" maxlength="60" placeholder="Contains…" data-autosubmit></label>`;
-    return html`<label class="check"><input type="checkbox" name="${f.key}" value="1" data-autosubmit${v ? raw(" checked") : ""}> ${f.label}</label>`;
-  };
+  const field = (f) => cueFilterField(ref, f, active[f.key] ?? "");
   const body = html`
 <div class="bar"><div class="tabs fit">
   ${tab(href({}), "All", !state && !archived && !review)}
