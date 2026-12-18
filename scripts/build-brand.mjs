@@ -72,9 +72,9 @@ const ICONS = [
 const css = `${curl(FONTS)}
 * { box-sizing: border-box; margin: 0; }
 body { width: 1200px; height: 630px; background: ${C.bg}; color: ${C.text}; font: 400 24px/1.4 Barlow, sans-serif; padding: 64px 72px; display: flex; flex-direction: column; overflow: hidden; }
-.top { display: flex; align-items: center; gap: 16px; }
-.top svg { width: 52px; height: 52px; }
-.word { font: 600 26px "Barlow Semi Condensed"; letter-spacing: .14em; text-transform: uppercase; }
+.top { display: flex; align-items: baseline; gap: 16px; }
+.top svg { width: .76em; height: .76em; margin-right: .05em; transform: translateY(.04em); overflow: visible; }
+.word { display: inline-flex; align-items: baseline; font: 600 56px "IBM Plex Sans"; letter-spacing: .01em; }
 .word b { color: ${C.amber}; font-weight: 600; }
 .top .where { margin-left: auto; color: ${C.faint}; font: 500 22px Barlow; }
 h1 { font: 600 92px/1.02 "IBM Plex Sans"; letter-spacing: -.015em; margin-top: 56px; }
@@ -108,7 +108,7 @@ h1 .pron { font: 400 34px "IBM Plex Sans"; color: ${C.faint}; letter-spacing: 0;
 .alias .al > span { color: ${C.muted}; font-size: 22px; }
 .alias code { font: 500 26px "IBM Plex Mono", monospace; color: ${C.amber}; }
 `;
-const top = (where = "") => `<div class="top"><svg viewBox="0 0 64 64">${MARK_PATHS}</svg><span class="word">Over<b>learn</b></span>${where && `<span class="where">${where}</span>`}</div>`;
+const top = (where = "") => `<div class="top"><span class="word"><svg viewBox="0 0 64 64">${MARK_PATHS}</svg>ver<b>learn</b></span>${where && `<span class="where">${where}</span>`}</div>`;
 
 const OG = {
   home: `${top()}

@@ -69,7 +69,7 @@ ${headTags(ctx, title, share, status)}
 <body>
 <div class="wrap">
 <div class="topbar">
-  <a class="brand" href="/">${raw(MARK_SVG)}<span>Over<b>learn</b></span></a>
+  <a class="brand" href="/" aria-label="Overlearn">${raw(MARK_SVG)}<span aria-hidden="true">ver<b>learn</b></span></a>
   ${!bare && html`<nav class="topnav">${nav.map(([href, label, also = [], match]) => html`<a href="${href}"${(match ? match(path) : [href, ...also].some((h) => under(path, h))) ? html` class="on" aria-current="page"` : ""}>${label}</a>`)}
   ${owner ? accountNav(ctx, path) : html`<a href="/profile"${PROFILE_PATHS.some((h) => under(path, h)) ? html` class="on" aria-current="page"` : ""}>Profile</a>
   <a href="/login?next=${encodeURIComponent(path + ctx.url.search)}">Log in</a>`}</nav>`}
