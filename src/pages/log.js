@@ -200,7 +200,7 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
   ${reviewList(ref, queue, tz)}
 </aside>`;
 
-  const actions = !editing && html`<a class="small muted" href="/">Your goals for the next game are on Home</a>`;
+  const actions = !editing && html`<a class="small muted" href="/">Your goals for the next game are on Play</a>`;
 
   return page(ctx, {
     title: editing ? "Edit game" : "Log a match",

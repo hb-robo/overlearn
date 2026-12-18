@@ -193,8 +193,8 @@ ${cp ? coachForm(ctx, ref, cp) : ""}
 </form>
 
 <form class="panel" id="queue-break" method="post" action="/settings/queue-break">
-  <div class="panel-h"><h2>Queue break</h2><span class="aside">When Home asks you to stop before queueing.</span></div>
-  <label class="fields">Reviews waiting before Home asks you to review<input class="inp mono" type="number" name="queue_break_reviews" min="0" max="50" value="${u.queue_break_reviews ?? 5}" style="max-width:100px"><span class="small faint">Competitive games only. Default 5. 0 turns it off.</span></label>
+  <div class="panel-h"><h2>Queue break</h2><span class="aside">When Play asks you to stop before queueing.</span></div>
+  <label class="fields">Reviews waiting before Play asks you to review<input class="inp mono" type="number" name="queue_break_reviews" min="0" max="50" value="${u.queue_break_reviews ?? 5}" style="max-width:100px"><span class="small faint">Competitive games only. Default 5. 0 turns it off.</span></label>
   <label class="opt"><input type="checkbox" name="queue_break_tilt" value="1"${(u.queue_break_tilt ?? 1) ? raw(" checked") : ""}><span><b>Tilt break</b><span class="small muted">When a session's check-ins drift down (feeling 2+ steps below where you started, or two tilt games), Home recommends a 30 minute break. Uses your check-ins, so it needs them on.</span></span></label>
   <div><button class="primary">Save changes</button></div>
 </form>
