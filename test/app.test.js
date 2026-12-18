@@ -618,7 +618,7 @@ test("imported games follow the same review rules", async () => {
   const map = db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
   db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
   let r = await req("/games?f=to_review");
-  assert.match(r.text, /<div class="pending"><a class="btn accent sm" href="[^"]+">Review<\/a><span class="tag st" title="imported"><svg[^>]*>.*?<\/svg><span class="st-l">imported<\/span><span class="st-s" aria-hidden="true">imported<\/span><\/span><span class="tag st" title="A patch wiped this replay"><svg[^>]*>.*?<\/svg><span class="st-l">replay wiped<\/span><span class="st-s" aria-hidden="true">wiped<\/span><\/span><\/div>/, "seeded patches wiped its replay long ago");
+  assert.match(r.text, /<div class="pending"><span class="tag st" title="imported"><svg[^>]*>.*?<\/svg><span class="st-l">imported<\/span><span class="st-s" aria-hidden="true">imported<\/span><\/span><span class="tag st" title="A patch wiped this replay"><svg[^>]*>.*?<\/svg><span class="st-l">replay wiped<\/span><span class="st-s" aria-hidden="true">wiped<\/span><\/span><a class="btn accent sm" href="[^"]+">Review<\/a><\/div>/, "seeded patches wiped its replay long ago");
   r = await req("/log");
   assert.match(r.text, /<b>Busan<\/b>[\s\S]*?· imported/, "incomplete imported games sit in the review queue too");
 });
@@ -2121,7 +2121,7 @@ test("Quick Play reviews are optional: never counted as owing a review, still re
   assert.match(list, new RegExp(`/games/${comp}`));
   assert.doesNotMatch(list, new RegExp(`/games/${qp}`), "Quick Play isn't in To review");
   const all = (await req("/games?f=all")).text;
-  assert.match(all, /<span class="muted small">optional<\/span>/);
+  assert.match(all, /<a class="btn quiet sm" href="[^"]+">Optional review<\/a>/);
   const nextUp = (await req("/")).text;
   assert.match(nextUp, new RegExp(`/games/${comp}/review`));
   assert.doesNotMatch(nextUp, new RegExp(`/games/${qp}/review`), "not in the review queue");
@@ -2143,8 +2143,8 @@ test("Optional review leaves out Quick Play games whose replay has been wiped", 
   assert.match(list, new RegExp(`/games/${fresh}`));
   const all = (await req("/games?f=all")).text;
   const rowOf = (id) => all.slice(all.indexOf(`/games/${id}"`)).split("</tr>")[0];
-  assert.doesNotMatch(rowOf(old), /optional/, "no Optional tag once the replay is gone");
-  assert.match(rowOf(fresh), /optional/);
+  assert.doesNotMatch(rowOf(old), /Optional review/, "no Optional tag once the replay is gone");
+  assert.match(rowOf(fresh), /Optional review/);
 });
 
 test("review habit leaves out unreviewed Quick Play games", async () => {

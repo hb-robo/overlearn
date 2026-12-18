@@ -121,6 +121,7 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .btn.sm { height: 36px; padding: 0 12px; font-size: 13px; }
 .btn.accent { border-color: var(--accent); color: var(--text); font-weight: 600; }
 .btn.dashed { border-style: dashed; }
+.btn.quiet { color: var(--muted); }
 .btn.solid { border: 0; background: var(--accent); color: var(--bg); font-weight: 600; }
 .btn.big { justify-content: center; height: 44px; padding: 0 20px; border: 0; background: var(--accent); color: var(--bg); font: 600 15px var(--sans); }
 .btn.big:hover, .btn.solid:hover, button.primary:hover, .btn.primary:hover { color: var(--bg); filter: brightness(1.08); }
@@ -933,9 +934,11 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games .banner { width: 100%; height: 52px; }
   table.games tr td.result { grid-column: 1 / -1; grid-row: 5; }
   table.games td.result .hero-lines.goals, table.games td.result .vsep { display: none; }
+  table.games .hero-lines > div { flex-wrap: nowrap; }
+  table.games .goal-inline { display: block; margin-left: auto; }
+  table.games .pending { justify-content: flex-end; }
   table.games .cue-lines .cq { white-space: normal; align-items: flex-start; max-width: none; }
   table.games .cue-lines .cq .gi { margin-top: 2px; }
-  table.games .goal-inline { display: contents; }
   table.games.feed td.player { grid-column: 1 / -1; grid-row: 1; width: auto; }
   table.games.feed td.map { grid-row: 2; grid-column: 1 / -1; }
   table.games.feed td.when { grid-row: 3; }
@@ -971,7 +974,15 @@ table.games td.result { width: auto; vertical-align: middle; }
 .cue-lines .cq-t { overflow: hidden; text-overflow: ellipsis; max-width: 460px; }
 .cue-lines .cq-if { color: var(--muted); }
 .cue-lines .tag { align-self: flex-start; }
-.pending { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.cue-lines .if-icons { display: inline-flex; vertical-align: middle; }
+.cue-lines .more { display: contents; }
+.cue-lines .more summary { cursor: pointer; color: var(--accent-2); list-style: none; order: 99; width: fit-content; }
+.cue-lines .more summary::-webkit-details-marker { display: none; }
+.cue-lines .more:not([open]) .mo-o, .cue-lines .more[open] .mo-c { display: none; }
+.cue-lines .more[open] { display: contents; }
+.cue-lines .more[open] summary { order: 99; }
+.pending { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-height: 40px; }
+table.games td.result { padding-right: 16px; }
 table.games .hero-lines > div { min-height: 32px; }
 table.games .hero-lines.goals .gcount { margin-left: 0; }
 .gcount { display: inline-flex; flex-direction: column; gap: 3px; margin-left: 4px; font-size: 13px; color: var(--muted); }

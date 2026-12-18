@@ -54,17 +54,17 @@ export function scopeArt(ref, c) {
 // show just their square (name in a tooltip and for screen readers); maps
 // keep their name, since a mode icon alone doesn't say which map. A custom
 // group has no picture, so it reads as its name. null when any game.
-export function scopeIcons(ref, c) {
+export function scopeIcons(ref, c, size = "sm") {
   const pic = (id) => {
     const name = ref.name(id) ?? "?";
-    const face = slotFace(ref, id, "sm");
+    const face = slotFace(ref, id, size);
     return face ? html`<span class="if-pic" title="${name}">${face}<span class="vh">${name}</span></span>` : html`<span class="if-name">${name}</span>`;
   };
   const bits = [
     c.me_ref && ["", pic(c.me_ref)],
     c.ally_ref && ["with", pic(c.ally_ref)],
     c.enemy_ref && ["vs.", pic(c.enemy_ref)],
-    c.map_id && ["on", tok(mapFace(ref, c.map_id, "sm"), `${ref.name(c.map_id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`)],
+    c.map_id && ["on", tok(mapFace(ref, c.map_id, size), `${ref.name(c.map_id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`)],
   ].filter(Boolean);
   if (!bits.length) return null;
   return html`<span class="if-icons">${bits.map(([w, t]) => html`${w ? html`<span class="if-w">${w}</span>` : ""}${t}`)}</span>`;
@@ -79,8 +79,10 @@ export function cueLine(ref, c) {
 
 // The same sentence in its two halves, for rows that style them apart: the
 // If (pictures when it is the picked scope) and what to do.
-export function cueParts(ref, c) {
-  const art = scopeArt(ref, c);
+// icons: pictures only for heroes and hero groups ("[Wu] with [Zar]"),
+// as the cue table's If column does; maps and custom groups keep names.
+export function cueParts(ref, c, { icons = false, size } = {}) {
+  const art = icons ? scopeIcons(ref, c, size) : scopeArt(ref, c);
   const then = String(c.then_text).trim().replace(/[.\s]+$/, "");
   if (art && ifIsScope(ref, c)) return { ifp: art, then: `${then}.` };
   const ifText = String(c.if_text).trim();

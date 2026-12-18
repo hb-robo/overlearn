@@ -31,8 +31,8 @@ export const gamesTable = (rows, { feed = false } = {}) => html`<table class="ga
   <td class="map"><div class="banner">${g.mapImg}${mapBadge(g.format, g.stack?.n)}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
   <td class="heroes"><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${feed ? "" : html`<span class="goal-inline">${g.cues ? heroGoal(h) : ""}</span>`}</div>`)}</div></td>
   ${feed ? "" : html`<td class="result">${g.cues
-    ? html`<div class="result-in"><div class="hero-lines goals">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div><span class="vsep"></span>${cueLines(g.cues, g.lessons, g.tags)}</div>`
-    : html`<div class="pending">${g.reviewHref ? html`<a class="btn accent sm" href="${g.reviewHref}">Review</a>` : ""}${g.pending ? html`<span class="muted small">${g.pending}</span>` : ""}${g.tags}</div>`}</td>`}
+    ? html`<div class="result-in"><div class="hero-lines goals">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div><span class="vsep"></span>${cueLines(g.cues, g.lessons, g.tags, g.heroes.length)}</div>`
+    : html`<div class="pending">${g.tags}${g.reviewHref ? (g.pending ? html`<a class="btn quiet sm" href="${g.reviewHref}">Optional review</a>` : html`<a class="btn accent sm" href="${g.reviewHref}">Review</a>`) : ""}</div>`}</td>`}
 </tr>`)}</tbody></table>`;
 
 // Goal counts get their own column on desktop, one line per hero lined up
@@ -43,7 +43,7 @@ const heroGoal = (h) => (h.goal ? goalCount(h.goal) : h.counts ? html`<span clas
 // that came up (its grade icon, the If muted, what to do bright), worst
 // first, then the lessons it saved. Cues that didn't come up are left out.
 const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic" };
-export function cueLines(cues, lessons = null, tags = []) {
+export function cueLines(cues, lessons = null, tags = [], rows = 1) {
   const order = Object.keys(GRADE_LABEL);
   const came = cues.filter((c) => GRADE_LABEL[c.grade]).sort((a, b) => order.indexOf(a.grade) - order.indexOf(b.grade));
   const saved = lessons && [
@@ -51,7 +51,18 @@ export function cueLines(cues, lessons = null, tags = []) {
     lessons.sharpened && `${lessons.sharpened} rewritten`,
     lessons.goals && `+${lessons.goals} goal${lessons.goals > 1 ? "s" : ""}`,
   ].filter(Boolean);
-  return html`<div class="cue-lines">${came.map((c) => html`<div class="cq"><span class="cg-${c.grade}" title="${GRADE_LABEL[c.grade]}">${raw(GRADE_ICONS[c.grade])}</span><span class="cq-t"><span class="cq-if">${c.ifp},</span> <span class="cq-then">${c.then}</span></span></div>`)}${!came.length ? html`<div class="cq faint small">No cues came up</div>` : ""}${saved?.length ? html`<div class="cq"><span class="lesson-note">${saved.join(" · ")}</span></div>` : ""}${tags}</div>`;
+  const lines = [
+    ...came.map((c) => html`<div class="cq"><span class="cg-${c.grade}" title="${GRADE_LABEL[c.grade]}">${raw(GRADE_ICONS[c.grade])}</span><span class="cq-t"><span class="cq-if">${c.ifp}</span> <span class="cq-then">${c.then}</span></span></div>`),
+    ...(!came.length ? [html`<div class="cq faint small">No cues came up</div>`] : []),
+    ...(saved?.length ? [html`<div class="cq"><span class="lesson-note">${saved.join(" · ")}</span></div>`] : []),
+  ];
+  // The row is as tall as its heroes, so that sets how many lines show;
+  // the rest open in place under a "+N" toggle.
+  const cap = Math.max(3, rows + 2);
+  const over = lines.length > cap;
+  const shown = over ? lines.slice(0, cap - 1) : lines;
+  const rest = over ? lines.slice(cap - 1) : [];
+  return html`<div class="cue-lines">${shown}${rest.length ? html`<details class="more"><summary><span class="mo-c">+${rest.length} more</span><span class="mo-o">Show less</span></summary>${rest}</details>` : ""}${tags}</div>`;
 }
 
 // st: the game's replay state (src/data/patches.js); its tag shows only
@@ -120,7 +131,7 @@ export function gameRows(ctx, ref, patches, rows) {
     reviewHref: m.reviewed_at || gone(m) ? null : `/games/${m.id}/review`,
     pending: m.reviewed_at || reviewExpected(m) || gone(m) ? null : "optional",
     tags: statusTags(m, replayState(ctx.game, patches, m), tz, { strip: true }),
-    cues: m.reviewed_at ? m.grades.map((g) => ({ grade: g.grade, ...cueParts(ref, g) })) : null,
+    cues: m.reviewed_at ? m.grades.map((g) => ({ grade: g.grade, ...cueParts(ref, g, { icons: true, size: "xs" }) })) : null,
     lessons: m.reviewed_at ? { added: m.lesson_counts.new, sharpened: m.lesson_counts.sharpen, goals: m.lesson_counts.goal } : null,
   }));
 }
