@@ -4,7 +4,7 @@ import { fmtDateTime, fmtPlayed } from "../lib/time.js";
 import { deleteMatch, FILTERS, getMatch, listMatches, reviewExpected } from "../data/matches.js";
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replaySince, replayState } from "../data/patches.js";
 import { replayTag, replayWarn, wipeNotice } from "./patches.js";
-import { cueLine, cueSentence } from "./cue-bits.js";
+import { cueLine, cueParts, cueSentence } from "./cue-bits.js";
 import { heroFace, mapBadge, mapImage, meter, modeIcon, page, partTags, portrait, statusTag } from "./layout.js";
 import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
@@ -24,36 +24,50 @@ const FILTER_LABELS = { all: "All", to_review: "Needs review", optional: "Option
 const QKEY = { Competitive: "comp", "Quick Play": "qp", Stadium: "stadium" };
 const QSHORT = { Competitive: "Comp", "Quick Play": "QP", Stadium: "Stadium" };
 export const gamesTable = (rows, { feed = false } = {}) => html`<table class="games${feed ? " feed" : ""}">
-<thead><tr><th>Played</th>${feed ? html`<th>Player</th>` : ""}<th>Map</th><th>Heroes</th>${feed ? "" : html`<th class="goals">Goal counts</th><th>Status</th>`}</tr></thead>
-<tbody>${rows.map((g) => html`<tr${g.href ? raw(' class="rowlink"') : ""}>
+<thead><tr><th>Played</th>${feed ? html`<th>Player</th>` : ""}<th>Map</th><th>Heroes</th>${feed ? "" : html`<th class="result"></th>`}</tr></thead>
+<tbody>${rows.map((g) => html`<tr class="${g.href ? "rowlink" : ""}${g.heroes.length === 1 ? " one" : ""}">
   <td class="when${g.queue ? ` q-${QKEY[g.queue]}` : ""}">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span>${g.queue ? html`<em class="qn">${QSHORT[g.queue]}</em>` : ""}</td>
   ${feed ? html`<td class="player">${g.player}</td>` : ""}
   <td class="map"><div class="banner">${g.mapImg}${mapBadge(g.format, g.stack?.n)}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
-  <td class="heroes"><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${feed ? "" : html`<span class="goal-inline">${heroGoal(h)}</span>`}</div>`)}</div></td>
-  ${feed ? "" : html`<td class="goals"><div class="hero-lines">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div></td>
-  <td><div class="tag-stack">${g.tags}${g.cues ? cueStrip(g.cues, g.lessons) : ""}</div></td>`}
+  <td class="heroes"><div class="hero-lines">${g.heroes.map((h, i) => html`<div>${h.face}${h.parts}${feed ? "" : html`<span class="goal-inline">${g.cues ? heroGoal(h) : i === 0 ? reviewBtn(g) : ""}</span>`}</div>`)}</div></td>
+  ${feed ? "" : html`<td class="result${!g.cues && !g.tags.length ? " solo" : ""}">${g.cues
+    ? html`<div class="result-in"><div class="hero-lines goals">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div><span class="vsep"></span>${cueLines(g.cues, g.lessons, g.tags, g.heroes.length)}</div>`
+    : html`<div class="pending"><span class="rv-desk">${reviewBtn(g)}</span>${g.tags}</div>`}</td>`}
 </tr>`)}</tbody></table>`;
+
+// Where a reviewed game shows its goal counts, an unreviewed one offers the
+// review instead: right of the heroes on desktop, on the first hero's line
+// on phones.
+const reviewBtn = (g) => (g.reviewHref ? (g.pending ? html`<a class="btn quiet sm" href="${g.reviewHref}">Optional review</a>` : html`<a class="btn accent sm" href="${g.reviewHref}">Review</a>`) : "");
 
 // Goal counts get their own column on desktop, one line per hero lined up
 // with the Heroes column; phones hide it and show the count inline instead.
 const heroGoal = (h) => (h.goal ? goalCount(h.goal) : h.counts ? html`<span class="num muted small">${h.counts}</span>` : "");
 
-// What the review found, in place of a "reviewed" tag: the review's grade
-// icon for each cue that came up, sorted and colored Missed..Automatic
-// (cues that didn't come up are left out), then the lessons it saved.
+// What the review found, in place of a "reviewed" tag: one line per cue
+// that came up (its grade icon, the If muted, what to do bright), worst
+// first, then the lessons it saved. Cues that didn't come up are left out.
 const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic" };
-export function cueStrip(cues, lessons = null) {
+export function cueLines(cues, lessons = null, tags = [], rows = 1) {
   const order = Object.keys(GRADE_LABEL);
   const came = cues.filter((c) => GRADE_LABEL[c.grade]).sort((a, b) => order.indexOf(a.grade) - order.indexOf(b.grade));
-  const label = came.length ? came.map((c) => `${GRADE_LABEL[c.grade]}: ${c.text}`).join("\n") : "No cues came up";
   const saved = lessons && [
     lessons.added && `+${lessons.added} cue${lessons.added > 1 ? "s" : ""}`,
     lessons.sharpened && `${lessons.sharpened} rewritten`,
     lessons.goals && `+${lessons.goals} goal${lessons.goals > 1 ? "s" : ""}`,
   ].filter(Boolean);
-  return html`<div class="outcome"><div class="cstrip" role="img" aria-label="${label}" title="${label}">${came.length
-    ? came.map((c) => html`<span class="cg-${c.grade}">${raw(GRADE_ICONS[c.grade])}</span>`)
-    : html`<span class="faint small">no cues</span>`}</div>${saved?.length ? html`<span class="lesson-note">${saved.join(" · ")}</span>` : ""}</div>`;
+  const lines = [
+    ...came.map((c) => html`<div class="cq"><span class="cg-${c.grade}" title="${GRADE_LABEL[c.grade]}">${raw(GRADE_ICONS[c.grade])}</span><span class="cq-t"><span class="cq-if">${c.ifp}</span> <span class="cq-then">${c.then}</span></span></div>`),
+    ...(!came.length ? [html`<div class="cq faint small">No cues came up</div>`] : []),
+    ...(saved?.length ? [html`<div class="cq"><span class="lesson-note">${saved.join(" · ")}</span></div>`] : []),
+  ];
+  // The row is as tall as its heroes, so that sets how many lines show;
+  // the rest open in place under a "+N" toggle.
+  const cap = Math.max(3, rows + 1);
+  const over = lines.length > cap;
+  const shown = over ? lines.slice(0, cap - 1) : lines;
+  const rest = over ? lines.slice(cap - 1) : [];
+  return html`<div class="cue-lines">${shown}${rest.length ? html`<details class="more"><summary><span class="mo-c">+${rest.length} more</span><span class="mo-o">Show less</span></summary>${rest}</details>` : ""}${tags}</div>`;
 }
 
 // st: the game's replay state (src/data/patches.js); its tag shows only
@@ -67,13 +81,13 @@ function statusTags(m, st = null, tz = "UTC", { strip = false } = {}) {
   if (!reviewExpected(m)) {
     return [
       m.source === "owdb" && statusTag("imported", "", "imported", { short: "imported" }),
-      m.reviewed_at ? !strip && statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : st?.state !== "wiped" && statusTag("to_review", "", "review optional", { short: "optional", title: "Quick Play: reviewing is optional" }),
+      m.reviewed_at ? !strip && statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : !strip && st?.state !== "wiped" && statusTag("to_review", "", "review optional", { short: "optional", title: "Quick Play: reviewing is optional" }),
     ].filter(Boolean);
   }
   const open = !m.reviewed_at || m.open_gaps > 0;
   return [
     m.source === "owdb" && statusTag("imported", "", "imported", { short: "imported" }),
-    m.reviewed_at && !(m.open_gaps > 0) ? !strip && statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : statusTag("to_review", "accent", "to review", { short: "review" }),
+    m.reviewed_at && !(m.open_gaps > 0) ? !strip && statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : !strip && statusTag("to_review", "accent", "to review", { short: "review" }),
     m.open_gaps > 0 && statusTag("owes", "bad", `owes ${m.open_gaps} grade${m.open_gaps > 1 ? "s" : ""}`, { short: `owes ${m.open_gaps}` }),
     open && replayTag(st, tz),
   ].filter(Boolean);
@@ -108,6 +122,7 @@ export const queueMeta = (ref, m) => {
 // The rows of a games table, from listMatches rows.
 export function gameRows(ctx, ref, patches, rows) {
   const tz = ctx.user.tz;
+  const gone = (m) => !reviewExpected(m) && replayState(ctx.game, patches, m)?.state === "wiped";
   return rows.map((m) => ({
     href: `/games/${m.id}`,
     played: fmtPlayed(m.played_at, tz),
@@ -117,8 +132,12 @@ export function gameRows(ctx, ref, patches, rows) {
     modeIcon: modeIcon(ref, m.mode_id),
     ...queueCell(ref, m),
     heroes: m.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts), goal: h.total ? { correct: h.correct, total: h.total, target: h.target_pct } : null, counts: h.total != null ? `${h.correct}/${h.total}` : null })),
+    // A Quick Play game whose replay is gone has nothing left to review.
+    // Other players' pages (signedIn is false there) never offer a review.
+    reviewHref: !ctx.signedIn || m.reviewed_at || gone(m) ? null : `/games/${m.id}/review`,
+    pending: !ctx.signedIn || m.reviewed_at || reviewExpected(m) || gone(m) ? null : "optional",
     tags: statusTags(m, replayState(ctx.game, patches, m), tz, { strip: true }),
-    cues: m.reviewed_at ? m.grades.map((g) => ({ grade: g.grade, text: cueSentence(g) })) : null,
+    cues: m.reviewed_at ? m.grades.map((g) => ({ grade: g.grade, ...cueParts(ref, g, { icons: true, size: "xs" }) })) : null,
     lessons: m.reviewed_at ? { added: m.lesson_counts.new, sharpened: m.lesson_counts.sharpen, goals: m.lesson_counts.goal } : null,
   }));
 }

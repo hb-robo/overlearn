@@ -61,7 +61,7 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
     // cues that came up, and how many lessons of each kind it saved.
     const ids = rows.map((r) => r.id);
     const [{ results: grades }, { results: lessons }] = await Promise.all([
-      db.prepare(`SELECT cg.match_id, cg.grade, c.if_text, c.then_text FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
+      db.prepare(`SELECT cg.match_id, cg.grade, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
            WHERE cg.match_id IN (${marks}) AND cg.grade <> 'not_seen' ORDER BY cg.graded_at`).bind(...ids).all(),
       db.prepare(`SELECT match_id, kind, COUNT(*) AS n FROM lessons WHERE match_id IN (${marks}) GROUP BY match_id, kind`).bind(...ids).all(),
     ]);

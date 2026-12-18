@@ -75,7 +75,7 @@ export function client() {
   // or when text is being selected. Ctrl/Cmd/middle click opens a tab.
   document.addEventListener("click", (e) => {
     const row = e.target.closest("tr.rowlink");
-    if (!row || e.target.closest("a, button, input, select, textarea, label")) return;
+    if (!row || e.target.closest("a, button, input, select, textarea, label, summary, details")) return;
     if (String(window.getSelection && window.getSelection()).length) return;
     const link = row.querySelector("a.stretch");
     if (!link) return;

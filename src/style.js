@@ -121,6 +121,7 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .btn.sm { height: 36px; padding: 0 12px; font-size: 13px; }
 .btn.accent { border-color: var(--accent); color: var(--text); font-weight: 600; }
 .btn.dashed { border-style: dashed; }
+.btn.quiet { border-color: var(--line-2); }
 .btn.solid { border: 0; background: var(--accent); color: var(--bg); font-weight: 600; }
 .btn.big { justify-content: center; height: 44px; padding: 0 20px; border: 0; background: var(--accent); color: var(--bg); font: 600 15px var(--sans); }
 .btn.big:hover, .btn.solid:hover, button.primary:hover, .btn.primary:hover { color: var(--bg); filter: brightness(1.08); }
@@ -835,6 +836,7 @@ td.when a, td.when > :first-child { font: 500 14px var(--mono); }
 td.when span { display: block; font: 12px var(--mono); color: var(--faint); margin-top: 2px; }
 /* Map banner: the map's art behind its name, like the in-game match
    history. The dark scrim on the left is for legibility, not decoration. */
+table.games:not(.feed) td.heroes { width: 1%; white-space: nowrap; padding-right: 32px; }
 table.games td.map { white-space: nowrap; width: 1%; padding-top: 8px; padding-bottom: 8px; }
 .banner { position: relative; width: 208px; height: 60px; border-radius: 4px; overflow: hidden; background: var(--raise); display: flex; align-items: center; }
 .banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -924,38 +926,35 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.groups th[scope=row], table.groups td { display: block; width: auto; border: 0; padding: 0 0 6px; }
 }
 /* Phones: rows of information. The banner keeps its desktop width with
-   the status icons beside it; date, queue and heroes each get a row. */
+   the Played cell (tinted by queue) sits left of the map banner, then
+   heroes and the review result each get a full-width row. */
 @media (max-width: 600px) {
   table.games thead { display: none; }
-  table.games tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
+  table.games tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
   table.games tr:last-child { border-bottom: 0; }
   table.games td { border: 0; padding: 0; }
-  table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
-  table.games td.when[class] { background: none !important; }
+  table.games td.map { grid-column: 2; grid-row: 1; width: auto; padding: 0; }
   table.games .banner { width: 100%; height: 52px; }
-  table.games td.goals { display: none; }
-  table.games .goal-inline { display: contents; }
-  table.games td:nth-child(5) { grid-column: 2; grid-row: 1; align-self: start; }
+  table.games tr td.result { grid-column: 1 / -1; grid-row: 5; }
+  table.games td.result .hero-lines.goals, table.games td.result .vsep { display: none; }
+  table.games .hero-lines > div { flex-wrap: nowrap; }
+  table.games .goal-inline { display: block; margin-left: auto; }
+  table.games .rv-desk { display: none; }
+  table.games td.result.solo { display: none; }
+  table.games .pending { min-height: 0; }
   table.games.feed td.player { grid-column: 1 / -1; grid-row: 1; width: auto; }
-  table.games.feed td.map { grid-row: 2; grid-column: 1 / -1; }
-  table.games.feed td.when { grid-row: 3; }
-  table.games.feed td.heroes { grid-row: 4; }
-  table.games .outcome { height: 52px; justify-content: center; align-items: flex-end; }
-  table.games .cstrip { max-width: 112px; flex-wrap: nowrap; justify-content: flex-end; }
-  table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
-  table.games .tag-stack { gap: 6px; flex-wrap: nowrap; }
-  table.games .tag.st { height: 52px; min-width: 52px; padding: 0 6px; flex-direction: column; justify-content: center; gap: 3px; border-radius: 4px; line-height: 1.1; }
-  table.games .tag.st .gi { width: 20px; height: 20px; }
-  table.games .tag.st .st-s { font-size: 11px; }
-  table.games .tag.st .st-s { display: inline; }
-  table.games .tag.st .st-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  table.games td.when { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 8px; align-items: baseline; }
-  table.games td.when span { margin-top: 0; }
+  table.games.feed td.map { grid-row: 2; grid-column: 2; }
+  table.games.feed td.when { grid-row: 2; }
+  table.games.feed td.heroes { grid-row: 3; }
+  table.games td.when { grid-column: 1; grid-row: 1; width: auto; height: 52px; padding: 0 10px; border-radius: 6px; display: flex; flex-direction: column; justify-content: center; line-height: 1.15; }
+  table.games td.when a, table.games td.when > :first-child { font-size: 13px; }
+  table.games td.when span, table.games td.when .qn { font-size: 11px; margin-top: 1px; }
+  table.games:not(.feed) td.heroes { width: auto; padding-right: 0; }
   table.games td.heroes { grid-column: 1 / -1; grid-row: 4; }
 }
 /* The home page's step 2 example: the Games table's Played, Map and Heroes columns only. */
 .hd-card table.games { width: 100%; }
-.hd-card table.games th.goals, .hd-card table.games td.goals, .hd-card table.games th:last-child, .hd-card table.games td:last-child { display: none; }
+.hd-card table.games th.result, .hd-card table.games td.result { display: none; }
 .hd-card table.games thead { display: none; }
 .hd-card table.games td { padding: 0; border: 0; }
 .hd.hd-card { padding: 0; overflow: hidden; }
@@ -968,12 +967,36 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
 .hero-lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .hero-lines .hero-face { margin-right: 2px; }
 .hero-lines .num { margin-left: 2px; }
-.tag-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .goal-inline { display: none; }
-table.games td.goals, table.games th.goals { white-space: nowrap; width: 1%; }
+/* Games table, right of the heroes: goal counts lined up with the hero
+   lines, a divider, then one line per cue the review graded. */
+table.games td.result { width: auto; vertical-align: middle; padding-right: 16px; }
+.result-in { display: flex; align-items: flex-start; gap: 28px; }
+.result-in .vsep { align-self: stretch; width: 1px; background: var(--line); }
+.cue-lines { display: flex; flex-direction: column; justify-content: center; align-self: center; gap: 6px; font-size: 13px; min-width: 0; padding: 6px 0; }
+table.games td.result, .result-in { min-width: 0; }
+.cue-lines .cq { display: flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0; }
+.cue-lines .cq .gi { width: 14px; height: 14px; flex: none; }
+.cue-lines .cq-t { overflow: hidden; text-overflow: ellipsis; max-width: 460px; min-width: 0; flex: 0 1 auto; }
+.cue-lines:has(details[open]) .cq-t { white-space: normal; max-width: none; overflow: visible; }
+.cue-lines .cq-if { color: var(--muted); }
+.cue-lines .tag { align-self: flex-start; }
+.cue-lines .if-icons { display: inline-flex; vertical-align: middle; }
+.cue-lines .more { display: contents; }
+.cue-lines .more summary { cursor: pointer; color: var(--accent-2); list-style: none; order: 99; width: fit-content; }
+.cue-lines .more summary::-webkit-details-marker { display: none; }
+.cue-lines .more:not([open]) .mo-o, .cue-lines .more[open] .mo-c { display: none; }
+.cue-lines .more[open] { display: contents; }
+.cue-lines .more[open] summary { order: 99; }
+.pending { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-height: 40px; }
+.pending .rv-desk { order: 2; }
+.hero-lines.goals > div { justify-content: flex-end; }
+/* One hero: the heroes and the review result centre against the banner. */
+table.games tr.one td.heroes { vertical-align: middle; }
+table.games tr.one .result-in { align-items: center; }
 table.games .hero-lines > div { min-height: 32px; }
-table.games td.goals .gcount { margin-left: 0; }
-.gcount { display: inline-flex; flex-direction: column; gap: 3px; margin-left: 4px; font-size: 13px; color: var(--muted); }
+table.games .hero-lines.goals .gcount { margin-left: 0; }
+.gcount { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-left: 4px; font-size: 13px; color: var(--muted); }
 .gcount .num { display: inline-flex; align-items: center; gap: 3px; }
 .gcount.hit { color: var(--good); }
 .gcount .gi { width: 12px; height: 12px; }
@@ -981,11 +1004,7 @@ table.games td.goals .gcount { margin-left: 0; }
 .gmeter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--muted); border-radius: 2px; }
 .gcount.hit .gmeter i { background: var(--good); }
 .gmeter b { position: absolute; top: -2px; width: 1px; height: 7px; background: var(--text); }
-.cstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 120px; padding-top: 2px; }
-.cstrip > span { display: block; line-height: 0; }
-.cstrip .gi { width: 14px; height: 14px; }
 .cg-missed { color: var(--bad); } .cg-late { color: var(--late); } .cg-applied { color: var(--muted); } .cg-automatic { color: var(--good); }
-.outcome { display: flex; flex-direction: column; gap: 6px; }
 .lesson-note { font-size: 12px; color: var(--accent-2); white-space: nowrap; }
 /* Cues table and grade bars: Missed, Late, Applied, Automatic. */
 table.cues td.then { color: var(--muted); }
