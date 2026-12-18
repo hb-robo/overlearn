@@ -988,6 +988,9 @@ table.games td.result, .result-in { min-width: 0; }
 .pending { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-height: 40px; }
 .pending .rv-desk { order: 2; }
 .hero-lines.goals > div { justify-content: flex-end; }
+/* One hero: the heroes and the review result centre against the banner. */
+table.games tr.one td.heroes { vertical-align: middle; }
+table.games tr.one .result-in { align-items: center; }
 table.games .hero-lines > div { min-height: 32px; }
 table.games .hero-lines.goals .gcount { margin-left: 0; }
 .gcount { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-left: 4px; font-size: 13px; color: var(--muted); }

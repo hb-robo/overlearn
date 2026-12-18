@@ -25,7 +25,7 @@ const QKEY = { Competitive: "comp", "Quick Play": "qp", Stadium: "stadium" };
 const QSHORT = { Competitive: "Comp", "Quick Play": "QP", Stadium: "Stadium" };
 export const gamesTable = (rows, { feed = false } = {}) => html`<table class="games${feed ? " feed" : ""}">
 <thead><tr><th>Played</th>${feed ? html`<th>Player</th>` : ""}<th>Map</th><th>Heroes</th>${feed ? "" : html`<th class="result"></th>`}</tr></thead>
-<tbody>${rows.map((g) => html`<tr${g.href ? raw(' class="rowlink"') : ""}>
+<tbody>${rows.map((g) => html`<tr class="${g.href ? "rowlink" : ""}${g.heroes.length === 1 ? " one" : ""}">
   <td class="when${g.queue ? ` q-${QKEY[g.queue]}` : ""}">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span>${g.queue ? html`<em class="qn">${QSHORT[g.queue]}</em>` : ""}</td>
   ${feed ? html`<td class="player">${g.player}</td>` : ""}
   <td class="map"><div class="banner">${g.mapImg}${mapBadge(g.format, g.stack?.n)}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
