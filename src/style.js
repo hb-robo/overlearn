@@ -14,14 +14,14 @@ export const CSS = `
 :root {
   --bg: #12161C; --panel: #1A2029; --raise: #232B36; --hover: #2E3847; --mid: #1F2732;
   --line: #252E3A; --line-2: #334052; --text: #E8E6E1; --muted: #9AA3AF; --faint: #6B7685; --off: #4A5361;
-  --accent: #F2A541; --accent-soft: rgba(242,165,65,.12); --accent-2: #7FB8E6; --accent-2-soft: rgba(127,184,230,.12); --accent-2-line: #3E5A75; --good: #7CC4A0; --bad: #E58A7B; --late: #C9A58A; --err: #F08A7A; --tank: #7FA7D9;
+  --accent: #F2A541; --accent-soft: rgba(242,165,65,.12); --accent-2: #7FB8E6; --accent-2-soft: rgba(127,184,230,.12); --accent-2-line: #3E5A75; --good: #7CC4A0; --bad: #E59A7E; --late: #C9A58A; --err: #F08A7A; --tank: #7FA7D9;
   --sans: "Barlow", system-ui, sans-serif;
   --cond: "Barlow Semi Condensed", "Barlow", sans-serif;
   --display: "IBM Plex Sans", "Barlow", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; }
-html { background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
+html { background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); }
 body { margin: 0; }
 a { color: var(--accent); } a:hover { color: var(--text); }
 input, select, button, textarea { font: inherit; color: inherit; }
@@ -33,7 +33,7 @@ button:focus-visible, .seg label:has(input:focus-visible), .chipsel label:has(in
 /* shell */
 .wrap { max-width: 1160px; margin: 0 auto; padding: 20px 16px 72px; display: flex; flex-direction: column; gap: 24px; }
 .topbar { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.brand { display: inline-flex; align-items: center; gap: 9px; font: 600 15px var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--text); text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: 9px; font: 600 18px var(--display); letter-spacing: .01em; text-transform: none; color: var(--text); text-decoration: none; }
 .brand .mark { width: 22px; height: 22px; flex: none; }
 .brand b { color: var(--accent); font-weight: 600; }
 .topnav { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; font: 500 14px var(--sans); }
@@ -159,7 +159,7 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .tag { display: inline-block; font: 600 12px/1.6 var(--sans); padding: 0 8px; border-radius: 3px; background: var(--raise); color: var(--muted); white-space: nowrap; }
 .tag.accent { color: var(--accent); background: var(--accent-soft); }
 .tag.good { color: var(--good); background: rgba(124,196,160,.12); }
-.tag.bad { color: var(--bad); background: rgba(229,138,123,.12); }
+.tag.bad { color: var(--bad); background: rgba(229,154,126,.12); }
 .tag.late { color: var(--late); background: rgba(201,165,138,.12); }
 .tag.info { color: var(--accent-2); background: var(--accent-2-soft); }
 .tag.origin { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
