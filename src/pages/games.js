@@ -58,7 +58,7 @@ export function cueLines(cues, lessons = null, tags = [], rows = 1) {
   ];
   // The row is as tall as its heroes, so that sets how many lines show;
   // the rest open in place under a "+N" toggle.
-  const cap = Math.max(3, rows + 2);
+  const cap = Math.max(3, rows + 1);
   const over = lines.length > cap;
   const shown = over ? lines.slice(0, cap - 1) : lines;
   const rest = over ? lines.slice(cap - 1) : [];
