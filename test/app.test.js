@@ -283,7 +283,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   r = await req("/games?f=reviewed");
   assert.match(r.text, /<th class="goals">Goal counts<\/th>/);
   assert.match(r.text, /<div class="cstrip" role="img" aria-label="Automatic: As Wuyang[^"]*"[^>]*><span class="cg-automatic"><svg class="gi"/);
-  assert.match(r.text, /<span class="lesson-note">\+1 cue · 1 sharpened<\/span>/);
+  assert.match(r.text, /<span class="lesson-note">\+1 cue · 1 rewritten<\/span>/);
   assert.match(r.text, /<td class="goals"><div class="hero-lines"><div><span class="gcount[^"]*" title="7 of \d+/);
   assert.doesNotMatch(r.text, /class="st-l">reviewed</);
 
@@ -356,7 +356,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   // Lessons sit in the cue list as new and sharpened cues. No separate
   // Lessons section.
   assert.match(r.text, /<li class="cl-row cl-new"><span class="cl-mark">.*?New<\/span>/);
-  assert.match(r.text, /Sharpened<\/span>|sharpened in review/);
+  assert.match(r.text, /Rewritten<\/span>|rewritten in review/);
   assert.doesNotMatch(r.text, /<h2>Lessons<\/h2>/);
   // With / Against are portraits only, named in a tooltip.
   assert.match(r.text, /<div class="facelist"><span class="face" title="[^"]+" role="img"/);

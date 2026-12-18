@@ -34,7 +34,7 @@ ${games.map((g) => {
     const hs = g.heroes.length ? g.heroes : [{}];
     const n = hs.length;
     const [qk, ql] = queueKey(ref, g);
-    const sharp = g.lessons.map((l) => html`<div class="pd">${mine ? html`<a href="/cues/${l.cue_id}">${cueLine(ref, l)}</a>` : cueLine(ref, l)}${l.kind === "sharpen" ? html` <span class="faint small">sharpened</span>` : ""}</div>`);
+    const sharp = g.lessons.map((l) => html`<div class="pd">${mine ? html`<a href="/cues/${l.cue_id}">${cueLine(ref, l)}</a>` : cueLine(ref, l)}${l.kind === "sharpen" ? html` <span class="faint small">rewritten</span>` : ""}</div>`);
     return html`<tbody>${hs.map((h, i) => html`<tr>
   ${i === 0 ? html`<td class="when${qk ? ` q-${qk}` : ""}" rowspan="${n}">${mine ? html`<a class="stretch" href="/games/${g.id}">${when.day}</a>` : when.day}<span>${when.time}</span>${ql ? html`<em class="qn">${ql}</em>` : ""}</td>
   <td class="map" rowspan="${n}"><div class="banner">${mapImage(ref, g.map_id)}${mapBadge(g.format_id ? ref.name(g.format_id) : null, g.stack_size)}<div><b>${ref.name(g.map_id)}</b><span>${modeIcon(ref, g.mode_id) ?? ""}${ref.name(g.mode_id)}</span></div></div></td>` : ""}

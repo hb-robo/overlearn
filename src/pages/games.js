@@ -48,7 +48,7 @@ export function cueStrip(cues, lessons = null) {
   const label = came.length ? came.map((c) => `${GRADE_LABEL[c.grade]}: ${c.text}`).join("\n") : "No cues came up";
   const saved = lessons && [
     lessons.added && `+${lessons.added} cue${lessons.added > 1 ? "s" : ""}`,
-    lessons.sharpened && `${lessons.sharpened} sharpened`,
+    lessons.sharpened && `${lessons.sharpened} rewritten`,
     lessons.goals && `+${lessons.goals} goal${lessons.goals > 1 ? "s" : ""}`,
   ].filter(Boolean);
   return html`<div class="outcome"><div class="cstrip" role="img" aria-label="${label}" title="${label}">${came.length
@@ -180,7 +180,7 @@ export function gameCueList(ref, m) {
     ...m.lessons.filter((l) => l.kind === "sharpen" && !gradedIds.has(l.cue_id)).map((l) => row("cl-new", html`${raw(SHARPEN_ICON)}Sharpened`, l, was(l))),
     ...graded.map((g) => {
       const l = sharpened.get(g.cue_id);
-      return row(`gr-${g.grade}`, html`${raw(GRADE_ICONS[g.grade])}${GRADE_LABEL[g.grade] ?? "Didn't come up"}`, g, l ? html`<span class="lesson-note">${raw(SHARPEN_ICON)} sharpened in review</span>${was(l)}` : "");
+      return row(`gr-${g.grade}`, html`${raw(GRADE_ICONS[g.grade])}${GRADE_LABEL[g.grade] ?? "Didn't come up"}`, g, l ? html`<span class="lesson-note">${raw(SHARPEN_ICON)} rewritten in review</span>${was(l)}` : "");
     }),
     ...m.gaps.filter((g) => !g.closed).map((g) => row("cl-owed", "owed", g)),
   ];
