@@ -59,6 +59,7 @@ const ROUTES = [
   ["POST", "/reference/patches", patches.save, "admin"],
   ["GET", `/reference/patches/${ID}/edit`, patches.list, "admin"],
   ["POST", `/reference/patches/${ID}/edit`, patches.save, "admin"],
+  ["POST", "/reference/patches/check", patches.check, "admin"],
   ["POST", `/reference/patches/${ID}/confirm`, patches.confirm, "admin"],
   ["POST", `/reference/patches/${ID}/delete`, patches.remove, "admin"],
   ["GET", "/reference/heroes/edit", refEdit.heroesShow, "admin"],

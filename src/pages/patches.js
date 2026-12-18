@@ -13,6 +13,7 @@ import { confirmPatch, deletePatch, getPatch, listPatches, nextWipe, savePatch }
 import { errorBox, page, statusTag, whenCell } from "./layout.js";
 import { refTabs } from "./reference.js";
 import { STATUS_ICONS } from "../icons.js";
+import { watchPatches } from "../data/patch-watch.js";
 
 const DAY = 86400000;
 // "Season 6" stays a name; "Hotfix" reads as "the hotfix".
@@ -94,6 +95,7 @@ export async function list(ctx, { errors = [], draft = null, status = 200 } = {}
 <p class="sub" style="margin:0">${policy === "patch_wipe"
     ? "Replay codes work until a patch wipes them, and a wipe also empties the in-game replay list. This list sets the review-by date on every game."
     : policy === "ttl_days" ? `Replays in ${ctx.game.name} last ${ctx.game.replay_ttl_days} days, whatever the patch.` : `${ctx.game.name} replays don't expire on a schedule this site tracks.`}</p>
+${checkedNotice(ctx.url.searchParams.get("checked"), owner)}
 ${next ? html`<div class="notice due" role="status">${wipeSentence(next, tz)}</div>` : ""}
 ${patches.length ? html`<section class="panel"><table class="patches">
 <thead><tr><th>Released</th><th>Patch</th><th>Replays</th><th>What the notes say</th>${owner ? html`<th></th>` : ""}</tr></thead>
@@ -105,7 +107,8 @@ ${patches.length ? html`<section class="panel"><table class="patches">
   ${owner ? html`<td class="r"><div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${p.confirmed ? "" : post(`/reference/patches/${p.id}/confirm`, "Confirm")}<a class="btn sm" href="/reference/patches/${p.id}/edit#patch-form">Edit</a></div></td>` : ""}
 </tr>`)}</tbody></table></section>` : html`<div class="empty">No patches recorded yet.</div>`}
 ${owner ? patchForm(ctx, draft ?? editing, errors) : ""}
-<p class="sub">Checked every 3 hours against ${html`<a href="https://overwatch.blizzard.com/en-us/news/patch-notes/" rel="noopener">Blizzard's patch notes</a>`}. A patch whose notes don't mention replays is recorded as a wipe and marked unconfirmed until checked.</p>`;
+<p class="sub">Checked every 3 hours against ${html`<a href="https://overwatch.blizzard.com/en-us/news/patch-notes/" rel="noopener">Blizzard's patch notes</a>`}. A patch whose notes don't mention replays is recorded as a wipe and marked unconfirmed until checked.</p>
+${owner ? html`<form method="post" action="/reference/patches/check" class="row"><button class="btn">Check patch notes now</button><span class="small faint">Runs the same check as the schedule, right away.</span></form>` : ""}`;
   return page(ctx, { title: "Patches · Reference", heading: "Patches", eyebrow: `${ctx.game.name} · reference`, body, status, share: { image: "reference", description: `${ctx.game.name} patches, and which ones wiped replay codes. Overlearn uses this list to show review deadlines.` } });
 }
 
@@ -138,6 +141,27 @@ export async function save(ctx) {
   if (errors.length) return list(ctx, { errors, draft: p, status: 400 });
   await savePatch(ctx.db, ctx.game.id, p, id);
   return redirect("/reference/patches");
+}
+
+// "seen.new.errors" from the redirect after a manual check.
+function checkedNotice(v, owner) {
+  const m = owner && /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(v ?? "");
+  if (!m) return "";
+  const [, seen, changed, errs] = m.map(Number);
+  const text = `Read ${seen} patch${seen === 1 ? "" : "es"} from the notes; ${changed ? `${changed} new or updated` : "nothing new"}.${errs ? ` ${errs} page${errs === 1 ? "" : "s"} couldn't be read, see the Worker logs.` : ""}`;
+  return html`<div class="notice ${errs ? "due" : "ok"}" role="status">${text}</div>`;
+}
+
+// Runs the cron watcher on demand (the same code, src/data/patch-watch.js).
+export async function check(ctx) {
+  let seen = 0, changed = 0, errs = 0;
+  try {
+    for (const r of await watchPatches(ctx.env)) { seen += r.seen; changed += r.changes.length; errs += r.errors.length; }
+  } catch (e) {
+    console.error("patch check failed", e);
+    errs = 1;
+  }
+  return redirect(`/reference/patches?checked=${Math.min(seen, 999)}.${Math.min(changed, 999)}.${Math.min(errs, 999)}`);
 }
 
 export async function confirm(ctx) {
