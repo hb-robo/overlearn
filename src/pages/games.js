@@ -106,7 +106,7 @@ export const queueMeta = (ref, m) => {
 };
 
 // The rows of a games table, from listMatches rows.
-function gameRows(ctx, ref, patches, rows) {
+export function gameRows(ctx, ref, patches, rows) {
   const tz = ctx.user.tz;
   return rows.map((m) => ({
     href: `/games/${m.id}`,
