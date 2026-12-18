@@ -35,13 +35,12 @@ export async function heroes(ctx) {
   const ref = await ctx.ref();
   const order = ctx.gameModule?.roles ?? [];
   const roles = ref.groups.filter((g) => g.kind === "role").sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
-  const alias = (slug) => ctx.gameModule?.aliases?.heroes?.[slug] ?? [];
-  const body = html`<div class="grid3">${roles.map((r) => {
+    const body = html`<div class="grid3">${roles.map((r) => {
     const list = ref.heroes.filter((h) => ref.roleOf.get(h.id) === r.name);
     const key = r.name.toLowerCase();
     return html`<section class="panel">
   <div class="panel-h"><h2 class="role ${key}">${raw(ROLE_ICONS[key] ?? "")}${r.name}</h2><span class="aside">${list.length}</span></div>
-  <table><tbody>${list.map((h) => html`<tr><td><span class="hero-face">${portrait(ref, h.id, "sm")}${h.name}</span></td><td class="r tiny mono muted">${alias(h.slug).join(", ")}</td></tr>`)}</tbody></table>
+  <table><tbody>${list.map((h) => html`<tr><td><span class="hero-face">${portrait(ref, h.id, "sm")}${h.name}</span></td><td class="r tiny mono muted">${ref.aliasList(h).join(", ")}</td></tr>`)}</tbody></table>
 </section>`;
   })}</div>
 <p class="sub">The right column is shorthand the quick log also accepts. Initials and loose spelling match too.</p>
@@ -71,13 +70,12 @@ function groupsPanel(ref, isAdmin, saved) {
 
 export async function maps(ctx) {
   const ref = await ctx.ref();
-  const alias = (slug) => ctx.gameModule?.aliases?.maps?.[slug] ?? [];
-  const modes = ref.modes.filter((m) => ref.maps.some((x) => x.mode_id === m.id));
+    const modes = ref.modes.filter((m) => ref.maps.some((x) => x.mode_id === m.id));
   const body = html`${modes.map((mode) => html`<section class="panel">
   <div class="panel-h"><h2>${mode.name}</h2><span class="aside">${ref.maps.filter((x) => x.mode_id === mode.id).length} maps</span></div>
   <table><thead><tr><th>Map</th><th>Parts</th><th class="r">Shorthand</th></tr></thead><tbody>${ref.maps
     .filter((x) => x.mode_id === mode.id)
-    .map((m) => html`<tr><td><span class="map-face"><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</span></td><td>${ref.partsFor(m.id, false).map((p) => html`<span class="ptag">${partTag(p.label)}</span> `)}</td><td class="r tiny mono muted">${alias(m.slug).join(", ")}</td></tr>`)}</tbody></table>
+    .map((m) => html`<tr><td><span class="map-face"><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</span></td><td>${ref.partsFor(m.id, false).map((p) => html`<span class="ptag">${partTag(p.label)}</span> `)}</td><td class="r tiny mono muted">${ref.aliasList(m).join(", ")}</td></tr>`)}</tbody></table>
 </section>`)}
 <p class="sub">Parts are the sides or sub-maps you can tag a hero with in the quick log and scope a cue to. Stadium games use rounds R1 to R7 on any map instead.</p>`;
   return shell(ctx, "Maps", body);

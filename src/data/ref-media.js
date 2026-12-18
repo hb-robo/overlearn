@@ -25,8 +25,7 @@ async function indexUrl(url, field, key, doFetch) {
 
 // A brand-new hero can have a page at the source before it is in the list
 // (the list is also edge-cached for a day), so fall back to the hero's own page.
-async function heroPortrait(media, slug, doFetch) {
-  const key = media.key(slug);
+async function heroPortrait(media, key, doFetch) {
   const fromList = await indexUrl(media.heroIndex, "portrait", key, doFetch);
   if (fromList) return fromList;
   const res = await doFetch(`${media.heroIndex}/${encodeURIComponent(key)}`, { cf: { cacheEverything: true, cacheTtl: 3600 }, signal: AbortSignal.timeout(8000) });
@@ -42,16 +41,17 @@ export const resetMediaCache = () => { for (const k of Object.keys(lists)) delet
 // maps.slug / the module's role name, lowercased).
 export async function refImage(env, mod, ref, kind, slug) {
   const media = mod?.media;
-  const known = kind === "roles" ? (mod?.roles ?? []).some((r) => r.toLowerCase() === slug)
-    : ({ heroes: ref.heroes, maps: ref.maps, modes: ref.modes }[kind] ?? []).some((r) => r.slug === slug);
+  const row = ({ heroes: ref.heroes, maps: ref.maps, modes: ref.modes }[kind] ?? []).find((r) => r.slug === slug);
+  const known = kind === "roles" ? (mod?.roles ?? []).some((r) => r.toLowerCase() === slug) : !!row;
+  const key = row?.art_key || slug; // art_key is set only where the source's key differs from our slug
   if (!media || !known) return null;
   const doFetch = env.FETCH ?? fetch;
   let src;
   try {
-    src = kind === "heroes" ? await heroPortrait(media, slug, doFetch)
+    src = kind === "heroes" ? await heroPortrait(media, key, doFetch)
       : kind === "roles" ? await indexUrl(media.roleIndex, "icon", slug, doFetch)
-      : kind === "modes" ? media.mode?.(slug)
-      : media.map(media.key(slug));
+      : kind === "modes" ? media.mode?.(key)
+      : media.map(key);
     if (!src) return null;
     const res = await doFetch(src, { cf: { cacheEverything: true, cacheTtl: 7 * 86400 }, signal: AbortSignal.timeout(8000) });
     const type = res.headers.get("content-type") ?? "";

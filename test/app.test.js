@@ -3308,11 +3308,17 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
   const f = form(r.text);
   const ana = hero("ana");
   const dmg = db.prepare("SELECT id FROM hero_groups WHERE kind = 'role' AND name = 'Damage'").get().id;
-  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`n_${ana.id}`]: "Ana B", [`r_${hero("sombra").id}`]: dmg, nn_0: "Test Hero" } });
+  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`n_${ana.id}`]: "Ana B", [`r_${hero("sombra").id}`]: dmg, [`a_${ana.id}`]: " Anaa, ANA-B ,anaa", [`k_${ana.id}`]: "ana-art", nn_0: "Test Hero" } });
   assert.equal(r.status, 303, r.text);
   assert.equal(hero("ana").name, "Ana B");
   assert.equal(hero("ana").id, ana.id, "id kept");
+  assert.equal(hero("dva").aliases, "dva", "seeded shorthand lives in the table");
+  assert.equal(hero("d-mon").art_key, "dmon");
   assert.ok(hero("test-hero"));
+  assert.equal(hero("ana").aliases, "anaa, ana-b");
+  assert.equal(hero("ana").art_key, "ana-art");
+  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`k_${ana.id}`]: "bad key!" } });
+  assert.equal(r.status, 400, "art key must be slug-shaped");
   assert.equal(db.prepare("SELECT COUNT(*) n FROM hero_group_members WHERE hero_id = ? AND group_id IN (SELECT id FROM hero_groups WHERE kind = 'role')").get(hero("sombra").id).n, 1);
   r = await req("/reference/heroes");
   assert.match(r.text, /Ana B/);

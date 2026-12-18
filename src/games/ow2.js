@@ -11,14 +11,14 @@ export default {
   // (src/data/accounts.js). Handles are BattleTags.
   profileSource: "overfast",
   // Map banners and hero portraits for the game log (src/data/ref-media.js).
-  // OverFast keys match our slugs except where listed in keyFix.
+  // OverFast keys match our slugs except where a row sets art_key (editable
+  // on the reference edit pages).
   media: {
     heroIndex: "https://overfast-api.tekrop.fr/heroes",
     roleIndex: "https://overfast-api.tekrop.fr/roles",
     map: (key) => `https://overfast-api.tekrop.fr/static/maps/${key}.jpg`,
     // Stadium has no icon there.
     mode: (key) => (key === "stadium" ? null : `https://overfast-api.tekrop.fr/static/gamemodes/${key}-icon.svg`),
-    key: (slug) => ({ "d-mon": "dmon" })[slug] ?? slug,
   },
   // Competitive ranks, lowest first; each has divisions 5 (low) to 1.
   // rank_snapshots stores the lowercase name and the division number.
@@ -157,25 +157,4 @@ export default {
     { name: "Main DPS", heroes: ["ashe", "cassidy", "widowmaker", "soldier-76", "sojourn", "bastion", "hanzo", "freja", "emre", "sierra"] },
     { name: "Flex DPS", heroes: ["tracer", "genji", "echo", "pharah", "mei", "reaper", "symmetra", "torbjorn", "junkrat", "venture", "vendetta", "anran", "shion"] },
   ],
-  // Shorthand the quick log accepts, by slug, on top of names, initials and
-  // loose spelling (src/lib/match.js). Display-only, so no seed needed.
-  aliases: {
-    heroes: {
-      dva: ["dva"], domina: ["dom"], doomfist: ["doom"], hazard: ["haz"], "junker-queen": ["jq", "queen"],
-      orisa: ["ori"], ramattra: ["ram"], reinhardt: ["rein"], roadhog: ["hog"], sigma: ["sig"],
-      winston: ["monkey", "winst"], "wrecking-ball": ["ball", "hammond", "hamster", "wb"], zarya: ["zar"],
-      bastion: ["bast"], cassidy: ["cass", "mccree", "cowboy"], doctrine: ["doc"], junkrat: ["junk", "rat"],
-      sojourn: ["soj", "sojo"], "soldier-76": ["soldier", "76", "s76"], symmetra: ["sym", "symm"], reaper: ["rp"], torbjorn: ["torb"],
-      vendetta: ["vend"], widowmaker: ["widow"], baptiste: ["bap"], brigitte: ["brig"],
-      "jetpack-cat": ["jpc", "cat"], kiriko: ["kiri"], mizuki: ["miz"], lifeweaver: ["lw", "weaver"], lucio: ["lu"],
-      wuyang: ["wu"], zenyatta: ["zen"],
-    },
-    maps: {
-      colosseo: ["colo"], esperanca: ["esp"], "new-queen-street": ["nqs"], runasapi: ["runa"], "blizzard-world": ["bw"],
-      eichenwalde: ["eich", "eichen"], hollywood: ["holly"], "kings-row": ["kr", "kings"], "circuit-royal": ["cr", "circuit"],
-      junkertown: ["jt"], "route-66": ["r66", "route"], "shambali-monastery": ["shambali"],
-      "watchpoint-gibraltar": ["gib", "wpg", "gibraltar"], "antarctic-peninsula": ["ap", "antarctic"],
-      "lijiang-tower": ["lij", "lijiang"], "new-junk-city": ["njc"], suravasa: ["sura"],
-    },
-  },
 };

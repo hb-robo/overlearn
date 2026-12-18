@@ -14,9 +14,9 @@ import { resolveName } from "../lib/match.js";
 export async function loadRef(db, gameId, mod = {}, userId = null) {
   const q = (sql) => db.prepare(sql).bind(gameId);
   const [heroes, maps, modes, formats, groups, members, parts] = await db.batch([
-    q("SELECT id, slug, name FROM heroes WHERE game_id = ? ORDER BY name"),
-    q("SELECT id, slug, name, mode_id FROM maps WHERE game_id = ? ORDER BY name"),
-    q("SELECT id, slug, name FROM game_modes WHERE game_id = ? ORDER BY name"),
+    q("SELECT id, slug, name, aliases, art_key FROM heroes WHERE game_id = ? ORDER BY name"),
+    q("SELECT id, slug, name, mode_id, aliases, art_key FROM maps WHERE game_id = ? ORDER BY name"),
+    q("SELECT id, slug, name, art_key FROM game_modes WHERE game_id = ? ORDER BY name"),
     q("SELECT id, slug, name FROM game_formats WHERE game_id = ? ORDER BY name"),
     q("SELECT id, kind, name, owner_id FROM hero_groups WHERE game_id = ? AND archived_at IS NULL ORDER BY kind, name"),
     q(`SELECT m.group_id, m.hero_id, m.valid_from, m.only_when FROM hero_group_members m
@@ -48,9 +48,10 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
   const roleGroups = new Map(ref.groups.filter((g) => g.kind === "role").map((g) => [g.id, g.name]));
   ref.roleOf = new Map();
   for (const m of ref.members) if (roleGroups.has(m.group_id)) ref.roleOf.set(m.hero_id, roleGroups.get(m.group_id));
-  const aliases = mod.aliases ?? {};
-  ref.heroEntries = ref.heroes.map((h) => ({ id: h.id, name: h.name, tag: ref.roleOf.get(h.id) ?? "", aliases: aliases.heroes?.[h.slug] ?? [] }));
-  ref.mapEntries = ref.maps.map((m) => ({ id: m.id, name: m.name, tag: ref.name(m.mode_id) ?? "", aliases: aliases.maps?.[m.slug] ?? [] }));
+  const aliasList = (r) => String(r.aliases ?? "").split(",").map((a) => a.trim().toLowerCase()).filter(Boolean);
+  ref.aliasList = aliasList;
+  ref.heroEntries = ref.heroes.map((h) => ({ id: h.id, name: h.name, tag: ref.roleOf.get(h.id) ?? "", aliases: aliasList(h) }));
+  ref.mapEntries = ref.maps.map((m) => ({ id: m.id, name: m.name, tag: ref.name(m.mode_id) ?? "", aliases: aliasList(m) }));
   // Parts a hero can be logged on for a map: Stadium rounds in Stadium,
   // the map's sides or sub-maps otherwise (mod.parts.rounds says which
   // part slugs are rounds).
