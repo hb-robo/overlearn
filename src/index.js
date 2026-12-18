@@ -28,6 +28,7 @@ import * as log from "./pages/log.js";
 import * as login from "./pages/login.js";
 import * as welcome from "./pages/welcome.js";
 import * as passwordLogin from "./pages/password-login.js";
+import * as linkLogin from "./pages/link-login.js";
 import * as start from "./pages/start.js";
 import * as about from "./pages/about.js";
 import * as reference from "./pages/reference.js";
@@ -100,6 +101,10 @@ const ROUTES = [
   ["GET", "/login/handle", passwordLogin.loginForm, "public"],
   ["POST", "/login/handle", passwordLogin.loginSubmit, "public"],
   ["POST", "/settings/password", settings.savePassword, "user"],
+  ["POST", "/settings/password/add", linkLogin.addPassword, "user"],
+  ["POST", "/settings/email", linkLogin.sendEmailCode, "user"],
+  ["GET", "/settings/email/code", linkLogin.codeForm, "user"],
+  ["POST", "/settings/email/code", linkLogin.codeSubmit, "user"],
   ["GET", "/welcome", welcome.form, "user"],
   ["POST", "/welcome", welcome.save, "user"],
   ["GET", "/start", start.form, "user"],
