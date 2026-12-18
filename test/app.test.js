@@ -3165,3 +3165,60 @@ test("the example player's avatar and namecard are served from fixed art only", 
   assert.ok(fetched.every((u) => u.startsWith("https://d15f34w2p8l1cc.cloudfront.net/overwatch/")), "only the two fixed art URLs");
   assert.equal((await req("/media/example/other")).status, 404);
 });
+
+test("changelog: admins write and publish; everyone reads the page and the Atom feed", async () => {
+  const { req, db, env, signIn } = await signedIn();
+  // A signed-out visitor on the same database.
+  const anon = { req: async (path, { method = "GET", form } = {}) => {
+    const headers = method === "POST" ? { origin: ORIGIN, "content-type": "application/x-www-form-urlencoded" } : {};
+    const res = await worker.fetch(new Request(ORIGIN + path, { method, headers, body: form ? new URLSearchParams(form) : undefined, redirect: "manual" }), env);
+    return { status: res.status, text: await res.text(), headers: res.headers };
+  } };
+  db.prepare("INSERT INTO users (id, email, display_name, username, setup_at) VALUES ('01JPLAYER00000000000000000', 'p@example.com', 'Pat', 'pat', '2026-01-01T00:00:00Z')").run();
+
+  let r = await req("/changelog");
+  assert.match(r.text, /Nothing here yet/);
+  r = await req("/admin/changelog", { method: "POST", form: { title: "", body: "x", action: "publish" } });
+  assert.equal(r.status, 400);
+
+  r = await req("/admin/changelog", { method: "POST", form: { title: "Draft <b>", body: "secret", action: "draft" } });
+  assert.equal(r.location, "/admin/changelog");
+  r = await req("/admin/changelog", { method: "POST", form: { title: "Changelog added", body: "Now live.\n\n- one <script>\n- two https://example.com/x.", action: "publish" } });
+  assert.equal(r.status, 303);
+  const rows = db.prepare("SELECT * FROM changelog_entries ORDER BY created_at, id").all();
+  assert.equal(rows.length, 2);
+  const live = rows.find((x) => x.title === "Changelog added");
+
+  // Anonymous readers see published notes only, safely escaped.
+  const pub = await anon.req("/changelog");
+  assert.equal(pub.status, 200);
+  assert.match(pub.text, /Changelog added/);
+  assert.doesNotMatch(pub.text, /secret|Draft/);
+  assert.match(pub.text, /<li>one &lt;script&gt;<\/li>/);
+  assert.match(pub.text, /<a href="https:\/\/example.com\/x" rel="noopener">https:\/\/example.com\/x<\/a>\./);
+  assert.match(pub.text, /rel="alternate" type="application\/atom\+xml"/);
+  assert.equal((await anon.req(`/changelog/${live.id}`)).status, 200);
+  const draft = rows.find((x) => x.title !== "Changelog added");
+  assert.equal((await anon.req(`/changelog/${draft.id}`)).status, 404, "drafts are not public");
+
+  const feed = await anon.req("/changelog/feed.xml");
+  assert.equal(feed.status, 200);
+  assert.match(feed.headers.get("content-type"), /application\/atom\+xml/);
+  assert.match(feed.text, /<feed xmlns="http:\/\/www.w3.org\/2005\/Atom">/);
+  assert.match(feed.text, /<title>Changelog added<\/title>/);
+  assert.doesNotMatch(feed.text, /secret/);
+  assert.match(feed.text, new RegExp(`<id>[^<]*/changelog/${live.id}</id>`));
+
+  // Unpublish, edit, delete.
+  r = await req(`/admin/changelog/${live.id}`, { method: "POST", form: { title: "Changelog added", body: "Edited", action: "draft" } });
+  assert.equal(r.status, 303);
+  assert.doesNotMatch((await anon.req("/changelog/feed.xml")).text, /<entry>/);
+  r = await req(`/admin/changelog/${live.id}/delete`, { method: "POST", form: {} });
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM changelog_entries").get().n, 1);
+
+  // Non-admins and signed-out visitors can't reach the editor.
+  assert.equal((await anon.req("/admin/changelog", { method: "POST", form: { title: "x", body: "y" } })).status, 401);
+  await signIn("01JPLAYER00000000000000000");
+  assert.equal((await req("/admin/changelog")).status, 404);
+  assert.equal((await req("/admin/changelog", { method: "POST", form: { title: "x", body: "y", action: "publish" } })).status, 404);
+});
