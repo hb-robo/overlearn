@@ -110,7 +110,7 @@ async function lists(ctx, sub, scope) {
   return {
     gt, ct, active, goalItems, goalRows: pageOf(goalItems, Number(q.get("gp")) || 1),
     nGoals: { current: goalsHere.filter((g) => g.status !== "done").length, done: goalsHere.filter((g) => g.status === "done").length, archived: arch.filter(fitsGoal).length },
-    nCues: { live: live.length, review: live.filter(flagged).length, archived: archCues.filter(mine).length },
+    nCues: { older: live.filter((c) => !!olderIf(ref, c)).length, live: live.length, review: live.filter(flagged).length, archived: archCues.filter(mine).length },
     cueRows: pageOf(cueRows, Number(q.get("cp")) || 1), cueTotal: pool.length,
   };
 }
@@ -190,6 +190,7 @@ ${suggestionsSection(ref, sugg, ctx.user.tz)}
       <div class="cf-foot"><button class="btn">Apply</button>${nFilt ? html`<a class="small" href="${to(ctx, sub, Object.fromEntries([...FILTERS.map((f) => [f.key, ""]), ["cp", ""]]))}">Clear filters</a>` : ""}<span class="small faint">${L.cueTotal === L.cueRows.total ? L.cueTotal : `${L.cueRows.total} of ${L.cueTotal}`} cue${L.cueRows.total === 1 ? "" : "s"}</span></div>
     </form>
   </div>
+  ${own && L.nCues.older && L.ct !== "review" ? html`<div class="notice" role="status">${L.nCues.older} cue${L.nCues.older === 1 ? " still has" : "s still have"} If text typed before the pickers. A situation belongs in the Then. <a href="${to(ctx, sub, { cues: "review", cp: "" })}">Move ${L.nCues.older === 1 ? "it" : "them"} over</a></div>` : ""}
   <p class="lead">${L.ct === "archived" ? "Cues you put away." : L.ct === "review" ? "These only name a hero, or have If text typed before the pickers. Open one to fix it." : "These come up in reviews now. Cues for any hero also show here."}</p>
   ${L.cueRows.rows.length ? cuesTable(L.cueRows.rows.map((c) => ({ ...c, if: ifParts(ref, c), href: own ? `/cues/${c.id}${L.ct === "review" && olderIf(ref, c) ? "/edit" : ""}` : undefined, needs_review: needsReview(c), older_if: !c.archived_at && !!olderIf(ref, c) }))) : html`<p class="faint">No ${L.ct === "live" ? "live " : ""}cues${nFilt ? " match these filters" : every ? "" : ` for ${scopeName}`}.</p>`}
   ${pager(ctx, sub, L.cueRows, "cp")}
