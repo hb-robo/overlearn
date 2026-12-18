@@ -832,6 +832,7 @@ td.when a, td.when > :first-child { font: 500 14px var(--mono); }
 td.when span { display: block; font: 12px var(--mono); color: var(--faint); margin-top: 2px; }
 /* Map banner: the map's art behind its name, like the in-game match
    history. The dark scrim on the left is for legibility, not decoration. */
+table.games:not(.feed) td.heroes { width: 1%; white-space: nowrap; padding-right: 32px; }
 table.games td.map { white-space: nowrap; width: 1%; padding-top: 8px; padding-bottom: 8px; }
 .banner { position: relative; width: 208px; height: 60px; border-radius: 4px; overflow: hidden; background: var(--raise); display: flex; align-items: center; }
 .banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -930,24 +931,15 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
   table.games td.when[class] { background: none !important; }
   table.games .banner { width: 100%; height: 52px; }
-  table.games td.result .hero-lines.goals { display: none; }
-  table.games tr td.result { white-space: normal; width: auto; }
-  table.games .pending-note { max-width: 76px; line-height: 1.25; }
+  table.games tr td.result { grid-column: 1 / -1; grid-row: 5; }
+  table.games td.result .hero-lines.goals, table.games td.result .vsep { display: none; }
+  table.games .cue-lines .cq { white-space: normal; align-items: flex-start; max-width: none; }
+  table.games .cue-lines .cq .gi { margin-top: 2px; }
   table.games .goal-inline { display: contents; }
-  table.games td.result { grid-column: 2; grid-row: 1; align-self: start; }
   table.games.feed td.player { grid-column: 1 / -1; grid-row: 1; width: auto; }
   table.games.feed td.map { grid-row: 2; grid-column: 1 / -1; }
   table.games.feed td.when { grid-row: 3; }
   table.games.feed td.heroes { grid-row: 4; }
-  table.games .outcome { height: 52px; justify-content: center; align-items: flex-end; }
-  table.games .cstrip { max-width: 112px; flex-wrap: nowrap; justify-content: flex-end; }
-  table.games .tag-stack { flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
-  table.games .tag-stack { gap: 6px; flex-wrap: nowrap; }
-  table.games .tag.st { height: 52px; min-width: 52px; padding: 0 6px; flex-direction: column; justify-content: center; gap: 3px; border-radius: 4px; line-height: 1.1; }
-  table.games .tag.st .gi { width: 20px; height: 20px; }
-  table.games .tag.st .st-s { font-size: 11px; }
-  table.games .tag.st .st-s { display: inline; }
-  table.games .tag.st .st-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   table.games td.when { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 8px; align-items: baseline; }
   table.games td.when span { margin-top: 0; }
   table.games td.heroes { grid-column: 1 / -1; grid-row: 4; }
@@ -967,13 +959,19 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
 .hero-lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .hero-lines .hero-face { margin-right: 2px; }
 .hero-lines .num { margin-left: 2px; }
-.tag-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .goal-inline { display: none; }
-table.games td.result { white-space: nowrap; width: 1%; }
-.result-in { display: flex; align-items: flex-start; gap: 18px; }
-.result-in .tag-stack { padding-top: 6px; }
-.pending { display: flex; flex-direction: column; justify-content: center; align-items: flex-end; gap: 4px; min-height: 52px; }
-.pending-note { font-style: italic; text-align: right; }
+/* Games table, right of the heroes: goal counts lined up with the hero
+   lines, a divider, then one line per cue the review graded. */
+table.games td.result { width: auto; vertical-align: middle; }
+.result-in { display: flex; align-items: flex-start; gap: 28px; }
+.result-in .vsep { align-self: stretch; width: 1px; background: var(--line); }
+.cue-lines { display: flex; flex-direction: column; justify-content: center; align-self: center; gap: 6px; font-size: 13px; min-width: 0; padding: 6px 0; }
+.cue-lines .cq { display: flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0; }
+.cue-lines .cq .gi { width: 14px; height: 14px; flex: none; }
+.cue-lines .cq-t { overflow: hidden; text-overflow: ellipsis; max-width: 460px; }
+.cue-lines .cq-if { color: var(--muted); }
+.cue-lines .tag { align-self: flex-start; }
+.pending { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 table.games .hero-lines > div { min-height: 32px; }
 table.games .hero-lines.goals .gcount { margin-left: 0; }
 .gcount { display: inline-flex; flex-direction: column; gap: 3px; margin-left: 4px; font-size: 13px; color: var(--muted); }
@@ -984,11 +982,7 @@ table.games .hero-lines.goals .gcount { margin-left: 0; }
 .gmeter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--muted); border-radius: 2px; }
 .gcount.hit .gmeter i { background: var(--good); }
 .gmeter b { position: absolute; top: -2px; width: 1px; height: 7px; background: var(--text); }
-.cstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 120px; padding-top: 2px; }
-.cstrip > span { display: block; line-height: 0; }
-.cstrip .gi { width: 14px; height: 14px; }
 .cg-missed { color: var(--bad); } .cg-late { color: var(--late); } .cg-applied { color: var(--muted); } .cg-automatic { color: var(--good); }
-.outcome { display: flex; flex-direction: column; gap: 6px; }
 .lesson-note { font-size: 12px; color: var(--accent-2); white-space: nowrap; }
 /* Cues table and grade bars: Missed, Late, Applied, Automatic. */
 table.cues td.then { color: var(--muted); }

@@ -73,9 +73,19 @@ export function scopeIcons(ref, c) {
 // A cue as one sentence with pictures in its If, when the If is the picked
 // scope; hand-typed Ifs read as plain text.
 export function cueLine(ref, c) {
+  const { ifp, then } = cueParts(ref, c);
+  return html`${ifp}, ${then}`;
+}
+
+// The same sentence in its two halves, for rows that style them apart: the
+// If (pictures when it is the picked scope) and what to do.
+export function cueParts(ref, c) {
   const art = scopeArt(ref, c);
-  if (!art || !ifIsScope(ref, c)) return cueSentence(c);
-  return html`${art}, ${String(c.then_text).trim().replace(/[.\s]+$/, "")}.`;
+  const then = String(c.then_text).trim().replace(/[.\s]+$/, "");
+  if (art && ifIsScope(ref, c)) return { ifp: art, then: `${then}.` };
+  const ifText = String(c.if_text).trim();
+  if (/^(As|On|With|Vs\.?)\s/.test(ifText)) return { ifp: ifText, then: `${then}.` };
+  return { ifp: `If ${lead(ifText)}`, then: `then ${then}.` };
 }
 
 // Does the cue's typed If say nothing beyond its picked scope? True for

@@ -4,7 +4,7 @@ import { fmtDateTime, fmtPlayed } from "../lib/time.js";
 import { deleteMatch, FILTERS, getMatch, listMatches, reviewExpected } from "../data/matches.js";
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replaySince, replayState } from "../data/patches.js";
 import { replayTag, replayWarn, wipeNotice } from "./patches.js";
-import { cueLine, cueSentence } from "./cue-bits.js";
+import { cueLine, cueParts, cueSentence } from "./cue-bits.js";
 import { heroFace, mapBadge, mapImage, meter, modeIcon, page, partTags, portrait, statusTag } from "./layout.js";
 import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
@@ -31,30 +31,27 @@ export const gamesTable = (rows, { feed = false } = {}) => html`<table class="ga
   <td class="map"><div class="banner">${g.mapImg}${mapBadge(g.format, g.stack?.n)}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
   <td class="heroes"><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${feed ? "" : html`<span class="goal-inline">${g.cues ? heroGoal(h) : ""}</span>`}</div>`)}</div></td>
   ${feed ? "" : html`<td class="result">${g.cues
-    ? html`<div class="result-in"><div class="hero-lines goals">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div><div class="tag-stack">${cueStrip(g.cues, g.lessons)}${g.tags}</div></div>`
-    : html`<div class="pending">${g.pending ? html`<span class="muted small pending-note">${g.pending}</span>` : ""}${g.tags.length ? html`<div class="tag-stack">${g.tags}</div>` : ""}</div>`}</td>`}
+    ? html`<div class="result-in"><div class="hero-lines goals">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div><span class="vsep"></span>${cueLines(g.cues, g.lessons, g.tags)}</div>`
+    : html`<div class="pending">${g.reviewHref ? html`<a class="btn accent sm" href="${g.reviewHref}">Review</a>` : ""}${g.pending ? html`<span class="muted small">${g.pending}</span>` : ""}${g.tags}</div>`}</td>`}
 </tr>`)}</tbody></table>`;
 
 // Goal counts get their own column on desktop, one line per hero lined up
 // with the Heroes column; phones hide it and show the count inline instead.
 const heroGoal = (h) => (h.goal ? goalCount(h.goal) : h.counts ? html`<span class="num muted small">${h.counts}</span>` : "");
 
-// What the review found, in place of a "reviewed" tag: the review's grade
-// icon for each cue that came up, sorted and colored Missed..Automatic
-// (cues that didn't come up are left out), then the lessons it saved.
+// What the review found, in place of a "reviewed" tag: one line per cue
+// that came up (its grade icon, the If muted, what to do bright), worst
+// first, then the lessons it saved. Cues that didn't come up are left out.
 const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic" };
-export function cueStrip(cues, lessons = null) {
+export function cueLines(cues, lessons = null, tags = []) {
   const order = Object.keys(GRADE_LABEL);
   const came = cues.filter((c) => GRADE_LABEL[c.grade]).sort((a, b) => order.indexOf(a.grade) - order.indexOf(b.grade));
-  const label = came.length ? came.map((c) => `${GRADE_LABEL[c.grade]}: ${c.text}`).join("\n") : "No cues came up";
   const saved = lessons && [
     lessons.added && `+${lessons.added} cue${lessons.added > 1 ? "s" : ""}`,
     lessons.sharpened && `${lessons.sharpened} rewritten`,
     lessons.goals && `+${lessons.goals} goal${lessons.goals > 1 ? "s" : ""}`,
   ].filter(Boolean);
-  return html`<div class="outcome"><div class="cstrip" role="img" aria-label="${label}" title="${label}">${came.length
-    ? came.map((c) => html`<span class="cg-${c.grade}">${raw(GRADE_ICONS[c.grade])}</span>`)
-    : html`<span class="faint small">no cues</span>`}</div>${saved?.length ? html`<span class="lesson-note">${saved.join(" · ")}</span>` : ""}</div>`;
+  return html`<div class="cue-lines">${came.map((c) => html`<div class="cq"><span class="cg-${c.grade}" title="${GRADE_LABEL[c.grade]}">${raw(GRADE_ICONS[c.grade])}</span><span class="cq-t"><span class="cq-if">${c.ifp},</span> <span class="cq-then">${c.then}</span></span></div>`)}${!came.length ? html`<div class="cq faint small">No cues came up</div>` : ""}${saved?.length ? html`<div class="cq"><span class="lesson-note">${saved.join(" · ")}</span></div>` : ""}${tags}</div>`;
 }
 
 // st: the game's replay state (src/data/patches.js); its tag shows only
@@ -109,6 +106,7 @@ export const queueMeta = (ref, m) => {
 // The rows of a games table, from listMatches rows.
 export function gameRows(ctx, ref, patches, rows) {
   const tz = ctx.user.tz;
+  const gone = (m) => !reviewExpected(m) && replayState(ctx.game, patches, m)?.state === "wiped";
   return rows.map((m) => ({
     href: `/games/${m.id}`,
     played: fmtPlayed(m.played_at, tz),
@@ -118,9 +116,11 @@ export function gameRows(ctx, ref, patches, rows) {
     modeIcon: modeIcon(ref, m.mode_id),
     ...queueCell(ref, m),
     heroes: m.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts), goal: h.total ? { correct: h.correct, total: h.total, target: h.target_pct } : null, counts: h.total != null ? `${h.correct}/${h.total}` : null })),
-    pending: m.reviewed_at ? null : !reviewExpected(m) ? (replayState(ctx.game, patches, m)?.state === "wiped" ? null : "Review optional") : "Not reviewed yet",
+    // A Quick Play game whose replay is gone has nothing left to review.
+    reviewHref: m.reviewed_at || gone(m) ? null : `/games/${m.id}/review`,
+    pending: m.reviewed_at || reviewExpected(m) || gone(m) ? null : "optional",
     tags: statusTags(m, replayState(ctx.game, patches, m), tz, { strip: true }),
-    cues: m.reviewed_at ? m.grades.map((g) => ({ grade: g.grade, text: cueSentence(g) })) : null,
+    cues: m.reviewed_at ? m.grades.map((g) => ({ grade: g.grade, ...cueParts(ref, g) })) : null,
     lessons: m.reviewed_at ? { added: m.lesson_counts.new, sharpened: m.lesson_counts.sharpen, goals: m.lesson_counts.goal } : null,
   }));
 }
