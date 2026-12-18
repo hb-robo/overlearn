@@ -123,8 +123,8 @@ export async function section(ctx) {
   </form>
 </div>
 ${nOlder && ctx.signedIn && !review ? html`<div class="notice" role="status">${nOlder} cue${nOlder === 1 ? " still has" : "s still have"} If text typed before the pickers. A situation belongs in the Then. <a href="${href({ review: "1" })}">Move ${nOlder === 1 ? "it" : "them"} over</a></div>` : ""}
-<p class="sub">If-then checks that come up by hero, map and matchup.</p>
-${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: older(c) && review && ctx.signedIn ? `/cues/${c.id}/edit` : `/cues/${c.id}`, needs_review: needsReview(c), older_if: older(c) }))) : html`<div class="empty">${all.length ? "No cues match these filters." : "No cues here."}</div>`}`;
+<p class="sub">Small if-then reminders that come up by hero, map and matchup.</p>
+${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: older(c) && review && ctx.signedIn ? `/cues/${c.id}/edit` : `/cues/${c.id}`, needs_review: needsReview(c), older_if: older(c) }))) : html`<div class="empty">${all.length ? "No cues match these filters." : "No cues here yet. They come out of your reviews."}</div>`}`;
   return { body };
 }
 

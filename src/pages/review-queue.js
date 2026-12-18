@@ -32,7 +32,7 @@ export function reviewList(ref, queue, tz, { title = "To review" } = {}) {
     <span class="q-top"><span><b>${ref.name(it.m.map_id)}</b>${it.replay?.state === "wiped" ? html` ${replayTag(it.replay, tz)}` : ""}</span><span class="num faint tiny">${fmtDateTime(it.m.played_at, tz)}</span></span>
     <span class="q-sub"><span class="muted">${it.m.heroes.map((h, i) => `${i ? " → " : ""}${ref.name(h.hero_id)}`).join("")}${it.m.source === "owdb" ? " · imported" : ""}</span>${progress(it)}</span>
     <span class="q-go">Review →</span>
-  </a>`)}</div>` : html`<div class="empty">Nothing waiting. Log a game and it shows up here.</div>`}
+  </a>`)}</div>` : html`<div class="empty">Nothing waiting. Log a game and it will show up here, ready for when you want to review it.</div>`}
   ${queue.total > queue.items.length && html`<a class="small" href="/games?f=to_review">All ${queue.total} →</a>`}
 </section>`;
 }

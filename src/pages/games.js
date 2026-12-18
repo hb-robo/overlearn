@@ -128,7 +128,7 @@ export async function recent(ctx, n = 5) {
   const ref = await ctx.ref();
   const patches = await listPatches(ctx.db, ctx.game.id);
   const { rows } = await listMatches(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, filter: "all", liveSince: replaySince(ctx.game, patches) });
-  return rows.length ? gamesTable(gameRows(ctx, ref, patches, rows.slice(0, n))) : html`<div class="empty">No games yet.</div>`;
+  return rows.length ? gamesTable(gameRows(ctx, ref, patches, rows.slice(0, n))) : html`<div class="empty">No games yet. Log your first one and it starts here.</div>`;
 }
 
 // The Games list: /games for you, /u/<name>/games for others.

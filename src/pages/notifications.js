@@ -18,7 +18,7 @@ export async function list(ctx) {
         ? html`<span><b>@${n.username ?? fallbackUsername({ id: n.uid, display_name: n.display_name })}</b> suggested a ${n.goals_n ? "goal" : "cue"}.<span class="small muted"> It waits on your Practice plan until you accept or dismiss it.</span></span>`
         : html`<span><b>Coach @${n.username ?? fallbackUsername({ id: n.uid, display_name: n.display_name })}</b> assigned you ${assignedWhat(n)}.<span class="small muted"> It's already on your list, tagged "From coach".</span></span>`}
       <span class="small faint">${fmtDate(n.created_at, ctx.user.tz)}${unread.has(n.id) ? " · new" : ""}</span></a>`)}</div>`
-    : html`<p class="sub lg">Nothing yet. When a coach assigns you goals or cues, or a player suggests one, it shows up here and by email.</p>`;
+    : html`<p class="sub lg">Nothing yet. When a coach assigns you goals or cues, or a player suggests one, you'll see it here and get an email.</p>`;
   return page(ctx, { title: "Notifications", heading: "Notifications", eyebrow: "Account", body });
 }
 

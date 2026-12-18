@@ -24,7 +24,7 @@ function render(ctx, { v, errors = [], status = 200 }) {
   const body = html`<div class="signin">
   <div class="signin-text">
     <h1>${named ? "Welcome" : "Name yourself"}</h1>
-    <p class="sub lg">${named ? "Add your BattleTag if you want it on your profile. You can skip this and add it in Settings later." : "Your handle is how a coach finds you and what shows under your BattleTag on your profile. Everything else can wait for Settings."}</p>
+    <p class="sub lg">${named ? "Add your BattleTag if you'd like it on your profile. You can skip this for now and add it in Settings whenever you're ready." : "Pick a handle. It's how a coach finds you and what shows on your profile. Everything else can wait for Settings."}</p>
     <div class="signin-aside"><p>Your profile is private. Nobody sees your games, goals or check-ins unless they're your coach.</p></div>
   </div>
   <div class="signin-form panel box">${errorBox(errors)}

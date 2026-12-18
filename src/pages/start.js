@@ -30,7 +30,7 @@ const scopeLabel = (ref, id) => (id ? `On ${ref.name(id)}` : "Any hero");
 function render(ctx, { ref, v, errors = [], picked = null, status = 200 }) {
   const exs = examples(ctx, ref);
   const body = html`<div class="start">
-  <p class="sub lg" style="margin:0">A goal is something you do every game and can count in the replay. Start with one: more than one splits your attention and none of them sticks. Write your own, or start from an example.</p>
+  <p class="sub lg" style="margin:0">A goal is something you do every game and can count in the replay. Start with just one, since a single focus is what sticks. Write your own, or start from an example.</p>
   <div class="start-cols">
     <form class="panel box start-form" method="post" action="/start">
       ${errorBox(errors)}
@@ -121,7 +121,7 @@ export async function done(ctx) {
   if (!ctx.user.first_loop_at) await ctx.db.prepare("UPDATE users SET first_loop_at = ? WHERE id = ?").bind(nowIso(), ctx.user.id).run();
   const body = html`<div class="start-cols">
   <div class="loop">
-    <p class="sub lg" style="margin:0">From here every game is the same three steps. What changed:</p>
+    <p class="sub lg" style="margin:0">Nice work. From here every game follows the same three steps. Here's what you've set up:</p>
     <div class="loop-rows">
       ${goals.map((g) => html`<div class="loop-row"><span class="loop-k goal">Goal</span><span class="loop-v"><b>${g.title}</b><span class="small">${meter(g.correct ?? 0, g.total ?? 0, g.target_pct)}</span><span class="tiny faint">last 1 game · the average settles after about five</span></span></div>`)}
       ${cue && html`<div class="loop-row"><span class="loop-k cue">First cue</span><span class="loop-v"><b>${cueSentence(cue)}</b><span class="small muted">You won't see it before you queue. The next time a game you log matches it, the review asks how it went: Missed, Late, Applied or Automatic.</span></span></div>`}
