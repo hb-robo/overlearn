@@ -923,14 +923,14 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.groups th[scope=row], table.groups td { display: block; width: auto; border: 0; padding: 0 0 6px; }
 }
 /* Phones: rows of information. The banner keeps its desktop width with
-   the status icons beside it; date, queue and heroes each get a row. */
+   the Played cell (tinted by queue) sits left of the map banner, then
+   heroes and the review result each get a full-width row. */
 @media (max-width: 600px) {
   table.games thead { display: none; }
-  table.games tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
+  table.games tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
   table.games tr:last-child { border-bottom: 0; }
   table.games td { border: 0; padding: 0; }
-  table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
-  table.games td.when[class] { background: none !important; }
+  table.games td.map { grid-column: 2; grid-row: 1; width: auto; padding: 0; }
   table.games .banner { width: 100%; height: 52px; }
   table.games tr td.result { grid-column: 1 / -1; grid-row: 5; }
   table.games td.result .hero-lines.goals, table.games td.result .vsep { display: none; }
@@ -940,11 +940,10 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games .cue-lines .cq { white-space: normal; align-items: flex-start; max-width: none; }
   table.games .cue-lines .cq .gi { margin-top: 2px; }
   table.games.feed td.player { grid-column: 1 / -1; grid-row: 1; width: auto; }
-  table.games.feed td.map { grid-row: 2; grid-column: 1 / -1; }
-  table.games.feed td.when { grid-row: 3; }
-  table.games.feed td.heroes { grid-row: 4; }
-  table.games td.when { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 8px; align-items: baseline; }
-  table.games td.when span { margin-top: 0; }
+  table.games.feed td.map { grid-row: 2; grid-column: 2; }
+  table.games.feed td.when { grid-row: 2; }
+  table.games.feed td.heroes { grid-row: 3; }
+  table.games td.when { grid-column: 1; grid-row: 1; width: auto; padding: 8px 10px; border-radius: 6px; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
   table.games td.heroes { grid-column: 1 / -1; grid-row: 4; }
 }
 /* The home page's step 2 example: the Games table's Played, Map and Heroes columns only. */
