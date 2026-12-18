@@ -943,7 +943,10 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games.feed td.map { grid-row: 2; grid-column: 2; }
   table.games.feed td.when { grid-row: 2; }
   table.games.feed td.heroes { grid-row: 3; }
-  table.games td.when { grid-column: 1; grid-row: 1; width: auto; padding: 8px 10px; border-radius: 6px; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
+  table.games td.when { grid-column: 1; grid-row: 1; width: auto; height: 52px; padding: 0 10px; border-radius: 6px; display: flex; flex-direction: column; justify-content: center; line-height: 1.15; }
+  table.games td.when a, table.games td.when > :first-child { font-size: 13px; }
+  table.games td.when span, table.games td.when .qn { font-size: 11px; margin-top: 1px; }
+  table.games:not(.feed) td.heroes { width: auto; padding-right: 0; }
   table.games td.heroes { grid-column: 1 / -1; grid-row: 4; }
 }
 /* The home page's step 2 example: the Games table's Played, Map and Heroes columns only. */
