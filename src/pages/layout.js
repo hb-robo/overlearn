@@ -107,6 +107,7 @@ function headTags(ctx, title, share, status) {
   return html`<meta name="description" content="${description}">
 ${!index && html`<meta name="robots" content="noindex">
 `}<link rel="canonical" href="${origin}${ctx.url.pathname}">
+<link rel="alternate" type="application/atom+xml" title="Overlearn changelog" href="/changelog/feed.xml">
 <link rel="icon" href="${brandUrl("/favicon.ico")}" sizes="32x32">
 <link rel="icon" href="${brandUrl("/favicon.svg")}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="${brandUrl("/apple-touch-icon.png")}">
@@ -252,7 +253,7 @@ function accountNav(ctx, path) {
   const m = me(ctx);
   const mine = ctx.user?.username ? `/u/${ctx.user.username}` : "/profile";
   const onProfile = under(path.toLowerCase(), mine.toLowerCase());
-  const items = html`<a href="/notifications">Notifications</a><a href="/analysis">Analysis</a><a href="/players">Find a player</a><a href="/methods">Methods</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/users">Users</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
+  const items = html`<a href="/notifications">Notifications</a><a href="/analysis">Analysis</a><a href="/players">Find a player</a><a href="/methods">Methods</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/users">Users</a><a href="/admin/changelog">Changelog</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
   const unread = ctx.unread ?? 0;
   return html`<a class="notif-link${path === "/notifications" ? " on" : ""}" href="/notifications" aria-label="${unread > 0 ? `${unread} new notification${unread === 1 ? "" : "s"}` : "Notifications"}" title="Notifications">${raw(BELL)}${unread > 0 && html`<b>${unread}</b>`}</a><a class="btn solid qlog" href="/log">+ Quick log</a>
   <div class="me-chip${onProfile ? " on" : ""}${path === "/settings" ? " set" : ""}">

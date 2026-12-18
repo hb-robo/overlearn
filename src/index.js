@@ -28,6 +28,7 @@ import * as log from "./pages/log.js";
 import * as login from "./pages/login.js";
 import * as welcome from "./pages/welcome.js";
 import * as passwordLogin from "./pages/password-login.js";
+import * as linkLogin from "./pages/link-login.js";
 import * as start from "./pages/start.js";
 import * as about from "./pages/about.js";
 import * as reference from "./pages/reference.js";
@@ -40,6 +41,7 @@ import * as notifications from "./pages/notifications.js";
 import * as suggest from "./pages/suggest.js";
 import { unreadCount } from "./data/notifications.js";
 import * as patches from "./pages/patches.js";
+import * as changelog from "./pages/changelog.js";
 import { serveAsset } from "./assets.js";
 import { watchPatches } from "./data/patch-watch.js";
 
@@ -63,6 +65,14 @@ const ROUTES = [
   ["GET", `/reference/heroes/groups/${ID}/edit`, heroGroups.show, "admin"],
   ["POST", `/reference/heroes/groups/${ID}/edit`, heroGroups.save, "admin"],
   ["POST", `/reference/heroes/groups/${ID}/archive`, heroGroups.archive, "admin"],
+  ["GET", "/changelog", changelog.list, "public"],
+  ["GET", "/changelog/feed.xml", changelog.feed, "public"],
+  ["GET", `/changelog/${ID}`, changelog.show, "public"],
+  ["GET", "/admin/changelog", changelog.manage, "admin"],
+  ["POST", "/admin/changelog", changelog.save, "admin"],
+  ["GET", `/admin/changelog/${ID}/edit`, changelog.manage, "admin"],
+  ["POST", `/admin/changelog/${ID}`, changelog.save, "admin"],
+  ["POST", `/admin/changelog/${ID}/delete`, changelog.remove, "admin"],
   ["GET", "/admin/users", admin.users, "admin"],
   ["GET", "/admin/badges", admin.toUsers, "admin"],
   ["POST", "/admin/users/badge", admin.grant, "admin"],
@@ -91,6 +101,10 @@ const ROUTES = [
   ["GET", "/login/handle", passwordLogin.loginForm, "public"],
   ["POST", "/login/handle", passwordLogin.loginSubmit, "public"],
   ["POST", "/settings/password", settings.savePassword, "user"],
+  ["POST", "/settings/password/add", linkLogin.addPassword, "user"],
+  ["POST", "/settings/email", linkLogin.sendEmailCode, "user"],
+  ["GET", "/settings/email/code", linkLogin.codeForm, "user"],
+  ["POST", "/settings/email/code", linkLogin.codeSubmit, "user"],
   ["GET", "/welcome", welcome.form, "user"],
   ["POST", "/welcome", welcome.save, "user"],
   ["GET", "/start", start.form, "user"],

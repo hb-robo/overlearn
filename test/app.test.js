@@ -3165,3 +3165,111 @@ test("the example player's avatar and namecard are served from fixed art only", 
   assert.ok(fetched.every((u) => u.startsWith("https://d15f34w2p8l1cc.cloudfront.net/overwatch/")), "only the two fixed art URLs");
   assert.equal((await req("/media/example/other")).status, 404);
 });
+
+test("link sign-in methods: password onto an email account, email onto a password account", async () => {
+  const box = mailbox();
+  const { req, db, signIn } = setup({ ...box, APP_ORIGIN: ORIGIN, PILOT_SIGNUPS: "0" });
+  // The default test user signs in by email code and has a handle: can add a password.
+  db.prepare("UPDATE users SET username = 'zero' WHERE id = '01JZERO0000000000000000000'").run();
+  await signIn("01JZERO0000000000000000000");
+  const me = db.prepare("SELECT * FROM users WHERE username = 'zero'").get();
+  assert.ok(me && !me.password_hash);
+  const st = (await req("/settings")).text;
+  assert.match(st, /Add a password/);
+  assert.doesNotMatch(st, /Add an email/);
+  const pw = { password: "correct horse battery", password2: "correct horse battery" };
+  assert.match((await req("/settings/password/add", { method: "POST", form: { ...pw, password2: "other other other" } })).location, /pw_error/);
+  assert.match((await req("/settings/password/add", { method: "POST", form: { password: "short", password2: "short" } })).location, /pw_error/);
+  assert.equal(db.prepare("SELECT password_hash FROM users WHERE id = ?").get(me.id).password_hash, null);
+  assert.match((await req("/settings/password/add", { method: "POST", form: pw })).location, /saved=password_added/);
+  assert.match(db.prepare("SELECT password_hash FROM users WHERE id = ?").get(me.id).password_hash, /^pbkdf2\$/);
+  assert.equal((await req("/login/handle", { method: "POST", form: { username: "zero", password: "correct horse battery" } })).status, 303);
+  assert.match((await req("/settings")).text, /Change password/);
+
+  // A no-email account adds an email with a code.
+  await req("/signup", { method: "POST", form: { username: "quiet_three", ...pw } });
+  const q = db.prepare("SELECT * FROM users WHERE username = 'quiet_three'").get();
+  const quiet = await req("/login/handle", { method: "POST", form: { username: "quiet_three", password: pw.password } });
+  assert.equal(quiet.status, 303);
+  await req("/welcome", { method: "POST", form: { username: "quiet_three", tz: "UTC" } });
+  assert.match((await req("/settings")).text, /Add an email/);
+  assert.match((await req("/settings/email", { method: "POST", form: { email: "nope" } })).location, /email_error/);
+  const sent = box.sent.length;
+  const r = await req("/settings/email", { method: "POST", form: { email: "Quiet.Three@Example.com" } });
+  assert.match(r.location, /^\/settings\/email\/code\?c=/);
+  assert.equal(box.sent.length, sent + 1);
+  const id = r.location.split("c=")[1];
+  assert.equal((await req(`/settings/email/code?c=${id}`)).status, 200);
+  const wrong = codeIn(box.sent.at(-1)) === "000000" ? "111111" : "000000";
+  assert.equal((await req("/settings/email/code", { method: "POST", form: { c: id, code: wrong } })).status, 400);
+  assert.match(db.prepare("SELECT email FROM users WHERE id = ?").get(q.id).email, /@no-email\.invalid$/);
+  assert.match((await req("/settings/email/code", { method: "POST", form: { c: id, code: codeIn(box.sent.at(-1)) } })).location, /saved=email_added/);
+  const after = db.prepare("SELECT email, notify_email FROM users WHERE id = ?").get(q.id);
+  assert.equal(after.email, "quiet.three@example.com");
+  assert.equal(after.notify_email, 1);
+  assert.doesNotMatch((await req("/settings")).text, /Add an email/);
+  // An address that belongs to someone else is refused once the code proves it's theirs to type.
+  const taken = db.prepare("SELECT email FROM users WHERE username = 'zero'").get().email;
+  await req("/signup", { method: "POST", form: { username: "quiet_four", ...pw } });
+  await req("/welcome", { method: "POST", form: { username: "quiet_four", tz: "UTC" } });
+  const t = await req("/settings/email", { method: "POST", form: { email: taken } });
+  const done = await req("/settings/email/code", { method: "POST", form: { c: t.location.split("c=")[1], code: codeIn(box.sent.at(-1)) } });
+  assert.match(done.location, /email_error/);
+});
+
+test("changelog: admins write and publish; everyone reads the page and the Atom feed", async () => {
+  const { req, db, env, signIn } = await signedIn();
+  // A signed-out visitor on the same database.
+  const anon = { req: async (path, { method = "GET", form } = {}) => {
+    const headers = method === "POST" ? { origin: ORIGIN, "content-type": "application/x-www-form-urlencoded" } : {};
+    const res = await worker.fetch(new Request(ORIGIN + path, { method, headers, body: form ? new URLSearchParams(form) : undefined, redirect: "manual" }), env);
+    return { status: res.status, text: await res.text(), headers: res.headers };
+  } };
+  db.prepare("INSERT INTO users (id, email, display_name, username, setup_at) VALUES ('01JPLAYER00000000000000000', 'p@example.com', 'Pat', 'pat', '2026-01-01T00:00:00Z')").run();
+
+  let r = await req("/changelog");
+  assert.match(r.text, /Nothing here yet/);
+  r = await req("/admin/changelog", { method: "POST", form: { title: "", body: "x", action: "publish" } });
+  assert.equal(r.status, 400);
+
+  r = await req("/admin/changelog", { method: "POST", form: { title: "Draft <b>", body: "secret", action: "draft" } });
+  assert.equal(r.location, "/admin/changelog");
+  r = await req("/admin/changelog", { method: "POST", form: { title: "Changelog added", body: "Now live.\n\n- one <script>\n- two https://example.com/x.", action: "publish" } });
+  assert.equal(r.status, 303);
+  const rows = db.prepare("SELECT * FROM changelog_entries ORDER BY created_at, id").all();
+  assert.equal(rows.length, 2);
+  const live = rows.find((x) => x.title === "Changelog added");
+
+  // Anonymous readers see published notes only, safely escaped.
+  const pub = await anon.req("/changelog");
+  assert.equal(pub.status, 200);
+  assert.match(pub.text, /Changelog added/);
+  assert.doesNotMatch(pub.text, /secret|Draft/);
+  assert.match(pub.text, /<li>one &lt;script&gt;<\/li>/);
+  assert.match(pub.text, /<a href="https:\/\/example.com\/x" rel="noopener">https:\/\/example.com\/x<\/a>\./);
+  assert.match(pub.text, /rel="alternate" type="application\/atom\+xml"/);
+  assert.equal((await anon.req(`/changelog/${live.id}`)).status, 200);
+  const draft = rows.find((x) => x.title !== "Changelog added");
+  assert.equal((await anon.req(`/changelog/${draft.id}`)).status, 404, "drafts are not public");
+
+  const feed = await anon.req("/changelog/feed.xml");
+  assert.equal(feed.status, 200);
+  assert.match(feed.headers.get("content-type"), /application\/atom\+xml/);
+  assert.match(feed.text, /<feed xmlns="http:\/\/www.w3.org\/2005\/Atom">/);
+  assert.match(feed.text, /<title>Changelog added<\/title>/);
+  assert.doesNotMatch(feed.text, /secret/);
+  assert.match(feed.text, new RegExp(`<id>[^<]*/changelog/${live.id}</id>`));
+
+  // Unpublish, edit, delete.
+  r = await req(`/admin/changelog/${live.id}`, { method: "POST", form: { title: "Changelog added", body: "Edited", action: "draft" } });
+  assert.equal(r.status, 303);
+  assert.doesNotMatch((await anon.req("/changelog/feed.xml")).text, /<entry>/);
+  r = await req(`/admin/changelog/${live.id}/delete`, { method: "POST", form: {} });
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM changelog_entries").get().n, 1);
+
+  // Non-admins and signed-out visitors can't reach the editor.
+  assert.equal((await anon.req("/admin/changelog", { method: "POST", form: { title: "x", body: "y" } })).status, 401);
+  await signIn("01JPLAYER00000000000000000");
+  assert.equal((await req("/admin/changelog")).status, 404);
+  assert.equal((await req("/admin/changelog", { method: "POST", form: { title: "x", body: "y", action: "publish" } })).status, 404);
+});

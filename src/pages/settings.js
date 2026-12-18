@@ -20,6 +20,8 @@ import { checkPassword, hashPassword, hasEmail, MAX_LEN, MIN_LEN, verifyPassword
 const SAVED = {
   profile: "Profile saved.",
   password: "Password changed.",
+  password_added: "Password added. You can now sign in with your handle and password too.",
+  email_added: "Email added. You can now sign in with an emailed code too.",
   tracking: "Tracking saved.",
   "queue-break": "Queue break saved.",
   visibility: "Visibility saved.",
@@ -108,6 +110,8 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null } 
     ctx.ref(),
   ]);
   const saved = SAVED[ctx.url.searchParams.get("saved")];
+  const pwError = ctx.url.searchParams.get("pw_error")?.slice(0, 200);
+  const emailError = ctx.url.searchParams.get("email_error")?.slice(0, 200);
   const val = (k) => v[k] ?? u[k] ?? "";
   const formats = (ctx.gameModule?.formats ?? []).map((f) => f.name);
   const goalNow = v.bg_rank !== undefined ? null : parseBannerGoal(ref, formats, val("banner_goal"));
@@ -208,11 +212,23 @@ ${settingsSuggestions(u)}
 <section class="panel" id="account">
   <div class="panel-h"><h2>Account</h2><span class="aside">${hasEmail(u) ? html`Signed in as ${u.email}.` : html`Signed in as @${u.username}. No email on this account.`}</span></div>
   ${u.password_hash ? html`<form class="stack-lg" method="post" action="/settings/password">
-    <span><b>Password</b><br><span class="small muted">There is no email on this account, so a forgotten password can't be reset. Keep it somewhere safe.</span></span>
+    <span><b>Password</b><br><span class="small muted">${hasEmail(u) ? "Change the password you sign in with." : "There is no email on this account, so a forgotten password can't be reset. Keep it somewhere safe, or add an email below."}</span></span>
     <label class="fields">Current password<input class="inp" type="password" name="current" autocomplete="current-password" maxlength="${MAX_LEN}" required></label>
     <label class="fields">New password<input class="inp" type="password" name="password" autocomplete="new-password" minlength="${MIN_LEN}" maxlength="${MAX_LEN}" required></label>
     <div><button class="btn">Change password</button></div>
+  </form>` : u.username ? html`<form class="stack-lg" method="post" action="/settings/password/add">
+    <span><b>Add a password</b><br><span class="small muted">Lets you sign in with @${u.username} and a password as well as an emailed code.</span></span>
+    ${errorBox(pwError ? [pwError] : [])}
+    <label class="fields">Password<input class="inp" type="password" name="password" autocomplete="new-password" minlength="${MIN_LEN}" maxlength="${MAX_LEN}" required></label>
+    <label class="fields">Again<input class="inp" type="password" name="password2" autocomplete="new-password" minlength="${MIN_LEN}" maxlength="${MAX_LEN}" required></label>
+    <div><button class="btn">Add password</button></div>
   </form>` : ""}
+  ${hasEmail(u) ? "" : html`<form class="stack-lg" method="post" action="/settings/email">
+    <span><b>Add an email</b><br><span class="small muted">Lets you sign in with an emailed code if you forget your password, and sends notifications. We email a code to confirm it's yours.</span></span>
+    ${errorBox(emailError ? [emailError] : [])}
+    <label class="fields">Email<input class="inp" type="email" name="email" autocomplete="email" maxlength="200" required></label>
+    <div><button class="btn">Send code</button></div>
+  </form>`}
   <div class="opt"><span><b>Download your data</b><span class="small muted">Every game, goal, cue, grade, check-in and BattleTag on this account, as one JSON file.</span></span></div>
   <div><a class="btn" href="/settings/export" download>Download</a></div>
   <form class="stack-lg" method="post" action="/settings/delete" style="padding-top:12px;border-top:1px solid var(--line)">
