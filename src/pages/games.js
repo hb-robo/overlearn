@@ -133,8 +133,9 @@ export function gameRows(ctx, ref, patches, rows) {
     ...queueCell(ref, m),
     heroes: m.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts), goal: h.total ? { correct: h.correct, total: h.total, target: h.target_pct } : null, counts: h.total != null ? `${h.correct}/${h.total}` : null })),
     // A Quick Play game whose replay is gone has nothing left to review.
-    reviewHref: m.reviewed_at || gone(m) ? null : `/games/${m.id}/review`,
-    pending: m.reviewed_at || reviewExpected(m) || gone(m) ? null : "optional",
+    // Other players' pages (signedIn is false there) never offer a review.
+    reviewHref: !ctx.signedIn || m.reviewed_at || gone(m) ? null : `/games/${m.id}/review`,
+    pending: !ctx.signedIn || m.reviewed_at || reviewExpected(m) || gone(m) ? null : "optional",
     tags: statusTags(m, replayState(ctx.game, patches, m), tz, { strip: true }),
     cues: m.reviewed_at ? m.grades.map((g) => ({ grade: g.grade, ...cueParts(ref, g, { icons: true, size: "xs" }) })) : null,
     lessons: m.reviewed_at ? { added: m.lesson_counts.new, sharpened: m.lesson_counts.sharpen, goals: m.lesson_counts.goal } : null,
