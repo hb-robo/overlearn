@@ -168,7 +168,7 @@ async function firstRun(ctx) {
   return html`<section class="first-run">
   <div class="fr-main">
     <h1>Your first game</h1>
-    <p class="sub lg">Three steps to the first full loop. This list goes away after your first review; Home then shows the goal and what's waiting.</p>
+    <p class="sub lg">Three steps to the first full loop. This list goes away after your first review; Play then shows the goal and what's waiting.</p>
     <ol class="fr-steps">
       ${step(!!goal, !goal, "Pick one goal", goal ? `${goal.title} · ${goalKey(ref, goal).replace(/^Current goal /, "")}` : "Something you do every game and can count in the replay.", html`<a class="btn" href="/start">Pick a goal</a>`)}
       ${step(logged, !!goal && !logged, "Play a game, then quick log it", "Map, the heroes you played, and the replay code if you have it. In Overwatch the code is under Career Profile, History, Replays.", html`<a class="btn" href="/log">Log a game</a>`)}

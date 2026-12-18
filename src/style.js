@@ -732,6 +732,9 @@ table.games td.player { width: 1%; white-space: nowrap; }
 .who > span { display: flex; flex-direction: column; min-width: 0; }
 .who:hover b { color: var(--accent); }
 .next-up .gp-foot { justify-content: flex-start; }
+.sess-h { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.sess-h h2 { margin: 0; }
+.sess-h .btn { margin-left: auto; }
 .next-up .gp-goals .goal-item + .goal-item { border-top: 0; }
 .gp-who { display: flex; align-items: center; gap: 10px; margin: 0; }
 .gp-who .sp { min-width: 180px; }

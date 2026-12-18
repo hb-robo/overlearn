@@ -717,10 +717,10 @@ test("old profile tab URLs forward to the pages that replaced them, query kept",
   for (const [tab, to] of [["goals", "/plan"], ["cues", "/plan"], ["games", "/games"], ["progress", "/games"]]) assert.equal((await req(`/u/zero/${tab}`, { raw: true })).location, to);
 });
 
-test("header: Home, Games, Plan, Quick log and the account chip (Methods in its menu)", async () => {
+test("header: Play, Games, Plan, Quick log and the account chip (Methods in its menu)", async () => {
   const { req, db } = await signedIn();
   let r = await req("/games");
-  assert.match(r.text, /<a href="\/"[^>]*>Home<\/a><a href="\/games" class="on" aria-current="page">Games<\/a><a href="\/plan"[^>]*>Plan<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
+  assert.match(r.text, /<a href="\/"[^>]*>Play<\/a><a href="\/games" class="on" aria-current="page">Games<\/a><a href="\/plan"[^>]*>Plan<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
   assert.doesNotMatch(r.text, />Profile<\/a>\s*<a class="btn solid qlog"/, "no Profile tab when signed in");
   // No BattleTag yet: the chip falls back to the @handle and its initial.
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
@@ -978,7 +978,7 @@ test("BattleTag Blizzard can't find by number: pick the profile from the name se
 test("pre-queue panel on Next up: goals for the last heroes played, groups first; heroes without a goal are named", async () => {
   const { req, db } = await signedIn();
   let r = await req("/");
-  assert.match(r.text, /<h1[^>]*>Welcome back, [^<]+!<\/h1>/, "signed in after the first loop, home greets you");
+  assert.match(r.text, /<h1[^>]*>Play<\/h1>/, "signed in after the first loop, the Play page");
   assert.doesNotMatch(r.text, /class="home-hero"/, "not the pitch");
   assert.match(r.text, /Before you queue/);
   assert.match(r.text, /No active goal/);
