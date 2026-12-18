@@ -29,11 +29,16 @@ export const gamesTable = (rows, { feed = false } = {}) => html`<table class="ga
   <td class="when${g.queue ? ` q-${QKEY[g.queue]}` : ""}">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span>${g.queue ? html`<em class="qn">${QSHORT[g.queue]}</em>` : ""}</td>
   ${feed ? html`<td class="player">${g.player}</td>` : ""}
   <td class="map"><div class="banner">${g.mapImg}${mapBadge(g.format, g.stack?.n)}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
-  <td class="heroes"><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${feed ? "" : html`<span class="goal-inline">${g.cues ? heroGoal(h) : ""}</span>`}</div>`)}</div></td>
-  ${feed ? "" : html`<td class="result">${g.cues
+  <td class="heroes"><div class="hero-lines">${g.heroes.map((h, i) => html`<div>${h.face}${h.parts}${feed ? "" : html`<span class="goal-inline">${g.cues ? heroGoal(h) : i === 0 ? reviewBtn(g) : ""}</span>`}</div>`)}</div></td>
+  ${feed ? "" : html`<td class="result${!g.cues && !g.tags.length ? " solo" : ""}">${g.cues
     ? html`<div class="result-in"><div class="hero-lines goals">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div><span class="vsep"></span>${cueLines(g.cues, g.lessons, g.tags, g.heroes.length)}</div>`
-    : html`<div class="pending">${g.tags}${g.reviewHref ? (g.pending ? html`<a class="btn quiet sm" href="${g.reviewHref}">Optional review</a>` : html`<a class="btn accent sm" href="${g.reviewHref}">Review</a>`) : ""}</div>`}</td>`}
+    : html`<div class="pending"><span class="rv-desk">${reviewBtn(g)}</span>${g.tags}</div>`}</td>`}
 </tr>`)}</tbody></table>`;
+
+// Where a reviewed game shows its goal counts, an unreviewed one offers the
+// review instead: right of the heroes on desktop, on the first hero's line
+// on phones.
+const reviewBtn = (g) => (g.reviewHref ? (g.pending ? html`<a class="btn quiet sm" href="${g.reviewHref}">Optional review</a>` : html`<a class="btn accent sm" href="${g.reviewHref}">Review</a>`) : "");
 
 // Goal counts get their own column on desktop, one line per hero lined up
 // with the Heroes column; phones hide it and show the count inline instead.

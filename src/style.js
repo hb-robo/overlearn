@@ -936,9 +936,9 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games td.result .hero-lines.goals, table.games td.result .vsep { display: none; }
   table.games .hero-lines > div { flex-wrap: nowrap; }
   table.games .goal-inline { display: block; margin-left: auto; }
-  table.games .pending { justify-content: flex-end; }
-  table.games .cue-lines .cq { white-space: normal; align-items: flex-start; max-width: none; }
-  table.games .cue-lines .cq .gi { margin-top: 2px; }
+  table.games .rv-desk { display: none; }
+  table.games td.result.solo { display: none; }
+  table.games .pending { min-height: 0; }
   table.games.feed td.player { grid-column: 1 / -1; grid-row: 1; width: auto; }
   table.games.feed td.map { grid-row: 2; grid-column: 2; }
   table.games.feed td.when { grid-row: 2; }
@@ -971,9 +971,11 @@ table.games td.result { width: auto; vertical-align: middle; }
 .result-in { display: flex; align-items: flex-start; gap: 28px; }
 .result-in .vsep { align-self: stretch; width: 1px; background: var(--line); }
 .cue-lines { display: flex; flex-direction: column; justify-content: center; align-self: center; gap: 6px; font-size: 13px; min-width: 0; padding: 6px 0; }
+table.games td.result, .result-in { min-width: 0; }
 .cue-lines .cq { display: flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0; }
 .cue-lines .cq .gi { width: 14px; height: 14px; flex: none; }
-.cue-lines .cq-t { overflow: hidden; text-overflow: ellipsis; max-width: 460px; }
+.cue-lines .cq-t { overflow: hidden; text-overflow: ellipsis; max-width: 460px; min-width: 0; flex: 0 1 auto; }
+.cue-lines:has(details[open]) .cq-t { white-space: normal; max-width: none; overflow: visible; }
 .cue-lines .cq-if { color: var(--muted); }
 .cue-lines .tag { align-self: flex-start; }
 .cue-lines .if-icons { display: inline-flex; vertical-align: middle; }
@@ -983,11 +985,11 @@ table.games td.result { width: auto; vertical-align: middle; }
 .cue-lines .more:not([open]) .mo-o, .cue-lines .more[open] .mo-c { display: none; }
 .cue-lines .more[open] { display: contents; }
 .cue-lines .more[open] summary { order: 99; }
-.pending { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-height: 40px; }
-table.games td.result { padding-right: 16px; }
+.pending { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 40px; }
+.hero-lines.goals > div { justify-content: flex-end; }
 table.games .hero-lines > div { min-height: 32px; }
 table.games .hero-lines.goals .gcount { margin-left: 0; }
-.gcount { display: inline-flex; flex-direction: column; gap: 3px; margin-left: 4px; font-size: 13px; color: var(--muted); }
+.gcount { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-left: 4px; font-size: 13px; color: var(--muted); }
 .gcount .num { display: inline-flex; align-items: center; gap: 3px; }
 .gcount.hit { color: var(--good); }
 .gcount .gi { width: 12px; height: 12px; }
