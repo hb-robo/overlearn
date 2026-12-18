@@ -1,14 +1,15 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { activateGoal, moveGoal, pinGoal } from "../data/goals.js";
-import { removeCue, startCue } from "../data/cues.js";
-import { loadPlan } from "../data/plan.js";
+import { activateGoal, goalCounts, goalOverlaps, listGoals, moveGoal, pinGoal } from "../data/goals.js";
+import { listCues, removeCue, sortByProgress, startCue } from "../data/cues.js";
+import { loadPlan, PLAN_PAGE } from "../data/plan.js";
 import { goalTier } from "../data/matches.js";
-import { GOAL_DAYS, GOAL_WINDOW } from "../data/progress.js";
+import { GOAL_DAYS, GOAL_WINDOW, goalProgress, sortByProjection } from "../data/progress.js";
+import { refsOverlap } from "../data/ref.js";
 import { loadRef } from "../data/ref.js";
 import { cueLine, ifParts, olderIf, stateTag } from "./cue-bits.js";
-import { cuesTable, needsReview } from "./cues.js";
-import { goalFace, planActiveRow, planQueueRow } from "./goal-bits.js";
+import { cueFilterField, cuesTable, filterCues, FILTERS, needsReview, readCueFilters } from "./cues.js";
+import { goalFace, goalOverview, planActiveRow, planQueueRow } from "./goal-bits.js";
 import { page, slotFace } from "./layout.js";
 import { studentLink } from "./coach.js";
 import { pendingFor } from "../data/suggestions.js";
@@ -30,7 +31,8 @@ async function subject(ctx) {
   return { userId: link.student_id, coach: true, base: `/coach/plan/${link.id}`, ref, name: link.display_name || link.username, link };
 }
 
-const heroParam = (ref, v) => (v && ref.heroes.some((h) => h.id === v) ? v : "");
+const EVERYTHING = "*"; // ?h=* : every goal and cue, not one hero
+const heroParam = (ref, v) => (v === EVERYTHING ? v : v && ref.heroes.some((h) => h.id === v) ? v : "");
 
 async function plan(ctx, sub, scope) {
   const q = ctx.url.searchParams;
@@ -52,38 +54,83 @@ async function view(ctx, sub) {
 
 const q0 = (ctx) => ctx.url.searchParams;
 const hq = (scope) => (scope ? scope : "all");
+// This page's own URL with some query values changed ("" drops one).
+const to = (ctx, sub, changes) => {
+  const u = new URLSearchParams(ctx.url.searchParams);
+  for (const [k, v] of Object.entries(changes)) (v ? u.set(k, v) : u.delete(k));
+  return `${sub.base}${u.size ? `?${u}` : ""}`;
+};
 const post = (action, fields, label, cls = "linkish") =>
   html`<form method="post" action="${action}">${Object.entries(fields).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<button class="${cls}">${label}</button></form>`;
 const arrow = (sub, scope, id, dir, on) =>
   on ? html`<form method="post" action="${sub.base}/move"><input type="hidden" name="g" value="${id}"><input type="hidden" name="dir" value="${dir}"><input type="hidden" name="h" value="${hq(scope)}"><button class="mvb" aria-label="Move ${dir}">${dir === "up" ? "▲" : "▼"}</button></form>` : html`<button class="mvb" disabled aria-label="Move ${dir}">${dir === "up" ? "▲" : "▼"}</button>`;
 
-function pager(sub, scope, list, key, other) {
+function pager(ctx, sub, list, key) {
   if (list.pages <= 1) return "";
-  const href = (n) => {
-    const u = new URLSearchParams({ h: hq(scope) });
-    if (other.n > 1) u.set(other.key, String(other.n));
-    if (n > 1) u.set(key, String(n));
-    return `${sub.base}?${u}`;
-  };
+  const href = (n) => to(ctx, sub, { [key]: n > 1 ? String(n) : "" });
   return html`<nav class="pager" aria-label="Pages"><span class="small muted">Showing ${list.from}–${list.to} of ${list.total}</span><span class="pgr">
   ${list.at > 1 ? html`<a class="btn sm" href="${href(list.at - 1)}">‹ Previous</a>` : html`<span class="btn sm off" aria-disabled="true">‹ Previous</span>`}
   ${list.at < list.pages ? html`<a class="btn sm" href="${href(list.at + 1)}">Next ›</a>` : html`<span class="btn sm off" aria-disabled="true">Next ›</span>`}</span></nav>`;
 }
 
-function render(ctx, sub, { scope, p }, sugg = []) {
+const pageOf = (list, n) => {
+  const pages = Math.max(1, Math.ceil(list.length / PLAN_PAGE));
+  const at = Math.min(Math.max(1, n), pages);
+  return { rows: list.slice((at - 1) * PLAN_PAGE, at * PLAN_PAGE), at, pages, total: list.length, from: list.length ? (at - 1) * PLAN_PAGE + 1 : 0, to: Math.min(list.length, at * PLAN_PAGE) };
+};
+
+// What /goals and /cues used to list, now lenses on this page: goals as
+// Current / Done / Archived, cues as Live / Needs review / Archived with the
+// With / Against / Map / Wording / Owes filters. The hero tab (or Everything)
+// is the scope for both.
+async function lists(ctx, sub, scope) {
+  const q = ctx.url.searchParams;
+  const ref = sub.ref;
+  const every = scope === EVERYTHING;
+  const gt = ["done", "archived"].includes(q.get("goals")) ? q.get("goals") : "current";
+  const ct = ["review", "archived"].includes(q.get("cues")) ? q.get("cues") : "live";
+  const fitsGoal = (g) => every || (scope ? goalOverlaps(ref, g, scope) : g.scope_kind === "all");
+  const [cur, arch, curCounts, archCounts, cues, archCues] = await Promise.all([
+    listGoals(ctx.db, sub.userId, ctx.game.id, { archived: false }),
+    listGoals(ctx.db, sub.userId, ctx.game.id, { archived: true }),
+    gt === "archived" ? null : goalCounts(ctx.db, sub.userId, ctx.game.id, { archived: false }),
+    gt === "archived" ? goalCounts(ctx.db, sub.userId, ctx.game.id, { archived: true }) : null,
+    listCues(ctx.db, sub.userId, ctx.game.id, {}),
+    listCues(ctx.db, sub.userId, ctx.game.id, { archived: true }),
+  ]);
+  const mine = (c) => every || (scope ? !c.me_ref || refsOverlap(ref, scope, c.me_ref) : !c.me_ref);
+  const goalsHere = cur.filter(fitsGoal);
+  const shown = gt === "archived" ? arch.filter(fitsGoal) : goalsHere.filter((g) => (gt === "done" ? g.status === "done" : g.status !== "done"));
+  const goalItems = sortByProjection(goalProgress(shown, gt === "archived" ? archCounts : curCounts, ctx.user.tz));
+  const flagged = (c) => needsReview(c) || (!c.archived_at && !!olderIf(ref, c));
+  const live = cues.filter((c) => c.state !== "suggested" && mine(c));
+  const active = Object.fromEntries(Object.entries(readCueFilters(ref, q)).filter(([k]) => k !== "me"));
+  const pool = ct === "archived" ? archCues.filter(mine) : ct === "review" ? live.filter(flagged) : live;
+  const cueRows = sortByProgress(filterCues(ref, pool, active));
+  return {
+    gt, ct, active, goalItems,
+    nGoals: { current: goalsHere.filter((g) => g.status !== "done").length, done: goalsHere.filter((g) => g.status === "done").length, archived: arch.filter(fitsGoal).length },
+    nCues: { live: live.length, review: live.filter(flagged).length, archived: archCues.filter(mine).length },
+    cueRows: pageOf(cueRows, Number(q.get("cp")) || 1), cueTotal: pool.length,
+  };
+}
+
+function render(ctx, sub, { scope, p }, sugg = [], L) {
   const ref = sub.ref;
   const own = !sub.coach;
-  const scopeName = scope ? ref.name(scope) : "Any hero";
+  const every = scope === EVERYTHING;
+  const scopeName = every ? "everything" : scope ? ref.name(scope) : "Any hero";
   const tabFace = (id) => (id ? slotFace(ref, id, "sm") : goalFace(ref, { scope_kind: "all" }, "sm"));
+  const hero = scope && !every ? scope : "";
   // Quick tabs follow what you play; the selected hero is added if it isn't one.
-  const shown = [...p.tabs, ...(scope && !p.tabs.includes(scope) ? [scope] : [])];
-  const tabs = html`<nav class="pp-tabs" aria-label="Quick picks">${[...shown, ""].map((id) => html`<a href="${sub.base}?h=${hq(id)}"${id === scope ? raw(' class="on" aria-current="page"') : ""}>${tabFace(id)}${id ? ref.name(id) : "Any hero"}</a>`)}</nav>`;
+  const shown = [...p.tabs, ...(scope && !every && !p.tabs.includes(scope) ? [scope] : [])];
+  const tabs = html`<nav class="pp-tabs" aria-label="Quick picks">${[...shown, ""].map((id) => html`<a href="${sub.base}?h=${hq(id)}"${id === scope ? raw(' class="on" aria-current="page"') : ""}>${tabFace(id)}${id ? ref.name(id) : "Any hero"}</a>`)}<a href="${sub.base}?h=${EVERYTHING}" class="pp-all${every ? " on" : ""}"${every ? raw(' aria-current="page"') : ""}>Everything</a></nav>`;
   const sel = (id, label) => html`<option value="${id}"${id === (scope || "all") ? raw(" selected") : ""}>${label}</option>`;
   const inRecent = new Set(p.pick.recent.map((h) => h.id));
   const rest = ref.heroes.filter((h) => !inRecent.has(h.id) && !p.pick.planned.includes(h.id));
   const selector = html`<form method="get" action="${sub.base}" class="pp-pick"><label>Plan for
     <select class="field" name="h" data-autosubmit>
-      ${sel("all", "Any hero")}
+      ${sel("*", "Everything")}${sel("all", "Any hero")}
       ${p.pick.recent.length && html`<optgroup label="Played lately">${p.pick.recent.map((h) => sel(h.id, `${ref.name(h.id)} · ${Math.round(h.share * 100)}%`))}</optgroup>`}
       ${p.pick.planned.length && html`<optgroup label="Have a goal or cue">${p.pick.planned.map((id) => sel(id, ref.name(id)))}</optgroup>`}
       <optgroup label="All heroes">${rest.map((h) => sel(h.id, h.name))}</optgroup>
@@ -103,6 +150,7 @@ function render(ctx, sub, { scope, p }, sugg = []) {
     return html`${t === 2 && post(`${sub.base}/focus`, { g: g.id, h: hq(scope) }, "Make focus")}${t === 1 && post(`${sub.base}/focus`, { g: g.id, unpin: "1", h: hq(scope) }, "Unpin")}
       ${canMove(it) ? html`<span class="mv">${arrow(sub, scope, g.id, "up", up)}${arrow(sub, scope, g.id, "down", down)}</span>` : html`<span class="tiny faint">from your coach</span>`}`;
   };
+  const nFilt = Object.keys(L.active).length;
   const focus = list[0] ?? null;
   const later = list.slice(1).map((it, k) => ({ it, i: k + 1 }));
   const upNext = showAll ? later : later.slice(0, UP_NEXT);
@@ -112,44 +160,58 @@ ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their 
 <div class="pp-top">${selector}${tabs}</div>
 <div class="pp">
 ${suggestionsSection(ref, sugg, ctx.user.tz)}
-<section class="pp-sec">
-  <h2>Goals</h2>
+<section class="pp-sec" id="goals">
+  <div class="pp-head"><h2>Goals${every ? "" : html` <span class="count">${L.nGoals.current}</span>`}</h2><span class="pp-acts">${own && html`<a class="btn sm" href="/goals/library">Starter goals</a><a class="btn solid sm" href="/goals/new${hero ? `?scope=${hero}` : ""}">+ New goal</a>`}</span></div>
+  <div class="tabs fit pp-lens" role="tablist">${[["current", "Current", L.nGoals.current], ["done", "Done", L.nGoals.done], ["archived", "Archived", L.nGoals.archived]].map(([k, label, n]) => html`<a href="${to(ctx, sub, { goals: k === "current" ? "" : k })}"${L.gt === k ? raw(' class="on"') : ""}>${label}${k !== "current" && n ? html` <span class="faint">${n}</span>` : ""}</a>`)}</div>
+  ${L.gt === "current" && !every ? html`
   <p class="lead">One goal is the focus for a game: the first one below. Your coach's goals come first, then goals you pin with "Make focus", then the rest, widest scope first until you rearrange them. Only the focus counts in reviews.</p>
   <div class="pp-sub">Focus</div>
   <div class="pa-list">${focus ? planActiveRow(ref, focus, { tz: ctx.user.tz, rule: RULE, focus: true, controls: ctl(focus, 0) }) : html`<p class="faint">No goal${scope ? ` for ${scopeName}` : ""}. <a href="/goals/new${scope ? `?scope=${scope}` : ""}">Add one</a>.</p>`}</div>
   ${upNext.length ? html`<div class="pp-sub">Up next <span>${upTotal > upNext.length ? `${upNext.length} of ${upTotal}` : "in order"}</span></div>
   <div>${upNext.map(({ it, i }) => planQueueRow(ref, it.goal, { item: it, tz: ctx.user.tz, rule: RULE, why: goalTier(it.goal) === 1 ? "Pinned" : "", controls: ctl(it, i) }))}</div>
-  ${upTotal > upNext.length && html`<p class="small muted">${upTotal - upNext.length} more in line. <a href="${sub.base}?h=${hq(scope)}&all=1">Show all in order</a> · <a href="/goals">All goals</a></p>`}
+  ${upTotal > upNext.length && html`<p class="small muted">${upTotal - upNext.length} more in line. <a href="${sub.base}?h=${hq(scope)}&all=1">Show all in order</a></p>`}
   ${showAll && upTotal > UP_NEXT && html`<p class="small muted"><a href="${sub.base}?h=${hq(scope)}">Show the next ${UP_NEXT}</a></p>`}` : ""}
-  <p class="small muted">Done goals leave this list and come back as spot checks in reviews. A spot check below target puts the goal back at the front of its line.</p>
+  <p class="small muted">Done goals leave this list and come back as spot checks in reviews. A spot check below target puts the goal back at the front of its line.</p>`
+  : html`<p class="lead">${L.gt === "done" ? "Goals you finished. They come back as spot checks in reviews." : L.gt === "archived" ? "Goals you put away." : "Every current goal, closest to done first. Pick a hero above to set the order for that hero."}</p>
+  ${L.goalItems.length ? goalOverview(ref, L.goalItems, { tz: ctx.user.tz, rule: RULE }) : html`<div class="empty">No ${L.gt === "current" ? "current" : L.gt} goals${every ? "" : ` for ${scopeName}`}.</div>`}`}
 </section>
 
-<section class="pp-sec">
-  <h2>Cues that are live${scope ? ` for ${scopeName}` : ""} <span class="count">${p.live.total}</span></h2>
-  <p class="lead">These come up in reviews now. Cues for any hero also show here.</p>
-  ${p.live.rows.length ? cuesTable(p.live.rows.map((c) => ({ ...c, if: ifParts(ref, c), href: own ? `/cues/${c.id}` : undefined, needs_review: needsReview(c), older_if: !c.archived_at && !!olderIf(ref, c) }))) : html`<p class="faint">No live cues${scope ? ` for ${scopeName}` : ""}.</p>`}
-  ${pager(sub, scope, p.live, "cp", { key: "bp", n: p.backlog.at })}
+<section class="pp-sec" id="cues">
+  <div class="pp-head"><h2>Cues${every ? "" : ` for ${scopeName}`} <span class="count">${L.nCues.live}</span></h2><span class="pp-acts">${own && html`<a class="btn solid sm" href="/cues/new">+ New cue</a>`}</span></div>
+  <div class="tabs fit pp-lens">${[["live", "Live", 0], ["review", "Needs review", L.nCues.review], ["archived", "Archived", L.nCues.archived]].map(([k, label, n]) => html`<a href="${to(ctx, sub, { cues: k === "live" ? "" : k, cp: "" })}"${L.ct === k ? raw(' class="on"') : ""}>${label}${n ? html` <span class="faint">${n}</span>` : ""}</a>`)}</div>
+  <div class="cfilter">
+    <input type="checkbox" id="cf-toggle" class="vh"${nFilt ? raw(" checked") : ""}>
+    <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nFilt ? html` <span class="cf-n">${nFilt}</span>` : ""}</label></div>
+    <form method="get" action="${sub.base}" class="cf-panel">
+      <input type="hidden" name="h" value="${hq(scope)}">${L.ct !== "live" && html`<input type="hidden" name="cues" value="${L.ct}">`}${L.gt !== "current" && html`<input type="hidden" name="goals" value="${L.gt}">`}
+      <div class="cf-grid">${FILTERS.filter((f) => f.key !== "me").map((f) => cueFilterField(ref, f, L.active[f.key] ?? ""))}</div>
+      <div class="cf-foot"><button class="btn">Apply</button>${nFilt ? html`<a class="small" href="${to(ctx, sub, Object.fromEntries([...FILTERS.map((f) => [f.key, ""]), ["cp", ""]]))}">Clear filters</a>` : ""}<span class="small faint">${L.cueTotal === L.cueRows.total ? L.cueTotal : `${L.cueRows.total} of ${L.cueTotal}`} cue${L.cueRows.total === 1 ? "" : "s"}</span></div>
+    </form>
+  </div>
+  <p class="lead">${L.ct === "archived" ? "Cues you put away." : L.ct === "review" ? "These only name a hero, or have If text typed before the pickers. Open one to fix it." : "These come up in reviews now. Cues for any hero also show here."}</p>
+  ${L.cueRows.rows.length ? cuesTable(L.cueRows.rows.map((c) => ({ ...c, if: ifParts(ref, c), href: own ? `/cues/${c.id}${L.ct === "review" && olderIf(ref, c) ? "/edit" : ""}` : undefined, needs_review: needsReview(c), older_if: !c.archived_at && !!olderIf(ref, c) }))) : html`<p class="faint">No ${L.ct === "live" ? "live " : ""}cues${nFilt ? " match these filters" : every ? "" : ` for ${scopeName}`}.</p>`}
+  ${pager(ctx, sub, L.cueRows, "cp")}
 </section>
 
 <section class="pp-sec">
   <h2>Backlog <span class="count">${p.backlog.total}</span></h2>
   <p class="lead">Suggested cues you haven't started. Nothing here comes up in a review until you start it.</p>
   <div>${p.backlog.rows.length ? p.backlog.rows.map((c) => html`<div class="pp-cue"><span class="a">${stateTag(c.state)}</span><span class="tx">${cueLine(ref, c)}</span><span class="act">${own && html`${post("/plan/cue", { c: c.id, do: "start", h: hq(scope) }, "Start")}${post("/plan/cue", { c: c.id, do: "remove", h: hq(scope) }, "Remove")}`}</span></div>`) : html`<p class="faint">Nothing waiting.</p>`}</div>
-  ${pager(sub, scope, p.backlog, "bp", { key: "cp", n: p.live.at })}
+  ${pager(ctx, sub, p.backlog, "bp")}
 </section>
 
-<details class="rules" open><summary>How goals are ordered</summary><ol class="small muted">
+${!every && html`<details class="rules" open><summary>How goals are ordered</summary><ol class="small muted">
 <li>Coach goals come first, in the order your coach sets. You can't move or pin past them.</li>
 <li>Goals you pin with "Make focus" come next, newest first. Pin as many as you like and rearrange them with the arrows.</li>
 <li>Every other goal follows, widest scope first (Any hero, group, hero) until you rearrange them.</li>
 <li>When the focus is done, the next goal takes over. A done goal that fails a spot check comes back to the front of the rest.</li>
-</ol></details>
+</ol></details>`}
 </div>`;
   const title = sub.coach ? `${sub.name}'s practice plan` : "Practice plan";
   return page(ctx, {
     title, heading: title, eyebrow: undefined,
     crumb: sub.coach ? [["/coach", "Students"]] : null,
-    actions: sub.coach ? html`<a class="btn accent" href="/coach/assign/${sub.link.id}">Assign goals and cues</a>` : html`<a class="btn" href="/goals">All goals</a><a class="btn" href="/cues">All cues</a><a class="btn solid" href="/goals/new${scope ? `?scope=${scope}` : ""}">+ New goal</a>`,
+    actions: sub.coach ? html`<a class="btn accent" href="/coach/assign/${sub.link.id}">Assign goals and cues</a>` : null,
     body,
   });
 }
@@ -157,7 +219,7 @@ ${suggestionsSection(ref, sugg, ctx.user.tz)}
 export async function show(ctx) {
   const sub = await subject(ctx);
   const [v, sugg] = await Promise.all([view(ctx, sub), sub.coach ? [] : pendingFor(ctx.db, ctx.user.id, ctx.game.id)]);
-  return render(ctx, sub, v, sugg);
+  return render(ctx, sub, v, sugg, await lists(ctx, sub, v.scope));
 }
 
 const back = (sub, h) => redirect(`${sub.base}?h=${encodeURIComponent(h || "all")}`);

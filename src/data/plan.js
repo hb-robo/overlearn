@@ -75,7 +75,10 @@ export async function heroWeek(db, userId, gameId, now = nowIso()) {
 }
 
 // scope: a hero id, or "" for Any hero. Cue pages cp (live) and bp (backlog), 1-based.
-export async function loadPlan(db, { userId, gameId, ref, scope, tz, cp = 1, bp = 1 }) {
+export async function loadPlan(db, { userId, gameId, ref, scope: asked, tz, cp = 1, bp = 1 }) {
+  // "*" = Everything: every cue (the goals lens lists its own).
+  const every = asked === "*";
+  const scope = every ? "" : asked;
   const [goals, counts, cues, shares] = await Promise.all([
     listGoals(db, userId, gameId),
     goalCounts(db, userId, gameId),
@@ -90,7 +93,7 @@ export async function loadPlan(db, { userId, gameId, ref, scope, tz, cp = 1, bp 
   const rankedGoals = scope ? rankGoals(goals, ref, scope, null) : goals.filter((g) => g.status !== "done" && !g.archived_at && g.scope_kind === "all").sort(compareGoals);
   const ranked = rankedGoals.map((g) => byId.get(g.id) ?? { goal: g, rows: [], pace: null });
 
-  const mine = (c) => (scope ? !c.me_ref || refsOverlap(ref, scope, c.me_ref) : !c.me_ref);
+  const mine = (c) => every || (scope ? !c.me_ref || refsOverlap(ref, scope, c.me_ref) : !c.me_ref);
   const scoped = cues.filter(mine);
   // Live cues in the Cues tab's order: closest to learned first.
   const live = sortByProgress(scoped.filter((c) => c.state !== "suggested"));
