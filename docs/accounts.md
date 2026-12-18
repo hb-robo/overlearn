@@ -89,3 +89,7 @@ items). It shows as a line under the coach's profile banner, a Coaching tab
 on their profile, and the bio/heroes/ranks/languages on their invite page
 (links are left off the invite page). All of it renders from
 src/pages/coach-bits.js.
+
+## Linking both sign-in methods
+
+Settings > Account lets a signed-in user add the missing method. An email account with a handle can **add a password** (`POST /settings/password/add`), after which `/login/handle` works for it. A handle-and-password account can **add an email**: a code is emailed (same `login_codes` table and limits as sign-in), and entering it replaces the `@no-email.invalid` placeholder and turns on email notifications. An address already on another account is refused after the code is verified. Nothing merges accounts and neither method can be removed. Code: `src/pages/link-login.js`.
