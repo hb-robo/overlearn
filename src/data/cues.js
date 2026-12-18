@@ -2,7 +2,7 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 
 export const GRADES = [
-  { value: "missed", label: "Missed" },
+  { value: "missed", label: "Slipped" },
   { value: "late", label: "Late" },
   { value: "applied", label: "Applied" },
   { value: "automatic", label: "Automatic" },

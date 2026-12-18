@@ -155,10 +155,10 @@ const SOURCE = { owdb: "imported", app: "self" };
 export const cueSource = (c) => (c.author_id && c.author_id !== c.user_id ? "coach" : SOURCE[c.source] ?? "self");
 
 const GRADE_TAG = { missed: "bad", late: "late", applied: "", automatic: "good", not_seen: "" };
-const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic", not_seen: "Didn't come up" };
+const GRADE_LABEL = { missed: "Slipped", late: "Late", applied: "Applied", automatic: "Automatic", not_seen: "Didn't come up" };
 // How a cue has gone when it came up: one bar split Missed, Late, Applied,
 // Automatic (left to right, worst to best). Didn't come up is left out.
-const BAR = [["missed", "Missed"], ["late", "Late"], ["applied", "Applied"], ["automatic", "Automatic"]];
+const BAR = [["missed", "Slipped"], ["late", "Late"], ["applied", "Applied"], ["automatic", "Automatic"]];
 // icons: the grade icon inside each section wide enough to hold one (the Cues table).
 export function gradeBar(c, { legend = false, icons = false, count = true } = {}) {
   const seen = BAR.reduce((n, [k]) => n + (c[k] ?? 0), 0);
