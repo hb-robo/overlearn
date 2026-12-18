@@ -26,8 +26,8 @@ export function renderBody(text) {
   return raw(
     text.replace(/\r\n?/g, "\n").trim().split(/\n{2,}/).map((block) => {
       const lines = block.split("\n");
-      if (lines.every((l) => /^- /.test(l))) return `<ul>${lines.map((l) => `<li>${inline(l.slice(2))}</li>`).join("")}</ul>`;
-      return `<p>${lines.map(inline).join("<br>")}</p>`;
+      if (lines.every((l) => /^- /.test(l))) return `<ul style="margin:6px 0">${lines.map((l) => `<li>${inline(l.slice(2))}</li>`).join("")}</ul>`;
+      return `<p style="margin:6px 0">${lines.map(inline).join("<br>")}</p>`;
     }).join("\n"),
   );
 }
@@ -98,12 +98,12 @@ ${errorBox(errors)}
 <section class="panel">
   <div class="panel-h"><h2>${isNew ? "New note" : "Edit note"}</h2></div>
   <form method="post" action="${isNew ? "/admin/changelog" : `/admin/changelog/${editing.id}`}" class="stack">
-    <input class="inp" name="title" value="${editing?.title ?? ""}" maxlength="${TITLE_MAX}" placeholder="Title" aria-label="Title" required>
-    <textarea class="inp" name="body" rows="8" maxlength="${BODY_MAX}" placeholder="What changed" aria-label="Note" required>${editing?.body ?? ""}</textarea>
-    <div class="row">
+    <input class="inp" style="max-width:640px" name="title" value="${editing?.title ?? ""}" maxlength="${TITLE_MAX}" placeholder="Title" aria-label="Title" required>
+    <textarea class="inp" name="body" rows="8" style="max-width:640px" maxlength="${BODY_MAX}" placeholder="What changed" aria-label="Note" required>${editing?.body ?? ""}</textarea>
+    <div class="row" style="justify-content:flex-start">
       ${live
-        ? html`<button class="btn accent" name="action" value="publish">Save</button><button class="btn" name="action" value="draft">Unpublish</button>`
-        : html`<button class="btn accent" name="action" value="publish">Publish</button><button class="btn" name="action" value="draft">Save draft</button>`}
+        ? html`<button class="btn accent" style="flex:none" name="action" value="publish">Save</button><button class="btn" style="flex:none" name="action" value="draft">Unpublish</button>`
+        : html`<button class="btn accent" style="flex:none" name="action" value="publish">Publish</button><button class="btn" style="flex:none" name="action" value="draft">Save draft</button>`}
       ${!isNew && html`<a class="btn" href="/admin/changelog">Cancel</a>`}
     </div>
   </form>
