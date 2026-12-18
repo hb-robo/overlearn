@@ -24,14 +24,15 @@ const FILTER_LABELS = { all: "All", to_review: "Needs review", optional: "Option
 const QKEY = { Competitive: "comp", "Quick Play": "qp", Stadium: "stadium" };
 const QSHORT = { Competitive: "Comp", "Quick Play": "QP", Stadium: "Stadium" };
 export const gamesTable = (rows, { feed = false } = {}) => html`<table class="games${feed ? " feed" : ""}">
-<thead><tr><th>Played</th>${feed ? html`<th>Player</th>` : ""}<th>Map</th><th>Heroes</th>${feed ? "" : html`<th class="goals">Goal counts</th><th>Status</th>`}</tr></thead>
+<thead><tr><th>Played</th>${feed ? html`<th>Player</th>` : ""}<th>Map</th><th>Heroes</th>${feed ? "" : html`<th class="result"></th>`}</tr></thead>
 <tbody>${rows.map((g) => html`<tr${g.href ? raw(' class="rowlink"') : ""}>
   <td class="when${g.queue ? ` q-${QKEY[g.queue]}` : ""}">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span>${g.queue ? html`<em class="qn">${QSHORT[g.queue]}</em>` : ""}</td>
   ${feed ? html`<td class="player">${g.player}</td>` : ""}
   <td class="map"><div class="banner">${g.mapImg}${mapBadge(g.format, g.stack?.n)}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
-  <td class="heroes"><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${feed ? "" : html`<span class="goal-inline">${heroGoal(h)}</span>`}</div>`)}</div></td>
-  ${feed ? "" : html`<td class="goals"><div class="hero-lines">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div></td>
-  <td><div class="tag-stack">${g.tags}${g.cues ? cueStrip(g.cues, g.lessons) : ""}</div></td>`}
+  <td class="heroes"><div class="hero-lines">${g.heroes.map((h) => html`<div>${h.face}${h.parts}${feed ? "" : html`<span class="goal-inline">${g.cues ? heroGoal(h) : ""}</span>`}</div>`)}</div></td>
+  ${feed ? "" : html`<td class="result">${g.cues
+    ? html`<div class="result-in"><div class="hero-lines goals">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div><div class="tag-stack">${cueStrip(g.cues, g.lessons)}${g.tags}</div></div>`
+    : html`<div class="pending">${g.pending ? html`<span class="muted small pending-note">${g.pending}</span>` : ""}${g.tags.length ? html`<div class="tag-stack">${g.tags}</div>` : ""}</div>`}</td>`}
 </tr>`)}</tbody></table>`;
 
 // Goal counts get their own column on desktop, one line per hero lined up
@@ -67,13 +68,13 @@ function statusTags(m, st = null, tz = "UTC", { strip = false } = {}) {
   if (!reviewExpected(m)) {
     return [
       m.source === "owdb" && statusTag("imported", "", "imported", { short: "imported" }),
-      m.reviewed_at ? !strip && statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : st?.state !== "wiped" && statusTag("to_review", "", "review optional", { short: "optional", title: "Quick Play: reviewing is optional" }),
+      m.reviewed_at ? !strip && statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : !strip && st?.state !== "wiped" && statusTag("to_review", "", "review optional", { short: "optional", title: "Quick Play: reviewing is optional" }),
     ].filter(Boolean);
   }
   const open = !m.reviewed_at || m.open_gaps > 0;
   return [
     m.source === "owdb" && statusTag("imported", "", "imported", { short: "imported" }),
-    m.reviewed_at && !(m.open_gaps > 0) ? !strip && statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : statusTag("to_review", "accent", "to review", { short: "review" }),
+    m.reviewed_at && !(m.open_gaps > 0) ? !strip && statusTag("reviewed", "good", "reviewed", { short: "reviewed" }) : !strip && statusTag("to_review", "accent", "to review", { short: "review" }),
     m.open_gaps > 0 && statusTag("owes", "bad", `owes ${m.open_gaps} grade${m.open_gaps > 1 ? "s" : ""}`, { short: `owes ${m.open_gaps}` }),
     open && replayTag(st, tz),
   ].filter(Boolean);
@@ -117,6 +118,7 @@ export function gameRows(ctx, ref, patches, rows) {
     modeIcon: modeIcon(ref, m.mode_id),
     ...queueCell(ref, m),
     heroes: m.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts), goal: h.total ? { correct: h.correct, total: h.total, target: h.target_pct } : null, counts: h.total != null ? `${h.correct}/${h.total}` : null })),
+    pending: m.reviewed_at ? null : !reviewExpected(m) ? (replayState(ctx.game, patches, m)?.state === "wiped" ? null : "Review optional") : "Not reviewed yet",
     tags: statusTags(m, replayState(ctx.game, patches, m), tz, { strip: true }),
     cues: m.reviewed_at ? m.grades.map((g) => ({ grade: g.grade, text: cueSentence(g) })) : null,
     lessons: m.reviewed_at ? { added: m.lesson_counts.new, sharpened: m.lesson_counts.sharpen, goals: m.lesson_counts.goal } : null,

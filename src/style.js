@@ -930,9 +930,11 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games td.map { grid-column: 1; grid-row: 1; width: auto; padding: 0; }
   table.games td.when[class] { background: none !important; }
   table.games .banner { width: 100%; height: 52px; }
-  table.games td.goals { display: none; }
+  table.games td.result .hero-lines.goals { display: none; }
+  table.games tr td.result { white-space: normal; width: auto; }
+  table.games .pending-note { max-width: 76px; line-height: 1.25; }
   table.games .goal-inline { display: contents; }
-  table.games td:nth-child(5) { grid-column: 2; grid-row: 1; align-self: start; }
+  table.games td.result { grid-column: 2; grid-row: 1; align-self: start; }
   table.games.feed td.player { grid-column: 1 / -1; grid-row: 1; width: auto; }
   table.games.feed td.map { grid-row: 2; grid-column: 1 / -1; }
   table.games.feed td.when { grid-row: 3; }
@@ -952,7 +954,7 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
 }
 /* The home page's step 2 example: the Games table's Played, Map and Heroes columns only. */
 .hd-card table.games { width: 100%; }
-.hd-card table.games th.goals, .hd-card table.games td.goals, .hd-card table.games th:last-child, .hd-card table.games td:last-child { display: none; }
+.hd-card table.games th.result, .hd-card table.games td.result { display: none; }
 .hd-card table.games thead { display: none; }
 .hd-card table.games td { padding: 0; border: 0; }
 .hd.hd-card { padding: 0; overflow: hidden; }
@@ -967,9 +969,13 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
 .hero-lines .num { margin-left: 2px; }
 .tag-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .goal-inline { display: none; }
-table.games td.goals, table.games th.goals { white-space: nowrap; width: 1%; }
+table.games td.result { white-space: nowrap; width: 1%; }
+.result-in { display: flex; align-items: flex-start; gap: 18px; }
+.result-in .tag-stack { padding-top: 6px; }
+.pending { display: flex; flex-direction: column; justify-content: center; align-items: flex-end; gap: 4px; min-height: 52px; }
+.pending-note { font-style: italic; text-align: right; }
 table.games .hero-lines > div { min-height: 32px; }
-table.games td.goals .gcount { margin-left: 0; }
+table.games .hero-lines.goals .gcount { margin-left: 0; }
 .gcount { display: inline-flex; flex-direction: column; gap: 3px; margin-left: 4px; font-size: 13px; color: var(--muted); }
 .gcount .num { display: inline-flex; align-items: center; gap: 3px; }
 .gcount.hit { color: var(--good); }

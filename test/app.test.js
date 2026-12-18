@@ -213,7 +213,9 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
 
   r = await req("/games");
   assert.match(r.text, /Busan/);
-  assert.match(r.text, /to review/);
+  assert.match(r.text, /Not reviewed yet/);
+  assert.doesNotMatch(r.text, /title="to review"/, "no To review status tag in rows");
+  assert.doesNotMatch(r.text, /Goal counts|<th>Status<\/th>/, "right-hand column headers are cut");
   assert.doesNotMatch(r.text, /\b(win|loss)\b/i);
 
   // Edit game from the review: it saves what's typed so far, opens the
@@ -281,10 +283,10 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   // tag: the grade icons of cues that came up, the lessons, and the goal
   // count against its target in its own column.
   r = await req("/games?f=reviewed");
-  assert.match(r.text, /<th class="goals">Goal counts<\/th>/);
+  assert.doesNotMatch(r.text, /Goal counts/, "no column header over the free-form result");
   assert.match(r.text, /<div class="cstrip" role="img" aria-label="Automatic: As Wuyang[^"]*"[^>]*><span class="cg-automatic"><svg class="gi"/);
   assert.match(r.text, /<span class="lesson-note">\+1 cue · 1 rewritten<\/span>/);
-  assert.match(r.text, /<td class="goals"><div class="hero-lines"><div><span class="gcount[^"]*" title="7 of \d+/);
+  assert.match(r.text, /<td class="result"><div class="result-in"><div class="hero-lines goals"><div><span class="gcount[^"]*" title="7 of \d+/);
   assert.doesNotMatch(r.text, /class="st-l">reviewed</);
 
   // The review shows quick picks plus a select of every hero and group,
@@ -616,7 +618,7 @@ test("imported games follow the same review rules", async () => {
   const map = db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
   db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
   let r = await req("/games?f=to_review");
-  assert.match(r.text, /<div class="tag-stack"><span class="tag st" title="imported"><svg[^>]*>.*?<\/svg><span class="st-l">imported<\/span><span class="st-s" aria-hidden="true">imported<\/span><\/span><span class="tag st accent" title="to review"><svg[^>]*>.*?<\/svg><span class="st-l">to review<\/span><span class="st-s" aria-hidden="true">review<\/span><\/span><span class="tag st" title="A patch wiped this replay"><svg[^>]*>.*?<\/svg><span class="st-l">replay wiped<\/span><span class="st-s" aria-hidden="true">wiped<\/span><\/span><\/div>/, "seeded patches wiped its replay long ago");
+  assert.match(r.text, /<div class="tag-stack"><span class="tag st" title="imported"><svg[^>]*>.*?<\/svg><span class="st-l">imported<\/span><span class="st-s" aria-hidden="true">imported<\/span><\/span><span class="tag st" title="A patch wiped this replay"><svg[^>]*>.*?<\/svg><span class="st-l">replay wiped<\/span><span class="st-s" aria-hidden="true">wiped<\/span><\/span><\/div>/, "seeded patches wiped its replay long ago");
   r = await req("/log");
   assert.match(r.text, /<b>Busan<\/b>[\s\S]*?· imported/, "incomplete imported games sit in the review queue too");
 });
@@ -2119,7 +2121,7 @@ test("Quick Play reviews are optional: never counted as owing a review, still re
   assert.match(list, new RegExp(`/games/${comp}`));
   assert.doesNotMatch(list, new RegExp(`/games/${qp}`), "Quick Play isn't in To review");
   const all = (await req("/games?f=all")).text;
-  assert.match(all, /review optional/);
+  assert.match(all, /Review optional/);
   const nextUp = (await req("/")).text;
   assert.match(nextUp, new RegExp(`/games/${comp}/review`));
   assert.doesNotMatch(nextUp, new RegExp(`/games/${qp}/review`), "not in the review queue");
