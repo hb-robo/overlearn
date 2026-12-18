@@ -16,12 +16,17 @@ const TABS = [
 export const refTabs = (path) => tabs(path);
 const tabs = (path) => html`<div class="tabs">${TABS.map(([href, label]) => html`<a href="${href}"${path.startsWith(href) ? raw(' class="on"') : ""}>${label}</a>`)}</div>`;
 
+const SAVED = { heroes: "Heroes saved.", maps: "Maps saved.", modes: "Modes and formats saved." };
+
 function shell(ctx, title, body) {
+  const editHref = ["/reference/heroes", "/reference/maps", "/reference/modes"].find((h) => ctx.url.pathname === h);
+  const saved = SAVED[ctx.url.searchParams.get("saved")];
+  const admin = ctx.user?.is_admin && editHref ? html`<div class="row" style="justify-content:flex-end"><a class="btn sm" href="${editHref}/edit">Edit ${title.toLowerCase()}</a></div>` : "";
   return page(ctx, {
     title: `${title} · Reference`,
     heading: title,
     eyebrow: `${ctx.game?.name ?? ""} · reference`,
-    body: html`${tabs(ctx.url.pathname)}${body}`,
+    body: html`${tabs(ctx.url.pathname)}${saved && ctx.user?.is_admin ? html`<div class="notice ok" role="status">${saved}</div>` : ""}${admin}${body}`,
     share: { image: "reference", description: `${ctx.game?.name ?? "Game"} ${title.toLowerCase()} as Overlearn knows them: the names and shorthand the quick log and cues accept.` },
   });
 }

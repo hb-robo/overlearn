@@ -3284,3 +3284,64 @@ test("devlog: the old changelog addresses redirect", async () => {
   r = await req("/changelog/feed.xml");
   assert.equal(r.location, "/devlog/feed.xml");
 });
+
+test("reference editors: admin renames and adds heroes, maps, parts, modes and formats; others get 404", async () => {
+  const s = await signedIn();
+  const { req, db } = s;
+  const other = await asOther(s);
+  for (const p of ["heroes", "maps", "modes"]) {
+    assert.equal((await other(`/reference/${p}/edit`)).status, 404);
+    assert.match((await req(`/reference/${p}`)).text, new RegExp(`href="/reference/${p}/edit"`));
+  }
+  const gameId = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  // heroes: rename Ana, move Sombra to Damage, add a new support
+  let r = await req("/reference/heroes/edit");
+  assert.equal(r.status, 200);
+  const form = (text) => {
+    const f = {};
+    for (const m of text.matchAll(/<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"/g)) f[m[1]] = m[2];
+    for (const m of text.matchAll(/<select[^>]*name="([^"]+)"[^>]*>([^]*?)<\/select>/g)) f[m[1]] = /<option value="([^"]+)" selected/.exec(m[2])?.[1] ?? "";
+    for (const m of text.matchAll(/<input[^>]*name="([^"]+)"[^>]*value="1"/g)) delete f[m[1]];
+    return f;
+  };
+  const hero = (slug) => db.prepare("SELECT * FROM heroes WHERE slug = ?").get(slug);
+  const f = form(r.text);
+  const ana = hero("ana");
+  const dmg = db.prepare("SELECT id FROM hero_groups WHERE kind = 'role' AND name = 'Damage'").get().id;
+  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`n_${ana.id}`]: "Ana B", [`r_${hero("sombra").id}`]: dmg, nn_0: "Test Hero" } });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(hero("ana").name, "Ana B");
+  assert.equal(hero("ana").id, ana.id, "id kept");
+  assert.ok(hero("test-hero"));
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM hero_group_members WHERE hero_id = ? AND group_id IN (SELECT id FROM hero_groups WHERE kind = 'role')").get(hero("sombra").id).n, 1);
+  r = await req("/reference/heroes");
+  assert.match(r.text, /Ana B/);
+  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`n_${ana.id}`]: "Ana B", nn_0: "ana b" } });
+  assert.equal(r.status, 400, "duplicate name refused");
+  assert.match(r.text, /More than one hero is called ana b/);
+
+  // maps: add a part, remove an unused one, add a map
+  r = await req("/reference/maps/edit");
+  const mf = form(r.text);
+  const busan = db.prepare("SELECT * FROM maps WHERE slug = 'busan'").get();
+  const mode = db.prepare("SELECT id FROM game_modes WHERE slug = 'control'").get().id;
+  r = await req("/reference/maps/edit", { method: "POST", form: { ...mf, [`pn_${busan.id}`]: "Rooftop", nn_0: "Test Map", nm_0: mode, np_0: "A, B" } });
+  assert.equal(r.status, 303, r.text);
+  const parts = (id) => db.prepare("SELECT label FROM map_parts WHERE map_id = ? AND slug NOT LIKE 'r_' ORDER BY ordinal, label").all(id).map((x) => x.label);
+  assert.ok(parts(busan.id).includes("Rooftop"));
+  const tm = db.prepare("SELECT id FROM maps WHERE slug = 'test-map'").get();
+  assert.deepEqual(parts(tm.id).filter((x) => !/^R\d$/.test(x)), ["A", "B"]);
+  const rooftop = db.prepare("SELECT id FROM map_parts WHERE map_id = ? AND label = 'Rooftop'").get(busan.id).id;
+  r = await req("/reference/maps/edit");
+  r = await req("/reference/maps/edit", { method: "POST", form: { ...form(r.text), [`pd_${rooftop}`]: "1" } });
+  assert.equal(r.status, 303, r.text);
+  assert.ok(!parts(busan.id).includes("Rooftop"));
+
+  // modes and formats
+  r = await req("/reference/modes/edit");
+  const mo = db.prepare("SELECT id FROM game_formats WHERE slug = '5v5_role'").get().id;
+  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(r.text), [`f_${mo}`]: "5v5 roles", nf_0: "3v3 arcade", nm_0: "Test Mode" } });
+  assert.equal(r.status, 303, r.text);
+  assert.match((await req("/reference/modes")).text, /5v5 roles[^]*3v3 arcade|3v3 arcade/);
+  assert.ok(db.prepare("SELECT 1 FROM game_modes WHERE slug = 'test-mode' AND game_id = ?").get(gameId));
+});

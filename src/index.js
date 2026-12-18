@@ -32,6 +32,7 @@ import * as linkLogin from "./pages/link-login.js";
 import * as start from "./pages/start.js";
 import * as about from "./pages/about.js";
 import * as reference from "./pages/reference.js";
+import * as refEdit from "./pages/reference-edit.js";
 import * as review from "./pages/review.js";
 import * as profile from "./pages/profile.js";
 import { exampleMedia } from "./pages/example.js";
@@ -60,6 +61,12 @@ const ROUTES = [
   ["POST", `/reference/patches/${ID}/edit`, patches.save, "admin"],
   ["POST", `/reference/patches/${ID}/confirm`, patches.confirm, "admin"],
   ["POST", `/reference/patches/${ID}/delete`, patches.remove, "admin"],
+  ["GET", "/reference/heroes/edit", refEdit.heroesShow, "admin"],
+  ["POST", "/reference/heroes/edit", refEdit.heroesSave, "admin"],
+  ["GET", "/reference/maps/edit", refEdit.mapsShow, "admin"],
+  ["POST", "/reference/maps/edit", refEdit.mapsSave, "admin"],
+  ["GET", "/reference/modes/edit", refEdit.modesShow, "admin"],
+  ["POST", "/reference/modes/edit", refEdit.modesSave, "admin"],
   ["GET", "/reference/heroes/groups/new", heroGroups.show, "admin"],
   ["POST", "/reference/heroes/groups/new", heroGroups.save, "admin"],
   ["GET", `/reference/heroes/groups/${ID}/edit`, heroGroups.show, "admin"],

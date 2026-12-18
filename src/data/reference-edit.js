@@ -1,0 +1,91 @@
+// Admin edits to a game's reference data (heroes, maps and their parts,
+// modes, queue formats), made from the reference pages instead of a
+// migration. Ids never change, so games, goals and cues keep pointing at a
+// renamed row. Nothing here deletes a hero, map, mode or format: games and
+// cues refer to them. A part can be removed while no game or cue uses it.
+// Seeds in src/games/ow2.js only matter for a fresh database.
+import { ulid } from "../lib/ulid.js";
+
+export const NAME_MAX = 40;
+export const slugify = (s) => String(s).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const SLUG = /^[a-z0-9-]+$/;
+
+// Checks a list of { name, slug } for blanks, length, slug shape and repeats.
+// what: "hero", "map"... for the messages. Returns an array of problems.
+export function checkNames(rows, what) {
+  const errors = [];
+  const names = new Set();
+  const slugs = new Set();
+  for (const r of rows) {
+    const name = r.name;
+    if (!name) { errors.push(`A ${what} needs a name.`); continue; }
+    if (name.length > NAME_MAX) errors.push(`Keep "${name.slice(0, 20)}…" under ${NAME_MAX} characters.`);
+    if (names.has(name.toLowerCase())) errors.push(`More than one ${what} is called ${name}.`);
+    names.add(name.toLowerCase());
+    if (r.slug !== undefined) {
+      if (!SLUG.test(r.slug)) errors.push(`${name}: the short name can only use letters, numbers and hyphens.`);
+      else if (slugs.has(r.slug)) errors.push(`${name}: another ${what} already uses the short name ${r.slug}.`);
+      slugs.add(r.slug);
+    }
+  }
+  return errors;
+}
+
+// rows: [{ id, name, slug, role_id }] existing; added: [{ name, role_id }].
+export async function saveHeroes(db, gameId, rows, added) {
+  const stmts = [];
+  const role = (heroId, roleId) => [
+    db.prepare("DELETE FROM hero_group_members WHERE hero_id = ? AND group_id IN (SELECT id FROM hero_groups WHERE kind = 'role' AND game_id = ?)").bind(heroId, gameId),
+    db.prepare("INSERT INTO hero_group_members (group_id, hero_id) VALUES (?, ?)").bind(roleId, heroId),
+  ];
+  for (const r of rows) {
+    stmts.push(db.prepare("UPDATE heroes SET name = ?, slug = ? WHERE id = ? AND game_id = ?").bind(r.name, r.slug, r.id, gameId));
+    stmts.push(...role(r.id, r.role_id));
+  }
+  for (const a of added) {
+    const id = ulid();
+    stmts.push(db.prepare("INSERT INTO heroes (id, game_id, slug, name) VALUES (?, ?, ?, ?)").bind(id, gameId, a.slug, a.name));
+    stmts.push(...role(id, a.role_id));
+  }
+  await db.batch(stmts);
+}
+
+// rows: [{ id, name, slug, mode_id, parts: [{ id, label, remove }], newParts: [label] }];
+// added: [{ name, slug, mode_id, newParts }]. Throws when a removed part is
+// still in use (the foreign key refuses).
+export async function saveMaps(db, gameId, rows, added) {
+  const stmts = [];
+  const addParts = (mapId, labels, ordinal, taken) => {
+    for (const label of labels) {
+      let slug = slugify(label) || "part";
+      while (taken.has(slug)) slug += "-2";
+      taken.add(slug);
+      stmts.push(db.prepare("INSERT INTO map_parts (id, map_id, slug, label, ordinal) VALUES (?, ?, ?, ?, ?)").bind(ulid(), mapId, slug, label, ordinal++));
+    }
+  };
+  for (const r of rows) {
+    stmts.push(db.prepare("UPDATE maps SET name = ?, slug = ?, mode_id = ? WHERE id = ? AND game_id = ?").bind(r.name, r.slug, r.mode_id, r.id, gameId));
+    for (const p of r.parts) {
+      stmts.push(p.remove ? db.prepare("DELETE FROM map_parts WHERE id = ? AND map_id = ?").bind(p.id, r.id)
+        : db.prepare("UPDATE map_parts SET label = ? WHERE id = ? AND map_id = ?").bind(p.label, p.id, r.id));
+    }
+    addParts(r.id, r.newParts, r.nextOrdinal, new Set(r.partSlugs));
+  }
+  for (const a of added) {
+    const id = ulid();
+    stmts.push(db.prepare("INSERT INTO maps (id, game_id, slug, name, mode_id) VALUES (?, ?, ?, ?, ?)").bind(id, gameId, a.slug, a.name, a.mode_id));
+    addParts(id, a.newParts, 0, new Set());
+  }
+  await db.batch(stmts);
+}
+
+// modes, formats: [{ id, name }]; newModes, newFormats: [{ name, slug }].
+export async function saveModes(db, gameId, modes, formats, newModes, newFormats) {
+  const stmts = [
+    ...modes.map((m) => db.prepare("UPDATE game_modes SET name = ? WHERE id = ? AND game_id = ?").bind(m.name, m.id, gameId)),
+    ...formats.map((f) => db.prepare("UPDATE game_formats SET name = ? WHERE id = ? AND game_id = ?").bind(f.name, f.id, gameId)),
+    ...newModes.map((m) => db.prepare("INSERT INTO game_modes (id, game_id, slug, name) VALUES (?, ?, ?, ?)").bind(ulid(), gameId, m.slug, m.name)),
+    ...newFormats.map((f) => db.prepare("INSERT INTO game_formats (id, game_id, slug, name) VALUES (?, ?, ?, ?)").bind(ulid(), gameId, f.slug, f.name)),
+  ];
+  await db.batch(stmts);
+}
