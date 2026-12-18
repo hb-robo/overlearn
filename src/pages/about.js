@@ -130,10 +130,10 @@ const refList = (keys) => html`<ol class="refs">${keys.map((k) => {
 // person, and the details (grades, schedules, citations) left to /methods.
 
 const STEPS = [
-  ["From your coach or review", "Pick one measurable thing to work on", "Whatever your coach, a guide or your own VOD review turns up. Write it as an event you can count in a replay."],
-  ["After the game", "Log it in a minute", "Map, heroes, stack size, mode, who you played, played with and against. Wins and losses are omitted unless you turn them on."],
-  ["Watching the replay", "Count your successes", "Tally how often you acted on your practice item correctly."],
-  ["Still in the replay", "Review your cues, write new ones", "A cue is a small if-then reminder, like a callout in a VOD. Grade each one that came up, then save what you learned as a new one."],
+  ["From your coach or review", "Pick one measurable thing to work on", "Take it from your coach, a guide or your own VOD review. Write it as something you can count in a replay, so progress is easy to see."],
+  ["After the game", "Log it in a minute", "Map, heroes, stack size, mode, who you played, played with and against. Wins and losses stay out unless you want them."],
+  ["Watching the replay", "Count your successes", "Count how often you did the thing you're practicing. Every game is a little more evidence that it's sticking."],
+  ["Still in the replay", "Review your cues, write new ones", "A cue is a small if-then reminder, like a callout in a VOD. Be honest about how each one went, then keep what you learned as a new one."],
 ];
 
 const TOPICS = [
@@ -258,7 +258,7 @@ export async function home(ctx) {
   <div class="hero">
     <h1 class="display dict"><span class="alt">over·learn</span> <span class="pron">/ˌōvərˈlərn/</span></h1>
     <p class="dict-def"><i>verb.</i> To keep practicing a skill after you can already do it correctly, until it happens without thinking.</p>
-    <p class="lede">A clean, feature-rich practice log for the coaching you already get. Take the points from your coach, a community guide or your own VOD review, then track them game to game until they come without thinking.</p>
+    <p class="lede">A practice log for the coaching you already get. Take the points from your coach, a community guide or your own VOD review, then keep working on them, game after game, until they come naturally.</p>
     <div class="row">
       ${ctx.signedIn ? html`<a class="btn big" href="/log">Open the log</a>` : html`<a class="btn big" href="/signup">Sign up</a><a class="btn" href="/login">Log in</a>`}
       <a class="btn" href="#how">See how it works</a>
@@ -282,7 +282,7 @@ export async function home(ctx) {
   <div class="pair">
     <div class="pair-card goal">
       <h3>Goal</h3>
-      <p>The one thing you're working on, written so you can count it in a replay. It measures what you did, not whether you won. Research on learning skills favors this kind of process goal (<a class="cite" href="/methods#process-goals">process goals</a>).</p>
+      <p>The one thing you're working on, written so you can count it in a replay. It measures what you did, not whether you won, so a loss can still be a good day of practice. Research on learning skills favors this kind of process goal (<a class="cite" href="/methods#process-goals">process goals</a>).</p>
       <div class="demo">
         <span class="eyebrow">Example</span>
         ${art.ref && goalItem(art.ref, exGoal(art, { correct: 14, total: 20, games: 4 }))}
@@ -324,13 +324,13 @@ export async function home(ctx) {
 
 <section class="home-sec home-why">
   <h2 class="home-h">Backed by real skill acquisition research</h2>
-  <p class="home-note">Nothing here is new. It's a log built around what research says about how people learn and keep skills, and it sits alongside whatever coaching you already use. The Methods page cites the studies behind each part. Goals you mark done don't disappear: they come back later as unannounced spot checks in a review, spaced further apart each time you hold the target, and a goal that has slipped goes back in your queue.</p>
+  <p class="home-note">None of this is new. It's a log built around what research says about how people learn and keep skills, and it sits alongside whatever coaching you already use. The Methods page cites the studies behind each part. Goals you mark done don't disappear: they come back later as unannounced spot checks in a review, spaced further apart each time you hold the target, and a goal that has slipped goes back in your queue.</p>
   <div class="topics">${TOPICS.map(([id, t]) => html`<a href="/methods#${id}">${t}</a>`)}</div>
 </section>
 
 <section class="home-sec home-quiet">
   <h2 class="home-h">What you won't find here</h2>
-  <p class="home-note">Overlearn doesn't put an emphasis on win streaks, SR or rank predictions. The focus is to maximize the value of your play in the areas you can control.</p>
+  <p class="home-note">Overlearn doesn't chase win streaks, SR or rank predictions. It stays with the things you can change: what you do in each game, and whether it's getting easier.</p>
 </section>`;
   return page(ctx, { title: "", body, share: { image: "home", title: "Overlearn: a practice log for the coaching you already get" } });
 }

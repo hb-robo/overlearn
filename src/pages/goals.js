@@ -42,8 +42,8 @@ export async function section(ctx) {
     <div class="cf-foot"><button class="btn">Apply</button>${nActive ? html`<a class="small" href="/profile/goals${archived ? "?archived=1" : ""}">Clear filters</a>` : ""}<span class="small faint">${items.length} of ${goals.length} goal${goals.length === 1 ? "" : "s"}</span></div>
   </form>
 </div>
-<p class="sub">Process goals, counted correct out of total each game. Soonest to complete first, then completed, then goals with no counts. Completed = last ${GOAL_WINDOW} counted games at target, over ${GOAL_DAYS}+ play days.</p>
-${items.length ? goalOverview(ref, items, { tz: ctx.user.tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS } }) : html`<div class="empty">${goals.length ? "No goals match." : "No goals here."}</div>`}`;
+<p class="sub">The habits you're building, counted each game. Closest to done first, then completed, then goals with no counts yet. A goal is completed once your last ${GOAL_WINDOW} counted games are at target, across ${GOAL_DAYS}+ play days.</p>
+${items.length ? goalOverview(ref, items, { tz: ctx.user.tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS } }) : html`<div class="empty">${goals.length ? "No goals match." : "No goals here yet."}</div>`}`;
   return { body };
 }
 

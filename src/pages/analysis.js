@@ -48,6 +48,6 @@ ${roles.length ? html`<div class="bar"><div class="tabs">${roles.map((r) => html
 ${banner(bestConditions(res.conditions, role))}
 <p class="small faint">When your cues and goals go better. A game counts toward every role you played in it; goal counts go to the role of the hero they were counted on. Rows under ${MIN_GAMES} games show a dash.</p>
 ${res.conditions.map((c) => html`<section class="pgroup"><h2>${c.label}${c.note ? html` <span class="aside">${c.note}</span>` : ""}</h2>${table(c)}</section>`)}`
-    : html`<div class="empty">Log some games and this page shows when your cues and goals go better, by role.</div>`}`;
+    : html`<div class="empty">Log a few games and this page will start showing when your cues and goals go best, by role.</div>`}`;
   return page(ctx, { title: "Analysis", eyebrow: "Analysis", heading: "Analysis", body });
 }
