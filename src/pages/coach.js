@@ -85,7 +85,7 @@ export async function end(ctx) {
   const link = await ctx.db.prepare("SELECT coach_id, student_id FROM coach_students WHERE id = ?").bind(ctx.params.id).first();
   if (!link || ![link.coach_id, link.student_id].includes(ctx.user.id)) throw new HttpError(404, "Not found");
   await endLink(ctx.db, ctx.params.id, ctx.user.id);
-  return redirect(link.coach_id === ctx.user.id ? "/coach?saved=ended" : "/settings?saved=coach_ended#coaching");
+  return redirect(link.coach_id === ctx.user.id ? "/coach?saved=ended" : "/settings/coaching?saved=coach_ended#coaching");
 }
 
 // --- The student's side: /join/:code ---
@@ -148,7 +148,7 @@ export async function join(ctx) {
     return joinShell(ctx, { title: "This is your own invite", card, lead: html`<p class="sub lg">Send it to the student you want to coach. It works once.</p>`, aside: html`<p><a href="/coach">Back to Students</a></p>` });
   }
   if (await activeLink(ctx.db, inv.coach_id, ctx.user.id, inv.game_id)) {
-    return joinShell(ctx, { title: `${coach} already coaches you`, card, lead: html`<p class="sub lg">Nothing to accept. You can see your coaches in <a href="/settings#coaching">Settings</a>.</p>` });
+    return joinShell(ctx, { title: `${coach} already coaches you`, card, lead: html`<p class="sub lg">Nothing to accept. You can see your coaches in <a href="/settings/coaching#coaching">Settings</a>.</p>` });
   }
   return joinShell(ctx, {
     title: `${coach} wants to coach you`,
@@ -175,11 +175,11 @@ export async function accept(ctx) {
   const inv = await findInvite(ctx.db, codeOf(ctx));
   if (!inv) return dead(ctx);
   if (inv.coach_id === ctx.user.id) throw new HttpError(400, "You can't accept your own invite.");
-  if (await activeLink(ctx.db, inv.coach_id, ctx.user.id, inv.game_id)) return redirect("/settings#coaching");
+  if (await activeLink(ctx.db, inv.coach_id, ctx.user.id, inv.game_id)) return redirect("/settings/coaching#coaching");
   const f = await readForm(ctx.request);
   const ok = await acceptInvite(ctx.db, inv, ctx.user.id, { checkins: f.get("share_checkins") === "1", results: f.get("share_results") === "1" });
   if (!ok) return dead(ctx);
-  return redirect("/settings?saved=coach_added#coaching");
+  return redirect("/settings/coaching?saved=coach_added#coaching");
 }
 
 export const JOIN_PATH = "/join/[0-9A-Za-z-]{8,9}";

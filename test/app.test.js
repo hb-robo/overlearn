@@ -1814,7 +1814,7 @@ test("coaching: admin grants coach, invite link, consent, settings, ending", asy
   assert.match(r.text, /Zero will see/);
   assert.match(r.text, /Check-in summary/);
   r = await other(`/join/${code}`, { method: "POST", form: { share_checkins: "1" } });
-  assert.equal(r.location, "/settings?saved=coach_added#coaching");
+  assert.equal(r.location, "/settings/coaching?saved=coach_added#coaching");
   const link = s.db.prepare("SELECT * FROM coach_students WHERE status = 'active'").get();
   assert.equal(link.student_id, "01JOTHER000000000000000000");
   assert.equal(link.share_checkins, 1);
@@ -1829,7 +1829,7 @@ test("coaching: admin grants coach, invite link, consent, settings, ending", asy
 
   // Both sides see the link.
   assert.match((await s.req("/coach")).text, /@kes · since/);
-  r = await other("/settings");
+  r = await other("/settings/coaching");
   assert.match(r.text, /id="coaching"/);
   assert.match(r.text, /@zero · coaching you since/);
 
@@ -1838,7 +1838,7 @@ test("coaching: admin grants coach, invite link, consent, settings, ending", asy
   const code2 = s.db.prepare("SELECT invite_code FROM coach_students WHERE status = 'invited'").get().invite_code;
   assert.match((await other(`/join/${code2}`)).text, /already coaches you/);
   r = await other(`/join/${code2}`, { method: "POST", form: {} });
-  assert.equal(r.location, "/settings#coaching");
+  assert.equal(r.location, "/settings/coaching#coaching");
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM coach_students WHERE status = 'active'").get().n, 1);
 
   // Cancel an invite; expired invites stop working.
@@ -1854,14 +1854,14 @@ test("coaching: admin grants coach, invite link, consent, settings, ending", asy
   r = await s.req(`/settings/coaching/${link.id}`, { method: "POST", form: { share_results: "1" } });
   assert.equal(s.db.prepare("SELECT share_results FROM coach_students WHERE id = ?").get(link.id).share_results, 0);
   r = await other(`/settings/coaching/${link.id}`, { method: "POST", form: { share_results: "1" } });
-  assert.equal(r.location, "/settings?saved=sharing#coaching");
+  assert.equal(r.location, "/settings/coaching?saved=sharing#coaching");
   assert.deepEqual({ ...s.db.prepare("SELECT share_checkins, share_results FROM coach_students WHERE id = ?").get(link.id) }, { share_checkins: 0, share_results: 1 });
 
   // The student ends it; the row is kept as ended.
   r = await other(`/coaching/${link.id}/end`, { method: "POST", form: {} });
-  assert.equal(r.location, "/settings?saved=coach_ended#coaching");
+  assert.equal(r.location, "/settings/coaching?saved=coach_ended#coaching");
   assert.equal(s.db.prepare("SELECT status FROM coach_students WHERE id = ?").get(link.id).status, "ended");
-  assert.doesNotMatch((await other("/settings")).text, /id="coaching"/);
+  assert.doesNotMatch((await other("/settings/coaching")).text, /id="coaching"/);
   assert.doesNotMatch((await s.req("/coach")).text, /@kes · since/);
 
   // Removing the Coach badge takes coaching away and voids invites.
@@ -1948,7 +1948,7 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   assert.equal(sent.length, 1);
   assert.match(sent[0].subject, /Coach @zero assigned you 1 goal/);
   assert.equal(sent[0].to, s.db.prepare("SELECT email FROM users WHERE id = '01JOTHER000000000000000000'").get().email);
-  assert.equal((await other("/settings/notifications", { method: "POST", form: {} })).location, "/settings?saved=notifications#notifications");
+  assert.equal((await other("/settings/notifications", { method: "POST", form: {} })).location, "/settings/privacy?saved=notifications#notifications");
   s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES ('01JGOAL000000000000000000A', '01JZERO0000000000000000000', ?, 'all', NULL, 'Yet another', 80, 'queued', 10)").run(gid);
   s.db.prepare("UPDATE notifications SET read_at = '2026-12-10T00:00:00Z'").run();
   await s.req(`${L}/pick`, { method: "POST", form: { pick: "g:01JGOAL000000000000000000A" } });
@@ -1976,7 +1976,7 @@ test("coaching: coach profile in Settings, on the profile and the invite page", 
 
   // Not a coach: no Coaching tab, no Settings form, saving is refused.
   assert.equal((await s.req("/u/zero/coaching")).location, "/u/zero");
-  assert.doesNotMatch((await s.req("/settings")).text, /id="coach-profile"/);
+  assert.doesNotMatch((await s.req("/settings/coaching")).text, /id="coach-profile"/);
   assert.equal((await s.req("/settings/coach-profile", { method: "POST", form: { bio: "x" } })).status, 404);
 
   await s.req("/admin/users/coach", { method: "POST", form: { user_id: "01JZERO0000000000000000000", on: "1" } });
@@ -1984,7 +1984,7 @@ test("coaching: coach profile in Settings, on the profile and the invite page", 
   assert.equal(r.status, 200);
   assert.match(r.text, /Nothing here yet/);
   assert.match(r.text, /class="coachline"/);
-  assert.match((await s.req("/settings")).text, /id="coach-profile"/);
+  assert.match((await s.req("/settings/coaching")).text, /id="coach-profile"/);
 
   // A bad link is refused and the form keeps what was typed.
   const ana = heroId("Ana"), kiriko = heroId("Kiriko");
@@ -1998,7 +1998,7 @@ test("coaching: coach profile in Settings, on the profile and the invite page", 
   const tank = roleGroupId("Tank"), support = roleGroupId("Support");
   for (const id of [tank, support, kiriko, ana]) form.append("pick", id);
   r = await s.req("/settings/coach-profile", { method: "POST", form });
-  assert.equal(r.location, "/settings?saved=coach_profile#coach-profile");
+  assert.equal(r.location, "/settings/coaching?saved=coach_profile#coach-profile");
   const cp = s.db.prepare("SELECT * FROM coach_profiles").get();
   assert.equal(cp.rank_low, "gold", "a reversed range is put in order");
   assert.equal(cp.rank_high, "master");
@@ -2436,7 +2436,7 @@ test("other players' profiles: public by default, opt out, search, coach link, n
 
   // Opt out: hidden and unsearchable, but a linked coach still sees it.
   await signIn("01JANA00000000000000000000");
-  assert.equal((await req("/settings/visibility", { method: "POST", form: {} })).location, "/settings?saved=visibility#visibility");
+  assert.equal((await req("/settings/visibility", { method: "POST", form: {} })).location, "/settings/privacy?saved=visibility#visibility");
   await signIn("01JZERO0000000000000000000");
   assert.equal((await req("/u/anaplays")).status, 404);
   assert.match((await req("/players?q=ana")).text, /No public profiles/);
@@ -2769,7 +2769,9 @@ test("coaches get Students in the bar, but Players (find a player) lives in the 
   const bar = r.text.match(/<nav class="topnav">([\s\S]*?)<a class="notif-link/)[1];
   assert.match(bar, /href="\/coach">Students</);
   assert.doesNotMatch(bar, /href="\/players"/);
-  assert.match(r.text, /<div class="menu">[\s\S]*href="\/players">Find a player/);
+  const menu = r.text.match(/<div class="menu">([\s\S]*?)<\/details>/)[1];
+  assert.doesNotMatch(menu, /Find a player|href="\/notifications"/, "account menu keeps Methods, Settings, Log out");
+  assert.match((await req("/profile")).text, /href="\/players">Find a player/, "own profile links to Find a player");
 });
 
 test("hero credit: a game splits across its segments, then evenly among the heroes in each", async () => {
@@ -3109,7 +3111,7 @@ test("queue break: review banner at the limit (default 5, adjustable, 0 off); ti
   assert.match(r.text, /Before you queue/, "the goals stay visible under it");
 
   r = await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "8", queue_break_tilt: "1" } });
-  assert.equal(r.location, "/settings?saved=queue-break#queue-break");
+  assert.equal(r.location, "/settings/log?saved=queue-break#queue-break");
   assert.doesNotMatch((await req("/")).text, /data-intervention="reviews"/, "raised limit");
   await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "0", queue_break_tilt: "1" } });
   await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "2", queue_break_tilt: "1" } });

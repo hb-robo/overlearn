@@ -83,7 +83,7 @@ export const coachBio = (cp, cls = "bio") => (cp.bio ? html`<p class="${cls}">${
 export function coachingTab(ctx, ref, cp) {
   const empty = !cp.bio && !cp.picks.length && !cp.how.length && !rankRange(cp) && !cp.languages && !cp.links.length;
   return html`<div class="ch-cols"><div class="ch-main">
-  ${empty ? html`<p class="muted">Nothing here yet. <a href="/settings#coach-profile">Add a bio, roles and ranks</a> so students know who they're accepting.</p>` : ""}
+  ${empty ? html`<p class="muted">Nothing here yet. <a href="/settings/coaching#coach-profile">Add a bio, roles and ranks</a> so students know who they're accepting.</p>` : ""}
   ${coachBio(cp)}
   ${coachFacts(ctx, ref, cp)}
   ${cp.how.length ? html`<div class="panel"><div class="panel-h"><h2>How I coach</h2></div>

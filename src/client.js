@@ -11,6 +11,13 @@ import { ROLE_ICONS } from "./icons.js";
 export function client() {
   document.documentElement.classList.add("js");
 
+  // Settings used to be one page. An old /settings#tracking link (an email,
+  // a bookmark) goes to the page that section moved to.
+  if (location.pathname === "/settings" && location.hash) {
+    var moved = { tracking: "/settings/log", "queue-break": "/settings/log", visibility: "/settings/privacy", suggestions: "/settings/privacy", notifications: "/settings/privacy", coaching: "/settings/coaching", "coach-profile": "/settings/coaching" }[location.hash.slice(1)];
+    if (moved) location.replace(moved + location.search + location.hash);
+  }
+
   function ready(fn) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
     else fn();

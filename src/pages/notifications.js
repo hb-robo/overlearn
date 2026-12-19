@@ -25,5 +25,5 @@ export async function list(ctx) {
 export async function saveEmail(ctx) {
   const f = await readForm(ctx.request);
   await ctx.db.prepare("UPDATE users SET notify_email = ? WHERE id = ?").bind(f.get("notify_email") === "1" ? 1 : 0, ctx.user.id).run();
-  return redirect("/settings?saved=notifications#notifications");
+  return redirect("/settings/privacy?saved=notifications#notifications");
 }

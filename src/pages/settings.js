@@ -17,6 +17,10 @@ import { mayView, playerById } from "../data/profile.js";
 import { endSession } from "../lib/auth.js";
 import { checkPassword, hashPassword, hasEmail, MAX_LEN, MIN_LEN, verifyPassword } from "../lib/password.js";
 
+import { SETTINGS_TABS, settingsUrl } from "./settings-urls.js";
+const TABS = SETTINGS_TABS.map(([k, , label, hint]) => [k, label, hint]);
+const TAB_PATH = Object.fromEntries(SETTINGS_TABS.map(([k, path]) => [k, path]));
+
 const SAVED = {
   profile: "Profile saved.",
   password: "Password changed.",
@@ -101,7 +105,7 @@ function coachForm(ctx, ref, cp) {
 </form>`;
 }
 
-async function render(ctx, { errors = [], v = {}, status = 200, coachV = null } = {}) {
+async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, tab = "account" } = {}) {
   const u = ctx.user;
   const [accounts, coaches, cp, ref] = await Promise.all([
     listAccounts(ctx.db, u.id, ctx.game.id),
@@ -120,13 +124,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null } 
   const ideas = IDEAS;
   const pic = (a) => html`<div class="pic sm">${a.profile?.avatar ? html`<img src="/media/accounts/${a.id}/avatar?v=${encodeURIComponent(a.fetched_at ?? "")}" alt="">` : html`<span>${a.name.slice(0, 1).toUpperCase()}</span>`}</div>`;
   const post = (path, label, cls = "btn sm") => html`<form method="post" action="${path}"><button class="${cls}">${label}</button></form>`;
-  const body = html`
-${saved && html`<div class="notice ok" role="status">${saved}</div>`}
-${errorBox(errors)}
-<div class="set">
-<nav aria-label="Settings sections"><a href="#accounts">${ctx.game.name}</a>${coaches.length ? html`<a href="#coaching">Coaching</a>` : ""}<a href="#profile">Profile</a>${cp ? html`<a href="#coach-profile">Coach profile</a>` : ""}<a href="#visibility">Visibility</a><a href="#tracking">Tracking</a><a href="#suggestions">Suggestions</a><a href="#notifications">Notifications</a><a href="#account">Account</a></nav>
-<div class="set-main">
-<section class="panel" id="accounts">
+  const sAccounts = html`<section class="panel" id="accounts">
   <div class="panel-h"><h2>BattleTags</h2><span class="aside">The one you show becomes your profile name, with its player icon and namecard as your avatar and banner.</span></div>
   ${settingsBox(accounts)}
   ${accounts.map((a) => html`<div class="acct">${pic(a)}<div class="grow"><b>${a.name}<span class="faint mono" style="font-weight:400">#${a.number}</span></b>
@@ -144,8 +142,8 @@ ${errorBox(errors)}
   </form>
   <p class="small faint">Not verified yet: Battle.net sign-in comes later. Icon, namecard and ranks come from your Overwatch career profile, which has to be public.</p>
 </section>
-
-${coaches.length ? html`<section class="panel" id="coaching">
+`;
+  const sCoaching = coaches.length ? html`<section class="panel" id="coaching">
   <div class="panel-h"><h2>Coaching</h2><span class="aside">Coaches see your ${ctx.game.name} games, goals, cues, reviews, lessons and notes.</span></div>
   ${coaches.map((c) => {
     const p = who(c);
@@ -157,9 +155,8 @@ ${coaches.length ? html`<section class="panel" id="coaching">
     <form method="post" action="/coaching/${c.id}/end"><button class="btn sm danger">End coaching</button></form></div>`;
   })}
   <p class="small faint">Ending coaching stops that coach's access right away.</p>
-</section>` : ""}
-
-<form class="panel" id="profile" method="post" action="/settings/profile">
+</section>` : "";
+  const sProfile = html`<form class="panel" id="profile" method="post" action="/settings/profile">
   <div class="panel-h"><h2>Profile</h2></div>
   <label class="fields">Username<span class="row"><span class="mono muted">@</span><input class="inp mono" name="username" value="${val("username")}" placeholder="${fallbackUsername(u)}" maxlength="20" autocomplete="off" spellcheck="false"></span>
     <span class="small faint">Shown under your BattleTag. 3 to 20 lowercase letters, numbers or underscores.</span></label>
@@ -177,39 +174,38 @@ ${coaches.length ? html`<section class="panel" id="coaching">
     <span class="small faint">Optional. A link under your name. Not verified.</span></label>
   <div><button class="primary">Save profile</button></div>
 </form>
-${cp ? coachForm(ctx, ref, cp) : ""}
-
-<form class="panel" id="visibility" method="post" action="/settings/visibility">
+`;
+  const sCoachProfile = cp ? coachForm(ctx, ref, cp) : "";
+  const sVisibility = html`<form class="panel" id="visibility" method="post" action="/settings/visibility">
   <div class="panel-h"><h2>Visibility</h2><span class="aside">Who can open your profile.</span></div>
   <label class="opt"><input type="checkbox" name="profile_public" value="1"${u.profile_public ? raw(" checked") : ""}><span><b>Public profile</b><span class="small muted">Other signed-in players can find you by @username or BattleTag and see your banner, games, goals and cues. Check-ins and win/loss are never shown. A coach you've accepted can always see your profile. Off hides it from everyone else.</span></span></label>
   <div><button class="primary">Save changes</button></div>
 </form>
-
-<form class="panel" id="tracking" method="post" action="/settings/tracking">
+`;
+  const sTracking = html`<form class="panel" id="tracking" method="post" action="/settings/tracking">
   <div class="panel-h"><h2>Check-ins and logging</h2><span class="aside">What the log asks you for. Turn off anything you'd rather not be asked.</span></div>
   <label class="opt"><input type="checkbox" name="track_checkins" value="1"${u.track_checkins ? raw(" checked") : ""}><span><b>Check-ins</b><span class="small muted">The coming-in and after-game mood grids. Off hides them from the log and hides Check-ins on your profile. Past check-ins are kept.</span></span></label>
   <label class="opt"><input type="checkbox" name="track_results" value="1"${u.track_results ? raw(" checked") : ""}><span><b>Win/loss</b><span class="small muted">Adds a result field to the log. Results never show in game lists.</span></span></label>
   <div><button class="primary">Save changes</button></div>
 </form>
-
-<form class="panel" id="queue-break" method="post" action="/settings/queue-break">
+`;
+  const sQueueBreak = html`<form class="panel" id="queue-break" method="post" action="/settings/queue-break">
   <div class="panel-h"><h2>Queue break</h2><span class="aside">When Play asks you to stop before queueing.</span></div>
   <label class="fields">Reviews waiting before Play asks you to review<input class="inp mono" type="number" name="queue_break_reviews" min="0" max="50" value="${u.queue_break_reviews ?? 5}" style="max-width:100px"><span class="small faint">Competitive games only. Default 5. 0 turns it off.</span></label>
   <label class="opt"><input type="checkbox" name="queue_break_tilt" value="1"${(u.queue_break_tilt ?? 1) ? raw(" checked") : ""}><span><b>Tilt break</b><span class="small muted">When a session's check-ins drift down (feeling 2+ steps below where you started, or two tilt games), Home recommends a 30 minute break. Uses your check-ins, so it needs them on.</span></span></label>
   <div><button class="primary">Save changes</button></div>
 </form>
-
-${settingsSuggestions(u)}
-
-<form class="panel" id="notifications" method="post" action="/settings/notifications">
+`;
+  const sSuggestions = settingsSuggestions(u);
+  const sNotifications = html`<form class="panel" id="notifications" method="post" action="/settings/notifications">
   <div class="panel-h"><h2>Notifications</h2><span class="aside">They always show under <a href="/notifications">Notifications</a>.</span></div>
   ${hasEmail(u)
     ? html`<label class="opt"><input type="checkbox" name="notify_email" value="1"${u.notify_email ? raw(" checked") : ""}><span><b>Email me too</b><span class="small muted">When a coach assigns you goals or cues, or a player suggests one, send an email to ${u.email} as well.</span></span></label>
   <div><button class="primary">Save notifications</button></div>`
     : html`<p class="small muted">This account has no email, so notifications only show here.</p>`}
 </form>
-
-<section class="panel" id="account">
+`;
+  const sAccount = html`<section class="panel" id="account">
   <div class="panel-h"><h2>Account</h2><span class="aside">${hasEmail(u) ? html`Signed in as ${u.email}.` : html`Signed in as @${u.username}. No email on this account.`}</span></div>
   ${u.password_hash ? html`<form class="stack-lg" method="post" action="/settings/password">
     <span><b>Password</b><br><span class="small muted">${hasEmail(u) ? "Change the password you sign in with." : "There is no email on this account, so a forgotten password can't be reset. Keep it somewhere safe, or add an email below."}</span></span>
@@ -236,11 +232,27 @@ ${settingsSuggestions(u)}
     <div class="row"><input class="inp mono" name="confirm" autocomplete="off" spellcheck="false" aria-label="Type your handle to confirm" required><button class="btn danger">Delete account</button></div>
   </form>
 </section>
-</div></div>`;
+`;
+  const pages = {
+    account: [sAccounts, sProfile, sAccount],
+    log: [sTracking, sQueueBreak],
+    privacy: [sVisibility, sSuggestions, sNotifications],
+    coaching: [sCoachProfile, sCoaching, !cp && !coaches.length ? html`<section class="panel"><p class="muted">Nothing here yet. Coaching shows up when a coach invites you or an admin makes you a coach.</p></section>` : ""],
+  };
+  const tabs = [...TABS.filter(([k]) => k !== "coaching" || cp || coaches.length || tab === "coaching")];
+  const body = html`
+${saved && html`<div class="notice ok" role="status">${saved}</div>`}
+${errorBox(errors)}
+<div class="set">
+<nav aria-label="Settings">${tabs.map(([k, label, hint]) => html`<a href="${TAB_PATH[k]}"${k === tab ? raw(' class="on" aria-current="page"') : ""}>${label}<span>${hint}</span></a>`)}</nav>
+<div class="set-main">${pages[tab]}</div></div>`;
   return page(ctx, { title: "Settings", heading: "Settings", body, status });
 }
 
 export const show = (ctx) => render(ctx);
+export const showLog = (ctx) => render(ctx, { tab: "log" });
+export const showPrivacy = (ctx) => render(ctx, { tab: "privacy" });
+export const showCoaching = (ctx) => render(ctx, { tab: "coaching" });
 
 export async function exportData(ctx) {
   const data = await exportAccount(ctx.db, ctx.user.id);
@@ -296,13 +308,13 @@ export async function saveProfile(ctx) {
     .prepare("UPDATE users SET username = ?, banner_goal = ?, twitch = ?, updated_at = ? WHERE id = ?")
     .bind(checks.username.value, checks.banner_goal.value, checks.twitch.value, nowIso(), ctx.user.id)
     .run();
-  return redirect("/settings?saved=profile#profile");
+  return redirect(settingsUrl("profile", "profile"));
 }
 
 export async function saveVisibility(ctx) {
   const f = await readForm(ctx.request);
   await ctx.db.prepare("UPDATE users SET profile_public = ?, updated_at = ? WHERE id = ?").bind(f.get("profile_public") === "1" ? 1 : 0, nowIso(), ctx.user.id).run();
-  return redirect("/settings?saved=visibility#visibility");
+  return redirect(settingsUrl("visibility", "visibility"));
 }
 
 export async function saveTracking(ctx) {
@@ -311,7 +323,7 @@ export async function saveTracking(ctx) {
     .prepare("UPDATE users SET track_checkins = ?, track_results = ?, updated_at = ? WHERE id = ?")
     .bind(f.get("track_checkins") === "1" ? 1 : 0, f.get("track_results") === "1" ? 1 : 0, nowIso(), ctx.user.id)
     .run();
-  return redirect("/settings?saved=tracking#tracking");
+  return redirect(settingsUrl("tracking", "tracking"));
 }
 
 export async function saveQueueBreak(ctx) {
@@ -322,7 +334,7 @@ export async function saveQueueBreak(ctx) {
     .prepare("UPDATE users SET queue_break_reviews = ?, queue_break_tilt = ?, updated_at = ? WHERE id = ?")
     .bind(limit, f.get("queue_break_tilt") === "1" ? 1 : 0, nowIso(), ctx.user.id)
     .run();
-  return redirect("/settings?saved=queue-break#queue-break");
+  return redirect(settingsUrl("queue-break", "queue-break"));
 }
 
 const fetchOpts = (ctx) => ({ gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH });
@@ -333,7 +345,7 @@ export async function addHandle(ctx) {
   if (!handle) return render(ctx, { errors: ["A BattleTag looks like Name#1234."], v: { handle: f.get("handle") }, status: 400 });
   const { id, existed } = await addAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, handle });
   if (!existed && ctx.gameModule?.profileSource === "overfast") await refreshAccount(ctx.db, await getAccount(ctx.db, id), fetchOpts(ctx));
-  return redirect("/settings?saved=added#accounts");
+  return redirect(settingsUrl("accounts", "added"));
 }
 
 async function own(ctx) {
@@ -345,13 +357,13 @@ async function own(ctx) {
 export async function showHandle(ctx) {
   await own(ctx);
   await showAccount(ctx.db, ctx.user.id, ctx.params.id);
-  return redirect("/settings?saved=shown#accounts");
+  return redirect(settingsUrl("accounts", "shown"));
 }
 
 export async function removeHandle(ctx) {
   await own(ctx);
   await removeAccount(ctx.db, ctx.user.id, ctx.params.id);
-  return redirect("/settings?saved=removed#accounts");
+  return redirect(settingsUrl("accounts", "removed"));
 }
 
 export async function pickHandle(ctx) {
@@ -359,7 +371,7 @@ export async function pickHandle(ctx) {
   const f = await readForm(ctx.request);
   if (!(await pickProfile(ctx.db, a, String(f.get("blizzard_id") ?? "")))) throw new HttpError(400, "That profile isn't in the list.");
   if (ctx.gameModule?.profileSource === "overfast") await refreshAccount(ctx.db, await getAccount(ctx.db, a.id), fetchOpts(ctx));
-  return redirect("/settings?saved=picked#accounts");
+  return redirect(settingsUrl("accounts", "picked"));
 }
 
 export async function dismissPrivateNotice(ctx) {
@@ -370,7 +382,7 @@ export async function dismissPrivateNotice(ctx) {
 export async function refreshHandle(ctx) {
   const a = await own(ctx);
   if (ctx.gameModule?.profileSource === "overfast") await refreshAccount(ctx.db, a, fetchOpts(ctx));
-  return redirect("/settings?saved=refreshed#accounts");
+  return redirect(settingsUrl("accounts", "refreshed"));
 }
 
 // Icon, namecard and rank emblem images, passed through from the source's CDN so the
@@ -410,7 +422,7 @@ export async function media(ctx) {
 export async function saveSharing(ctx) {
   const f = await readForm(ctx.request);
   await setSharing(ctx.db, ctx.params.id, ctx.user.id, { checkins: f.get("share_checkins") === "1", results: f.get("share_results") === "1" });
-  return redirect("/settings?saved=sharing#coaching");
+  return redirect(settingsUrl("coaching", "sharing"));
 }
 
 export async function saveCoach(ctx) {
@@ -418,7 +430,7 @@ export async function saveCoach(ctx) {
   const f = await readForm(ctx.request);
   const ref = await ctx.ref();
   const { errors, value } = checkCoachProfile(f, { tiers: ctx.gameModule?.ranks?.tiers ?? [], heroIds: ref.heroes.map((h) => h.id), roleIds: (ctx.gameModule?.roles ?? []).map((r) => ref.groups.find((g) => g.kind === "role" && g.name === r)?.id).filter(Boolean) });
-  if (errors.length) return render(ctx, { errors, status: 400, coachV: value });
+  if (errors.length) return render(ctx, { errors, status: 400, coachV: value, tab: "coaching" });
   await saveCoachProfile(ctx.db, ctx.user.id, value);
-  return redirect("/settings?saved=coach_profile#coach-profile");
+  return redirect(settingsUrl("coach-profile", "coach_profile"));
 }

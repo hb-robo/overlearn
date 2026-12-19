@@ -131,7 +131,7 @@ export async function done(ctx) {
   <aside class="first-notes">
     <h2>Worth setting up later</h2>
     <p><b>BattleTag</b> for your banner and ranks. <a href="/settings#accounts">Settings</a></p>
-    ${ctx.user.track_checkins ? html`<p><b>Check-ins.</b> Two taps a game to notice tilt. On now; off in <a href="/settings#tracking">Settings</a>.</p>` : ""}
+    ${ctx.user.track_checkins ? html`<p><b>Check-ins.</b> Two taps a game to notice tilt. On now; off in <a href="/settings/log#tracking">Settings</a>.</p>` : ""}
   </aside>
 </div>`;
   return page(ctx, { title: "That's one full loop", heading: "That's one full loop", eyebrow: `${ref.name(m.map_id)} reviewed`, body });
