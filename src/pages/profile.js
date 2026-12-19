@@ -14,6 +14,7 @@ import { BADGES, badgesFor } from "../data/badges.js";
 import * as checkins from "./checkins.js";
 import * as cues from "./cues.js";
 import * as games from "./games.js";
+import { view as analysisView } from "./analysis.js";
 import * as goals from "./goals.js";
 import { page } from "./layout.js";
 import { example } from "./example.js";
@@ -186,7 +187,16 @@ function ownList(key, title) {
     return page(ctx, { title, heading: title, crumb: key === "goals" || key === "cues" ? [["/plan", "Plan"]] : null, actions: key === "games" ? html`<a class="btn solid" href="/log">+ Log a game</a>` : null, body: ownLinks(sec.body) });
   };
 }
-export const gamesPage = ownList("games", "Games");
+// Games and Analysis share one page (Hayden 2026-12-19): the list, and when
+// your cues and goals go best, as two views under one name.
+export const HISTORY_NAME = "History";
+const historyTabs = (view) => html`<div class="bar"><div class="tabs"><a href="/games"${view === "games" ? raw(' class="on" aria-current="true"') : ""}>Games</a><a href="/games?view=analysis"${view === "analysis" ? raw(' class="on" aria-current="true"') : ""}>Analysis</a></div></div>`;
+export const gamesPage = async (ctx) => {
+  if (!ctx.signedIn) return redirect(PATHS.games);
+  const analysis = ctx.url.searchParams.get("view") === "analysis";
+  const inner = analysis ? await analysisView(ctx) : ownLinks((await SECTIONS.games.section(ctx)).body);
+  return page(ctx, { title: HISTORY_NAME, heading: HISTORY_NAME, actions: html`<a class="btn solid" href="/log">+ Log a game</a>`, body: html`${historyTabs(analysis ? "analysis" : "games")}${inner}` });
+};
 // /goals and /cues were lists of what the Practice plan now shows (Hayden,
 // 2026-12-18): old links and bookmarks land on the Everything view, with the
 // old filters carried over (archived/hide-completed and the cue filters).

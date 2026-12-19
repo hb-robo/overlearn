@@ -30,7 +30,8 @@ function table(c) {
 const banner = (b) =>
   b ? html`<div class="panel" style="padding:12px 16px"><b>${b.text}</b></div>` : html`<p class="small faint">No condition made a clear difference yet (needs ${MIN_GAMES}+ games per row).</p>`;
 
-export async function show(ctx) {
+// The body of the Analysis view on the combined games page (/games?view=analysis).
+export async function view(ctx, base = "/games?view=analysis") {
   const ref = await ctx.ref();
   const data = await loadProgress(ctx.db, ctx.user.id, ctx.game.id);
   const heroesOf = new Map();
@@ -43,11 +44,11 @@ export async function show(ctx) {
   const role = roles.includes(asked) ? asked : roles[0];
   const res = role ? conditionsForRole(data, ref.roleOf, role, ctx.user.tz) : null;
   const body = html`
-${roles.length ? html`<div class="bar"><div class="tabs">${roles.map((r) => html`<a href="/analysis?role=${encodeURIComponent(r)}"${r === role ? raw(' class="on" aria-current="true"') : ""}>${r}</a>`)}</div>
+${roles.length ? html`<div class="bar"><div class="tabs">${roles.map((r) => html`<a href="${base}&role=${encodeURIComponent(r)}"${r === role ? raw(' class="on" aria-current="true"') : ""}>${r}</a>`)}</div>
 <span class="small faint">${res.games} ${res.games === 1 ? "game" : "games"} as ${role}</span></div>
 ${banner(bestConditions(res.conditions, role))}
 <p class="small faint">When your cues and goals go better. A game counts toward every role you played in it; goal counts go to the role of the hero they were counted on. Rows under ${MIN_GAMES} games show a dash.</p>
 ${res.conditions.map((c) => html`<section class="pgroup"><h2>${c.label}${c.note ? html` <span class="aside">${c.note}</span>` : ""}</h2>${table(c)}</section>`)}`
     : html`<div class="empty">Log a few games and this page will start showing when your cues and goals go best, by role.</div>`}`;
-  return page(ctx, { title: "Analysis", eyebrow: "Analysis", heading: "Analysis", body });
+  return body;
 }
