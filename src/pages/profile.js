@@ -12,9 +12,7 @@ import { fallbackUsername } from "../lib/textcheck.js";
 import { BADGE_ICONS, ROLE_ICONS } from "../icons.js";
 import { BADGES, badgesFor } from "../data/badges.js";
 import * as checkins from "./checkins.js";
-import * as cues from "./cues.js";
 import * as games from "./games.js";
-import * as goals from "./goals.js";
 import { page } from "./layout.js";
 import { example } from "./example.js";
 import { profileNotice } from "./private-bits.js";
@@ -29,8 +27,7 @@ import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/
 import { listPatches } from "../data/patches.js";
 import { overviewBody, ownLinksBar } from "./profile-view.js";
 
-export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
-const SECTIONS = { games, goals, cues, checkins };
+export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // Old list URLs (/games, /goals, /cues, /checkins) keep working.
@@ -94,9 +91,6 @@ ${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "o
     : `Couldn't reach the profile source${account.fetched_at ? ` (last tried ${fmtDate(account.fetched_at, ctx.user.tz)})` : ""}. It retries on its own.`
   }</p>` : ""}`;
 }
-
-export const tabNav = (tabs, tab) =>
-  html`<nav class="ptabs" aria-label="Profile sections">${tabs.map(([k, label, n, why]) => html`<a href="${PATHS[k]}"${k === tab ? raw(' class="on" aria-current="page"') : ""}>${label}${n ? html`<span class="badge" title="${why}" aria-hidden="true">${n}</span><span class="vh"> (${why})</span>` : ""}</a>`)}</nav>`;
 
 // Links inside the shared section renderers point at the signed-out
 // example (/profile/...). For your own pages they go to the real ones.
@@ -175,18 +169,13 @@ function show(tab) {
   };
 }
 
-// Your /games, /progress, /goals and /cues pages: the owner's section
-// renderers under a plain title, with their links pointed at the real
-// pages. /goals and /cues are the full lists (filters, archived); /plan is
-// where goals and cues are worked on.
-function ownList(key, title) {
-  return async (ctx) => {
-    if (!ctx.signedIn) return redirect(key === "goals" || key === "cues" ? PATHS[key] : PATHS.games);
-    const sec = await SECTIONS[key].section(ctx);
-    return page(ctx, { title, heading: title, crumb: key === "goals" || key === "cues" ? [["/plan", "Plan"]] : null, actions: key === "games" ? html`<a class="btn solid" href="/log">+ Log a game</a>` : null, body: ownLinks(sec.body) });
-  };
+// Your /games page: the Games section renderer under a plain title, with
+// its links pointed at the real pages.
+export async function gamesPage(ctx) {
+  if (!ctx.signedIn) return redirect(PATHS.games);
+  const sec = await games.section(ctx);
+  return page(ctx, { title: "Games", heading: "Games", actions: html`<a class="btn solid" href="/log">+ Log a game</a>`, body: ownLinks(sec.body) });
 }
-export const gamesPage = ownList("games", "Games");
 // /goals and /cues were lists of what the Practice plan now shows (Hayden,
 // 2026-12-18): old links and bookmarks land on the Everything view, with the
 // old filters carried over (archived/hide-completed and the cue filters).
