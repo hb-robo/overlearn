@@ -132,5 +132,5 @@ export async function saveSettings(ctx) {
   const f = await readForm(ctx.request);
   const m = f.get("suggest_from");
   if (SUGGEST_MODES.includes(m)) await ctx.db.prepare("UPDATE users SET suggest_from = ? WHERE id = ?").bind(m, ctx.user.id).run();
-  return redirect("/settings?saved=suggestions#suggestions");
+  return redirect("/settings/privacy?saved=suggestions#suggestions");
 }

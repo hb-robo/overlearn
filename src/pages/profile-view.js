@@ -36,5 +36,5 @@ export function followBar({ base, following, mayJoin, fc, demo = false }) {
 // link goes to the login page.
 export function ownLinksBar({ base, fc, withCheckins, hasCoaching, demo = false }) {
   const to = (path) => (demo ? `/login?next=${encodeURIComponent(base)}` : path);
-  return html`<div class="own-links"><span class="muted">${fc ? html`<a href="${to(`${base}/followers`)}">${plural(fc.followers, "follower")}</a> · <a href="${to(`${base}/following`)}">${fc.following} following</a>` : ""}</span><span class="ol-btns">${withCheckins ? html`<a class="btn sm" href="${to(`${base}/checkins`)}">Check-ins</a>` : ""}${hasCoaching ? html`<a class="btn sm" href="${to(`${base}/coaching`)}">Coaching</a>` : ""}<a class="btn sm" href="${to("/settings#profile")}">Edit profile</a></span></div>`;
+  return html`<div class="own-links"><span class="muted">${fc ? html`<a href="${to(`${base}/followers`)}">${plural(fc.followers, "follower")}</a> · <a href="${to(`${base}/following`)}">${fc.following} following</a> · ` : ""}<a href="${to("/players")}">Find a player</a></span><span class="ol-btns">${withCheckins ? html`<a class="btn sm" href="${to(`${base}/checkins`)}">Check-ins</a>` : ""}${hasCoaching ? html`<a class="btn sm" href="${to(`${base}/coaching`)}">Coaching</a>` : ""}<a class="btn sm" href="${to("/settings#profile")}">Edit profile</a></span></div>`;
 }
