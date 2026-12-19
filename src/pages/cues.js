@@ -2,7 +2,7 @@ import { originTag } from "./origin-bits.js";
 import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime } from "../lib/time.js";
-import { cueHistory, getCue, listCues, saveCue, sortByProgress, STATES } from "../data/cues.js";
+import { cueHistory, getCue, saveCue, sortByProgress, STATES } from "../data/cues.js";
 
 export { sortByProgress };
 import { LEARNED_STREAK } from "../data/schedule.js";
@@ -77,64 +77,6 @@ export function cueFilterField(ref, f, v) {
   if (f.kind === "map") return html`<div class="pickf"><span>${f.label}</span>${mapPicker(ref, { name: f.key, value: v, label: f.label, autosubmit: true, cls: "" })}</div>`;
   if (f.kind === "text") return html`<label>${f.label}<input type="search" name="${f.key}" value="${v}" maxlength="60" placeholder="Contains…" data-autosubmit></label>`;
   return html`<label class="check"><input type="checkbox" name="${f.key}" value="1" data-autosubmit${v ? raw(" checked") : ""}> ${f.label}</label>`;
-}
-
-// The Cues tab of the profile.
-export async function section(ctx) {
-  const ref = await ctx.ref();
-  const q = ctx.url.searchParams;
-  const archived = q.get("archived") === "1";
-  const state = STATES.includes(q.get("state")) ? q.get("state") : null;
-  const active = readCueFilters(ref, q);
-  const nActive = Object.keys(active).length;
-  const review = q.get("review") === "1" && !archived;
-  // Suggested and Needs review tabs only exist while there is something in them.
-  const live = await listCues(ctx.db, ctx.user.id, ctx.game.id, {});
-  const nSuggested = live.filter((c) => c.state === "suggested").length;
-  // Needs review also holds cues whose If was typed before the pickers
-  // (guided cleanup: each opens on its edit form with the text moved).
-  const older = (c) => !c.archived_at && !!olderIf(ref, c);
-  const flagged = (c) => needsReview(c) || older(c);
-  const nOlder = live.filter(older).length;
-  const nReview = live.filter(flagged).length;
-  const all = sortByProgress(await listCues(ctx.db, ctx.user.id, ctx.game.id, { state: review ? null : state, archived }).then((r) => (review ? r.filter(flagged) : r)));
-  const cues = filterCues(ref, all, active);
-  // Tab links keep the filters.
-  const href = (extra) => {
-    const u = new URLSearchParams({ ...extra, ...active });
-    return `/profile/cues${u.size ? `?${u}` : ""}`;
-  };
-  const clear = `/profile/cues${review ? "?review=1" : state ? `?state=${state}` : archived ? "?archived=1" : ""}`;
-  const dot = (n, tone) => html`<span class="tab-dot ${tone}" title="${n} to look at">${n}</span>`;
-  const tab = (to, label, on) => html`<a href="${to}"${on ? raw(' class="on"') : ""}>${label}</a>`;
-  const field = (f) => cueFilterField(ref, f, active[f.key] ?? "");
-  const body = html`
-<div class="bar"><div class="tabs fit">
-  ${tab(href({}), "All", !state && !archived && !review)}
-  ${STATES.filter((s) => s !== "suggested" || nSuggested || state === "suggested").map((s) => tab(href({ state: s }), s === "suggested" && nSuggested ? html`Suggested${dot(nSuggested, "good")}` : s[0].toUpperCase() + s.slice(1), state === s && !archived && !review))}
-  ${nReview || review ? tab(href({ review: "1" }), html`Needs review${nReview ? dot(nReview, "bad") : ""}`, review) : ""}
-  ${tab(href({ archived: "1" }), "Archived", archived)}
-</div></div>
-<div class="cfilter">
-  <input type="checkbox" id="cf-toggle" class="vh"${nActive ? raw(" checked") : ""}>
-  <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</label>${ctx.signedIn && html`<a class="btn solid sm" href="/cues/new">+ New cue</a>`}</div>
-  <form method="get" action="/profile/cues" class="cf-panel">
-    ${review && html`<input type="hidden" name="review" value="1">`}${state && html`<input type="hidden" name="state" value="${state}">`}${archived && html`<input type="hidden" name="archived" value="1">`}
-    <div class="cf-grid">${FILTERS.map(field)}</div>
-    <div class="cf-foot"><button class="btn">Apply</button>${nActive ? html`<a class="small" href="${clear}">Clear filters</a>` : ""}<span class="small faint">${cues.length} of ${all.length} cue${all.length === 1 ? "" : "s"}</span></div>
-  </form>
-</div>
-${nOlder && ctx.signedIn && !review ? html`<div class="notice" role="status">${nOlder} cue${nOlder === 1 ? " still has" : "s still have"} If text typed before the pickers. A situation belongs in the Then. <a href="${href({ review: "1" })}">Move ${nOlder === 1 ? "it" : "them"} over</a></div>` : ""}
-<p class="sub">Small if-then reminders that come up by hero, map and matchup.</p>
-${cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: older(c) && review && ctx.signedIn ? `/cues/${c.id}/edit` : `/cues/${c.id}`, needs_review: needsReview(c), older_if: older(c) }))) : html`<div class="empty">${all.length ? "No cues match these filters." : "No cues here yet. They come out of your reviews."}</div>`}`;
-  return { body };
-}
-
-// The profile's "Practicing now": cues still being learned, read-only.
-export async function practicing(ctx) {
-  const ref = await ctx.ref();
-  const cues = sortByProgress(await listCues(ctx.db, ctx.user.id, ctx.game.id, { state: "learning" }));
-  return cues.length ? cuesTable(cues.map((c) => ({ ...c, if: ifParts(ref, c), href: `/cues/${c.id}`, needs_review: needsReview(c), older_if: !c.archived_at && !!olderIf(ref, c) }))) : "";
 }
 
 async function load(ctx) {
