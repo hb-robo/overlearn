@@ -186,7 +186,7 @@ function listView(dir) {
     const name = own ? "You" : subject.display_name;
     const label = dir === "followers" ? "Followers" : "Following";
     const back = `/u/${subject.username}/${dir}`;
-    const body = html`<p class="small muted"><a href="/u/${subject.username}">Back to ${own ? "your profile" : subject.display_name}</a> · <a href="/u/${subject.username}/${dir === "followers" ? "following" : "followers"}">${dir === "followers" ? "Following" : "Followers"}</a></p>
+    const body = html`<p class="small muted"><a href="/u/${subject.username}">Back to ${own ? "your profile" : subject.display_name}</a> · <a href="/u/${subject.username}/${dir === "followers" ? "following" : "followers"}">${dir === "followers" ? "Following" : "Followers"}</a>${own ? html` · <a href="/players">Find a player</a>` : ""}</p>
 ${rows.length ? html`<section class="panel">${rows.map((r) => personRow(r, back))}</section>`
     : html`<div class="empty">${dir === "followers" ? `Nobody follows ${own ? "you" : subject.display_name} yet.` : `${name} ${own ? "aren't" : "isn't"} following anyone yet.`}</div>`}
 <p class="small faint">Players with a hidden profile aren't listed.</p>`;

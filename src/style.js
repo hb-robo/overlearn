@@ -810,6 +810,8 @@ fieldset.fields legend { padding: 0; margin-bottom: 8px; }
 .set { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; }
 .set > nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 16px; }
 .set > nav a { padding: 8px 12px; border-radius: 4px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px; }
+.set > nav a span { display: block; font-weight: 400; font-size: 12px; color: var(--faint); margin-top: 1px; }
+.set > nav a.on { background: var(--raise); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
 .set > nav a:hover { background: var(--raise); color: var(--text); }
 .set-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .fields { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
@@ -829,7 +831,7 @@ fieldset.fields legend { padding: 0; margin-bottom: 8px; }
 .lib-t b { display: block; font-weight: 600; }
 .lib-row .btn, .lib-row .tag { flex: none; }
 .lib-row:target { background: var(--raise); }
-@media (max-width: 760px) { .set { grid-template-columns: minmax(0, 1fr); } .set > nav { position: static; flex-direction: row; flex-wrap: wrap; } }
+@media (max-width: 760px) { .set { grid-template-columns: minmax(0, 1fr); } .set > nav { position: static; flex-direction: row; flex-wrap: wrap; } .set > nav a span { display: none; } }
 /* Games table */
 table.games td { padding-top: 12px; padding-bottom: 12px; line-height: 1.35; }
 /* goal page: games at or above the target read green, with a check */

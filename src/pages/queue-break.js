@@ -30,7 +30,7 @@ export async function queueBreaks(ctx, queue) {
         id: "tilt",
         title: `Your last ${d.games} games have been trending down. Take a ${BREAK_MIN} minute break.`,
         line: `Step away until ${fmtDateTime(d.until, ctx.user.tz)}, then come back and queue.`,
-        action: { href: "/settings#queue-break", label: "Queue break settings", quiet: true },
+        action: { href: "/settings/log#queue-break", label: "Queue break settings", quiet: true },
       });
     }
   }

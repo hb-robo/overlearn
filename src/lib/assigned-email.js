@@ -17,8 +17,8 @@ export async function assignedEmail(ctx, { studentId, coach, goals, cues }) {
     await sendEmail(ctx.env, {
       to: s.email,
       subject: `Coach @${name} assigned you ${what}`,
-      text: `Coach @${name} assigned you ${what} on Overlearn. It's already on your list, tagged "From coach".\n\n${link}\n\nYou can edit or delete anything assigned to you. To stop these emails, turn off "Email me too" in Settings > Notifications: ${origin}/settings#notifications`,
-      html: html`<p>Coach <b>@${name}</b> assigned you ${what} on Overlearn. It's already on your list, tagged "From coach".</p><p><a href="${link}">Open it</a></p><p style="color:#666">You can edit or delete anything assigned to you. To stop these emails, turn off "Email me too" in <a href="${origin}/settings#notifications">Settings</a>.</p>`.toString(),
+      text: `Coach @${name} assigned you ${what} on Overlearn. It's already on your list, tagged "From coach".\n\n${link}\n\nYou can edit or delete anything assigned to you. To stop these emails, turn off "Email me too" in Settings > Notifications: ${origin}/settings/privacy#notifications`,
+      html: html`<p>Coach <b>@${name}</b> assigned you ${what} on Overlearn. It's already on your list, tagged "From coach".</p><p><a href="${link}">Open it</a></p><p style="color:#666">You can edit or delete anything assigned to you. To stop these emails, turn off "Email me too" in <a href="${origin}/settings/privacy#notifications">Settings</a>.</p>`.toString(),
     });
   } catch (e) {
     if (!(e instanceof EmailError)) console.error("assigned email failed", e);
@@ -36,8 +36,8 @@ export async function suggestedEmail(ctx, { toId, from, kind }) {
     await sendEmail(ctx.env, {
       to: s.email,
       subject: `@${name} suggested a ${kind} on Overlearn`,
-      text: `@${name} suggested a ${kind} on Overlearn. It stays out of your plan until you accept it.\n\n${link}\n\nTo stop these emails, turn off "Email me too" in Settings > Notifications: ${origin}/settings#notifications. To stop suggestions, change "Suggestions from players" in Settings.`,
-      html: html`<p><b>@${name}</b> suggested a ${kind} on Overlearn. It stays out of your plan until you accept it.</p><p><a href="${link}">Review it</a></p><p style="color:#666">To stop these emails, turn off "Email me too" in <a href="${origin}/settings#notifications">Settings</a>. You can also limit who may suggest there.</p>`.toString(),
+      text: `@${name} suggested a ${kind} on Overlearn. It stays out of your plan until you accept it.\n\n${link}\n\nTo stop these emails, turn off "Email me too" in Settings > Notifications: ${origin}/settings/privacy#notifications. To stop suggestions, change "Suggestions from players" in Settings.`,
+      html: html`<p><b>@${name}</b> suggested a ${kind} on Overlearn. It stays out of your plan until you accept it.</p><p><a href="${link}">Review it</a></p><p style="color:#666">To stop these emails, turn off "Email me too" in <a href="${origin}/settings/privacy#notifications">Settings</a>. You can also limit who may suggest there.</p>`.toString(),
     });
   } catch (e) {
     if (!(e instanceof EmailError)) console.error("suggested email failed", e);

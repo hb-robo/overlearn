@@ -12,10 +12,8 @@ import { fallbackUsername } from "../lib/textcheck.js";
 import { BADGE_ICONS, ROLE_ICONS } from "../icons.js";
 import { BADGES, badgesFor } from "../data/badges.js";
 import * as checkins from "./checkins.js";
-import * as cues from "./cues.js";
 import * as games from "./games.js";
 import { view as analysisView } from "./analysis.js";
-import * as goals from "./goals.js";
 import { page } from "./layout.js";
 import { example } from "./example.js";
 import { profileNotice } from "./private-bits.js";
@@ -30,8 +28,7 @@ import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/
 import { listPatches } from "../data/patches.js";
 import { overviewBody, ownLinksBar } from "./profile-view.js";
 
-export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", progress: "/profile/progress", checkins: "/profile/checkins", coaching: "/profile/coaching" };
-const SECTIONS = { games, goals, cues, checkins };
+export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // Old list URLs (/games, /goals, /cues, /checkins) keep working.
@@ -95,9 +92,6 @@ ${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "o
     : `Couldn't reach the profile source${account.fetched_at ? ` (last tried ${fmtDate(account.fetched_at, ctx.user.tz)})` : ""}. It retries on its own.`
   }</p>` : ""}`;
 }
-
-export const tabNav = (tabs, tab) =>
-  html`<nav class="ptabs" aria-label="Profile sections">${tabs.map(([k, label, n, why]) => html`<a href="${PATHS[k]}"${k === tab ? raw(' class="on" aria-current="page"') : ""}>${label}${n ? html`<span class="badge" title="${why}" aria-hidden="true">${n}</span><span class="vh"> (${why})</span>` : ""}</a>`)}</nav>`;
 
 // Links inside the shared section renderers point at the signed-out
 // example (/profile/...). For your own pages they go to the real ones.
@@ -184,7 +178,7 @@ const historyViews = (view) => html`<div class="bar"><div class="tabs"><a href="
 export const gamesPage = async (ctx) => {
   if (!ctx.signedIn) return redirect(PATHS.games);
   const analysis = ctx.url.searchParams.get("view") === "analysis";
-  const inner = analysis ? await analysisView(ctx) : ownLinks((await SECTIONS.games.section(ctx, { strip: true })).body);
+  const inner = analysis ? await analysisView(ctx) : ownLinks((await games.section(ctx, { strip: true })).body);
   return page(ctx, { title: HISTORY_NAME, heading: HISTORY_NAME, actions: html`<a class="btn solid" href="/log">+ Log a game</a>`, body: html`${historyViews(analysis ? "analysis" : "games")}${inner}` });
 };
 // /goals and /cues were lists of what the Practice plan now shows (Hayden,
@@ -229,7 +223,7 @@ export async function ownProfile(ctx, tab = "home") {
   const sec = tab === "checkins" ? await checkins.section(ctx) : null;
   const main = tab === "home" ? await overview(ctx, base, true)
     : html`<p class="small"><a href="${base}">← Profile</a></p><section class="psec">${tab === "coaching"
-      ? html`<span class="statline">Students see this when they open your invite link · <a href="/settings#coach-profile">Edit</a></span>${coachingTab(ctx, ref, cp)}`
+      ? html`<span class="statline">Students see this when they open your invite link · <a href="/settings/coaching#coach-profile">Edit</a></span>${coachingTab(ctx, ref, cp)}`
       : html`<span class="statline">${plural((await profileCheckinCount(ctx)), "check-in")} · only you see these</span>${sec.body}`}</section>`;
   // The links sit in the banner's foot, not on a row of their own.
   const foot = html`${tab === "home" ? links : ""}${cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : ""}`;

@@ -1,59 +1,14 @@
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { activateGoal, getGoal, goalCheckHistory, goalCounts, goalOverlaps, goalResults, listGoals, markDone, saveGoal, addStarterGoals } from "../data/goals.js";
-import { GOAL_DAYS, GOAL_WINDOW, goalPace, goalProgress, isCompleted, sortByProjection } from "../data/progress.js";
+import { activateGoal, getGoal, goalCheckHistory, goalResults, listGoals, markDone, saveGoal, addStarterGoals } from "../data/goals.js";
+import { GOAL_WINDOW, goalPace } from "../data/progress.js";
 import { fmtDate } from "../lib/time.js";
 import { originTag } from "./origin-bits.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
-import { goalFace, goalOverview, goalScopeCell, goalScopeName, markDoneButton } from "./goal-bits.js";
-import { isScopeRef } from "./cue-bits.js";
+import { goalFace, goalScopeCell, goalScopeName, markDoneButton } from "./goal-bits.js";
 import { creditRow, formActions, formRow, noteRow, readCredit, scopePicker } from "./form-bits.js";
-
-// The Goals tab of the profile.
-export async function section(ctx) {
-  const ref = await ctx.ref();
-  const q = ctx.url.searchParams;
-  const archived = q.get("archived") === "1";
-  // h: hero or group filter; hc: hide completed goals.
-  const scope = q.get("h") && isScopeRef(ref, q.get("h")) ? q.get("h") : "";
-  const hide = q.get("hc") === "1";
-  const nActive = (scope ? 1 : 0) + (hide ? 1 : 0);
-  const [goals, counts] = await Promise.all([listGoals(ctx.db, ctx.user.id, ctx.game.id, { archived }), goalCounts(ctx.db, ctx.user.id, ctx.game.id, { archived })]);
-  const all = goalProgress(goals.filter((g) => goalOverlaps(ref, g, scope)), counts, ctx.user.tz);
-  const items = sortByProjection(all).filter((it) => !(hide && isCompleted(it)));
-  const link = (arch) => {
-    const u = new URLSearchParams();
-    if (arch) u.set("archived", "1");
-    if (scope) u.set("h", scope);
-    if (hide) u.set("hc", "1");
-    return `/profile/goals${u.size ? `?${u}` : ""}`;
-  };
-  const body = html`
-<div class="bar"><div class="tabs"><a href="${link(false)}"${archived ? "" : raw(' class="on"')}>Current</a><a href="${link(true)}"${archived ? raw(' class="on"') : ""}>Archived</a></div></div>
-<div class="cfilter">
-  <input type="checkbox" id="cf-toggle" class="vh"${nActive ? raw(" checked") : ""}>
-  <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nActive ? html` <span class="cf-n">${nActive}</span>` : ""}</label>${ctx.signedIn && html`<a class="btn sm" href="/plan">Practice plan</a><a class="btn sm" href="/goals/library">Starter goals</a><a class="btn solid sm" href="/goals/new">+ New goal</a>`}</div>
-  <form method="get" action="/profile/goals" class="cf-panel">
-    ${archived && html`<input type="hidden" name="archived" value="1">`}
-    <div class="cf-grid"><div class="fpick"><span class="fpick-k">Hero or group</span>${scopePicker(ref, { name: "h", value: scope, anyLabel: "All heroes", autosubmit: true, label: "Hero or group" })}</div></div>
-    <label class="cf-check"><input type="checkbox" name="hc" value="1" data-autosubmit${hide ? raw(" checked") : ""}> Hide completed goals</label>
-    <div class="cf-foot"><button class="btn">Apply</button>${nActive ? html`<a class="small" href="/profile/goals${archived ? "?archived=1" : ""}">Clear filters</a>` : ""}<span class="small faint">${items.length} of ${goals.length} goal${goals.length === 1 ? "" : "s"}</span></div>
-  </form>
-</div>
-<p class="sub">The habits you're building, counted each game. Closest to done first, then completed, then goals with no counts yet. A goal is completed once your last ${GOAL_WINDOW} counted games are at target, across ${GOAL_DAYS}+ play days.</p>
-${items.length ? goalOverview(ref, items, { tz: ctx.user.tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS } }) : html`<div class="empty">${goals.length ? "No goals match." : "No goals here yet."}</div>`}`;
-  return { body };
-}
-
-// The profile's "Practicing now": the goals being worked on, read-only.
-export async function practicing(ctx) {
-  const ref = await ctx.ref();
-  const [goals, counts] = await Promise.all([listGoals(ctx.db, ctx.user.id, ctx.game.id, {}), goalCounts(ctx.db, ctx.user.id, ctx.game.id, {})]);
-  const items = sortByProjection(goalProgress(goals.filter((g) => g.status === "active"), counts, ctx.user.tz));
-  return items.length ? goalOverview(ref, items, { tz: ctx.user.tz, rule: { window: GOAL_WINDOW, days: GOAL_DAYS } }) : "";
-}
 
 async function load(ctx) {
   const g = await getGoal(ctx.db, ctx.user.id, ctx.params.id);

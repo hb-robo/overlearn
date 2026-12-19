@@ -253,10 +253,10 @@ function accountNav(ctx, path) {
   const m = me(ctx);
   const mine = ctx.user?.username ? `/u/${ctx.user.username}` : "/profile";
   const onProfile = under(path.toLowerCase(), mine.toLowerCase());
-  const items = html`<a href="/notifications">Notifications</a><a href="/players">Find a player</a><a href="/methods">Methods</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/users">Users</a><a href="/admin/devlog">Devlog</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
+  const items = html`<a href="/methods">Methods</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/users">Users</a><a href="/admin/devlog">Devlog</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
   const unread = ctx.unread ?? 0;
   return html`<a class="notif-link${path === "/notifications" ? " on" : ""}" href="/notifications" aria-label="${unread > 0 ? `${unread} new notification${unread === 1 ? "" : "s"}` : "Notifications"}" title="Notifications">${raw(BELL)}${unread > 0 && html`<b>${unread}</b>`}</a><a class="btn solid qlog" href="/log">+ Quick log</a>
-  <div class="me-chip${onProfile ? " on" : ""}${path === "/settings" ? " set" : ""}">
+  <div class="me-chip${onProfile ? " on" : ""}${path.startsWith("/settings") ? " set" : ""}">
     <a class="me-link" href="${mine}"${onProfile ? html` aria-current="page"` : ""}><span class="me-pic">${m.pic}</span><span class="me-name">${m.name}</span></a>
     <details class="gear"><summary aria-label="Account menu" title="Account menu">${raw(CARET)}</summary>
       <div class="menu"><div class="me-who"><b>${m.tag ?? m.name}</b><span>@${m.handle}</span></div><a href="${mine}">My profile</a>${items}</div>

@@ -154,7 +154,7 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
     const startShown = start && !v.startSkip;
     // One label per grid, the picked state under it. A Coming in carried
     // from the last game is outlined and says so.
-    sections.push(panel("Check-in", html`optional · <a href="/settings#tracking">off in Settings</a>`, html`<div class="ci-grids">
+    sections.push(panel("Check-in", html`optional · <a href="/settings/log#tracking">off in Settings</a>`, html`<div class="ci-grids">
   <div class="ci-col">
     <h3 class="ci-h">Coming in</h3>
     ${moodGrid({ name: "start", value: v.start, was: !v.start && carried ? { valence: carried.valence, arousal: carried.arousal } : null, label: "How you felt coming in" })}
