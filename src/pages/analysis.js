@@ -5,7 +5,6 @@ import { html, raw } from "../lib/html.js";
 import { loadProgress } from "../data/progress.js";
 import { MIN_GAMES, bestConditions, conditionsForRole, rolesPlayed } from "../data/analysis.js";
 import { gradeBar } from "./cue-bits.js";
-import { page } from "./layout.js";
 
 const pctOf = (a, b) => Math.round((100 * a) / b);
 
@@ -28,7 +27,7 @@ function table(c) {
 // One line over the tables: where cues and goals go best, or that nothing
 // stands out yet.
 const banner = (b) =>
-  b ? html`<div class="panel" style="padding:12px 16px"><b>${b.text}</b></div>` : html`<p class="small faint">No condition made a clear difference yet (needs ${MIN_GAMES}+ games per row).</p>`;
+  b ? html`<div class="panel"><b>${b.text}</b></div>` : html`<p class="small faint">No condition made a clear difference yet (needs ${MIN_GAMES}+ games per row).</p>`;
 
 // The body of the Analysis view on the combined games page (/games?view=analysis).
 export async function view(ctx, base = "/games?view=analysis") {
@@ -44,7 +43,7 @@ export async function view(ctx, base = "/games?view=analysis") {
   const role = roles.includes(asked) ? asked : roles[0];
   const res = role ? conditionsForRole(data, ref.roleOf, role, ctx.user.tz) : null;
   const body = html`
-${roles.length ? html`<div class="bar"><div class="tabs">${roles.map((r) => html`<a href="${base}&role=${encodeURIComponent(r)}"${r === role ? raw(' class="on" aria-current="true"') : ""}>${r}</a>`)}</div>
+${roles.length ? html`<div class="filt">${roles.map((r) => html`<a href="${base}&role=${encodeURIComponent(r)}"${r === role ? raw(' class="on" aria-current="true"') : ""}>${r}</a>`)}
 <span class="small faint">${res.games} ${res.games === 1 ? "game" : "games"} as ${role}</span></div>
 ${banner(bestConditions(res.conditions, role))}
 <p class="small faint">When your cues and goals go better. A game counts toward every role you played in it; goal counts go to the role of the hero they were counted on. Rows under ${MIN_GAMES} games show a dash.</p>

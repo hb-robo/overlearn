@@ -177,15 +177,22 @@ test("analysis: conditions per role bucket by sitting, time, mode and group", as
   assert.equal(conditionsForRole(data, roleOf, "Support", "UTC").games, 1);
 });
 
-test("the Analysis page renders for a player with no games", async () => {
+test("Analysis lives on History (/games?view=analysis); /analysis redirects there", async () => {
   const db = migratedDb();
   const uid = "01JZERO0000000000000000000";
   db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at, start_seen_at, results_asked_at, log_hints_left, first_loop_at) VALUES (?, 'z@example.com', 'Zero', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, '2026-01-01T00:00:00Z')").run(uid, TZ);
   const env = { DB: d1(db) };
   const cookie = (await startSession(env, uid)).split(";")[0];
-  const res = await worker.fetch(new Request("https://overlearn.test/analysis", { headers: { cookie }, redirect: "manual" }), env);
+  const get = (path) => worker.fetch(new Request("https://overlearn.test" + path, { headers: { cookie }, redirect: "manual" }), env);
+  const old = await get("/analysis?role=Tank");
+  assert.equal(old.status, 303);
+  assert.equal(old.headers.get("location"), "/games?view=analysis&role=Tank");
+  const res = await get("/games?view=analysis");
   assert.equal(res.status, 200);
-  assert.match(await res.text(), /Analysis/);
+  const text = await res.text();
+  assert.match(text, /<h1>History<\/h1>/);
+  assert.match(text, /href="\/games\?view=analysis"/);
+  assert.doesNotMatch(text, /href="\/analysis"/);
 });
 
 test("analysis banner: biggest gap first, ties named, equalish categories left out", async () => {

@@ -48,6 +48,14 @@ button:focus-visible, .seg label:has(input:focus-visible), .chipsel label:has(in
 .head:not(:has(h1)) { align-items: center; }
 .eyebrow { font: 600 13px var(--sans); color: var(--muted); }
 .crumb { font: 500 14px var(--sans); color: var(--muted); }
+/* Per-page filters (History): a header strip on the table's own surface, flush with it. */
+.filt { display: flex; gap: 18px; align-items: baseline; font: 500 13px var(--sans); margin: 0 0 -24px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-bottom-color: var(--line-2); border-radius: 8px 8px 0 0; }
+.filt a { color: var(--muted); text-decoration: none; }
+.filt a:hover { color: var(--text); }
+.filt a.on { color: var(--text); box-shadow: inset 0 -1px 0 var(--accent); }
+.filt .small { margin-left: auto; }
+.filt + table { border-radius: 0 0 8px 8px; }
+.filt + .panel { background: var(--panel); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; padding: 14px 16px; }
 h1 { margin: 0; font: 600 40px/1.1 var(--display); letter-spacing: -.01em; }
 h1.sm { font-size: 32px; }
 h2 { margin: 0; font: 600 18px var(--sans); color: var(--text); }

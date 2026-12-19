@@ -176,26 +176,16 @@ function show(tab) {
   };
 }
 
-// Your /games, /progress, /goals and /cues pages: the owner's section
-// renderers under a plain title, with their links pointed at the real
-// pages. /goals and /cues are the full lists (filters, archived); /plan is
-// where goals and cues are worked on.
-function ownList(key, title) {
-  return async (ctx) => {
-    if (!ctx.signedIn) return redirect(key === "goals" || key === "cues" ? PATHS[key] : PATHS.games);
-    const sec = await SECTIONS[key].section(ctx);
-    return page(ctx, { title, heading: title, crumb: key === "goals" || key === "cues" ? [["/plan", "Plan"]] : null, actions: key === "games" ? html`<a class="btn solid" href="/log">+ Log a game</a>` : null, body: ownLinks(sec.body) });
-  };
-}
 // Games and Analysis share one page (Hayden 2026-12-19): the list, and when
-// your cues and goals go best, as two views under one name.
+// your cues and goals go best, as two views under one name. The page picker
+// is the boxed tabs; each page's filters are a strip attached to its table.
 export const HISTORY_NAME = "History";
-const historyTabs = (view) => html`<div class="bar"><div class="tabs"><a href="/games"${view === "games" ? raw(' class="on" aria-current="true"') : ""}>Games</a><a href="/games?view=analysis"${view === "analysis" ? raw(' class="on" aria-current="true"') : ""}>Analysis</a></div></div>`;
+const historyViews = (view) => html`<div class="bar"><div class="tabs"><a href="/games"${view === "games" ? raw(' class="on" aria-current="true"') : ""}>Games</a><a href="/games?view=analysis"${view === "analysis" ? raw(' class="on" aria-current="true"') : ""}>Analysis</a></div></div>`;
 export const gamesPage = async (ctx) => {
   if (!ctx.signedIn) return redirect(PATHS.games);
   const analysis = ctx.url.searchParams.get("view") === "analysis";
-  const inner = analysis ? await analysisView(ctx) : ownLinks((await SECTIONS.games.section(ctx)).body);
-  return page(ctx, { title: HISTORY_NAME, heading: HISTORY_NAME, actions: html`<a class="btn solid" href="/log">+ Log a game</a>`, body: html`${historyTabs(analysis ? "analysis" : "games")}${inner}` });
+  const inner = analysis ? await analysisView(ctx) : ownLinks((await SECTIONS.games.section(ctx, { strip: true })).body);
+  return page(ctx, { title: HISTORY_NAME, heading: HISTORY_NAME, actions: html`<a class="btn solid" href="/log">+ Log a game</a>`, body: html`${historyViews(analysis ? "analysis" : "games")}${inner}` });
 };
 // /goals and /cues were lists of what the Practice plan now shows (Hayden,
 // 2026-12-18): old links and bookmarks land on the Everything view, with the
