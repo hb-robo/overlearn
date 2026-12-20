@@ -5,6 +5,7 @@ import { activateGoal, getGoal, goalCheckHistory, goalResults, listGoals, markDo
 import { GOAL_WINDOW, goalPace } from "../data/progress.js";
 import { fmtDate } from "../lib/time.js";
 import { originTag } from "./origin-bits.js";
+import { linkedSource } from "./sources.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
 import { goalFace, goalScopeCell, goalScopeName, markDoneButton } from "./goal-bits.js";
@@ -81,6 +82,7 @@ export function goalForm(ctx, { ref, v, errors, action, title, suggest = null, e
 ${before}
 <form class="form-page" method="post" action="${action}">
 ${extra}
+${v.source_id ? html`<input type="hidden" name="source_id" value="${v.source_id}">` : ""}
 ${errorBox(errors)}
 <div class="lp">
   ${formRow(html`<label for="g-title">Goal</label>`, "one thing to do every game", html`<input class="field" id="g-title" name="title" value="${v.title}" required maxlength="200" placeholder="Path to high ground before each fight">`)}
@@ -112,14 +114,15 @@ export async function form(ctx) {
   // with no goal of its own); unknown ids are ignored.
   const want = ctx.url.searchParams.get("scope") ?? "";
   const scope = ref.heroes.some((h) => h.id === want) || ref.groups.some((g) => g.id === want) ? want : "";
-  const v = { title: "", scope, target_pct: 80, make_active: false, success_text: "", failure_text: "", archived: false, credit_text: "", credit_url: "" };
+  const src = await linkedSource(ctx);
+  const v = { title: "", scope, target_pct: 80, make_active: false, success_text: "", failure_text: "", archived: false, credit_text: "", credit_url: "", source_id: src?.id ?? "" };
   return goalForm(ctx, { ref, v, action: "/goals/new", title: "New goal" });
 }
 
 // Shared by the goal form and the suggest-a-goal form.
 export function readGoalForm(ref, f, existing = null) {
   const v = {
-    title: f.get("title"), scope: f.get("scope"), target_pct: f.get("target_pct"), make_active: f.get("make_active") === "1", status: existing?.status,
+    source_id: f.get("source_id") || "", title: f.get("title"), scope: f.get("scope"), target_pct: f.get("target_pct"), make_active: f.get("make_active") === "1", status: existing?.status,
     success_text: f.get("success_text"), failure_text: f.get("failure_text"), archived: f.get("archived") === "1",
   };
   const errors = [];
@@ -145,8 +148,9 @@ export async function save(ctx) {
   const existing = ctx.params.id ? await load(ctx) : null;
   const { v, errors, goal } = readGoalForm(ref, await readForm(ctx.request), existing);
   if (!errors.length) {
+    if (!ctx.params.id) goal.source_id = (await linkedSource(ctx, v.source_id))?.id ?? null;
     const id = await saveGoal(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: ctx.params.id, goal });
-    return redirect(`/goals/${id}`);
+    return redirect(goal.source_id ? `/sources/${goal.source_id}` : `/goals/${id}`);
   }
   return goalForm(ctx, { ref, v, errors, action: ctx.params.id ? `/goals/${ctx.params.id}/edit` : "/goals/new", title: ctx.params.id ? "Edit goal" : "New goal" });
 }

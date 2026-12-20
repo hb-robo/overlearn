@@ -15,6 +15,11 @@ export const originLabel = (x) =>
   : null;
 
 export function originTag(x) {
+  // Linked to a source (Hayden, 2026-12-20): the tag names it and opens its
+  // page. Wins over a typed credit, which stays on the item underneath.
+  if (x?.source_id && x.source_title) {
+    return html`<a class="tag origin" href="/sources/${x.source_id}" title="Where this came from">${x.source_title}</a>`;
+  }
   // Credit typed by the player for someone with no account: text + optional link.
   if (x?.credit_text) {
     const t = x.credit_url ? html`<a href="${x.credit_url}" target="_blank" rel="noopener noreferrer">${x.credit_text} ↗</a>` : x.credit_text;

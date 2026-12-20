@@ -77,6 +77,10 @@ h2 .aside, .aside { font: 400 13px var(--sans); letter-spacing: 0; text-transfor
 .small { font-size: 13px; } .tiny { font-size: 12px; }
 .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .grow { flex: 1 1 280px; min-width: 0; position: relative; }
+.src-row { display: flex; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.src-row:first-child { border-top: 0; }
+.src-row .grow { min-width: 0; overflow-wrap: anywhere; }
+.feed-sources { margin-bottom: 12px; }
 .empty { padding: 28px; text-align: center; color: var(--faint); background: var(--panel); border: 1px dashed var(--line-2); border-radius: 6px; }
 .nudge { display: flex; gap: 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 8px; padding: 14px 18px; margin-bottom: 16px; }
 .nudge b { font-size: 17px; }

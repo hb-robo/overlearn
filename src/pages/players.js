@@ -14,10 +14,12 @@ import { emblemTiers, isStale, refreshAccount, shownAccount } from "../data/acco
 import { badgesFor } from "../data/badges.js";
 import { coachProfile } from "../data/coaching.js";
 import { loadRef } from "../data/ref.js";
+import { followedSources } from "../data/sources.js";
 import { suggestBlock } from "../data/suggestions.js";
 import { follow, followCounts, followedGames, followList, isFollowing, suggestions, unfollow } from "../data/follows.js";
 import { mayView, newestPlayers, playerByUsername, searchPlayers } from "../data/profile.js";
 import * as games from "./games.js";
+import { countText } from "./sources.js";
 import { coachLine } from "./coach-bits.js";
 import { initialPic, who } from "./coach.js";
 import { fmtDate, fmtPlayed } from "../lib/time.js";
@@ -152,8 +154,8 @@ export async function unfollowPlayer(ctx) {
 // linking to their profile. Renders nothing until you follow someone with
 // a game. Shows the map, heroes and when, never a result or review.
 export async function followingFeed(ctx, limit = 6) {
-  const rows = await followedGames(ctx.db, ctx.user.id, ctx.game.id, limit);
-  if (!rows.length) return "";
+  const [rows, srcs] = await Promise.all([followedGames(ctx.db, ctx.user.id, ctx.game.id, limit), followedSources(ctx.db, ctx.user.id, ctx.game.id)]);
+  if (!rows.length && !srcs.length) return "";
   const ref = await ctx.ref();
   const tz = ctx.user.tz;
   const feedRows = rows.map((r) => {
@@ -168,7 +170,8 @@ export async function followingFeed(ctx, limit = 6) {
   });
   return html`<section class="panel following" aria-labelledby="fl-h">
   <h2 class="panel-h" id="fl-h">From players you follow</h2>
-  ${games.gamesTable(feedRows, { feed: true })}
+  ${srcs.length ? html`<div class="feed-sources">${srcs.map((s) => html`<div class="src-row"><div class="grow"><a href="/u/${s.username}">@${s.username}</a> added the source <a href="/sources/${s.id}">${s.title}</a><div class="small muted">${countText(s)} · ${fmtDate(s.created_at, tz)}</div></div></div>`)}</div>` : ""}
+  ${rows.length ? games.gamesTable(feedRows, { feed: true }) : ""}
 </section>`;
 }
 

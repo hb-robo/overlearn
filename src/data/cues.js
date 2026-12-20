@@ -13,7 +13,7 @@ export const STATES = ["suggested", "learning", "learned"];
 export async function listCues(db, userId, gameId, { state = null, archived = false } = {}) {
   const { results } = await db
     .prepare(
-      `SELECT c.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(c.suggested_by, c.author_id)) AS coach_name,
+      `SELECT c.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(c.suggested_by, c.author_id)) AS coach_name, (SELECT s.title FROM sources s WHERE s.id = c.source_id) AS source_title,
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade != 'not_seen') AS seen,
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'automatic') AS automatic,
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'missed') AS missed,
@@ -31,7 +31,7 @@ export async function listCues(db, userId, gameId, { state = null, archived = fa
 }
 
 export async function getCue(db, userId, id) {
-  return db.prepare("SELECT c.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(c.suggested_by, c.author_id)) AS coach_name FROM cues c WHERE c.id = ? AND c.user_id = ?").bind(id, userId).first();
+  return db.prepare("SELECT c.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(c.suggested_by, c.author_id)) AS coach_name, (SELECT s.title FROM sources s WHERE s.id = c.source_id) AS source_title FROM cues c WHERE c.id = ? AND c.user_id = ?").bind(id, userId).first();
 }
 
 export async function cueHistory(db, cueId) {
@@ -80,10 +80,10 @@ export async function saveCue(db, { userId, gameId, id, cue }) {
   const newId = ulid();
   await db
     .prepare(
-      `INSERT INTO cues (id, user_id, author_id, game_id, ${SLOTS.join(", ")}, credit_text, credit_url, archived_at)
-       VALUES (?, ?, ?, ?, ${SLOTS.map(() => "?").join(", ")}, ?, ?, ?)`,
+      `INSERT INTO cues (id, user_id, author_id, game_id, ${SLOTS.join(", ")}, credit_text, credit_url, archived_at, source_id)
+       VALUES (?, ?, ?, ?, ${SLOTS.map(() => "?").join(", ")}, ?, ?, ?, ?)`,
     )
-    .bind(newId, userId, userId, gameId, ...vals, archived)
+    .bind(newId, userId, userId, gameId, ...vals, archived, cue.source_id ?? null)
     .run();
   return newId;
 }

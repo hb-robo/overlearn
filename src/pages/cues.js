@@ -10,6 +10,7 @@ import { owedAfterWidening } from "../data/matches.js";
 import { refsOverlap } from "../data/ref.js";
 import { cueScope, foldOlderIf, gradeBar, gradeTag, ifParts, isScopeRef, olderIf, scopeArt, scopePhrase, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page, whenCell } from "./layout.js";
+import { linkedSource } from "./sources.js";
 import { creditRow, faceTemplate, formActions, formRow, mapPicker, noteRow, readCredit, scopePicker, seg } from "./form-bits.js";
 
 // If and Then as their own columns, the grade split as one bar, and when
@@ -143,6 +144,7 @@ export function cueForm(ctx, { ref, v, errors, action, title, suggest = null, ex
 ${before}
 <form class="form-page" method="post" action="${action}" data-cue-form>
 ${extra}
+${v.source_id ? html`<input type="hidden" name="source_id" value="${v.source_id}">` : ""}
 ${errorBox(errors)}
 <div class="lp">
   ${formRow("If", "the context that triggers it", html`<div class="if-grid">
@@ -191,6 +193,7 @@ export async function form(ctx) {
   }
   const v = Object.fromEntries(FIELDS.map((k) => [k, ""]));
   v.state = "learning";
+  v.source_id = (await linkedSource(ctx))?.id ?? "";
   return cueForm(ctx, { ref, v, action: "/cues/new", title: "New cue" });
 }
 
@@ -198,6 +201,7 @@ export async function form(ctx) {
 // isn't a trigger" rule applies to new cues only.
 export function readCueForm(ref, f, { isNew, suggest = false }) {
   const v = Object.fromEntries(FIELDS.map((k) => [k, f.get(k)]));
+  v.source_id = f.get("source_id") || "";
   v.archived = f.get("archived") === "1";
   v.was_if = String(f.get("was_if") ?? "").trim().slice(0, 500);
   v.was_if_pick = !!v.was_if && !!foldOlderIf(ref, {}, v.was_if).picks;
@@ -228,12 +232,14 @@ export async function save(ctx) {
     cue.archived = v.archived;
     cue.credit_text = v.credit_text;
     cue.credit_url = v.credit_url;
+    if (!ctx.params.id) cue.source_id = (await linkedSource(ctx, v.source_id))?.id ?? null;
     const before = ctx.params.id ? await getCue(ctx.db, ctx.user.id, ctx.params.id) : null;
     const id = await saveCue(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: ctx.params.id, cue });
     // A wider scope reaches games it didn't before; the ones whose replay
     // can still be watched now owe this cue a grade.
     let owed = 0;
     if (before && !cue.archived) owed = await owedAfterWidening(ctx.db, ref, ctx.game, before, await getCue(ctx.db, ctx.user.id, id));
+    if (cue.source_id) return redirect(`/sources/${cue.source_id}`);
     return redirect(`/cues/${id}${owed ? `?owed=${owed}` : ""}`);
   }
   return cueForm(ctx, { ref, v, errors, action: ctx.params.id ? `/cues/${ctx.params.id}/edit` : "/cues/new", title: ctx.params.id ? "Edit cue" : "New cue" });

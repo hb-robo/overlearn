@@ -214,7 +214,7 @@ ${!every && html`<details class="rules" open><summary>How goals are ordered</sum
   return page(ctx, {
     title, heading: title, eyebrow: undefined,
     crumb: sub.coach ? [["/coach", "Students"]] : null,
-    actions: sub.coach ? html`<a class="btn accent" href="/coach/assign/${sub.link.id}">Assign goals and cues</a>` : null,
+    actions: sub.coach ? html`<a class="btn accent" href="/coach/assign/${sub.link.id}">Assign goals and cues</a>` : html`<a class="btn" href="/sources">Sources</a>`,
     body,
   });
 }
