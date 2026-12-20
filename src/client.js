@@ -755,7 +755,25 @@ export function client() {
       sel.tabIndex = -1;
       root.classList.add("on");
       root.append(btn, pop);
+      const multi = "multi" in root.dataset;
+      const car = () => Object.assign(document.createElement("span"), { className: "sp-car", textContent: "\u25BE" });
+      const chosen = () => items.filter((o) => [...sel.selectedOptions].some((x) => x.value === o.dataset.v));
       const paint = () => {
+        if (multi) {
+          // Several picks: each one's picture and name side by side, or the "any" label.
+          const on = chosen();
+          const bits = on.length
+            ? on.map((o) => {
+                const c = document.createElement("span");
+                c.className = "sp-chip";
+                c.append(...[...o.children].filter((x) => x.tagName !== "SMALL").map((x) => x.cloneNode(true)));
+                return c;
+              })
+            : [Object.assign(document.createElement("span"), { className: "sp-n faint", textContent: root.dataset.pickAny || "Any" })];
+          btn.replaceChildren(...bits, car());
+          for (const o of items) o.setAttribute("aria-selected", String(on.includes(o)));
+          return;
+        }
         const hit = items.find((o) => o.dataset.v === sel.value) || items[0];
         btn.replaceChildren(...[...hit.children].filter((c) => c.tagName !== "SMALL").map((c) => c.cloneNode(true)), Object.assign(document.createElement("span"), { className: "sp-car", textContent: "\u25BE" }));
         for (const o of items) o.setAttribute("aria-selected", String(o === hit));
@@ -777,6 +795,14 @@ export function client() {
         activate(visible()[0]);
       };
       const choose = (o) => {
+        if (multi) {
+          // Tick or untick; the list stays open for the next pick.
+          const opt = [...sel.options].find((x) => x.value === o.dataset.v);
+          if (opt) opt.selected = !opt.selected;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          paint();
+          return;
+        }
         if (o.dataset.v !== sel.value) {
           sel.value = o.dataset.v;
           sel.dispatchEvent(new Event("change", { bubbles: true }));
@@ -792,7 +818,7 @@ export function client() {
         current = { root, pop, btn };
         search.value = "";
         filter();
-        activate(items.find((o) => o.dataset.v === sel.value));
+        activate(multi ? chosen()[0] : items.find((o) => o.dataset.v === sel.value));
         search.focus();
       };
       btn.addEventListener("click", () => (current && current.root === root ? close() : open()));
@@ -818,7 +844,8 @@ export function client() {
     const out = form.querySelector("[data-cue-preview]");
     if (!out) return;
     const sel = (n) => form.querySelector(`select[name=${n}]`);
-    const name = (el) => el.selectedOptions[0].textContent.replace(/ \((role|group)\)$/, "").replace(/^[^:]+: /, "");
+    const nameOf = (o) => o.textContent.replace(/ \((role|group|maps)\)$/, "").replace(/^[^:]+: /, "");
+    const name = (el) => nameOf(el.selectedOptions[0]);
     const tok = (face, label) => {
       const t = document.createElement("span");
       t.className = "tok";
@@ -835,7 +862,9 @@ export function client() {
     if (part) for (const o of part.querySelectorAll("optgroup option")) o.textContent = o.textContent.replace(/^[^:]+: /, "");
     const syncParts = () => {
       if (!part) return;
-      const map = sel("map_id").value;
+      // A part belongs to one map, so it is offered only when one map is picked.
+      const maps = [...sel("map_id").selectedOptions].map((o) => o.value);
+      const map = maps.length === 1 ? maps[0] : "";
       for (const g of part.querySelectorAll("optgroup")) {
         const on = g.dataset.map === map;
         g.hidden = !on;
@@ -849,10 +878,16 @@ export function client() {
       const bits = [];
       const slot = (n, word, faceId) => {
         const el = sel(n);
-        if (!el || !el.value) return;
-        let label = name(el);
-        if (n === "map_id" && part && part.value) label += ` (${name(part)})`;
-        bits.push([word, tok(faceFrom(form, faceId(el.value)), label)]);
+        const picked = el ? [...el.selectedOptions].filter((o) => o.value) : [];
+        if (!picked.length) return;
+        const toks = picked.map((o) => {
+          let label = nameOf(o);
+          if (n === "map_id" && picked.length === 1 && part && part.value) label += ` (${name(part)})`;
+          return tok(faceFrom(form, faceId(o.value)), label);
+        });
+        const node = document.createDocumentFragment();
+        toks.forEach((t, i) => node.append(...(i ? [" or ", t] : [t])));
+        bits.push([word, node]);
       };
       slot("me_ref", "as", (id) => id);
       slot("map_id", "on", (id) => `mode:${id}`);

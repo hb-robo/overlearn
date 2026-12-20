@@ -3422,3 +3422,52 @@ test("sources: goals, cues and notes hang off a linked resource, tags link back,
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JZERO0000000000000000000' AND source_id IS NOT NULL").get().n, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JZERO0000000000000000000'").get().n, 2);
 });
+
+test("cues take several heroes and maps at once, and map groups (each game mode is one)", async () => {
+  const { req, db, env } = await signedIn();
+  const { loadRef, mapMatches, refMatches } = await import("../src/data/ref.js");
+  const ref = await loadRef(env.DB, db.prepare("SELECT id FROM games LIMIT 1").get().id);
+  const escort = ref.mapGroups.find((g) => g.name === "Escort");
+  assert.ok(escort?.mode_id, "a group per game mode is seeded");
+  assert.ok(ref.mapGroupMaps.get(escort.id).includes(mapId("Dorado")), "mode group holds the mode's maps");
+  assert.ok(mapMatches(ref, `${escort.id},${mapId("Busan")}`, mapId("Busan")) && mapMatches(ref, escort.id, mapId("Dorado")) && !mapMatches(ref, escort.id, mapId("Busan")));
+  assert.ok(refMatches(ref, `${heroId("Ana")},${heroId("Kiriko")}`, [heroId("Kiriko")], null) && !refMatches(ref, `${heroId("Ana")},${heroId("Kiriko")}`, [heroId("Orisa")], null));
+
+  const base = { then_text: "hold sleep", me_ref: "", part_id: "", ally_ref: "", enemy_ref: "", state: "learning" };
+  // Several heroes (ad hoc, no group) and a map group plus a map.
+  let r = await req("/cues/new", { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: `${heroId("Winston")},${heroId("Reinhardt")}`, map_id: `${escort.id},${mapId("Busan")}` } });
+  assert.equal(r.status, 303, r.text);
+  const id = r.location.split("/").pop();
+  const row = db.prepare("SELECT if_text, enemy_ref, map_id, map_ref FROM cues WHERE id = ?").get(id);
+  assert.equal(row.if_text, "As Ana, on Escort or Busan, vs. Winston or Reinhardt");
+  assert.equal(row.map_id, null, "several maps live in map_ref");
+  assert.equal(row.map_ref, `${escort.id},${mapId("Busan")}`);
+  // The edit form shows the picks again, and a single plain map goes back to map_id.
+  r = await req(`/cues/${id}/edit`);
+  assert.match(r.text, new RegExp(`<select[^>]*name="map_id" multiple[^>]*>[^]*<option value="${escort.id}" selected>`));
+  await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), map_id: mapId("Busan") } });
+  assert.deepEqual({ ...db.prepare("SELECT map_id, map_ref FROM cues WHERE id = ?").get(id) }, { map_id: mapId("Busan"), map_ref: null });
+  // Unknown ids are refused.
+  r = await req("/cues/new", { method: "POST", form: { ...base, enemy_ref: "nope,nada", map_id: "zzz" } });
+  assert.equal(r.status, 400);
+});
+
+test("map group builder: admins make groups of maps; others get 404; mode groups can't be edited", async () => {
+  const s = await signedIn();
+  const other = await asOther(s);
+  assert.equal((await other("/reference/maps/groups/new")).status, 404);
+  assert.match((await s.req("/reference/maps")).text, /href="\/reference\/maps\/groups\/new"/);
+  const maps = s.db.prepare("SELECT id FROM maps ORDER BY slug LIMIT 2").all();
+  let r = await s.req("/reference/maps/groups/new", { method: "POST", form: { name: "Empty" } });
+  assert.equal(r.status, 400);
+  r = await s.req("/reference/maps/groups/new", { method: "POST", form: { name: "Map test", [`m_${maps[0].id}`]: "1", [`m_${maps[1].id}`]: "1" } });
+  assert.equal(r.status, 303, r.text);
+  const g = s.db.prepare("SELECT id FROM map_groups WHERE name = 'Map test'").get();
+  assert.equal(s.db.prepare("SELECT COUNT(*) n FROM map_group_members WHERE group_id = ?").get(g.id).n, 2);
+  assert.match((await s.req("/cues/new")).text, /<optgroup label="Map groups">[^]*Map test/);
+  const mode = s.db.prepare("SELECT id FROM map_groups WHERE mode_id IS NOT NULL LIMIT 1").get();
+  assert.equal((await s.req(`/reference/maps/groups/${mode.id}/edit`)).status, 404);
+  r = await s.req(`/reference/maps/groups/${g.id}/archive`, { method: "POST" });
+  assert.equal(r.status, 303);
+  assert.doesNotMatch((await s.req("/cues/new")).text, /Map test/);
+});

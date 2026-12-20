@@ -5,6 +5,7 @@ import { html, raw } from "../lib/html.js";
 import { mapThumb, slotFace } from "./layout.js";
 import { ANY_HERO_FACE } from "./goal-bits.js";
 import { GROUP_KINDS, mapFace, scopeSelectOptions } from "./cue-bits.js";
+import { splitRefs } from "../lib/refs.js";
 
 // One row of the panel: the label on the left, the fields on the right.
 // cue: the label is a cue key (If / Then) in the cue color.
@@ -51,9 +52,10 @@ const ANY = {
 // its id; "mode:<map id>" is the small mode square used inline in a cue.
 export function faceTemplate(ref, { maps = false } = {}) {
   const ids = [...ref.heroes.map((h) => h.id), ...ref.groups.map((g) => g.id)];
+  const mapIds = [...ref.maps, ...(ref.mapGroups ?? [])];
   const face = (id, body) => (body ? html`<span data-id="${id}">${body}</span>` : "");
   return html`<template data-faces>${Object.entries(ANY).map(([k, v]) => face(`any:${k}`, v))}${ids.map((id) => face(id, slotFace(ref, id, "", { tip: false })))}${maps
-    ? ref.maps.map((m) => html`${face(m.id, mapThumb(ref, m.id, "lg"))}${face(`mode:${m.id}`, mapFace(ref, m.id))}`)
+    ? mapIds.map((m) => html`${face(m.id, mapThumb(ref, m.id, "lg"))}${face(`mode:${m.id}`, mapFace(ref, m.id))}`)
     : ""}</template>`;
 }
 
@@ -70,20 +72,35 @@ export const formActions = (saveLabel, cancelHref) => html`<div class="row" styl
 // the site. Changing the pick sets the select and fires its change event,
 // so data-autosubmit and the cue preview keep working.
 const row = (value, group, name, face, hint = "") => html`<span class="sp-o" data-v="${value}" data-g="${group}" data-s="${`${name} ${hint}`.toLowerCase()}">${face}<span class="sp-n">${name}</span>${hint ? html`<small>${hint}</small>` : ""}</span>`;
-const pickWrap = (select, rows, { label, cls = "" } = {}) => html`<span class="sp${cls ? ` ${cls}` : ""}" data-pick data-pick-label="${label ?? ""}">${select}<template data-pick-rows>${rows}</template></span>`;
+const pickWrap = (select, rows, { label, cls = "", multi = false, any = "" } = {}) => html`<span class="sp${cls ? ` ${cls}` : ""}" data-pick data-pick-label="${label ?? ""}"${multi ? raw(" data-multi") : ""} data-pick-any="${any}">${select}<template data-pick-rows>${rows}</template></span>`;
+
+// Map group rows: the game modes first, then groups made by hand.
+const mapGroupRows = (ref) => (ref.mapGroups ?? []).map((g) => row(g.id, "Map groups", g.name, mapFace(ref, g.id, "sm") || html`<span class="mapthumb empty" aria-hidden="true"></span>`, `${ref.mapGroupMaps.get(g.id)?.length ?? 0} maps`));
+const heroRows = (ref) => html`${GROUP_KINDS.map(([kind, title]) => ref.groups.filter((g) => g.kind === kind).map((g) => row(g.id, title, g.name, slotFace(ref, g.id, "", { tip: false }), kind === "role" ? "role" : "group")))}${ref.heroes.map((h) => row(h.id, "Heroes", h.name, slotFace(ref, h.id, "", { tip: false }), ref.roleOf.get(h.id) ?? ""))}`;
 
 // Any hero, a role, a hero group, or one hero. anyLabel names the "" row.
-export function scopePicker(ref, { name, value = "", anyLabel = "Any hero", label, autosubmit = false, cls = "field" }) {
-  const sel = html`<select class="${cls}" name="${name}"${label ? html` aria-label="${label}"` : ""}${autosubmit ? raw(" data-autosubmit") : ""}>${scopeSelectOptions(ref, anyLabel, value)}</select>`;
-  const rows = html`${row("", "", anyLabel, ANY_HERO_FACE)}${GROUP_KINDS.map(([kind, title]) => ref.groups.filter((g) => g.kind === kind).map((g) => row(g.id, title, g.name, slotFace(ref, g.id, "", { tip: false }), kind === "role" ? "role" : "group")))}${ref.heroes.map((h) => row(h.id, "Heroes", h.name, slotFace(ref, h.id, "", { tip: false }), ref.roleOf.get(h.id) ?? ""))}`;
-  return pickWrap(sel, rows, { label: label ?? anyLabel });
+// multi: any number of them at once (a <select multiple>, joined by the
+// server with readRefList); the picker then keeps its list open to tick more.
+export function scopePicker(ref, { name, value = "", anyLabel = "Any hero", label, autosubmit = false, cls = "field", multi = false }) {
+  const picked = new Set(splitRefs(value));
+  const opt = (x) => html`<option value="${x.id}"${picked.has(x.id) ? raw(" selected") : ""}>${x.name}</option>`;
+  const sel = multi
+    ? html`<select class="${cls}" name="${name}" multiple${label ? html` aria-label="${label}"` : ""}>${GROUP_KINDS.map(([kind, title]) => { const gs = ref.groups.filter((g) => g.kind === kind); return gs.length ? html`<optgroup label="${title}">${gs.map(opt)}</optgroup>` : ""; })}<optgroup label="Heroes">${ref.heroes.map(opt)}</optgroup></select>`
+    : html`<select class="${cls}" name="${name}"${label ? html` aria-label="${label}"` : ""}${autosubmit ? raw(" data-autosubmit") : ""}>${scopeSelectOptions(ref, anyLabel, value)}</select>`;
+  const rows = html`${multi ? "" : row("", "", anyLabel, ANY_HERO_FACE)}${heroRows(ref)}`;
+  return pickWrap(sel, rows, { label: label ?? anyLabel, multi, any: anyLabel });
 }
 
-// One map, or "" for any.
-export function mapPicker(ref, { name, value = "", anyLabel = "Any map", label, autosubmit = false, cls = "field" }) {
-  const sel = html`<select class="${cls}" name="${name}"${label ? html` aria-label="${label}"` : ""}${autosubmit ? raw(" data-autosubmit") : ""}><option value="">${anyLabel}</option>${ref.maps.map((m) => html`<option value="${m.id}"${m.id === value ? raw(" selected") : ""}>${m.name}</option>`)}</select>`;
-  const rows = html`${row("", "", anyLabel, html`<span class="mapthumb empty" aria-hidden="true"></span>`)}${ref.maps.map((m) => row(m.id, "Maps", m.name, mapThumb(ref, m.id), ref.name(m.mode_id) ?? ""))}`;
-  return pickWrap(sel, rows, { label: label ?? anyLabel });
+// One map (or map group), or "" for any. multi: several at once, as above.
+// groups:false leaves the map groups out (for filters on a single map).
+export function mapPicker(ref, { name, value = "", anyLabel = "Any map", label, autosubmit = false, cls = "field", multi = false, groups = true }) {
+  const picked = new Set(splitRefs(value));
+  const opt = (x) => html`<option value="${x.id}"${picked.has(x.id) ? raw(" selected") : ""}>${x.name}</option>`;
+  const sel = multi
+    ? html`<select class="${cls}" name="${name}" multiple${label ? html` aria-label="${label}"` : ""}>${(ref.mapGroups ?? []).length ? html`<optgroup label="Map groups">${(ref.mapGroups ?? []).map(opt)}</optgroup>` : ""}<optgroup label="Maps">${ref.maps.map(opt)}</optgroup></select>`
+    : html`<select class="${cls}" name="${name}"${label ? html` aria-label="${label}"` : ""}${autosubmit ? raw(" data-autosubmit") : ""}><option value="">${anyLabel}</option>${groups ? (ref.mapGroups ?? []).map((g) => html`<option value="${g.id}"${g.id === value ? raw(" selected") : ""}>${g.name} (maps)</option>`) : ""}${ref.maps.map((m) => html`<option value="${m.id}"${m.id === value ? raw(" selected") : ""}>${m.name}</option>`)}</select>`;
+  const rows = html`${multi ? "" : row("", "", anyLabel, html`<span class="mapthumb empty" aria-hidden="true"></span>`)}${groups ? mapGroupRows(ref) : ""}${ref.maps.map((m) => row(m.id, "Maps", m.name, mapThumb(ref, m.id), ref.name(m.mode_id) ?? ""))}`;
+  return pickWrap(sel, rows, { label: label ?? anyLabel, multi, any: anyLabel });
 }
 
 // Suggest-a-goal / suggest-a-cue forms end with an optional note to the recipient.

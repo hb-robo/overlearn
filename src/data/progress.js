@@ -125,7 +125,7 @@ const SEEN = ["missed", "late", "applied", "automatic"];
 export function cueScopeKind(c) {
   if (c.enemy_ref) return "enemy";
   if (c.ally_ref) return "ally";
-  if (c.part_id || c.map_id) return "map";
+  if (c.part_id || c.map_id || c.map_ref) return "map";
   if (c.me_ref) return "me";
   return "any";
 }

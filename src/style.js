@@ -1122,6 +1122,10 @@ a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
 .pickf .sp-btn { height: 36px; font-size: 14px; padding: 0 8px; min-width: 150px; }
 .sp-btn .sp-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-car { margin-left: auto; color: var(--faint); font-size: 12px; }
+.sp[data-multi] .sp-btn { height: auto; min-height: 44px; flex-wrap: wrap; row-gap: 4px; padding-top: 4px; padding-bottom: 4px; }
+.sp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 2px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--raise); }
+.sp-chip .portrait { width: 26px; height: 26px; }
+.sp-chip .mapthumb { width: 40px; height: 22px; }
 .sp-btn:focus-visible, .sp-q:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sp-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: max(100%, 300px); max-width: 92vw; padding: 8px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 10px 28px rgba(0, 0, 0, .45); }
 .sp-pop[hidden], .sp-list [hidden] { display: none; }

@@ -1,7 +1,8 @@
 // Matches ("games" in the UI) and everything hanging off them.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { partialMembers, refMatches } from "./ref.js";
+import { mapMatches, partialMembers, refMatches } from "./ref.js";
+import { cueMap } from "../lib/refs.js";
 import { replaySchedule } from "./schedule.js";
 import { rescheduleGoals } from "./goals.js";
 
@@ -61,7 +62,7 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
     // cues that came up, and how many lessons of each kind it saved.
     const ids = rows.map((r) => r.id);
     const [{ results: grades }, { results: lessons }] = await Promise.all([
-      db.prepare(`SELECT cg.match_id, cg.grade, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
+      db.prepare(`SELECT cg.match_id, cg.grade, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref, c.part_id, c.ally_ref, c.enemy_ref FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
            WHERE cg.match_id IN (${marks}) AND cg.grade <> 'not_seen' ORDER BY cg.graded_at`).bind(...ids).all(),
       db.prepare(`SELECT match_id, kind, COUNT(*) AS n FROM lessons WHERE match_id IN (${marks}) GROUP BY match_id, kind`).bind(...ids).all(),
     ]);
@@ -97,20 +98,20 @@ export async function getMatch(db, userId, id) {
     db.prepare("SELECT * FROM match_others WHERE match_id = ? ORDER BY side, created_at").bind(id),
     db
       .prepare(
-        `SELECT cg.*, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
+        `SELECT cg.*, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref, c.part_id, c.ally_ref, c.enemy_ref FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
          WHERE cg.match_id = ? ORDER BY cg.graded_at`,
       )
       .bind(id),
     db
       .prepare(
-        `SELECT g.*, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref,
+        `SELECT g.*, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref, c.part_id, c.ally_ref, c.enemy_ref,
            EXISTS (SELECT 1 FROM cue_grades x WHERE x.cue_id = g.cue_id AND x.match_id = g.match_id) AS closed
          FROM cue_grade_gaps g JOIN cues c ON c.id = g.cue_id WHERE g.match_id = ?`,
       )
       .bind(id),
     db
       .prepare(
-        `SELECT l.*, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref, g.title AS goal_title, g.scope_ref AS goal_hero, g.status AS goal_status
+        `SELECT l.*, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref, c.part_id, c.ally_ref, c.enemy_ref, g.title AS goal_title, g.scope_ref AS goal_hero, g.status AS goal_status
          FROM lessons l LEFT JOIN cues c ON c.id = l.cue_id LEFT JOIN goals g ON g.id = l.goal_id WHERE l.match_id = ?
          ORDER BY l.created_at, l.id`,
       )
@@ -241,7 +242,7 @@ export function scopeMatches(ref, c, m, opts = {}) {
     refMatches(ref, c.me_ref, s.me, m.played_at, opts) &&
     refMatches(ref, c.ally_ref, s.ally, m.played_at, opts) &&
     refMatches(ref, c.enemy_ref, s.enemy, m.played_at, opts) &&
-    (!c.map_id || c.map_id === m.map_id) &&
+    mapMatches(ref, cueMap(c), m.map_id) &&
     (!c.part_id || parts.includes(c.part_id))
   );
 }
@@ -383,7 +384,7 @@ export function reviewGaps(m, surfaced, grades, lesson, checks = []) {
 //   goals:   [{ match_hero_id, goal_id, correct, total, note }]
 //   grades:  { cueId: grade | "" }
 //   lesson:  { kind: "new", cue: {...new cue fields} }
-//                 | { kind: "sharpen", cue_id, then_text, scope?: { if_text, me_ref, map_id, part_id, ally_ref, enemy_ref } }
+//                 | { kind: "sharpen", cue_id, then_text, scope?: { if_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref } }
 //                 | { kind: "goal", goal: { scope_kind?, scope_ref, title, status } }
 //                 | { kind: "keep" }
 export async function saveReview(db, { m, replay_code, goals = [], grades = {}, lesson = { kind: "keep" }, reviewed, noLesson = false, checks = [] }) {
@@ -449,10 +450,10 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
     stmts.push(
       db
         .prepare(
-          `INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, me_ref, map_id, part_id, ally_ref, enemy_ref, state)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'learning')`,
+          `INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref, state)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'learning')`,
         )
-        .bind(lessonCueId, m.user_id, m.user_id, m.game_id, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref),
+        .bind(lessonCueId, m.user_id, m.user_id, m.game_id, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref, c.part_id, c.ally_ref, c.enemy_ref),
       db
         .prepare(
           "INSERT INTO lessons (id, match_id, cue_id, kind) VALUES (?, ?, ?, 'new')",
@@ -477,8 +478,8 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
     if (sc) {
       stmts.push(
         db
-          .prepare("UPDATE cues SET if_text = ?, me_ref = ?, map_id = ?, part_id = ?, ally_ref = ?, enemy_ref = ? WHERE id = ?")
-          .bind(sc.if_text, sc.me_ref, sc.map_id, sc.part_id, sc.ally_ref, sc.enemy_ref, lesson.cue_id),
+          .prepare("UPDATE cues SET if_text = ?, me_ref = ?, map_id = ?, map_ref = ?, part_id = ?, ally_ref = ?, enemy_ref = ? WHERE id = ?")
+          .bind(sc.if_text, sc.me_ref, sc.map_id, sc.map_ref ?? null, sc.part_id, sc.ally_ref, sc.enemy_ref, lesson.cue_id),
       );
     }
   } else if (lesson?.kind === "goal") {

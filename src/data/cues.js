@@ -60,7 +60,7 @@ export async function cueHistory(db, cueId) {
   return { grades: grades.results, gaps: gaps.results, lessons: lessons.results };
 }
 
-const SLOTS = ["if_text", "then_text", "me_ref", "map_id", "part_id", "ally_ref", "enemy_ref", "state"];
+const SLOTS = ["if_text", "then_text", "me_ref", "map_id", "map_ref", "part_id", "ally_ref", "enemy_ref", "state"];
 
 export async function saveCue(db, { userId, gameId, id, cue }) {
   const now = nowIso();

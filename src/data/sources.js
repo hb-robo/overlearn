@@ -104,8 +104,8 @@ export async function adoptItem(db, viewerId, gameId, source, kind, itemId) {
     const c = await db.prepare("SELECT * FROM cues WHERE id = ? AND source_id = ? AND archived_at IS NULL").bind(itemId, source.id).first();
     if (!c) return null;
     const id = ulid();
-    await db.prepare(`INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, me_ref, map_id, part_id, ally_ref, enemy_ref, state, source_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'suggested', ?)`).bind(id, viewerId, viewerId, gameId, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref, source.id).run();
+    await db.prepare(`INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref, state, source_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'suggested', ?)`).bind(id, viewerId, viewerId, gameId, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref, c.part_id, c.ally_ref, c.enemy_ref, source.id).run();
     return id;
   }
   const g = await db.prepare("SELECT * FROM goals WHERE id = ? AND source_id = ? AND archived_at IS NULL").bind(itemId, source.id).first();

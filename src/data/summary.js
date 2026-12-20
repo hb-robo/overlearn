@@ -153,7 +153,7 @@ export async function lastGames(db, userId, gameId, filter, n = 10, { now = nowI
        WHERE mh.match_id IN (${marks}) ORDER BY mh.ordinal`,
     ).bind(...ids).all(),
     db.prepare(
-      `SELECT l.match_id, l.kind, c.id AS cue_id, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref
+      `SELECT l.match_id, l.kind, c.id AS cue_id, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref, c.part_id, c.ally_ref, c.enemy_ref
        FROM lessons l JOIN cues c ON c.id = l.cue_id WHERE l.match_id IN (${marks}) AND l.kind IN ('new', 'sharpen') ORDER BY l.created_at`,
     ).bind(...ids).all(),
   ]);

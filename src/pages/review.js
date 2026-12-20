@@ -13,6 +13,7 @@ import { replayLine } from "./patches.js";
 import { queueLine } from "./games.js";
 import { cueRates, getMatch, owedAfterWidening, partialOnly, pickGoal, recentGoalNotes, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
 import { mentions } from "../lib/match.js";
+import { cueMap, splitRefs } from "../lib/refs.js";
 import { cueLine, cueScope, cueSentence, cueSource, ifParts, isScopeRef, lessonSummary, scopePhrase, scopeSelectOptions } from "./cue-bits.js";
 import { errorBox, mapThumb, page, partTags, portrait, tok } from "./layout.js";
 import { moodText } from "./mood.js";
@@ -437,9 +438,9 @@ export async function save(ctx) {
     if (![dr.me, dr.ally, dr.enemy].every((id) => isScopeRef(ref, id))) return { error: "Unknown hero or group." };
     const onMap = dr.map === "1";
     const part = onMap && ref.parts.some((p) => p.id === dr.part && p.map_id === m.map_id) ? dr.part : null;
-    return { me_ref: dr.me || null, map_id: onMap ? m.map_id : null, part_id: part, ally_ref: dr.ally || null, enemy_ref: dr.enemy || null };
+    return { me_ref: dr.me || null, map_id: onMap ? m.map_id : null, map_ref: null, part_id: part, ally_ref: dr.ally || null, enemy_ref: dr.enemy || null };
   };
-  const context = (sc) => sc.map_id || sc.ally_ref || sc.enemy_ref;
+  const context = (sc) => sc.map_id || sc.map_ref || sc.ally_ref || sc.enemy_ref;
   const then = (values.draft.then ?? "").replace(/[.\s]+$/, "");
   if (mode === "new" && then) {
     const sc = readScope();
@@ -466,11 +467,14 @@ export async function save(ctx) {
       let sc = readScope();
       // A cue from another map keeps that map (this game's builder can't
       // show it); change it on the cue's own page.
-      if (!sc.error && c.map_id && c.map_id !== m.map_id && !sc.map_id) sc = { ...sc, map_id: c.map_id, part_id: c.part_id };
+      if (!sc.error && cueMap(c) && cueMap(c) !== m.map_id && !sc.map_id) sc = { ...sc, map_id: c.map_id, map_ref: c.map_ref ?? null, part_id: c.part_id };
+      // Likewise a hero slot holding several picks: the builder shows one,
+      // so a slot left blank keeps the cue's list.
+      if (!sc.error) for (const k of ["me_ref", "ally_ref", "enemy_ref"]) if (!sc[k] && splitRefs(c[k]).length > 1) sc = { ...sc, [k]: c[k] };
       if (sc.error) errors.push(sc.error);
       else if (!context(sc)) errors.push("A cue needs a map, part, ally or enemy in its If. With only a hero it's a goal: save it as a new lesson instead.");
       else {
-        const same = ["me_ref", "map_id", "part_id", "ally_ref", "enemy_ref"].every((k) => (c[k] ?? null) === sc[k]);
+        const same = ["me_ref", "map_id", "map_ref", "part_id", "ally_ref", "enemy_ref"].every((k) => (c[k] ?? null) === (sc[k] ?? null));
         lesson = { kind: "sharpen", cue_id: c.id, then_text: then, scope: same ? null : { ...sc, if_text: scopePhrase(ref, sc) } };
       }
     }
