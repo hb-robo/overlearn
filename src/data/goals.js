@@ -18,7 +18,7 @@ export const GOAL_GAMES = `(SELECT MIN(gr.id) AS id, gr.goal_id, SUM(gr.correct)
 export async function listGoals(db, userId, gameId, { archived = false } = {}) {
   const { results } = await db
     .prepare(
-      `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(g.assigned_by, g.suggested_by)) AS coach_name, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
+      `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(g.assigned_by, g.suggested_by)) AS coach_name, (SELECT s.title FROM sources s WHERE s.id = g.source_id) AS source_title, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
        FROM goals g LEFT JOIN ${GOAL_GAMES} r ON r.goal_id = g.id
        WHERE g.user_id = ? AND g.game_id = ? AND (g.archived_at IS NULL) = ?
        GROUP BY g.id
@@ -53,7 +53,7 @@ export function goalOverlaps(ref, goal, scope) {
 }
 
 export async function getGoal(db, userId, id) {
-  return db.prepare("SELECT g.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(g.assigned_by, g.suggested_by)) AS coach_name FROM goals g WHERE g.id = ? AND g.user_id = ?").bind(id, userId).first();
+  return db.prepare("SELECT g.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(g.assigned_by, g.suggested_by)) AS coach_name, (SELECT s.title FROM sources s WHERE s.id = g.source_id) AS source_title FROM goals g WHERE g.id = ? AND g.user_id = ?").bind(id, userId).first();
 }
 
 export async function goalResults(db, goalId, limit = 100) {
@@ -208,10 +208,10 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
   stmts.push(
     db
       .prepare(
-        `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos, archived_at, credit_text, credit_url)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ${makeActive ? "NULL" : "(SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3)"}, ?11, ?12, ?13)`,
+        `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos, archived_at, credit_text, credit_url, source_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ${makeActive ? "NULL" : "(SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3)"}, ?11, ?12, ?13, ?14)`,
       )
-      .bind(newId, userId, gameId, goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, makeActive ? "active" : "queued", archived, goal.credit_text ?? null, goal.credit_url ?? null),
+      .bind(newId, userId, gameId, goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, makeActive ? "active" : "queued", archived, goal.credit_text ?? null, goal.credit_url ?? null, goal.source_id ?? null),
   );
   await db.batch(stmts);
   return newId;
@@ -219,7 +219,7 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
 
 // Goals with their counts over the last PREQUEUE_GAMES counted games
 // (?1 user, ?2 game, ?3 games), for picking the one furthest along.
-const COUNTED_GOALS = `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(g.assigned_by, g.suggested_by)) AS coach_name, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
+const COUNTED_GOALS = `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(g.assigned_by, g.suggested_by)) AS coach_name, (SELECT s.title FROM sources s WHERE s.id = g.source_id) AS source_title, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
          FROM goals g LEFT JOIN (
            SELECT r.id, r.goal_id, r.correct, r.total,
              ROW_NUMBER() OVER (PARTITION BY r.goal_id ORDER BY m.played_at DESC) AS n

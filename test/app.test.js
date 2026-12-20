@@ -3371,3 +3371,54 @@ test("patch check button: admin-only, runs the watcher now and reports what it f
   assert.match(r.location, /checked=0\.0\.\d+$/);
   assert.match((await s.req(r.location)).text, /couldn&#39;t be read/);
 });
+
+test("sources: goals, cues and notes hang off a linked resource, tags link back, followers see it and can copy", async () => {
+  const { db, req, signIn } = await signedIn();
+  db.prepare("UPDATE users SET username = 'zero' WHERE id = '01JZERO0000000000000000000'").run();
+  db.prepare("INSERT INTO users (id, email, display_name, username, tz, setup_at, first_loop_at) VALUES ('01JANA00000000000000000000', 'ana@example.com', 'Ana', 'anaplays', 'UTC', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')").run();
+  const bad = await req("/sources/new", { method: "POST", form: { title: "x", url: "javascript:alert(1)" } });
+  assert.equal(bad.status, 400);
+  const made = await req("/sources/new", { method: "POST", form: { title: "Tale's VOD review", url: "https://example.com/vod" } });
+  const sid = made.location.split("/").pop();
+  // A goal made from the source page is linked and carries the tag.
+  assert.match((await req(`/goals/new?source=${sid}`)).text, /name="source_id"/);
+  const g = await req("/goals/new", { method: "POST", form: { title: "Dodge roll towards cover", scope: "", target_pct: "80", source_id: sid } });
+  assert.equal(g.location, `/sources/${sid}`);
+  // A source id that isn't yours is ignored.
+  const other = (await req("/goals/new", { method: "POST", form: { title: "Not linked", scope: "", target_pct: "80", source_id: "01JNOTMINE00000000000000XX" } })).location;
+  assert.match(other, /^\/goals\//);
+  const page = await req(`/sources/${sid}`);
+  assert.match(page.text, /Dodge roll towards cover/);
+  assert.match((await req("/plan")).text, new RegExp(`href="/sources/${sid}"[^>]*>Tale&#39;s VOD review`), "the tag on the plan links to the source");
+  // Link an existing goal, add and remove a note.
+  const loose = db.prepare("SELECT id FROM goals WHERE title = 'Not linked'").get().id;
+  await req(`/sources/${sid}/link`, { method: "POST", form: { pick: `goal:${loose}` } });
+  assert.equal(db.prepare("SELECT source_id FROM goals WHERE id = ?").get(loose).source_id, sid);
+  await req(`/sources/${sid}/note`, { method: "POST", form: { body: "High ground was the real issue" } });
+  assert.match((await req(`/sources/${sid}`)).text, /High ground was the real issue/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JZERO0000000000000000000' AND source_id IS NOT NULL").get().n, 2);
+
+  // Ana follows zero: the feed shows the source, and she can copy a goal.
+  db.prepare("INSERT INTO follows (follower_id, followee_id, source) VALUES ('01JANA00000000000000000000', '01JZERO0000000000000000000', 'self')").run();
+  await signIn("01JANA00000000000000000000");
+  assert.match((await req("/")).text, /added the source/);
+  const view = await req(`/sources/${sid}`);
+  assert.equal(view.status, 200);
+  assert.doesNotMatch(view.text, /Add note|Unlink|Delete source/, "visitors can't edit it");
+  const gid = db.prepare("SELECT id FROM goals WHERE title = 'Dodge roll towards cover'").get().id;
+  await req(`/sources/${sid}/adopt`, { method: "POST", form: { kind: "goal", item: gid } });
+  await req(`/sources/${sid}/adopt`, { method: "POST", form: { kind: "goal", item: gid } });
+  const copies = db.prepare("SELECT status, source_id FROM goals WHERE user_id = '01JANA00000000000000000000'").all().map((r) => ({ ...r }));
+  assert.deepEqual(copies, [{ status: "queued", source_id: sid }], "copied once, to the queue, still tagged");
+  assert.equal((await req(`/sources/${sid}/delete`, { method: "POST", form: {} })).status, 404, "only the owner deletes");
+
+  // Hidden profile: not visible to others. Owner delete keeps the goals.
+  await signIn("01JZERO0000000000000000000");
+  db.prepare("UPDATE users SET profile_public = 0 WHERE id = '01JZERO0000000000000000000'").run();
+  await signIn("01JANA00000000000000000000");
+  assert.equal((await req(`/sources/${sid}`)).status, 404);
+  await signIn("01JZERO0000000000000000000");
+  await req(`/sources/${sid}/delete`, { method: "POST", form: {} });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JZERO0000000000000000000' AND source_id IS NOT NULL").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JZERO0000000000000000000'").get().n, 2);
+});

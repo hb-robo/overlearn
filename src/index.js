@@ -23,6 +23,7 @@ import * as cues from "./pages/cues.js";
 import * as games from "./pages/games.js";
 import * as goals from "./pages/goals.js";
 import * as plan from "./pages/plan.js";
+import * as sources from "./pages/sources.js";
 import * as log from "./pages/log.js";
 import * as login from "./pages/login.js";
 import * as welcome from "./pages/welcome.js";
@@ -199,6 +200,17 @@ const ROUTES = [
   ["POST", `/goals/${ID}/edit`, goals.save, "user"],
   ["POST", `/goals/${ID}/done`, goals.done, "user"],
   ["POST", `/goals/${ID}/activate`, goals.activate, "user"],
+  ["GET", "/sources", sources.list, "user"],
+  ["GET", "/sources/new", sources.form, "user"],
+  ["POST", "/sources/new", sources.save, "user"],
+  ["GET", `/sources/${ID}`, sources.show, "user"],
+  ["GET", `/sources/${ID}/edit`, sources.form, "user"],
+  ["POST", `/sources/${ID}/edit`, sources.save, "user"],
+  ["POST", `/sources/${ID}/note`, sources.note, "user"],
+  ["POST", `/sources/${ID}/note/delete`, sources.noteDelete, "user"],
+  ["POST", `/sources/${ID}/link`, sources.link, "user"],
+  ["POST", `/sources/${ID}/adopt`, sources.adopt, "user"],
+  ["POST", `/sources/${ID}/delete`, sources.remove, "user"],
   ["GET", "/cues", profile.cuesPage, "public"],
   ["GET", "/cues/new", cues.form, "user"],
   ["POST", "/cues/new", cues.save, "user"],
@@ -273,7 +285,7 @@ export default {
       // Public pages (home, methods, reference) get the game too when one is
       // seeded; everything else requires it.
       ctx.game = await currentGame(env.DB, env.GAME_SLUG);
-      if (!ctx.game && (route.access !== "public" || url.pathname.startsWith("/reference") || url.pathname.startsWith("/profile") || ["/games", "/goals", "/cues"].includes(url.pathname))) {
+      if (!ctx.game && (route.access !== "public" || url.pathname.startsWith("/reference") || url.pathname.startsWith("/profile") || ["/games", "/goals", "/cues"].includes(url.pathname) || url.pathname.startsWith("/sources"))) {
         throw new HttpError(503, "No game is seeded. Run the migrations.");
       }
       if (ctx.game) {
