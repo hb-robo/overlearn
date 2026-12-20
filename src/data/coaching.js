@@ -287,17 +287,17 @@ export async function assignCues(db, { coachId, studentId, gameId, cues }) {
   for (const c of cues) {
     const same = await db
       .prepare(`SELECT 1 AS y FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND lower(then_text) = lower(?)
-        AND me_ref IS ? AND map_id IS ? AND part_id IS ? AND ally_ref IS ? AND enemy_ref IS ?`)
-      .bind(studentId, gameId, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref)
+        AND me_ref IS ? AND map_id IS ? AND map_ref IS ? AND part_id IS ? AND ally_ref IS ? AND enemy_ref IS ?`)
+      .bind(studentId, gameId, c.then_text, c.me_ref, c.map_id, c.map_ref ?? null, c.part_id, c.ally_ref, c.enemy_ref)
       .first();
     if (same) {
       skipped++;
       continue;
     }
     await db
-      .prepare(`INSERT INTO cues (id, user_id, author_id, source_cue_id, origin, game_id, if_text, then_text, me_ref, map_id, part_id, ally_ref, enemy_ref, state)
-        VALUES (?, ?, ?, ?, 'coach', ?, ?, ?, ?, ?, ?, ?, ?, 'learning')`)
-      .bind(ulid(), studentId, coachId, c.id, gameId, c.if_text, c.then_text, c.me_ref, c.map_id, c.part_id, c.ally_ref, c.enemy_ref)
+      .prepare(`INSERT INTO cues (id, user_id, author_id, source_cue_id, origin, game_id, if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref, state)
+        VALUES (?, ?, ?, ?, 'coach', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'learning')`)
+      .bind(ulid(), studentId, coachId, c.id, gameId, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref ?? null, c.part_id, c.ally_ref, c.enemy_ref)
       .run();
     added++;
   }

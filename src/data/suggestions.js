@@ -41,17 +41,17 @@ export async function limitBlock(db, fromId, toId, now = nowIso()) {
 }
 
 // item: a goal { scope_kind, scope_ref, title, success_text, failure_text, target_pct }
-// or a cue { if_text, then_text, me_ref, map_id, part_id, ally_ref, enemy_ref }.
+// or a cue { if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref }.
 export async function createSuggestion(db, { fromId, toId, gameId, kind, item, note }) {
   const id = ulid();
   const g = kind === "goal" ? item : {};
   const c = kind === "cue" ? item : {};
   await db
     .prepare(`INSERT INTO suggestions (id, game_id, from_id, to_id, kind, scope_kind, scope_ref, title, success_text, failure_text, target_pct,
-        if_text, then_text, me_ref, map_id, part_id, ally_ref, enemy_ref, note)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref, note)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(id, gameId, fromId, toId, kind, g.scope_kind ?? null, g.scope_ref ?? null, g.title ?? null, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? null,
-      c.if_text ?? null, c.then_text ?? null, c.me_ref ?? null, c.map_id ?? null, c.part_id ?? null, c.ally_ref ?? null, c.enemy_ref ?? null, note || null)
+      c.if_text ?? null, c.then_text ?? null, c.me_ref ?? null, c.map_id ?? null, c.map_ref ?? null, c.part_id ?? null, c.ally_ref ?? null, c.enemy_ref ?? null, note || null)
     .run();
   await notifySuggested(db, { toId, fromId, gameId, kind });
   return id;
@@ -99,15 +99,15 @@ export async function acceptSuggestion(db, userId, id, now = nowIso()) {
   } else {
     const has = await db
       .prepare(`SELECT 1 AS y FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND lower(then_text) = lower(?)
-        AND me_ref IS ? AND map_id IS ? AND part_id IS ? AND ally_ref IS ? AND enemy_ref IS ?`)
-      .bind(userId, s.game_id, s.then_text, s.me_ref, s.map_id, s.part_id, s.ally_ref, s.enemy_ref)
+        AND me_ref IS ? AND map_id IS ? AND map_ref IS ? AND part_id IS ? AND ally_ref IS ? AND enemy_ref IS ?`)
+      .bind(userId, s.game_id, s.then_text, s.me_ref, s.map_id, s.map_ref, s.part_id, s.ally_ref, s.enemy_ref)
       .first();
     if (has) result = "duplicate";
     else {
       await db
-        .prepare(`INSERT INTO cues (id, user_id, author_id, suggested_by, game_id, if_text, then_text, me_ref, map_id, part_id, ally_ref, enemy_ref, state)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'suggested')`)
-        .bind(ulid(), userId, userId, s.from_id, s.game_id, s.if_text, s.then_text, s.me_ref, s.map_id, s.part_id, s.ally_ref, s.enemy_ref)
+        .prepare(`INSERT INTO cues (id, user_id, author_id, suggested_by, game_id, if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref, state)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'suggested')`)
+        .bind(ulid(), userId, userId, s.from_id, s.game_id, s.if_text, s.then_text, s.me_ref, s.map_id, s.map_ref, s.part_id, s.ally_ref, s.enemy_ref)
         .run();
     }
   }

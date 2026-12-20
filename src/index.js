@@ -17,6 +17,7 @@ import { needsRefresh, refreshAccount, shownAccount } from "./data/accounts.js";
 import { page } from "./pages/layout.js";
 import * as admin from "./pages/admin.js";
 import * as heroGroups from "./pages/hero-groups.js";
+import * as mapGroups from "./pages/map-groups.js";
 import * as checkins from "./pages/checkins.js";
 import * as coach from "./pages/coach.js";
 import * as cues from "./pages/cues.js";
@@ -73,6 +74,11 @@ const ROUTES = [
   ["GET", `/reference/heroes/groups/${ID}/edit`, heroGroups.show, "admin"],
   ["POST", `/reference/heroes/groups/${ID}/edit`, heroGroups.save, "admin"],
   ["POST", `/reference/heroes/groups/${ID}/archive`, heroGroups.archive, "admin"],
+  ["GET", "/reference/maps/groups/new", mapGroups.show, "admin"],
+  ["POST", "/reference/maps/groups/new", mapGroups.save, "admin"],
+  ["GET", `/reference/maps/groups/${ID}/edit`, mapGroups.show, "admin"],
+  ["POST", `/reference/maps/groups/${ID}/edit`, mapGroups.save, "admin"],
+  ["POST", `/reference/maps/groups/${ID}/archive`, mapGroups.archive, "admin"],
   ["GET", "/changelog", () => redirect("/devlog"), "public"],
   ["GET", "/changelog/feed.xml", () => redirect("/devlog/feed.xml"), "public"],
   ["GET", "/devlog", devlog.list, "public"],

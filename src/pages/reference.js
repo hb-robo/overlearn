@@ -77,8 +77,20 @@ export async function maps(ctx) {
     .filter((x) => x.mode_id === mode.id)
     .map((m) => html`<tr><td><span class="map-face"><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</span></td><td>${ref.partsFor(m.id, false).map((p) => html`<span class="ptag">${partTag(p.label)}</span> `)}</td><td class="r tiny mono muted">${ref.aliasList(m).join(", ")}</td></tr>`)}</tbody></table>
 </section>`)}
-<p class="sub">Parts are the sides or sub-maps you can tag a hero with in the quick log and scope a cue to. Stadium games use rounds R1 to R7 on any map instead.</p>`;
+<p class="sub">Parts are the sides or sub-maps you can tag a hero with in the quick log and scope a cue to. Stadium games use rounds R1 to R7 on any map instead.</p>
+${mapGroupsPanel(ref, ctx.user?.is_admin, { group: "Group saved.", archived: "Group archived." }[ctx.url.searchParams.get("saved")])}`;
   return shell(ctx, "Maps", body);
+}
+
+// Map groups a cue can scope to: one per game mode (it follows the mode),
+// plus any an admin made.
+function mapGroupsPanel(ref, isAdmin, saved) {
+  return html`<section class="panel" id="groups">
+  <div class="panel-h"><h2>Map groups</h2><span class="aside">${ref.mapGroups.length}${isAdmin ? html` <a class="btn sm" href="/reference/maps/groups/new">New group</a>` : ""}</span></div>
+  ${saved && isAdmin && html`<div class="notice ok" role="status">${saved}</div>`}
+  <table class="groups"><tbody>${ref.mapGroups.map((g) => html`<tr><th scope="row">${g.name}${g.mode_id ? html`<div class="small muted">game mode</div>` : isAdmin ? html`<div><a class="small" href="/reference/maps/groups/${g.id}/edit">Edit</a></div>` : ""}</th><td><div class="group-members">${(ref.mapGroupMaps.get(g.id) ?? []).map((id) => html`<span class="map-face"><span class="thumb">${mapImage(ref, id)}</span>${ref.name(id)}</span>`)}</div></td></tr>`)}</tbody></table>
+</section>
+<p class="sub">A cue's map can be one map, a group, or several of either at once. A group counts every map in it.</p>`;
 }
 
 export async function modes(ctx) {

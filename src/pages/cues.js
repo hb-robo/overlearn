@@ -7,8 +7,9 @@ import { cueHistory, getCue, saveCue, sortByProgress, STATES } from "../data/cue
 export { sortByProgress };
 import { LEARNED_STREAK } from "../data/schedule.js";
 import { owedAfterWidening } from "../data/matches.js";
-import { refsOverlap } from "../data/ref.js";
-import { cueScope, foldOlderIf, gradeBar, gradeTag, ifParts, isScopeRef, olderIf, scopeArt, scopePhrase, stateTag, streakDots } from "./cue-bits.js";
+import { mapMatches, refsOverlap } from "../data/ref.js";
+import { cueMap, joinRefs, mapColumns, splitRefs } from "../lib/refs.js";
+import { cueScope, foldOlderIf, gradeBar, gradeTag, ifParts, isMapRef, isScopeRef, olderIf, scopeArt, scopePhrase, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page, whenCell } from "./layout.js";
 import { linkedSource } from "./sources.js";
 import { creditRow, faceTemplate, formActions, formRow, mapPicker, noteRow, readCredit, scopePicker, seg } from "./form-bits.js";
@@ -29,7 +30,7 @@ export const cuesTable = (cues) => html`<table class="cues">
 
 // "As Ana" and nothing else: no map, ally or enemy triggers it, so it reads
 // like a goal and is flagged for review (the form refuses new ones).
-export const needsReview = (c) => !!c.me_ref && !c.map_id && !c.ally_ref && !c.enemy_ref && !c.archived_at;
+export const needsReview = (c) => !!c.me_ref && !cueMap(c) && !c.ally_ref && !c.enemy_ref && !c.archived_at;
 
 // Cue filters. One entry per filter; the form, the active count, the links
 // and the matching all read this list, so a new filter is one entry.
@@ -65,7 +66,7 @@ export function filterCues(ref, cues, active) {
       const v = active[f.key];
       if (!v) return true;
       if (f.kind === "scope") return refsOverlap(ref, v, c[f.slot]);
-      if (f.kind === "map") return c.map_id === v;
+      if (f.kind === "map") return !cueMap(c) ? false : mapMatches(ref, cueMap(c), v);
       if (f.kind === "text") return `${c.then_text} ${c.if_text ?? ""}`.toLowerCase().includes(v.toLowerCase());
       return c.open_gaps > 0;
     }),
@@ -75,7 +76,7 @@ export function filterCues(ref, cues, active) {
 // One filter's input (shared by the Cues list and the Plan page).
 export function cueFilterField(ref, f, v) {
   if (f.kind === "scope") return html`<div class="pickf"><span>${f.label}</span>${scopePicker(ref, { name: f.key, value: v, anyLabel: "Any", label: f.label, autosubmit: true, cls: "" })}</div>`;
-  if (f.kind === "map") return html`<div class="pickf"><span>${f.label}</span>${mapPicker(ref, { name: f.key, value: v, label: f.label, autosubmit: true, cls: "" })}</div>`;
+  if (f.kind === "map") return html`<div class="pickf"><span>${f.label}</span>${mapPicker(ref, { name: f.key, value: v, label: f.label, autosubmit: true, cls: "", groups: false })}</div>`;
   if (f.kind === "text") return html`<label>${f.label}<input type="search" name="${f.key}" value="${v}" maxlength="60" placeholder="Contains…" data-autosubmit></label>`;
   return html`<label class="check"><input type="checkbox" name="${f.key}" value="1" data-autosubmit${v ? raw(" checked") : ""}> ${f.label}</label>`;
 }
@@ -137,7 +138,7 @@ export function cueForm(ctx, { ref, v, errors, action, title, suggest = null, ex
       v.part_id,
     )}</optgroup>`,
   )}`;
-  const pick = (label, name, anyLabel) => html`<div class="fpick"><span class="fpick-k">${label}</span>${scopePicker(ref, { name, value: v[name], anyLabel, label })}</div>`;
+  const pick = (label, name, anyLabel) => html`<div class="fpick"><span class="fpick-k">${label}</span>${scopePicker(ref, { name, value: v[name], anyLabel, label, multi: true })}</div>`;
   const art = scopeArt(ref, v);
   const then = String(v.then_text ?? "").trim().replace(/[.\s]+$/, "");
   const body = html`
@@ -150,7 +151,7 @@ ${errorBox(errors)}
   ${formRow("If", "the context that triggers it", html`<div class="if-grid">
     ${pick("Playing", "me_ref", "Any hero")}
     <div class="if-map">
-      <div class="fpick"><span class="fpick-k">Map</span>${mapPicker(ref, { name: "map_id", value: v.map_id, label: "Map" })}</div>
+      <div class="fpick"><span class="fpick-k">Map</span>${mapPicker(ref, { name: "map_id", value: cueMap(v), anyLabel: "Any map", label: "Map", multi: true })}</div>
       ${ref.parts.length ? html`<label class="fpick"><span class="fpick-k">Part</span><select class="field" name="part_id">${partOpts}</select></label>` : html`<input type="hidden" name="part_id" value="">`}
     </div>
     ${pick("With", "ally_ref", "Anyone")}
@@ -170,13 +171,15 @@ ${faceTemplate(ref, { maps: true })}
   return page(ctx, { title, heading: title, crumb: suggest ? [[suggest.back, suggest.name]] : [["/plan", "Plan"]], body, status: errors?.length ? 400 : 200 });
 }
 
-const FIELDS = ["if_text", "then_text", "me_ref", "map_id", "part_id", "ally_ref", "enemy_ref", "state"];
+const FIELDS = ["if_text", "then_text", "me_ref", "map_id", "map_ref", "part_id", "ally_ref", "enemy_ref", "state"];
 
 export async function form(ctx) {
   const ref = await ctx.ref();
   if (ctx.params.id) {
     const c = await load(ctx);
     const v = Object.fromEntries(FIELDS.map((k) => [k, c[k] ?? ""]));
+    v.map_id = cueMap(c) ?? "";
+    v.map_ref = "";
     v.archived = !!c.archived_at;
     v.credit_text = c.credit_text ?? "";
     v.credit_url = c.credit_url ?? "";
@@ -200,7 +203,10 @@ export async function form(ctx) {
 // Shared by the cue form and the suggest-a-cue form. isNew: the "a hero alone
 // isn't a trigger" rule applies to new cues only.
 export function readCueForm(ref, f, { isNew, suggest = false }) {
-  const v = Object.fromEntries(FIELDS.map((k) => [k, f.get(k)]));
+  // Hero and map slots take any number of picks (a multi-select): one
+  // comma-separated list each.
+  const list = (k) => joinRefs((f.getAll ? f.getAll(k) : [f.get(k)]).flatMap(splitRefs));
+  const v = Object.fromEntries(FIELDS.map((k) => [k, ["me_ref", "ally_ref", "enemy_ref", "map_id"].includes(k) ? list(k) : f.get(k)]));
   v.source_id = f.get("source_id") || "";
   v.archived = f.get("archived") === "1";
   v.was_if = String(f.get("was_if") ?? "").trim().slice(0, 500);
@@ -211,13 +217,14 @@ export function readCueForm(ref, f, { isNew, suggest = false }) {
   v.if_text = scopePhrase(ref, v) || "";
   const errors = [];
   Object.assign(v, readCredit(f, errors));
-  const context = v.map_id || v.ally_ref || v.enemy_ref;
+  Object.assign(v, mapColumns(ref, v.map_id));
+  const context = cueMap(v) || v.ally_ref || v.enemy_ref;
   if (!scopePhrase(ref, v)) errors.push("Pick the context for this cue: a map, who you're with or who you're against.");
   // Hero-only lessons are goals: nothing in the game triggers them.
   else if (isNew && !context) errors.push("A hero alone isn't a trigger the game hands you. Add a map, ally or enemy, or make it a goal instead.");
   if (!v.then_text) errors.push("A cue needs a then.");
   if (![v.me_ref, v.ally_ref, v.enemy_ref].every((id) => isScopeRef(ref, id))) errors.push("Unknown hero or group.");
-  if (v.map_id && !ref.maps.some((m) => m.id === v.map_id)) errors.push("Unknown map.");
+  if (!isMapRef(ref, cueMap(v))) errors.push("Unknown map.");
   if (v.part_id && !ref.parts.some((p) => p.id === v.part_id && p.map_id === v.map_id)) errors.push("A part needs its map picked too.");
   if (!suggest && !STATES.includes(v.state)) errors.push("Unknown state.");
   return { v, errors };
