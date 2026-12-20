@@ -13,6 +13,7 @@ import { BADGE_ICONS, ROLE_ICONS } from "../icons.js";
 import { BADGES, badgesFor } from "../data/badges.js";
 import * as checkins from "./checkins.js";
 import * as games from "./games.js";
+import { view as analysisView } from "./analysis.js";
 import { page } from "./layout.js";
 import { example } from "./example.js";
 import { profileNotice } from "./private-bits.js";
@@ -169,13 +170,17 @@ function show(tab) {
   };
 }
 
-// Your /games page: the Games section renderer under a plain title, with
-// its links pointed at the real pages.
-export async function gamesPage(ctx) {
+// Games and Analysis share one page (Hayden 2026-12-19): the list, and when
+// your cues and goals go best, as two views under one name. The page picker
+// is the boxed tabs; each page's filters are a strip attached to its table.
+export const HISTORY_NAME = "History";
+const historyViews = (view) => html`<div class="bar"><div class="tabs"><a href="/games"${view === "games" ? raw(' class="on" aria-current="true"') : ""}>Games</a><a href="/games?view=analysis"${view === "analysis" ? raw(' class="on" aria-current="true"') : ""}>Analysis</a></div></div>`;
+export const gamesPage = async (ctx) => {
   if (!ctx.signedIn) return redirect(PATHS.games);
-  const sec = await games.section(ctx);
-  return page(ctx, { title: "Games", heading: "Games", actions: html`<a class="btn solid" href="/log">+ Log a game</a>`, body: ownLinks(sec.body) });
-}
+  const analysis = ctx.url.searchParams.get("view") === "analysis";
+  const inner = analysis ? await analysisView(ctx) : ownLinks((await games.section(ctx, { strip: true })).body);
+  return page(ctx, { title: HISTORY_NAME, heading: HISTORY_NAME, actions: html`<a class="btn solid" href="/log">+ Log a game</a>`, body: html`${historyViews(analysis ? "analysis" : "games")}${inner}` });
+};
 // /goals and /cues were lists of what the Practice plan now shows (Hayden,
 // 2026-12-18): old links and bookmarks land on the Everything view, with the
 // old filters carried over (archived/hide-completed and the cue filters).

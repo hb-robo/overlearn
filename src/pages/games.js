@@ -151,7 +151,8 @@ export async function recent(ctx, n = 5) {
 }
 
 // The Games list: /games for you, /u/<name>/games for others.
-export async function section(ctx) {
+// strip: the filters as a header strip flush with the table (History page).
+export async function section(ctx, { strip = false } = {}) {
   const filter = FILTERS[ctx.url.searchParams.get("f")] ? ctx.url.searchParams.get("f") : "all";
   const before = ctx.url.searchParams.get("before");
   const ref = await ctx.ref();
@@ -167,7 +168,7 @@ export async function section(ctx) {
   const body = html`
 ${done && html`<div class="notice ok" role="status">Review saved for ${ref.name(done.map_id)}.${filter === "to_review" && !rows.length ? " Nothing else to review." : ""}</div>`}
 ${wipeNotice(next, live, tz)}
-<div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => html`<a href="/profile?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>
+${strip ? html`<div class="filt">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => html`<a href="/profile?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div>` : html`<div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => html`<a href="/profile?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>`}
 ${rows.length ? gamesTable(gameRows(ctx, ref, patches, rows)) : html`<div class="empty">No games here.</div>`}
 ${more && html`<a class="small" href="/profile?f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
   return { body, stat: "newest first" };

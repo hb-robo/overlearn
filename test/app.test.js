@@ -719,10 +719,10 @@ test("old profile tab URLs forward to the pages that replaced them, query kept",
   for (const [tab, to] of [["goals", "/plan"], ["cues", "/plan"], ["games", "/games"], ["progress", "/games"]]) assert.equal((await req(`/u/zero/${tab}`, { raw: true })).location, to);
 });
 
-test("header: Play, Games, Plan, Quick log and the account chip (Methods in its menu)", async () => {
+test("header: Play, History, Plan, Quick log and the account chip (Methods in its menu)", async () => {
   const { req, db } = await signedIn();
   let r = await req("/games");
-  assert.match(r.text, /<a href="\/"[^>]*>Play<\/a><a href="\/games" class="on" aria-current="page">Games<\/a><a href="\/plan"[^>]*>Plan<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
+  assert.match(r.text, /<a href="\/"[^>]*>Play<\/a><a href="\/games" class="on" aria-current="page">History<\/a><a href="\/plan"[^>]*>Plan<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
   assert.doesNotMatch(r.text, />Profile<\/a>\s*<a class="btn solid qlog"/, "no Profile tab when signed in");
   // No BattleTag yet: the chip falls back to the @handle and its initial.
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
@@ -733,7 +733,7 @@ test("header: Play, Games, Plan, Quick log and the account chip (Methods in its 
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><img src="\/media\/accounts\/01JACC00000000000000000000\/avatar\?v=[^"]+" alt=""><\/span><span class="me-name">ROBO<\/span>/);
   assert.match(r.text, /<b>ROBO#11428<\/b><span>@zero<\/span>/);
   r = await req("/games");
-  assert.match(r.text, /<h1>Games<\/h1>/, "a plain Games page: no banner, no tab strip");
+  assert.match(r.text, /<h1>History<\/h1>/, "History: no banner, one page picker (Games / Analysis), no profile tab strip");
   assert.doesNotMatch(r.text, /class="ident"|class="ptabs"|class="badge"/);
   assert.doesNotMatch(r.text, /<nav class="topnav">[^]*?href="\/methods"[^]*?<a class="notif-link/, "Methods is in the account menu, not the bar");
   await req("/log", { method: "POST", form: logForm({ played_at: "" }) });
