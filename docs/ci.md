@@ -3,8 +3,8 @@
 | When | Workflow | What runs |
 | --- | --- | --- |
 | Any pull request | `ci.yml` | Each job runs only if its files changed (see below): ESLint (`npm run lint`), `npm test`, sqlfluff on `migrations/` (SQLite dialect, `.sqlfluff`), `npm audit` (high+), gitleaks over full history, Worker build (`wrangler deploy --dry-run`) for both envs |
-| Push to `main` (merge) | `deploy.yml` | tests, then staging: D1 id check, D1 migrations, `wrangler deploy`, `/healthz` check. If staging succeeds, the same for prod |
-| Push a `v*` tag | `deploy.yml` | tests, then prod alone (no staging). The tag must point at a commit on `main`. Useful to redeploy or mark a release |
+| Push to `main` (merge) | `deploy.yml` | no repeat of tests (the PR passed CI); skipped when only `docs/`, `legacy/` or `*.md` changed. Staging: D1 id check, D1 migrations, `wrangler deploy`, `/healthz` check. If staging succeeds, the same for prod |
+| Push a `v*` tag | `deploy.yml` | prod alone (no staging). The tag must point at a commit on `main`. Useful to redeploy or mark a release |
 | Actions > Deploy > Run workflow | `deploy.yml` | redeploy staging or prod by hand (prod only from `main`) |
 
 PR path filters (`changes` job in `ci.yml`): `test` (lint, tests, Worker build) runs for changes under `src/`, `test/`, `public/`, `scripts/`, `migrations/` or to `package*.json`, `wrangler.toml`, `eslint.config.js`; `sql` for `migrations/` or `.sqlfluff`; `audit` for `package*.json`; `secrets` always. Docs-only PRs run just the secret scan. A manual run executes everything. `brand.yml` is already limited to `src/brand.js` and `scripts/build-brand.mjs`.
