@@ -1,0 +1,24 @@
+{
+  // Gradual migration: .js and .ts files coexist. Wrangler bundles .ts directly
+  // (esbuild strips types), so there is no build step; tsc only checks.
+  // Rename a file to .ts and it is checked under `strict`; .js files are not
+  // checked (checkJs false). Imports keep the `.js` suffix, TS resolves it to
+  // the .ts file.
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023"],
+    "types": ["@cloudflare/workers-types"],
+    "allowJs": true,
+    "checkJs": false,
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["src", "test", "scripts"],
+  "exclude": ["src/client.js"]
+}
