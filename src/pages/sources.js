@@ -139,3 +139,24 @@ export async function remove(ctx) {
   await deleteSource(ctx.db, ctx.user.id, ctx.params.id);
   return redirect("/sources");
 }
+
+// A source's preview image, served from our own address because pages may
+// only load images from themselves (CSP), and so viewers never contact the
+// linked site. Raster types only (an SVG could carry script), size-capped.
+const IMAGE_TYPES = /^image\/(png|jpe?g|webp|gif)\b/i;
+export async function preview(ctx) {
+  const s = (await ownedSource(ctx.db, ctx.user.id, ctx.params.id)) ?? (await viewableSource(ctx.db, ctx.user.id, ctx.params.id));
+  if (!s || s.game_id !== ctx.game.id || !s.preview_image) throw new HttpError(404, "No preview.");
+  let host;
+  try { host = new URL(s.preview_image).hostname; } catch { throw new HttpError(404, "No preview."); }
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host)) throw new HttpError(404, "No preview.");
+  let res;
+  try {
+    res = await (ctx.env.FETCH ?? fetch)(s.preview_image, { signal: AbortSignal.timeout(5000), redirect: "follow", headers: { "user-agent": "OverlearnLinkPreview/1.0" } });
+  } catch { throw new HttpError(404, "No preview."); }
+  const type = res.headers.get("content-type") ?? "";
+  if (!res.ok || !IMAGE_TYPES.test(type)) throw new HttpError(404, "No preview.");
+  const bytes = await res.arrayBuffer();
+  if (bytes.byteLength > 3_000_000) throw new HttpError(404, "No preview.");
+  return new Response(bytes, { headers: { "content-type": type.split(";")[0], "cache-control": "private, max-age=604800", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox" } });
+}

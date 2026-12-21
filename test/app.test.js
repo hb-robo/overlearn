@@ -3530,7 +3530,7 @@ test("sources: the link's preview image and title fill the History banner", asyn
   const s = await signedIn({ FETCH });
   await s.req("/sources/new", { method: "POST", form: { title: "Prev src", url: "https://example.com/v" } });
   const t = (await s.req("/games")).text;
-  assert.match(t, /src="https:\/\/cdn\.example\.com\/p\.jpg"/);
+  assert.match(t, /src="\/sources\/[0-9A-Z]{26}\/preview"/, "the image is served from our own address");
   assert.match(t, /Long page title/);
 });
 
@@ -3569,4 +3569,16 @@ test("link preview: YouTube links get the video thumbnail and oEmbed title", asy
   assert.deepEqual(await fetchPreview(f, "https://youtu.be/x8w60QcB4eA?list=PLx"), { image: "https://i.ytimg.com/vi/x8w60QcB4eA/hqdefault.jpg", title: "Cass guide", desc: "Tale" });
   const down = await fetchPreview(async () => { throw new Error("blocked"); }, "https://youtu.be/x8w60QcB4eA");
   assert.equal(down.image, "https://i.ytimg.com/vi/x8w60QcB4eA/hqdefault.jpg", "thumbnail even when oEmbed fails");
+});
+
+test("source preview image is proxied from our own address, raster only", async () => {
+  let type = "image/jpeg";
+  const FETCH = async (u) => (String(u).endsWith("/page") ? new Response('<meta property="og:image" content="https://cdn.example.com/p.jpg">', { headers: { "content-type": "text/html" } }) : new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": type } }));
+  const { req } = await signedIn({ FETCH });
+  const sid = (await req("/sources/new", { method: "POST", form: { title: "Pic", url: "https://example.com/page" } })).location.split("/").pop();
+  const ok = await req(`/sources/${sid}/preview`, { raw: true });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get("content-type"), "image/jpeg");
+  type = "image/svg+xml";
+  assert.equal((await req(`/sources/${sid}/preview`)).status, 404, "SVG is refused");
 });

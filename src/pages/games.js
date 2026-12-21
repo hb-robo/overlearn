@@ -55,7 +55,7 @@ export function changeLines(changes) {
 }
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const sourceRow = (g) => html`<tr class="study"><td class="when q-study"><a class="stretch" href="/sources/${g.id}">${g.played.day}</a><span>${g.played.time}</span><em class="qn">${g.updated ? "Updated" : "Study"}</em></td>
-  <td class="map"><div class="banner link-banner">${g.preview.image ? html`<img src="${g.preview.image}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<div><b>${g.preview.title ?? g.title}</b><span>${g.preview.desc ?? hostOf(g.url)}</span></div></div></td>
+  <td class="map"><div class="banner link-banner">${g.preview.image ? html`<img src="/sources/${g.id}/preview" alt="" loading="lazy">` : ""}<div><b>${g.preview.title ?? g.title}</b><span>${g.preview.desc ?? hostOf(g.url)}</span></div></div></td>
   <td class="heroes"><div class="hero-lines src-counts">${g.changes.length ? g.changes.map((c) => html`<div><b class="sign ${c.sign === "+" ? "add" : "rm"}">${c.sign}</b><span class="ct">${c.what}</span></div>`) : html`<div class="faint">New source</div>`}</div></td>
   <td class="result"><div class="src-line"><div class="grow"><a class="src-t" href="/sources/${g.id}">${g.title}</a>${g.url ? html` <a class="small faint" href="${g.url}" target="_blank" rel="noopener noreferrer" title="${hostOf(g.url)}">↗</a>` : ""}</div><a class="small" href="/sources/${g.id}/edit">Edit</a></div></td></tr>`;
 

@@ -213,6 +213,7 @@ const ROUTES = [
   ["GET", `/sources/${ID}`, sources.show, "user"],
   ["GET", `/sources/${ID}/edit`, sources.form, "user"],
   ["POST", `/sources/${ID}/edit`, sources.save, "user"],
+  ["GET", `/sources/${ID}/preview`, sources.preview, "user"],
   ["POST", `/sources/${ID}/note`, sources.note, "user"],
   ["POST", `/sources/${ID}/note/delete`, sources.noteDelete, "user"],
   ["POST", `/sources/${ID}/link`, sources.link, "user"],
