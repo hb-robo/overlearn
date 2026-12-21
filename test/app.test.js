@@ -3558,3 +3558,14 @@ test("history feed lists what changed on a source, and reads missing previews", 
   await req("/games");
   assert.equal(db.prepare("SELECT preview_image FROM sources WHERE id = ?").get(sid).preview_image, "https://cdn.example.com/q.jpg");
 });
+
+test("link preview: YouTube links get the video thumbnail and oEmbed title", async () => {
+  const { youtubeId, fetchPreview } = await import("../src/lib/link-preview.js");
+  for (const u of ["https://youtu.be/x8w60QcB4eA?list=PLMSQDU2NjN_w", "https://www.youtube.com/watch?v=x8w60QcB4eA&t=5", "https://youtube.com/shorts/x8w60QcB4eA", "https://m.youtube.com/embed/x8w60QcB4eA"]) assert.equal(youtubeId(u), "x8w60QcB4eA", u);
+  assert.equal(youtubeId("https://example.com/watch?v=x8w60QcB4eA"), null);
+  const seen = [];
+  const f = async (u) => { seen.push(u); return new Response(JSON.stringify({ title: "Cass guide", author_name: "Tale" }), { headers: { "content-type": "application/json" } }); };
+  assert.deepEqual(await fetchPreview(f, "https://youtu.be/x8w60QcB4eA?list=PLx"), { image: "https://i.ytimg.com/vi/x8w60QcB4eA/hqdefault.jpg", title: "Cass guide", desc: "Tale" });
+  const down = await fetchPreview(async () => { throw new Error("blocked"); }, "https://youtu.be/x8w60QcB4eA");
+  assert.equal(down.image, "https://i.ytimg.com/vi/x8w60QcB4eA/hqdefault.jpg", "thumbnail even when oEmbed fails");
+});
