@@ -5,7 +5,7 @@ import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
 import { addAccount, getAccount, listAccounts, parseBattleTag, pickProfile, refreshAccount, removeAccount, showAccount } from "../data/accounts.js";
-import { checkBannerGoal, checkTwitchName, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
+import { checkBannerGoal, checkTwitchName, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.ts";
 import { settingsBox } from "./private-bits.js";
 import { settingsSection as settingsSuggestions } from "./suggest.js";
 import { scopePicker } from "./form-bits.js";
