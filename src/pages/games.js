@@ -40,27 +40,23 @@ ${head ? html`<thead><tr><th>Played</th>${feed ? html`<th>Player</th>` : ""}<th>
 // A source in the History feed (Hayden 2026-12-21): one row in the games
 // table, dated by when it was added, with its title, what hangs off it and
 // an Edit link. Only the owner's own feed shows these.
-// A source entry's changes as lines: "+ goal  Title", "+ 3 notes", "- cue ...".
-// Three or more of one kind collapse to a count.
+// A source entry's changes as count lines: "+ 2 goals", "- 1 note". Only
+// content changes appear; renames and link edits make no entry (Hayden).
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 export function changeLines(changes) {
   const lines = [];
-  for (const sign of ["+", "-"]) {
-    const kind = sign === "+" ? "added" : "removed";
+  for (const [sign, kind] of [["+", "added"], ["-", "removed"]]) {
     for (const ik of ["goal", "cue", "note"]) {
-      const list = changes.filter((c) => c.kind === kind && c.item_kind === ik);
-      if (list.length > 2) lines.push({ sign, what: plural(list.length, ik), label: "" });
-      else for (const c of list) lines.push({ sign, what: ik, label: c.label });
+      const n = changes.filter((c) => c.kind === kind && c.item_kind === ik).length;
+      if (n) lines.push({ sign, what: plural(n, ik) });
     }
   }
-  if (changes.some((c) => c.kind === "renamed")) lines.push({ sign: "+", what: "renamed", label: "" });
-  if (changes.some((c) => c.kind === "relinked")) lines.push({ sign: "+", what: "link changed", label: "" });
-  return lines.slice(0, 5);
+  return lines;
 }
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const sourceRow = (g) => html`<tr class="study"><td class="when q-study"><a class="stretch" href="/sources/${g.id}">${g.played.day}</a><span>${g.played.time}</span><em class="qn">${g.updated ? "Updated" : "Study"}</em></td>
   <td class="map"><div class="banner link-banner">${g.preview.image ? html`<img src="${g.preview.image}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<div><b>${g.preview.title ?? g.title}</b><span>${g.preview.desc ?? hostOf(g.url)}</span></div></div></td>
-  <td class="heroes"><div class="hero-lines src-counts">${g.changes.length ? g.changes.map((c) => html`<div><b class="sign ${c.sign === "+" ? "add" : "rm"}">${c.sign}</b><span class="ct">${c.what}</span>${c.label ? html`<span class="lab">${c.label}</span>` : ""}</div>`) : html`<div class="faint">New source</div>`}</div></td>
+  <td class="heroes"><div class="hero-lines src-counts">${g.changes.length ? g.changes.map((c) => html`<div><b class="sign ${c.sign === "+" ? "add" : "rm"}">${c.sign}</b><span class="ct">${c.what}</span></div>`) : html`<div class="faint">New source</div>`}</div></td>
   <td class="result"><div class="src-line"><div class="grow"><a class="src-t" href="/sources/${g.id}">${g.title}</a>${g.url ? html` <a class="small faint" href="${g.url}" target="_blank" rel="noopener noreferrer" title="${hostOf(g.url)}">↗</a>` : ""}</div><a class="small" href="/sources/${g.id}/edit">Edit</a></div></td></tr>`;
 
 // Where a reviewed game shows its goal counts, an unreviewed one offers the

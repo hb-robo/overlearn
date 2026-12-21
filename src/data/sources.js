@@ -40,7 +40,7 @@ const GROUP_MS = 6 * 3600_000;
 export async function sourceFeed(db, userId, gameId) {
   const { results } = await db.prepare(`SELECT e.kind, e.item_kind, e.item_id, e.label, e.created_at AS at,
       s.id, s.title, s.url, s.preview_checked_at, s.preview_image, s.preview_title, s.preview_desc
-    FROM source_events e JOIN sources s ON s.id = e.source_id WHERE s.user_id = ? AND s.game_id = ?
+    FROM source_events e JOIN sources s ON s.id = e.source_id WHERE s.user_id = ? AND s.game_id = ? AND e.kind IN ('created', 'added', 'removed')
     ORDER BY e.source_id, e.created_at, e.id`).bind(userId, gameId).all();
   const out = [];
   let cur = null;

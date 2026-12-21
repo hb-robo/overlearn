@@ -3541,18 +3541,19 @@ test("history feed lists what changed on a source, and reads missing previews", 
   await req("/goals/new", { method: "POST", form: { title: "Aim for cover", scope: "", target_pct: "80", source_id: sid } });
   await req(`/sources/${sid}/note`, { method: "POST", form: { body: "first note" } });
   let t = (await req("/games")).text;
-  assert.match(t, /Aim for cover/);
-  assert.match(t, /first note/);
+  assert.match(t, /<span class="ct">1 goal<\/span>/);
+  assert.match(t, /<span class="ct">1 note<\/span>/);
+  assert.doesNotMatch(t, /Aim for cover|first note/, "counts only, no item text");
   // A change made a day later is its own entry, listing only that change.
   db.prepare("UPDATE source_events SET created_at = '2026-12-01T10:00:00Z'").run();
   await req(`/sources/${sid}/note`, { method: "POST", form: { body: "second note" } });
-  await req(`/sources/${sid}/edit`, { method: "POST", form: { title: "Changing src", url: "https://example.com/new" } });
+  await req(`/sources/${sid}/edit`, { method: "POST", form: { title: "Renamed src", url: "https://example.com/new" } });
   t = (await req("/games")).text;
-  assert.match(t, /Updated/);
   const rows = t.split('<tr class="study">').slice(1);
-  const upd = rows.find((r) => /second note/.test(r));
-  assert.ok(upd && !/first note|Aim for cover/.test(upd), "the update lists only what changed");
-  assert.match(upd, /link changed/);
+  assert.equal(rows.length, 2, "renaming or relinking adds no entry");
+  assert.match(rows[0], /Updated/);
+  assert.match(rows[0], /<span class="ct">1 note<\/span>/);
+  assert.doesNotMatch(rows[0], /goal/, "the update lists only what changed");
   // A source saved without a preview is read on a later load.
   db.prepare("UPDATE sources SET preview_checked_at = NULL, preview_image = NULL WHERE id = ?").run(sid);
   await req("/games");
