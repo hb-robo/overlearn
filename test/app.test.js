@@ -378,6 +378,10 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.equal(r.status, 303, r.text);
   assert.equal(db.prepare("SELECT correct FROM goal_results").get().correct, 7);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM match_others WHERE match_id = ?").get(gameId).n, 2);
+  // Group (stack size) edits save too, on a reviewed game as well.
+  r = await req(`/games/${gameId}/edit`, { method: "POST", form: logForm({ hero: "Wuyang", enemies: "Orisa", stack_size: "3" }) });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(db.prepare("SELECT stack_size FROM matches WHERE id = ?").get(gameId).stack_size, 3);
 
   // Editing Played moves the game's check-ins with it (session continuity).
   const at = (id) => db.prepare("SELECT DISTINCT created_at FROM checkins WHERE match_id = ?").all(id).map((c) => c.created_at);
