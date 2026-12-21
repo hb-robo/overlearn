@@ -873,7 +873,8 @@ table.games tr.study td.map { padding-top: 5px; padding-bottom: 5px; }
 tr.study .banner { height: 42px; width: 190px; }
 tr.study .banner > div b { font-size: 13px; }
 tr.study .banner > div span { font-size: 11px; margin-top: 0; }
-tr.study .src-counts { gap: 1px; font-size: 13px; }
+table.games tr.study .hero-lines.src-counts { gap: 0; font-size: 13px; line-height: 1.35; }
+table.games tr.study .hero-lines.src-counts > div { min-height: 0; }
 .link-banner > div { min-width: 0; }
 .link-banner b, .link-banner span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .src-line { display: flex; gap: 12px; align-items: center; }
