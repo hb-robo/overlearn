@@ -186,6 +186,10 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
   <div class="panel-h"><h2>Check-ins and logging</h2><span class="aside">What the log asks you for. Turn off anything you'd rather not be asked.</span></div>
   <label class="opt"><input type="checkbox" name="track_checkins" value="1"${u.track_checkins ? raw(" checked") : ""}><span><b>Check-ins</b><span class="small muted">The coming-in and after-game mood grids. Off hides them from the log and hides Check-ins on your profile. Past check-ins are kept.</span></span></label>
   <label class="opt"><input type="checkbox" name="track_results" value="1"${u.track_results ? raw(" checked") : ""}><span><b>Win/loss</b><span class="small muted">Adds a result field to the log. Results never show in game lists.</span></span></label>
+  <fieldset class="fields"><legend><b>Grading cues</b></legend>
+    <span class="small muted">When you grade the cues that came up. Right after the game it's fresh and needs no replay; in the review you can watch the VOD first.</span>
+    ${[["log", "In the log", "Cues that fit appear in the log form."], ["review", "In the review", "Only on the review page."], ["both", "Either", "Grade in the log if you like, and change it in the review."]].map(([v, t, d]) => html`<label class="opt"><input type="radio" name="cue_grading" value="${v}"${(u.cue_grading ?? "both") === v ? raw(" checked") : ""}><span><b>${t}</b><span class="small muted">${d}</span></span></label>`)}
+  </fieldset>
   <div><button class="primary">Save changes</button></div>
 </form>
 `;
@@ -320,8 +324,8 @@ export async function saveVisibility(ctx) {
 export async function saveTracking(ctx) {
   const f = await readForm(ctx.request);
   await ctx.db
-    .prepare("UPDATE users SET track_checkins = ?, track_results = ?, updated_at = ? WHERE id = ?")
-    .bind(f.get("track_checkins") === "1" ? 1 : 0, f.get("track_results") === "1" ? 1 : 0, nowIso(), ctx.user.id)
+    .prepare("UPDATE users SET track_checkins = ?, track_results = ?, cue_grading = ?, updated_at = ? WHERE id = ?")
+    .bind(f.get("track_checkins") === "1" ? 1 : 0, f.get("track_results") === "1" ? 1 : 0, ["log", "review", "both"].includes(f.get("cue_grading")) ? f.get("cue_grading") : "both", nowIso(), ctx.user.id)
     .run();
   return redirect(settingsUrl("tracking", "tracking"));
 }

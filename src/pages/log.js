@@ -8,7 +8,11 @@ import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
 import { goalsForPicking } from "../data/goals.js";
-import { carriedCheckin, fillComingIn, getMatch, lastLogged, pickGoal, saveMatch } from "../data/matches.js";
+import { carriedCheckin, fillComingIn, getMatch, lastLogged, partialOnly, pickGoal, saveMatch, saveReview, surfacedCues } from "../data/matches.js";
+import { GRADES } from "../data/cues.js";
+import { cueLine } from "./cue-bits.js";
+import { gradeChip } from "./review.js";
+import { partialLabel } from "../data/ref.js";
 import { queueFor, reviewList } from "./review-queue.js";
 import { errorBox, mapThumb, page, partTag, portrait } from "./layout.js";
 import { formRow as panel, seg } from "./form-bits.js";
@@ -147,6 +151,13 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
   ${sideBlock("allies", "Played with", v.allies, "allies your cues care about; add their swaps too")}
   ${sideBlock("enemies", "Played against", v.enemies, "every enemy hero seen, swaps included")}
 </div>`));
+  // Cues that fit this game, graded while it's fresh. Filled in by the page
+  // as the heroes, map and lobby change (POST /log/cues); empty without
+  // JavaScript, where the review page grades them instead.
+  if (!editing && gradesAtLog(ctx.user)) {
+    sections.push(panel("Cues", "optional · grade while it's fresh", html`<div data-log-cues data-url="/log/cues" hidden></div>
+<span class="tiny faint" data-log-cues-hint hidden>Only the ones that fit this game's heroes, map and lobby. Skip any and grade them in the review.</span>`));
+  }
   // Coming in and Now share one row at the end: both optional, and neither
   // is what the log is for.
   if (moods) {
@@ -209,6 +220,52 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
     status: errors.length ? 400 : 200,
     body: html`${refData(ref)}<div class="cols">${form}${aside}</div>`,
   });
+}
+
+// ---------- cues at log time ----------
+
+// Does this player grade cues in the log (setting: log or both)?
+export const gradesAtLog = (u) => u.cue_grading === "log" || u.cue_grading === "both";
+
+// The game as typed so far, shaped like a saved one, so the same scope
+// matching decides which cues fit.
+function draftMatch(ctx, ref, v) {
+  const errors = [];
+  const { map, heroes, others } = resolveAll(ref, v, errors);
+  const played = (v.played_at && fromLocalInput(v.played_at, ctx.user.tz)) || nowIso();
+  return map && heroes.length
+    ? { user_id: ctx.user.id, game_id: ctx.game.id, played_at: played, map_id: map.id, heroes: heroes.map((h) => ({ hero_id: h.id, parts: h.parts })), others, lessons: [] }
+    : null;
+}
+
+// POST /log/cues: the graded-cue rows for the form's current values, as an
+// HTML fragment. Nothing is saved.
+export async function cueRows(ctx) {
+  const ref = await ctx.ref();
+  const v = readValues(await readForm(ctx.request), false);
+  const m = gradesAtLog(ctx.user) ? draftMatch(ctx, ref, v) : null;
+  const cues = m ? await surfacedCues(ctx.db, ref, m) : [];
+  const body = cues.map((c) => {
+    const partial = partialOnly(ref, c, m);
+    return html`<div class="cue-row" data-cue="${c.id}">
+  <div class="cr-main"><span class="cue-text">${cueLine(ref, c)}</span>${partial.length ? html`<span class="why" title="These heroes count for the group only some of the time. If it never happened, grade Didn't come up.">only if ${partial.map((x) => partialLabel(ref, x)).join(" or ")}</span>` : ""}</div>
+  <div class="seg grades-seg" role="radiogroup" aria-label="Grade this cue">${GRADES.map((g) => gradeChip(`g_${c.id}`, g, false))}</div>
+</div>`;
+  });
+  return new Response(String(body.length ? html`<div class="rv-rows">${body}</div>` : ""), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+}
+
+// Grades sent with the log save, kept for the cues that fit the saved game.
+async function saveLogGrades(ctx, ref, f, gameId) {
+  const given = {};
+  const valid = new Set(GRADES.map((g) => g.value));
+  const m = await getMatch(ctx.db, ctx.user.id, gameId);
+  const fit = new Set((await surfacedCues(ctx.db, ref, m)).map((c) => c.id));
+  for (const id of fit) {
+    const g = f.get(`g_${id}`);
+    if (valid.has(g)) given[id] = g;
+  }
+  if (Object.keys(given).length) await saveReview(ctx.db, { m, grades: given, reviewed: false });
 }
 
 // ---------- parsing ----------
@@ -359,6 +416,7 @@ export async function save(ctx) {
       .bind(ctx.user.track_results, answered ? nowIso() : null, ctx.user.id)
       .run();
   }
+  if (gradesAtLog(ctx.user)) await saveLogGrades(ctx, ref, f, id);
   // Reviewing right away (replay open, game fresh) skips the log's landing.
   if (f.get("next") === "review") return redirect(`/games/${id}/review`);
   return redirect(`/log?saved=${id}`);

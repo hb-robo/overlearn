@@ -439,6 +439,42 @@ export function client() {
   }
 
   function setupLog(form, ref) {
+    // Cues that fit what's typed so far, to grade while the game is fresh.
+    // Grades already picked survive a refresh of the list.
+    const cueBox = form.querySelector("[data-log-cues]");
+    if (cueBox) {
+      const hint = form.querySelector("[data-log-cues-hint]");
+      let timer = 0;
+      let seq = 0;
+      const refresh = () => {
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          const mine = ++seq;
+          const keep = {};
+          for (const r of cueBox.querySelectorAll("input[type=radio]:checked")) keep[r.name] = r.value;
+          const fd = new FormData(form);
+          for (const k of [...fd.keys()]) if (/^g_/.test(k)) fd.delete(k);
+          try {
+            const res = await fetch(cueBox.dataset.url, { method: "POST", body: new URLSearchParams(fd) });
+            if (!res.ok || mine !== seq) return;
+            cueBox.innerHTML = await res.text();
+            for (const [name, value] of Object.entries(keep)) {
+              const r = cueBox.querySelector('input[name="' + name + '"][value="' + value + '"]');
+              if (r) r.checked = true;
+            }
+            cueBox.hidden = hint.hidden = !cueBox.firstElementChild;
+            const row = cueBox.closest(".lp-row");
+            if (row) row.hidden = cueBox.hidden;
+          } catch (err) { void err; }
+        }, 350);
+      };
+      const row = cueBox.closest(".lp-row");
+      if (row) row.hidden = true;
+      form.addEventListener("input", (e) => { if (!/^g_/.test(e.target.name || "")) refresh(); });
+      form.addEventListener("change", (e) => { if (!/^g_/.test(e.target.name || "")) refresh(); });
+      form.addEventListener("click", (e) => { if (e.target.closest("[data-remove-row],.chips button")) refresh(); });
+      refresh();
+    }
     const modeLabel = form.querySelector("[data-mode-label]");
     const mapInput = form.querySelector("input[name=map]");
     const findMap = (text) => {
