@@ -42,7 +42,7 @@ jobs:
           echo "$files"
           check() { echo "$files" | grep -Eq "$1" && echo true || echo false; }
           # App: code, tests (they apply migrations), static assets, build config.
-          echo "app=$(check '^(src|test|public|scripts|migrations)/|^(package\.json|package-lock\.json|wrangler\.toml|eslint\.config\.js|\.github/workflows/ci\.yml)$')" >> "$GITHUB_OUTPUT"
+          echo "app=$(check '^(src|test|public|scripts|migrations)/|^(package\.json|package-lock\.json|wrangler\.toml|eslint\.config\.js|tsconfig\.json|\.github/workflows/ci\.yml)$')" >> "$GITHUB_OUTPUT"
           echo "sql=$(check '^migrations/|^\.sqlfluff$|^\.github/workflows/ci\.yml$')" >> "$GITHUB_OUTPUT"
           echo "deps=$(check '^(package\.json|package-lock\.json|\.github/workflows/ci\.yml)$')" >> "$GITHUB_OUTPUT"
 
@@ -58,6 +58,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm test
       # Bundles the Worker and checks wrangler.toml for both envs without
       # talking to Cloudflare, so config mistakes fail here, not at deploy.
