@@ -27,6 +27,46 @@ export async function listSources(db, userId, gameId) {
   return results;
 }
 
+// One change on a source, for the History feed. label: the item's words now,
+// kept so a removed item can still be named.
+export const logEvent = (db, sourceId, kind, itemKind = null, itemId = null, label = null) =>
+  db.prepare("INSERT INTO source_events (id, source_id, kind, item_kind, item_id, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(ulid(), sourceId, kind, itemKind, itemId, label ? String(label).slice(0, 200) : null, nowIso()).run();
+
+// The owner's sources as feed entries: each source's changes, newest last,
+// split wherever more than GROUP_HOURS pass between two of them. An entry is
+// dated by its latest change.
+const GROUP_MS = 6 * 3600_000;
+export async function sourceFeed(db, userId, gameId) {
+  const { results } = await db.prepare(`SELECT e.kind, e.item_kind, e.item_id, e.label, e.created_at AS at,
+      s.id, s.title, s.url, s.preview_checked_at, s.preview_image, s.preview_title, s.preview_desc
+    FROM source_events e JOIN sources s ON s.id = e.source_id WHERE s.user_id = ? AND s.game_id = ?
+    ORDER BY e.source_id, e.created_at, e.id`).bind(userId, gameId).all();
+  const out = [];
+  let cur = null;
+  for (const r of results) {
+    if (!cur || cur.id !== r.id || Date.parse(r.at) - Date.parse(cur.at) > GROUP_MS) {
+      cur = { id: r.id, title: r.title, url: r.url, preview_checked_at: r.preview_checked_at, preview_image: r.preview_image, preview_title: r.preview_title, preview_desc: r.preview_desc, at: r.at, changes: [] };
+      out.push(cur);
+    }
+    cur.at = r.at;
+    cur.changes.push({ kind: r.kind, item_kind: r.item_kind, label: r.label });
+  }
+  return out.sort((a, b) => (a.at < b.at ? 1 : -1));
+}
+
+// Catch-up for sources whose preview was never read (made before previews, or
+// saved without one): read a few per call and store the result, empty or not,
+// so a dead link is not retried on every page load.
+export async function backfillPreviews(db, fetchImpl, feed, fetchPreview, limit = 3) {
+  const todo = [...new Map(feed.filter((x) => x.url && !x.preview_checked_at).map((x) => [x.id, x])).values()].slice(0, limit);
+  await Promise.all(todo.map(async (x) => {
+    const p = await fetchPreview(fetchImpl, x.url);
+    await db.prepare("UPDATE sources SET preview_image = ?, preview_title = ?, preview_desc = ?, preview_checked_at = ? WHERE id = ? AND preview_checked_at IS NULL").bind(p.image, p.title, p.desc, nowIso(), x.id).run();
+  }));
+  return todo.length;
+}
+
 export async function sourceItems(db, sourceId) {
   const [goals, cues, notes] = await Promise.all([
     db.prepare("SELECT * FROM goals WHERE source_id = ? AND archived_at IS NULL ORDER BY created_at").bind(sourceId).all(),
@@ -42,12 +82,16 @@ export async function saveSource(db, { userId, gameId, id, title, url, preview }
   const now = nowIso();
   const p = preview ?? { image: null, title: null, desc: null };
   if (id) {
+    const was = await ownedSource(db, userId, id);
     await db.prepare("UPDATE sources SET title = ?, url = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(title, url, now, id, userId).run();
-    if (preview) await db.prepare("UPDATE sources SET preview_image = ?, preview_title = ?, preview_desc = ? WHERE id = ? AND user_id = ?").bind(p.image, p.title, p.desc, id, userId).run();
+    if (was && was.title !== title) await logEvent(db, id, "renamed", null, null, title);
+    if (was && (was.url ?? null) !== url) await logEvent(db, id, "relinked", null, null, url);
+    if (preview) await db.prepare("UPDATE sources SET preview_image = ?, preview_title = ?, preview_desc = ?, preview_checked_at = ? WHERE id = ? AND user_id = ?").bind(p.image, p.title, p.desc, now, id, userId).run();
     return id;
   }
   const newId = ulid();
-  await db.prepare("INSERT INTO sources (id, user_id, game_id, title, url, preview_image, preview_title, preview_desc, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(newId, userId, gameId, title, url, p.image, p.title, p.desc, now, now).run();
+  await db.prepare("INSERT INTO sources (id, user_id, game_id, title, url, preview_image, preview_title, preview_desc, preview_checked_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(newId, userId, gameId, title, url, p.image, p.title, p.desc, preview ? now : null, now, now).run();
+  await logEvent(db, newId, "created");
   return newId;
 }
 
@@ -59,21 +103,34 @@ export async function deleteSource(db, userId, id) {
     db.prepare("UPDATE goals SET source_id = NULL WHERE source_id = ? AND user_id = ?").bind(id, userId),
     db.prepare("UPDATE cues SET source_id = NULL WHERE source_id = ? AND user_id = ?").bind(id, userId),
     db.prepare("DELETE FROM source_notes WHERE source_id = ?").bind(id),
+    db.prepare("DELETE FROM source_events WHERE source_id = ?").bind(id),
     db.prepare("DELETE FROM sources WHERE id = ? AND user_id = ?").bind(id, userId),
   ]);
   return true;
 }
 
-export const addNote = (db, sourceId, body) =>
-  db.prepare("INSERT INTO source_notes (id, source_id, body, created_at) VALUES (?, ?, ?, ?)").bind(ulid(), sourceId, body, nowIso()).run();
+export async function addNote(db, sourceId, body) {
+  const id = ulid();
+  await db.prepare("INSERT INTO source_notes (id, source_id, body, created_at) VALUES (?, ?, ?, ?)").bind(id, sourceId, body, nowIso()).run();
+  await logEvent(db, sourceId, "added", "note", id, body);
+}
 
-export const deleteNote = (db, sourceId, noteId) =>
-  db.prepare("DELETE FROM source_notes WHERE id = ? AND source_id = ?").bind(noteId, sourceId).run();
+export async function deleteNote(db, sourceId, noteId) {
+  const n = await db.prepare("SELECT body FROM source_notes WHERE id = ? AND source_id = ?").bind(noteId, sourceId).first();
+  if (!n) return;
+  await db.prepare("DELETE FROM source_notes WHERE id = ? AND source_id = ?").bind(noteId, sourceId).run();
+  await logEvent(db, sourceId, "removed", "note", noteId, n.body);
+}
 
 // Link or unlink one of the owner's own goals/cues. sourceId null unlinks.
 export async function linkItem(db, userId, kind, itemId, sourceId) {
   const table = kind === "cue" ? "cues" : "goals";
+  const item = await db.prepare(`SELECT source_id, ${kind === "cue" ? "then_text" : "title"} AS label FROM ${table} WHERE id = ? AND user_id = ?`).bind(itemId, userId).first();
   const r = await db.prepare(`UPDATE ${table} SET source_id = ? WHERE id = ? AND user_id = ?`).bind(sourceId, itemId, userId).run();
+  if (item && item.source_id !== sourceId) {
+    if (item.source_id) await logEvent(db, item.source_id, "removed", kind, itemId, item.label);
+    if (sourceId) await logEvent(db, sourceId, "added", kind, itemId, item.label);
+  }
   return r.meta?.changes > 0;
 }
 

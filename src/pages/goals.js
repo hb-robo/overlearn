@@ -1,3 +1,4 @@
+import { logEvent } from "../data/sources.js";
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
@@ -150,6 +151,7 @@ export async function save(ctx) {
   if (!errors.length) {
     if (!ctx.params.id) goal.source_id = (await linkedSource(ctx, v.source_id))?.id ?? null;
     const id = await saveGoal(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: ctx.params.id, goal });
+    if (!ctx.params.id && goal.source_id) await logEvent(ctx.db, goal.source_id, "added", "goal", id, goal.title);
     return redirect(goal.source_id ? `/sources/${goal.source_id}` : `/goals/${id}`);
   }
   return goalForm(ctx, { ref, v, errors, action: ctx.params.id ? `/goals/${ctx.params.id}/edit` : "/goals/new", title: ctx.params.id ? "Edit goal" : "New goal" });

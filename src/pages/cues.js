@@ -1,3 +1,4 @@
+import { logEvent } from "../data/sources.js";
 import { originTag } from "./origin-bits.js";
 import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
@@ -246,7 +247,10 @@ export async function save(ctx) {
     // can still be watched now owe this cue a grade.
     let owed = 0;
     if (before && !cue.archived) owed = await owedAfterWidening(ctx.db, ref, ctx.game, before, await getCue(ctx.db, ctx.user.id, id));
-    if (cue.source_id) return redirect(`/sources/${cue.source_id}`);
+    if (cue.source_id) {
+      if (!ctx.params.id) await logEvent(ctx.db, cue.source_id, "added", "cue", id, cue.then_text);
+      return redirect(`/sources/${cue.source_id}`);
+    }
     return redirect(`/cues/${id}${owed ? `?owed=${owed}` : ""}`);
   }
   return cueForm(ctx, { ref, v, errors, action: ctx.params.id ? `/cues/${ctx.params.id}/edit` : "/cues/new", title: ctx.params.id ? "Edit cue" : "New cue" });

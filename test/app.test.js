@@ -3533,3 +3533,28 @@ test("sources: the link's preview image and title fill the History banner", asyn
   assert.match(t, /src="https:\/\/cdn\.example\.com\/p\.jpg"/);
   assert.match(t, /Long page title/);
 });
+
+test("history feed lists what changed on a source, and reads missing previews", async () => {
+  const FETCH = async () => new Response('<meta property="og:image" content="https://cdn.example.com/q.jpg"><meta property="og:title" content="Late preview">', { headers: { "content-type": "text/html" } });
+  const { req, db } = await signedIn({ FETCH });
+  const sid = (await req("/sources/new", { method: "POST", form: { title: "Changing src" } })).location.split("/").pop();
+  await req("/goals/new", { method: "POST", form: { title: "Aim for cover", scope: "", target_pct: "80", source_id: sid } });
+  await req(`/sources/${sid}/note`, { method: "POST", form: { body: "first note" } });
+  let t = (await req("/games")).text;
+  assert.match(t, /Aim for cover/);
+  assert.match(t, /first note/);
+  // A change made a day later is its own entry, listing only that change.
+  db.prepare("UPDATE source_events SET created_at = '2026-12-01T10:00:00Z'").run();
+  await req(`/sources/${sid}/note`, { method: "POST", form: { body: "second note" } });
+  await req(`/sources/${sid}/edit`, { method: "POST", form: { title: "Changing src", url: "https://example.com/new" } });
+  t = (await req("/games")).text;
+  assert.match(t, /Updated/);
+  const rows = t.split('<tr class="study">').slice(1);
+  const upd = rows.find((r) => /second note/.test(r));
+  assert.ok(upd && !/first note|Aim for cover/.test(upd), "the update lists only what changed");
+  assert.match(upd, /link changed/);
+  // A source saved without a preview is read on a later load.
+  db.prepare("UPDATE sources SET preview_checked_at = NULL, preview_image = NULL WHERE id = ?").run(sid);
+  await req("/games");
+  assert.equal(db.prepare("SELECT preview_image FROM sources WHERE id = ?").get(sid).preview_image, "https://cdn.example.com/q.jpg");
+});
