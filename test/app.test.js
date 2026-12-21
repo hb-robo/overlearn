@@ -3471,3 +3471,34 @@ test("map group builder: admins make groups of maps; others get 404; mode groups
   assert.equal(r.status, 303);
   assert.doesNotMatch((await s.req("/cues/new")).text, /Map test/);
 });
+
+test("grading cues in the log: panel follows the typed game, grades save with it, setting turns it off", async () => {
+  const { req, db } = await signedIn();
+  const { cueId } = await makeGoalAndCue(req);
+
+  let r = await req("/log");
+  assert.match(r.text, /data-log-cues/, "default is both: the log has a Cues panel");
+
+  // The fragment lists only cues that fit the typed game.
+  r = await req("/log/cues", { method: "POST", form: logForm() });
+  assert.match(r.text, new RegExp(`data-cue="${cueId}"`));
+  assert.match(r.text, /name="g_[^"]+" value="applied"/);
+  r = await req("/log/cues", { method: "POST", form: logForm({ enemies: "kiri" }) });
+  assert.equal(r.text, "", "no Orisa, no cue");
+
+  r = await req("/log", { method: "POST", form: { ...logForm(), [`g_${cueId}`]: "missed" } });
+  assert.equal(r.status, 303, r.text);
+  const gameId = r.location.split("saved=")[1];
+  assert.equal(db.prepare("SELECT grade FROM cue_grades WHERE match_id = ? AND cue_id = ?").get(gameId, cueId).grade, "missed");
+  assert.equal(db.prepare("SELECT reviewed_at FROM matches WHERE id = ?").get(gameId).reviewed_at, null, "still waiting for its review");
+  r = await req(`/games/${gameId}/review`);
+  assert.match(r.text, /value="missed" checked/, "the review shows the log's grade");
+
+  // A grade for a cue that doesn't fit is ignored; review-only hides the panel.
+  r = await req("/settings/tracking", { method: "POST", form: { track_checkins: "1", cue_grading: "review" } });
+  assert.equal(r.status, 303, r.text);
+  assert.doesNotMatch((await req("/log")).text, /data-log-cues/);
+  r = await req("/log", { method: "POST", form: { ...logForm({ enemies: "kiri" }), [`g_${cueId}`]: "applied" } });
+  const g2 = r.location.split("saved=")[1];
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cue_grades WHERE match_id = ?").get(g2).n, 0);
+});
