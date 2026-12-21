@@ -3502,3 +3502,15 @@ test("grading cues in the log: panel follows the typed game, grades save with it
   const g2 = r.location.split("saved=")[1];
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cue_grades WHERE match_id = ?").get(g2).n, 0);
 });
+
+test("history: All shows sources among the games, Games tab leaves them out", async () => {
+  const { req } = await signedIn();
+  const made = await req("/sources/new", { method: "POST", form: { title: "Feed VOD review", url: "https://example.com/v" } });
+  const sid = made.location.split("/").pop();
+  const all = await req("/games");
+  assert.match(all.text, new RegExp(`href="/sources/${sid}"[^>]*>Feed VOD review`));
+  assert.match(all.text, new RegExp(`href="/sources/${sid}/edit"`));
+  assert.match(all.text, /href="\/sources\/new"/);
+  assert.doesNotMatch((await req("/games?view=games")).text, /Feed VOD review/);
+  assert.doesNotMatch((await req("/games?f=to_review")).text, /Feed VOD review/);
+});

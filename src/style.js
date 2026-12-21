@@ -867,6 +867,11 @@ table.games td.map { white-space: nowrap; width: 1%; padding-top: 8px; padding-b
 table.l10 td.when.q-comp, table.games td.when.q-comp { background: rgba(229,85,75,.14); --qc: #F0766B; }
 table.l10 td.when.q-qp, table.games td.when.q-qp { background: rgba(95,180,240,.14); --qc: #5FB4F0; }
 table.l10 td.when.q-stadium, table.games td.when.q-stadium { background: rgba(180,140,240,.16); --qc: #B48CF0; }
+table.games td.when.q-study { background: rgba(150,160,175,.12); --qc: #9AA3B2; }
+table.games td.src { padding-left: 16px; }
+.src-line { display: flex; gap: 12px; align-items: center; }
+.src-line .grow { min-width: 0; overflow-wrap: anywhere; }
+.src-t { font-weight: 600; }
 td.when .qn { display: block; font-style: normal; font-size: 11px; font-weight: 600; color: var(--qc); margin-top: 2px; }
 .banner .fmt { position: absolute; bottom: 3px; right: 3px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; font-style: normal; font-size: 10px; font-weight: 600; line-height: 1; padding: 2px 4px; border-radius: 3px; background: rgba(10,13,18,.8); color: #E8E6E1; }
 .banner .fmt-n { display: inline-flex; align-items: center; gap: 2px; margin: 0; font-size: 10px; color: inherit; }
@@ -947,6 +952,7 @@ table.groups th[scope=row] { width: 1%; white-space: nowrap; text-align: left; v
   table.games tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
   table.games tr:last-child { border-bottom: 0; }
   table.games td { border: 0; padding: 0; }
+  table.games td.src { grid-column: 2; grid-row: 1; padding-left: 0; }
   table.games td.map { grid-column: 2; grid-row: 1; width: auto; padding: 0; }
   table.games .banner { width: 100%; height: 52px; }
   table.games tr td.result { grid-column: 1 / -1; grid-row: 5; }

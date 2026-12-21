@@ -9,6 +9,8 @@ import { heroFace, mapBadge, mapImage, meter, modeIcon, page, partTags, portrait
 import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
 import { goalCount } from "./goal-bits.js";
+import { listSources } from "../data/sources.js";
+import { countText } from "./sources.js";
 
 const FILTER_LABELS = { all: "All", to_review: "Needs review", optional: "Optional review", reviewed: "Reviewed" };
 
@@ -25,7 +27,7 @@ const QKEY = { Competitive: "comp", "Quick Play": "qp", Stadium: "stadium" };
 const QSHORT = { Competitive: "Comp", "Quick Play": "QP", Stadium: "Stadium" };
 export const gamesTable = (rows, { feed = false } = {}) => html`<table class="games${feed ? " feed" : ""}">
 <thead><tr><th>Played</th>${feed ? html`<th>Player</th>` : ""}<th>Map</th><th>Heroes</th>${feed ? "" : html`<th class="result"></th>`}</tr></thead>
-<tbody>${rows.map((g) => html`<tr class="${g.href ? "rowlink" : ""}${g.heroes.length === 1 ? " one" : ""}">
+<tbody>${rows.map((g) => g.kind === "source" ? sourceRow(g, feed) : html`<tr class="${g.href ? "rowlink" : ""}${g.heroes.length === 1 ? " one" : ""}">
   <td class="when${g.queue ? ` q-${QKEY[g.queue]}` : ""}">${g.href ? html`<a class="stretch" href="${g.href}">${g.played.day}</a>` : g.played.day}<span>${g.played.time}</span>${g.queue ? html`<em class="qn">${QSHORT[g.queue]}</em>` : ""}</td>
   ${feed ? html`<td class="player">${g.player}</td>` : ""}
   <td class="map"><div class="banner">${g.mapImg}${mapBadge(g.format, g.stack?.n)}<div><b>${g.map}</b><span>${g.modeIcon ?? ""}${g.mode}</span></div></div></td>
@@ -34,6 +36,12 @@ export const gamesTable = (rows, { feed = false } = {}) => html`<table class="ga
     ? html`<div class="result-in"><div class="hero-lines goals">${g.heroes.map((h) => html`<div>${heroGoal(h)}</div>`)}</div><span class="vsep"></span>${cueLines(g.cues, g.lessons, g.tags, g.heroes.length)}</div>`
     : html`<div class="pending"><span class="rv-desk">${reviewBtn(g)}</span>${g.tags}</div>`}</td>`}
 </tr>`)}</tbody></table>`;
+
+// A source in the History feed (Hayden 2026-12-21): one row in the games
+// table, dated by when it was added, with its title, what hangs off it and
+// an Edit link. Only the owner's own feed shows these.
+const sourceRow = (g) => html`<tr class="study"><td class="when q-study"><a class="stretch" href="/sources/${g.id}">${g.played.day}</a><span>${g.played.time}</span><em class="qn">Study</em></td>
+  <td class="src" colspan="3"><div class="src-line"><div class="grow"><a class="src-t" href="/sources/${g.id}">${g.title}</a>${g.url ? html` <a class="small faint" href="${g.url}" target="_blank" rel="noopener noreferrer">↗</a>` : ""}<div class="small muted">${g.counts}</div></div><a class="small" href="/sources/${g.id}/edit">Edit</a></div></td></tr>`;
 
 // Where a reviewed game shows its goal counts, an unreviewed one offers the
 // review instead: right of the heroes on desktop, on the first hero's line
@@ -152,7 +160,10 @@ export async function recent(ctx, n = 5) {
 
 // The Games list: /games for you, /u/<name>/games for others.
 // strip: the filters as a header strip flush with the table (History page).
-export async function section(ctx, { strip = false } = {}) {
+// sources: also list the player's sources among the games, by date (only on
+// the unfiltered list). base: where the filter and paging links point.
+export async function section(ctx, { strip = false, sources = false, base = "/profile" } = {}) {
+  const sep = base.includes("?") ? "&" : "?";
   const filter = FILTERS[ctx.url.searchParams.get("f")] ? ctx.url.searchParams.get("f") : "all";
   const before = ctx.url.searchParams.get("before");
   const ref = await ctx.ref();
@@ -165,12 +176,21 @@ export async function section(ctx, { strip = false } = {}) {
   // After a review the player lands here, on what's left to review.
   const doneId = ctx.url.searchParams.get("reviewed");
   const done = doneId && (await ctx.db.prepare("SELECT map_id FROM matches WHERE id = ? AND user_id = ?").bind(doneId, ctx.user.id).first());
+  let items = gameRows(ctx, ref, patches, rows);
+  if (sources && filter === "all") {
+    // This page covers games from the cursor down to the last game shown;
+    // sources dated inside that window go in with them.
+    const upper = before ?? "\uffff";
+    const lower = more ? rows[rows.length - 1].played_at : "";
+    const srcs = (await listSources(ctx.db, ctx.user.id, ctx.game.id)).filter((x) => x.created_at < upper && x.created_at >= lower);
+    items = [...items.map((g, i) => ({ ...g, at: rows[i].played_at })), ...srcs.map((x) => ({ kind: "source", at: x.created_at, id: x.id, title: x.title, url: x.url, played: fmtPlayed(x.created_at, tz), counts: countText(x) }))].sort((a, b) => (a.at < b.at ? 1 : -1));
+  }
   const body = html`
 ${done && html`<div class="notice ok" role="status">Review saved for ${ref.name(done.map_id)}.${filter === "to_review" && !rows.length ? " Nothing else to review." : ""}</div>`}
 ${wipeNotice(next, live, tz)}
-${strip ? html`<div class="filt">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => html`<a href="/profile?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div>` : html`<div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => html`<a href="/profile?f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>`}
-${rows.length ? gamesTable(gameRows(ctx, ref, patches, rows)) : html`<div class="empty">No games here.</div>`}
-${more && html`<a class="small" href="/profile?f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
+${strip ? html`<div class="filt">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => html`<a href="${base}${sep}f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div>` : html`<div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => html`<a href="${base}${sep}f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>`}
+${items.length ? gamesTable(items) : html`<div class="empty">No games here.</div>`}
+${more && html`<a class="small" href="${base}${sep}f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
   return { body, stat: "newest first" };
 }
 
