@@ -3506,3 +3506,30 @@ test("grading cues in the log: panel follows the typed game, grades save with it
   const g2 = r.location.split("saved=")[1];
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cue_grades WHERE match_id = ?").get(g2).n, 0);
 });
+
+test("history: All shows sources among the games, Games tab leaves them out", async () => {
+  const { req } = await signedIn();
+  const made = await req("/sources/new", { method: "POST", form: { title: "Feed VOD review", url: "https://example.com/v" } });
+  const sid = made.location.split("/").pop();
+  const all = await req("/games");
+  assert.match(all.text, new RegExp(`href="/sources/${sid}"[^>]*>Feed VOD review`));
+  assert.match(all.text, new RegExp(`href="/sources/${sid}/edit"`));
+  assert.match(all.text, /href="\/sources\/new"/);
+  assert.doesNotMatch((await req("/games?t=games")).text, /Feed VOD review/);
+  assert.match((await req("/games?t=study")).text, /Feed VOD review/);
+  assert.doesNotMatch(all.text, /<thead/, "the feed has no header row");
+  assert.doesNotMatch((await req("/games?f=to_review")).text, /Feed VOD review/);
+});
+
+test("sources: the link's preview image and title fill the History banner", async () => {
+  const { parsePreview } = await import("../src/lib/link-preview.js");
+  const p = parsePreview('<head><meta property="og:image" content="/img/a.png?x=1&amp;y=2"><meta property="og:title" content="A &amp; B"><meta name="description" content="Desc"></head>', "https://example.com/post/1");
+  assert.deepEqual(p, { image: "https://example.com/img/a.png?x=1&y=2", title: "A & B", desc: "Desc" });
+  assert.equal(parsePreview('<meta property="og:image" content="http://x.test/a.png">', "https://x.test/").image, null, "https only");
+  const FETCH = async () => new Response('<meta property="og:image" content="https://cdn.example.com/p.jpg"><meta property="og:title" content="Long page title">', { headers: { "content-type": "text/html" } });
+  const s = await signedIn({ FETCH });
+  await s.req("/sources/new", { method: "POST", form: { title: "Prev src", url: "https://example.com/v" } });
+  const t = (await s.req("/games")).text;
+  assert.match(t, /src="https:\/\/cdn\.example\.com\/p\.jpg"/);
+  assert.match(t, /Long page title/);
+});
