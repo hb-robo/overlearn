@@ -1,12 +1,16 @@
-# Every push to main deploys staging, then prod if the staging deploy
+# Tests are not repeated here: the PR already passed CI. Every push to main
+# (except docs-only ones) deploys staging, then prod if the staging deploy
 # (including its /healthz check) succeeded. A v* tag or a manual run with
 # target=prod deploys prod alone, for commits already on main. Each deploy:
-# tests, D1 id check, D1 migrations, wrangler deploy, then a /healthz check.
+# D1 id check, D1 migrations, wrangler deploy, then a /healthz check.
 name: Deploy
 
 on:
   push:
     branches: [main]
+    # Docs-only merges don't change the Worker. Path filters are not applied
+    # to tag pushes, so a v* tag still deploys prod.
+    paths-ignore: ["docs/**", "legacy/**", "**.md"]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -20,19 +24,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm test
-
   staging:
-    needs: test
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.target == 'staging')
     uses: ./.github/workflows/deploy-env.yml
     with:
@@ -42,12 +34,12 @@ jobs:
     secrets: inherit
 
   prod:
-    needs: [test, staging]
+    needs: [staging]
     # On a push to main, prod waits for staging and runs only if it succeeded.
     # Tags and manual runs skip staging, so a skipped staging must not block
     # them; !cancelled() lets this job evaluate its own condition then.
     if: >-
-      !cancelled() && needs.test.result == 'success' && (
+      !cancelled() && (
         (github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.staging.result == 'success') ||
         startsWith(github.ref, 'refs/tags/v') ||
         (github.event_name == 'workflow_dispatch' && inputs.target == 'prod')
