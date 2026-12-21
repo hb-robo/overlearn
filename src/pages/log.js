@@ -449,7 +449,6 @@ export async function editSave(ctx) {
   const match = matchFields(ctx, ref, v, map, errors);
   if (!v.played_at) match.played_at = m.played_at;
   match.replay_code = m.replay_code;
-  match.stack_size = m.stack_size;
   if (!ctx.user.track_results) match.result = m.result;
   const back = ctx.url.searchParams.get("back");
   if (errors.length) return logForm(ctx, { ref, v, errors: [...new Set(errors)], editing: m, back });
