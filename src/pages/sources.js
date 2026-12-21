@@ -6,6 +6,7 @@ import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
 import { addNote, adoptItem, deleteNote, deleteSource, linkItem, listSources, ownedSource, saveSource, sourceItems, unlinkedItems, viewableSource } from "../data/sources.js";
+import { fetchPreview } from "../lib/link-preview.js";
 import { cueLine } from "./cue-bits.js";
 import { goalScopeCell } from "./goal-bits.js";
 import { formActions, formRow } from "./form-bits.js";
@@ -67,7 +68,10 @@ export async function save(ctx) {
     if (!ok) errors.push("The link has to be a web address starting with http:// or https://.");
   }
   if (errors.length) return sourceForm(ctx, { v: { id: existing?.id, title, url: url ?? "" }, action: existing ? `/sources/${existing.id}/edit` : "/sources/new", title: existing ? "Edit source" : "New source", errors });
-  const id = await saveSource(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: existing?.id, title, url });
+  // Read the link's preview when it is new or changed (and clear it when removed).
+  const changed = !existing || (existing.url ?? null) !== url;
+  const preview = !changed ? undefined : url ? await fetchPreview(ctx.env.FETCH ?? fetch, url) : { image: null, title: null, desc: null };
+  const id = await saveSource(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: existing?.id, title, url, preview });
   return redirect(`/sources/${id}`);
 }
 

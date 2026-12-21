@@ -36,14 +36,18 @@ export async function sourceItems(db, sourceId) {
   return { goals: goals.results, cues: cues.results, notes: notes.results };
 }
 
-export async function saveSource(db, { userId, gameId, id, title, url }) {
+// preview: { image, title, desc } read from the link, or undefined to leave
+// the stored one alone (the link didn't change).
+export async function saveSource(db, { userId, gameId, id, title, url, preview }) {
   const now = nowIso();
+  const p = preview ?? { image: null, title: null, desc: null };
   if (id) {
     await db.prepare("UPDATE sources SET title = ?, url = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(title, url, now, id, userId).run();
+    if (preview) await db.prepare("UPDATE sources SET preview_image = ?, preview_title = ?, preview_desc = ? WHERE id = ? AND user_id = ?").bind(p.image, p.title, p.desc, id, userId).run();
     return id;
   }
   const newId = ulid();
-  await db.prepare("INSERT INTO sources (id, user_id, game_id, title, url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(newId, userId, gameId, title, url, now, now).run();
+  await db.prepare("INSERT INTO sources (id, user_id, game_id, title, url, preview_image, preview_title, preview_desc, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(newId, userId, gameId, title, url, p.image, p.title, p.desc, now, now).run();
   return newId;
 }
 
