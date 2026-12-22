@@ -642,3 +642,94 @@ test("0068 numbers live goals the way compareGoals orders them, and drops the on
   // Two active goals in one scope are allowed now.
   db.exec(`INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status) VALUES ('twin', 'u', '${ow}', 'hero', '${kiriko}', 'twin', 80, 'active')`);
 });
+
+// ---- 0069: goal_counts, sources.game_id key, note_mentions dropped ----
+
+function seedBefore0069() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0069")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const kiriko = heroId("Kiriko");
+  const ana = heroId("Ana");
+  db.exec(`
+    INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
+    INSERT INTO sources (id, user_id, game_id, title, url, created_at, updated_at) VALUES ('s1', 'u', '${ow}', 'A guide', 'https://example.com/g', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z');
+    INSERT INTO source_notes (id, source_id, body, created_at) VALUES ('sn', 's1', 'note', '2026-12-01T00:00:00Z');
+    INSERT INTO source_events (id, source_id, kind, created_at) VALUES ('se', 's1', 'created', '2026-12-01T00:00:00Z');
+    INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct) VALUES ('g1', 'u', '${ow}', 'all', NULL, 'Shared', 80), ('g2', 'u', '${ow}', 'all', NULL, 'Done one', 80);
+    INSERT INTO item_provenance (goal_id, kind, source_id) VALUES ('g1', 'source', 's1');
+    INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('x', 'u', '${ow}', '2026-12-01T00:00:00Z', '${lijiang}', '${modeId("control")}');
+    INSERT INTO match_heroes (id, match_id, hero_id, goal_id, ordinal) VALUES ('mh1', 'x', '${kiriko}', 'g1', 0), ('mh2', 'x', '${ana}', 'g1', 1), ('mh3', 'x', '${heroId("Mercy")}', 'g2', 2);
+    -- One goal carried by two heroes in one game: two rows with the same goal.
+    INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total, note) VALUES ('r1', 'mh1', 'g1', 3, 4, 'kiri note'), ('r2', 'mh2', 'g1', 5, 6, 'ana note');
+    INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('r3', 'mh3', 'g2', 1, 1);
+    INSERT INTO goal_checks (id, match_id, goal_id, correct, total) VALUES ('gc', 'x', 'g2', 2, 2);
+    INSERT INTO note_mentions (goal_result_id, kind, entity_id) VALUES ('r1', 'hero', '${ana}');
+  `);
+  return { db, kiriko, ana };
+}
+
+for (const wrapped of [false, true]) {
+  test(`0069 merges the two count tables, rebuilds sources with a game key, and loses no row (${wrapped ? "in a transaction" : "on its own"})`, () => {
+    const { db, kiriko, ana } = seedBefore0069();
+    const keep = ["sources", "source_notes", "source_events", "item_provenance", "goals", "matches", "match_heroes"];
+    const before = Object.fromEntries(keep.map((t) => [t, JSON.stringify(db.prepare(`SELECT * FROM ${t} ORDER BY 1`).all())]));
+    const sql = readFileSync(new URL("0069_goal_counts.sql", dir), "utf8");
+    db.exec(wrapped ? `BEGIN;\n${sql}\nCOMMIT;` : sql);
+    for (const t of keep) assert.equal(JSON.stringify(db.prepare(`SELECT * FROM ${t} ORDER BY 1`).all()), before[t], t);
+    const counts = db.prepare("SELECT id, kind, match_id, match_hero_id, hero_id, goal_id, correct, total, note FROM goal_counts ORDER BY id").all().map((r) => ({ ...r }));
+    assert.deepEqual(counts, [
+      { id: "gc", kind: "check", match_id: "x", match_hero_id: null, hero_id: null, goal_id: "g2", correct: 2, total: 2, note: null },
+      { id: "r1", kind: "focus", match_id: "x", match_hero_id: "mh1", hero_id: null, goal_id: "g1", correct: 3, total: 4, note: "kiri note" },
+      { id: "r2", kind: "focus", match_id: "x", match_hero_id: "mh2", hero_id: null, goal_id: "g1", correct: 5, total: 6, note: "ana note" },
+      { id: "r3", kind: "focus", match_id: "x", match_hero_id: "mh3", hero_id: null, goal_id: "g2", correct: 1, total: 1, note: null },
+    ], "a goal shared by two heroes keeps both counts and notes");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'note_mentions' OR name LIKE '\\_stash\\_%' ESCAPE '\\'").get().n, 0);
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+    assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+
+    // sources.game_id is a real key now.
+    assert.throws(() => db.exec("INSERT INTO sources (id, user_id, game_id, title, created_at, updated_at) VALUES ('s2', 'u', 'nope', 'T', 'a', 'a')"), /FOREIGN KEY/);
+    // Its children still cascade from it.
+    db.exec("DELETE FROM sources WHERE id = 's1'");
+    for (const t of ["source_notes", "source_events", "item_provenance"]) assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, t);
+
+    // A goal is spot-checked once per hero per game; each hero is its own row.
+    const check = (id, hero, total = 2) => db.prepare("INSERT INTO goal_counts (id, match_id, hero_id, goal_id, kind, correct, total) VALUES (?, 'x', ?, 'g1', 'check', 0, ?)").run(id, hero, total);
+    check("k1", kiriko);
+    check("k2", ana, 0);
+    assert.throws(() => check("k3", kiriko), /UNIQUE/);
+    assert.throws(() => check("k4", heroId("Lucio")), /not played/);
+    // A hero carries one goal; a focus count needs its hero row and no spot-check hero.
+    assert.throws(() => db.exec("INSERT INTO goal_counts (id, match_id, match_hero_id, goal_id, kind, correct, total) VALUES ('f', 'x', 'mh1', 'g2', 'focus', 1, 1)"), /UNIQUE/);
+    assert.throws(() => db.exec("INSERT INTO goal_counts (id, match_id, goal_id, kind, correct, total) VALUES ('f2', 'x', 'g1', 'focus', 1, 1)"), /CHECK/);
+    assert.throws(() => db.exec("INSERT INTO goal_counts (id, match_id, goal_id, kind, correct, total) VALUES ('f3', 'x', 'g1', 'check', 5, 3)"), /CHECK/);
+    // The old checks (no hero) stay one per goal per game.
+    assert.throws(() => db.exec("INSERT INTO goal_counts (id, match_id, goal_id, kind, correct, total) VALUES ('f4', 'x', 'g2', 'check', 1, 1)"), /UNIQUE/);
+    // Another game's goal can't be counted here.
+    addOtherGame(db);
+    db.exec(`INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct) VALUES ('go', 'u', 'g2', 'all', NULL, 'Other', 80)`);
+    assert.throws(() => db.exec("INSERT INTO goal_counts (id, match_id, goal_id, kind, correct, total) VALUES ('f5', 'x', 'go', 'check', 1, 1)"), /different games/);
+    // Rewriting a game's hero rows removes focus counts but leaves spot checks.
+    db.exec("DELETE FROM match_heroes WHERE match_id = 'x'");
+    assert.deepEqual(db.prepare("SELECT kind, COUNT(*) AS n FROM goal_counts GROUP BY kind").all().map((r) => ({ ...r })), [{ kind: "check", n: 3 }]);
+  });
+}
+
+test("0069 stops before changing anything when a source names a game that doesn't exist", () => {
+  const { db } = seedBefore0069();
+  db.exec("INSERT INTO sources (id, user_id, game_id, title, created_at, updated_at) VALUES ('bad', 'u', 'nope', 'T', 'a', 'a')");
+  assert.throws(() => db.exec(readFileSync(new URL("0069_goal_counts.sql", dir), "utf8")), /NOT NULL/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'note_mentions'").get().n, 1, "nothing was dropped");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sources").get().n, 2);
+});
+
+test("0069 stashes every table that a delete from sources can reach (add new tables to its list)", () => {
+  const { db } = seedBefore0069();
+  const stashed = [...readFileSync(new URL("0069_goal_counts.sql", dir), "utf8").matchAll(/^CREATE TABLE _stash_(\w+) AS/gm)].map((m) => m[1]).filter((t) => t !== "sources").sort();
+  const reached = [];
+  for (const t of tablesOf(db)) {
+    if (db.prepare(`PRAGMA foreign_key_list(${t})`).all().some((f) => f.table === "sources" && ["CASCADE", "SET NULL"].includes(f.on_delete))) reached.push(t);
+  }
+  assert.deepEqual(stashed, reached.sort());
+});

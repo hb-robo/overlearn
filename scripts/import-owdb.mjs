@@ -172,7 +172,7 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
       legacyNote = [legacyNote, `Focus note: ${m.focus_note}`].filter(Boolean).join("\n\n");
       report.flags.push(`match ${m.id} (${m.played_on}): focus note without counts kept in legacy_note`);
     }
-    if (m.focus_item_id !== null && !counted) report.flags.push(`match ${m.id} (${m.played_on}): focus chosen but never counted; no goal_results row`);
+    if (m.focus_item_id !== null && !counted) report.flags.push(`match ${m.id} (${m.played_on}): focus chosen but never counted; no goal_counts row`);
     // Reviewed by Overlearn's rules when the game has its counts and a lesson:
     // the time the lesson card was written is when the review happened. Owed
     // cue grades (cue_grade_gaps) still keep it in the queue.
@@ -195,8 +195,10 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
     }, ["hero_id", "goal_id"]);
 
     if (counted) {
-      emit("goal_results", {
-        id: stableUlid(ms, `${SOURCE}:goal_results:${m.id}`), match_hero_id: mhId,
+      // Keeps the old table's name in the id, so a re-run finds the rows an
+      // earlier import wrote into goal_results and moved to goal_counts.
+      emit("goal_counts", {
+        id: stableUlid(ms, `${SOURCE}:goal_results:${m.id}`), match_id: id, match_hero_id: mhId, kind: "focus",
         goal_id: goalId(m.focus_item_id), correct: m.focus_correct, total: m.focus_total,
         note: blank(m.focus_note) ? null : m.focus_note,
       }, ["goal_id", "correct", "total", "note"]);

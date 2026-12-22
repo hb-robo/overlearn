@@ -201,7 +201,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
     const v = checkVals[i];
     return html`<div class="rg check-row${v.none ? " off" : ""}" data-goal-row data-check-row data-target="${k.target_pct}">
   <div class="rg-head">
-    <span class="rg-who">${goalScopeCell(ref, k)}</span>
+    <span class="rg-who">${k.hero_id ? html`${portrait(ref, k.hero_id, "sm")}<b>${ref.name(k.hero_id)}</b><span class="faint" aria-hidden="true"> · </span>` : ""}${goalScopeCell(ref, k)}</span>
     <label class="small check"><input type="checkbox" name="ck_none_${k.id}" value="1"${v.none ? raw(" checked") : ""} data-check-none> Didn't come up</label>
   </div>
   <div class="rg-body">
@@ -415,7 +415,7 @@ export async function save(ctx) {
     if (none) { correct = 0; total = 0; }
     const answered = none || total > 0;
     values.checks[k.id] = { correct: correct ?? 0, total: total ?? 0, none, answered };
-    checkSave.push({ goal_id: k.id, correct: correct ?? 0, total: total ?? 0, answered });
+    checkSave.push({ goal_id: k.goal_id, hero_id: k.hero_id ?? null, correct: correct ?? 0, total: total ?? 0, answered });
   }
 
   // B. grades

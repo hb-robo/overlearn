@@ -11,6 +11,11 @@ import { replayGoalChecks, replaySchedule } from "../src/data/schedule.js";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
+// A focus count for a hero row, the way a review saves it.
+const addCount = (db, id, mh, goal, correct, total) =>
+  db.prepare("INSERT INTO goal_counts (id, match_id, match_hero_id, goal_id, kind, correct, total) SELECT ?, match_id, id, ?, 'focus', ?, ? FROM match_heroes WHERE id = ?").run(id, goal, correct, total, mh);
+
+
 const ORIGIN = "https://overlearn.test";
 
 // The migrations seed real Overwatch patches, including an expected one,
@@ -258,7 +263,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   r = await req(`/games/${gameId}/review`, { method: "POST", form: { ...base, action: "finish" } });
   assert.equal(r.location, `/games/${gameId}/review?saved=1`);
   assert.equal(db.prepare("SELECT reviewed_at FROM matches WHERE id = ?").get(gameId).reviewed_at, null);
-  assert.equal(db.prepare("SELECT correct FROM goal_results").get().correct, 7);
+  assert.equal(db.prepare("SELECT correct FROM goal_counts WHERE kind = 'focus'").get().correct, 7);
 
   // Correct can't exceed total.
   r = await req(`/games/${gameId}/review`, { method: "POST", form: { ...base, [`c_${mh}`]: "10", action: "save" } });
@@ -389,7 +394,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.match(r.text, /Edit game/);
   r = await req(`/games/${gameId}/edit`, { method: "POST", form: logForm({ hero: "Wuyang", enemies: "Orisa" }) });
   assert.equal(r.status, 303, r.text);
-  assert.equal(db.prepare("SELECT correct FROM goal_results").get().correct, 7);
+  assert.equal(db.prepare("SELECT correct FROM goal_counts WHERE kind = 'focus'").get().correct, 7);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM match_others WHERE match_id = ?").get(gameId).n, 2);
   // Group (stack size) edits save too, on a reviewed game as well.
   r = await req(`/games/${gameId}/edit`, { method: "POST", form: logForm({ hero: "Wuyang", enemies: "Orisa", stack_size: "3" }) });
@@ -695,7 +700,7 @@ test("Home: 'Who are you playing?' narrows the goals to that hero; the focus goa
     const m = `01JHOMEGAME00000000000000${i}`, mh = `01JHOMEHERO00000000000000${i}`;
     db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
     db.prepare("INSERT INTO match_heroes (id, match_id, hero_id, ordinal) VALUES (?, ?, ?, 0)").run(mh, m, heroId("Ana"));
-    db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES (?, ?, ?, ?, 10)").run(`GR${i}`.padEnd(26, "0"), mh, any, 5 + i);
+    addCount(db, `GR${i}`.padEnd(26, "0"), mh, any, 5 + i, 10);
   }
   let r = await req(`/?playing=${heroId("Mercy")}`);
   assert.match(r.text, /Who are you playing\?/);
@@ -1020,7 +1025,7 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   const old = await req("/log", { method: "POST", form: logForm({ hero: "rein", played_at: "2026-01-02T21:15" }) });
   const gameId = (await req("/log", { method: "POST", form: logForm({ hero: "wu", played_at: recent }) })).location.split("saved=")[1];
   const mh = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(gameId);
-  db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('r1', ?, ?, 7, 10)").run(mh.id, goalId);
+  addCount(db, "r1", mh.id, goalId, 7, 10);
   assert.ok(old.location);
 
   r = await req("/log");
@@ -1579,7 +1584,7 @@ test("account: download everything as JSON; delete removes it all, and the only 
   const data = JSON.parse(r.text);
   assert.equal(data.user.id, "01JZERO0000000000000000000");
   assert.equal(data.tables.matches.length, 1);
-  assert.equal(data.tables.goal_results[0].correct, 6);
+  assert.equal(data.tables.goal_counts[0].correct, 6);
   assert.equal(data.tables.cues.length, 1);
   assert.ok(!("sessions" in data.tables), "no session hashes");
 
@@ -1593,7 +1598,7 @@ test("account: download everything as JSON; delete removes it all, and the only 
   r = await s.req("/settings/delete", { method: "POST", form: { confirm: "ZERO@example.com" } });
   assert.equal(r.status, 303);
   assert.equal(r.location, "/?deleted=1");
-  for (const t of ["users", "matches", "match_heroes", "goals", "goal_results", "cues", "lessons", "sessions"]) {
+  for (const t of ["users", "matches", "match_heroes", "goals", "goal_counts", "cues", "lessons", "sessions"]) {
     assert.equal(s.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, t);
   }
   assert.match((await s.req("/?deleted=1")).text, /were deleted/);
@@ -1747,8 +1752,9 @@ test("goal page: games at target stand out; Hero column only for multi-hero goal
   const ids = [];
   for (const hero of ["ana", "ana", "soj"]) ids.push((await req("/log", { method: "POST", form: logForm({ hero, played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1]);
   const mh = ids.map((id) => db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(id).id);
-  db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('g1', ?, ?, 9, 10), ('g2', ?, ?, 3, 10)").run(mh[0], anaGoal, mh[1], anaGoal);
-  db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('g3', ?, ?, 5, 10)").run(mh[2], anyGoal);
+  addCount(db, "g1", mh[0], anaGoal, 9, 10);
+  addCount(db, "g2", mh[1], anaGoal, 3, 10);
+  addCount(db, "g3", mh[2], anyGoal, 5, 10);
 
   r = await req(`/goals/${anaGoal}`);
   assert.equal(r.status, 200, r.text);
@@ -1767,7 +1773,8 @@ test("a game with two heroes on one shared goal counts once", async () => {
   const cols = Object.keys(first);
   const second = { ...first, id: "MH2".padEnd(26, "0"), hero_id: heroId("Kiriko"), ordinal: first.ordinal + 1 };
   db.prepare(`INSERT INTO match_heroes (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`).run(...cols.map((c) => second[c]));
-  db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('s1', ?, ?, 6, 10), ('s2', ?, ?, 8, 10)").run(first.id, goal, second.id, goal);
+  addCount(db, "s1", first.id, goal, 6, 10);
+  addCount(db, "s2", second.id, goal, 8, 10);
   const { GOAL_GAMES } = await import("../src/data/goals.js");
   const row = db.prepare(`SELECT COUNT(r.id) AS games, SUM(r.correct) AS correct, SUM(r.total) AS total FROM ${GOAL_GAMES} r WHERE r.goal_id = ?`).get(goal);
   assert.deepEqual({ ...row }, { games: 1, correct: 14, total: 20 }, "two heroes in one game pool into one counted game");
@@ -2275,13 +2282,15 @@ test("marking a goal done takes it out of the order, and reviews spot-check it u
   assert.doesNotMatch((await req("/log")).text, /Cover before reload/, "not shown before you queue");
 
   const base = { lesson_mode: "new", replay_code: "", no_lesson: "1", action: "finish" };
-  const carried = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(g1).id;
+  const { id: carried, hero_id: played } = db.prepare("SELECT id, hero_id FROM match_heroes WHERE match_id = ?").get(g1);
+  const ck = `${cover}_${played}`; // a spot check is asked once per hero that fits
   const goalCounts = { [`c_${carried}`]: "3", [`t_${carried}`]: "4" };
   r = await req(`/games/${g1}/review`, { method: "POST", form: { ...base, ...goalCounts } });
   assert.equal(r.location, `/games/${g1}/review?saved=1`, "the spot check is required");
   assert.match((await req(r.location)).text, /Still needed: the spot check/);
-  r = await req(`/games/${g1}/review`, { method: "POST", form: { ...base, ...goalCounts, [`ck_c_${cover}`]: "5", [`ck_t_${cover}`]: "6" } });
+  r = await req(`/games/${g1}/review`, { method: "POST", form: { ...base, ...goalCounts, [`ck_c_${ck}`]: "5", [`ck_t_${ck}`]: "6" } });
   assert.match(r.location, /reviewed=/);
+  assert.deepEqual(db.prepare("SELECT kind, hero_id, match_hero_id, correct, total FROM goal_counts WHERE goal_id = ?").all(cover).map((x) => ({ ...x })), [{ kind: "check", hero_id: played, match_hero_id: null, correct: 5, total: 6 }]);
   let g = db.prepare("SELECT status, check_interval_days, check_due_at FROM goals WHERE id = ?").get(cover);
   assert.deepEqual({ ...g }, { status: "done", check_interval_days: 7.5, check_due_at: "2026-11-28T14:15:00Z" });
 
@@ -2291,7 +2300,7 @@ test("marking a goal done takes it out of the order, and reviews spot-check it u
   assert.doesNotMatch((await req(`/games/${g2}/review`)).text, /Spot check/);
   const g3 = await log("2026-12-01T21:15");
   const mh3 = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(g3).id;
-  r = await req(`/games/${g3}/review`, { method: "POST", form: { ...base, [`c_${mh3}`]: "1", [`t_${mh3}`]: "1", [`ck_c_${cover}`]: "1", [`ck_t_${cover}`]: "4" } });
+  r = await req(`/games/${g3}/review`, { method: "POST", form: { ...base, [`c_${mh3}`]: "1", [`t_${mh3}`]: "1", [`ck_c_${cover}_${played}`]: "1", [`ck_t_${cover}_${played}`]: "4" } });
   assert.match(r.location, /reviewed=/);
   g = db.prepare("SELECT status, done_at, position, (SELECT MIN(position) FROM goals) AS front FROM goals WHERE id = ?").get(cover);
   assert.equal(g.status, "active", "back in the plan");
@@ -2311,10 +2320,48 @@ test("didn't come up answers a spot check without moving it", async () => {
   const wu = (await req("/log", { method: "POST", form: logForm() })).location.split("saved=")[1];
   assert.doesNotMatch((await req(`/games/${wu}/review`)).text, /Spot check/, "only games on the goal's hero");
   const ana = (await req("/log", { method: "POST", form: logForm({ hero: "ana", played_at: "2026-12-03T22:15" }) })).location.split("saved=")[1];
-  const r = await req(`/games/${ana}/review`, { method: "POST", form: { lesson_mode: "new", replay_code: "", no_lesson: "1", action: "finish", [`ck_none_${cover}`]: "1", [`ck_c_${cover}`]: "0", [`ck_t_${cover}`]: "0" } });
+  const r = await req(`/games/${ana}/review`, { method: "POST", form: { lesson_mode: "new", replay_code: "", no_lesson: "1", action: "finish", [`ck_none_${cover}_${heroId("Ana")}`]: "1", [`ck_c_${cover}_${heroId("Ana")}`]: "0", [`ck_t_${cover}_${heroId("Ana")}`]: "0" } });
   assert.match(r.location, /reviewed=/);
   assert.deepEqual({ ...db.prepare("SELECT status, check_due_at FROM goals WHERE id = ?").get(cover) }, { status: "done", check_due_at: "2026-11-04T00:00:00Z" });
-  assert.equal(db.prepare("SELECT total FROM goal_checks WHERE goal_id = ?").get(cover).total, 0);
+  assert.equal(db.prepare("SELECT total FROM goal_counts WHERE kind = 'check' AND goal_id = ?").get(cover).total, 0);
+});
+
+test("a spot check is asked once for each fitting hero, each can be skipped, and editing the game keeps them", async () => {
+  const { req, db } = await signedIn();
+  const shield = (await req("/goals/new", { method: "POST", form: { title: "Use shield on cooldown", scope: heroId("Ana"), target_pct: "80" } })).location.split("/").pop();
+  const any = (await req("/goals/new", { method: "POST", form: { title: "Hold your cooldowns", scope: "", target_pct: "80" } })).location.split("/").pop();
+  await req(`/goals/${any}/done`, { method: "POST", form: {} });
+  db.prepare("UPDATE goals SET done_at = '2026-11-01T00:00:00Z', check_due_at = '2026-11-04T00:00:00Z' WHERE id = ?").run(any);
+  await req(`/goals/${shield}/done`, { method: "POST", form: {} });
+  db.prepare("UPDATE goals SET done_at = '2026-11-01T00:00:00Z', check_due_at = '2026-11-05T00:00:00Z' WHERE id = ?").run(shield);
+  const ana = heroId("Ana");
+  const kiri = heroId("Kiriko");
+  // Kiriko only: the shield goal is Ana's, so only the any-hero goal is asked.
+  const solo = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T22:15" }) })).location.split("saved=")[1];
+  let t = (await req(`/games/${solo}/review`)).text;
+  assert.ok(t.includes(`name="ck_t_${any}_${kiri}"`));
+  assert.ok(!t.includes(`name="ck_t_${shield}`), "a goal for another hero is never asked");
+  // Ana and Kiriko: the most overdue goal that fits is asked for each hero.
+  const both = (await req("/log", { method: "POST", form: logForm({ hero: "", hero_0: "ana", hero_1: "kiri", played_at: "2026-12-04T22:15" }) })).location.split("saved=")[1];
+  t = (await req(`/games/${both}/review`)).text;
+  assert.equal([...t.matchAll(/name="ck_t_/g)].length, 2, "one count for each fitting hero");
+  assert.ok(t.includes(`name="ck_t_${any}_${ana}"`) && t.includes(`name="ck_t_${any}_${kiri}"`));
+  // Skip Kiriko ("didn't come up" for her), count Ana.
+  const base = { lesson_mode: "new", replay_code: "", no_lesson: "1", action: "finish" };
+  const heroes = db.prepare("SELECT id, hero_id FROM match_heroes WHERE match_id = ?").all(both);
+  const form = { ...base, [`ck_c_${any}_${ana}`]: "2", [`ck_t_${any}_${ana}`]: "4", [`ck_none_${any}_${kiri}`]: "1", [`ck_c_${any}_${kiri}`]: "0", [`ck_t_${any}_${kiri}`]: "0" };
+  for (const h of heroes) Object.assign(form, { [`c_${h.id}`]: "1", [`t_${h.id}`]: "1" });
+  await req(`/games/${both}/review`, { method: "POST", form });
+  const rows = () => db.prepare("SELECT hero_id, correct, total, match_hero_id FROM goal_counts WHERE kind = 'check' AND match_id = ? ORDER BY hero_id").all(both).map((r) => ({ ...r }));
+  assert.deepEqual(rows(), [ana, kiri].sort().map((h) => ({ hero_id: h, correct: h === ana ? 2 : 0, total: h === ana ? 4 : 0, match_hero_id: null })));
+  // Ana's count was below target, the skipped hero's wasn't counted: the goal lapses on Ana's alone.
+  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(any).status, "active");
+  // Editing the game rewrites its hero rows; the spot checks name the hero, so they stay.
+  const r = await req(`/games/${both}/edit`, { method: "POST", form: logForm({ hero: "", hero_0: "ana", hero_1: "kiri", played_at: "2026-12-04T22:15" }) });
+  assert.equal(r.status, 303);
+  assert.equal(rows().length, 2, "both spot checks survived the edit");
+  t = (await req(`/games/${both}/review`)).text;
+  assert.ok(!t.includes('name="ck_t_') || t.includes(`name="ck_t_${any}_${ana}"`), "saved checks show on the review");
 });
 
 test("Goals tab: hero filter, hide completed, soonest-to-complete first, done last", async () => {
@@ -2942,7 +2989,7 @@ test("Practice plan: live cues in the Cues tab's order; the focus goal is the la
   // A queued goal with counts shows its bars and plot.
   const q = await mk("Queued with counts", heroId("Wuyang"));
   const mh = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(game).id;
-  db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('01JRQ00000000000000000000A', ?, ?, 3, 5)").run(mh, q);
+  addCount(db, "01JRQ00000000000000000000A", mh, q, 3, 5);
   assert.match((await req(`/plan?h=${heroId("Wuyang")}`)).text, /class="pg pq"[^]*Queued with counts[^]*Last 10/);
   assert.ok(hero);
 });
@@ -3099,7 +3146,7 @@ test("Profile 'Practicing now' is the focus goal only: the Plan page's focus row
     const m = `01JPROFGAME00000000000000${i}`, mh = `01JPROFHERO00000000000000${i}`;
     db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
     db.prepare("INSERT INTO match_heroes (id, match_id, hero_id, ordinal) VALUES (?, ?, ?, 0)").run(mh, m, heroId("Ana"));
-    db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES (?, ?, ?, ?, 10)").run(`PR${i}`.padEnd(26, "0"), mh, any, 5 + i);
+    addCount(db, `PR${i}`.padEnd(26, "0"), mh, any, 5 + i, 10);
   }
   const r = await req("/u/zero");
   const sec = r.text.split("Practicing now")[1].split("Recent games")[0];
@@ -3120,7 +3167,7 @@ test("A group goal's focus row names the heroes it was practiced on, on the prof
     const m = `01JVIAGAME000000000000000${i}`, mh = `01JVIAHERO000000000000000${i}`;
     db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
     db.prepare("INSERT INTO match_heroes (id, match_id, hero_id, ordinal) VALUES (?, ?, ?, 0)").run(mh, m, heroId(h));
-    db.prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES (?, ?, ?, 7, 10)").run(`VI${i}`.padEnd(26, "0"), mh, goal);
+    addCount(db, `VI${i}`.padEnd(26, "0"), mh, goal, 7, 10);
   });
   for (const path of ["/u/zero", "/"]) {
     const t = (await req(path)).text;

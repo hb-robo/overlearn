@@ -29,15 +29,15 @@ export function verifyImport(oldDb, newDb, userId, tz = LEGACY_TZ) {
   check("cues from cards", one(oldDb, "SELECT COUNT(*) FROM cards"), one(newDb, `SELECT COUNT(*) FROM cues WHERE ${mine} AND state != 'library'`));
   check("cue_grades", one(oldDb, "SELECT COUNT(*) FROM card_reviews"), one(newDb, `SELECT COUNT(*) FROM cue_grades WHERE match_id IN (${myMatches})`));
   check("match_others", one(oldDb, "SELECT COUNT(*) FROM match_opponents"), one(newDb, `SELECT COUNT(*) FROM match_others WHERE match_id IN (${myMatches})`));
-  check("goal_results", one(oldDb, "SELECT COUNT(*) FROM matches WHERE focus_total IS NOT NULL"),
-    one(newDb, `SELECT COUNT(*) FROM goal_results r JOIN match_heroes h ON h.id = r.match_hero_id WHERE h.match_id IN (${myMatches})`));
+  check("goal_counts", one(oldDb, "SELECT COUNT(*) FROM matches WHERE focus_total IS NOT NULL"),
+    one(newDb, `SELECT COUNT(*) FROM goal_counts r JOIN match_heroes h ON h.id = r.match_hero_id WHERE r.kind = 'focus' AND h.match_id IN (${myMatches})`));
 
   // Per-goal totals, matched by title (titles are unique in ow-db).
   const oldTotals = oldDb.prepare(`SELECT p.title, SUM(m.focus_correct) AS correct, SUM(m.focus_total) AS total
     FROM matches m JOIN practice_items p ON p.id = m.focus_item_id WHERE m.focus_total IS NOT NULL
     GROUP BY p.title ORDER BY p.title`).all().map((r) => ({ ...r }));
   const newTotals = newDb.prepare(`SELECT g.title, SUM(r.correct) AS correct, SUM(r.total) AS total
-    FROM goal_results r JOIN goals g ON g.id = r.goal_id WHERE g.user_id = '${userId}' AND g.source = '${SOURCE}'
+    FROM goal_counts r JOIN goals g ON g.id = r.goal_id WHERE r.kind = 'focus' AND g.user_id = '${userId}' AND g.source = '${SOURCE}'
     GROUP BY g.title ORDER BY g.title`).all().map((r) => ({ ...r }));
   check("correct/total per goal", oldTotals, newTotals);
 
@@ -52,7 +52,7 @@ export function verifyImport(oldDb, newDb, userId, tz = LEGACY_TZ) {
   // Reviewed only where Overlearn's rules hold: a lesson, and counts for the goal.
   check("reviewed legacy matches are complete", 0, one(newDb, `SELECT COUNT(*) FROM matches m WHERE m.user_id = '${userId}' AND m.source = '${SOURCE}'
     AND m.reviewed_at IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM lessons l WHERE l.match_id = m.id)
-      OR EXISTS (SELECT 1 FROM match_heroes mh LEFT JOIN goal_results r ON r.match_hero_id = mh.id
+      OR EXISTS (SELECT 1 FROM match_heroes mh LEFT JOIN goal_counts r ON r.match_hero_id = mh.id AND r.kind = 'focus'
         WHERE mh.match_id = m.id AND mh.goal_id IS NOT NULL AND COALESCE(r.total, 0) <= 0))`));
   check("foreign keys", 0, newDb.prepare("PRAGMA foreign_key_check").all().length);
   return checks;
