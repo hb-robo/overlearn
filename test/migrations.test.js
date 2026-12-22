@@ -110,3 +110,24 @@ test("0024 renames Antarctic Peninsula's Labs and Sublevel and keeps links", () 
   const cue = db.prepare("SELECT c.if_text, p.label FROM cues c JOIN map_parts p ON p.id = c.part_id WHERE c.id = 'c'").get();
   assert.deepEqual({ ...cue }, { if_text: "On Antarctic Peninsula (Anomaly)", label: "Anomaly" });
 });
+
+test("every hero has one role and sub-role, and the role and sub-role groups agree with them", () => {
+  const db = migrated();
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM heroes WHERE id NOT IN (SELECT hero_id FROM ow_hero_current_roles WHERE subrole_id IS NOT NULL)").get().n, 0);
+  // The role hero groups stay in step with ow_hero_roles until they derive from it.
+  const roleGroups = db.prepare("SELECT m.group_id AS g, m.hero_id AS h FROM hero_group_members m JOIN hero_groups g ON g.id = m.group_id WHERE g.kind = 'role' ORDER BY 1, 2").all();
+  const roles = db.prepare("SELECT role_id AS g, hero_id AS h FROM ow_hero_current_roles ORDER BY 1, 2").all();
+  assert.deepEqual(roleGroups, roles);
+  // Each sub-role is a hero group with its own id and exactly its heroes.
+  const subGroups = db.prepare("SELECT m.group_id AS g, m.hero_id AS h FROM hero_group_members m WHERE m.group_id IN (SELECT id FROM ow_subroles) ORDER BY 1, 2").all();
+  const subs = db.prepare("SELECT subrole_id AS g, hero_id AS h FROM ow_hero_current_roles ORDER BY 1, 2").all();
+  assert.deepEqual(subGroups, subs);
+});
+
+test("a sub-role must belong to the hero's role", () => {
+  const db = migrated();
+  const hero = heroId("Ana");
+  const damage = db.prepare("SELECT id FROM ow_roles WHERE slug = 'damage'").get().id;
+  const medic = db.prepare("SELECT id FROM ow_subroles WHERE slug = 'medic'").get().id;
+  assert.throws(() => db.prepare("INSERT INTO ow_hero_roles (hero_id, role_id, subrole_id, valid_from) VALUES (?, ?, ?, '2030-01-01T00:00:00Z')").run(hero, damage, medic), /sub-role must belong/);
+});
