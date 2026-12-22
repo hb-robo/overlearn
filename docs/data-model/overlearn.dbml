@@ -299,6 +299,13 @@ Table goals {
   id text [pk]
   user_id text [not null, ref: > users.id, note: 'Owner / student']
   author_id text [ref: > users.id, note: 'Who wrote it; travels with copies. How it reached the owner is item_provenance']
+  // Frozen since 0063 (a later migration drops them): assigned_by, suggested_by, origin, credit_text, credit_url, source_id
+  assigned_by text [ref: > users.id, note: 'FROZEN, use item_provenance']
+  suggested_by text [ref: > users.id, note: 'FROZEN']
+  origin text [note: 'FROZEN']
+  credit_text text [note: 'FROZEN']
+  credit_url text [note: 'FROZEN']
+  source_id text [ref: > sources.id, note: 'FROZEN']
   game_id text [not null, ref: > games.id]
   scope_kind text [not null, note: 'all | group | hero']
   scope_ref text [note: 'hero_groups.id or heroes.id; null iff scope_kind = all']
@@ -329,6 +336,12 @@ Table cues {
   id text [pk]
   user_id text [not null, ref: > users.id]
   author_id text [ref: > users.id, note: 'Who wrote it; travels with copies']
+  // Frozen since 0063 (a later migration drops them)
+  suggested_by text [ref: > users.id, note: 'FROZEN']
+  origin text [note: 'FROZEN']
+  credit_text text [note: 'FROZEN']
+  credit_url text [note: 'FROZEN']
+  source_id text [ref: > sources.id, note: 'FROZEN']
   game_id text [not null, ref: > games.id]
   // The If/Then pair and its scope
   if_text text [not null]

@@ -3194,6 +3194,9 @@ test("credit for someone with no account shows as a tag, with a safe link", asyn
   await req(`/goals/${gid}/edit`, { method: "POST", form: { ...base } });
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM item_provenance WHERE goal_id = ?").get(gid).n, 0, "clearing the credit clears the tag");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sources WHERE title = 'From a stream review'").get().n, 0, "nobody uses it, so it is removed");
+  // The frozen pre-0063 columns are never read: a stale origin changes nothing.
+  db.prepare("UPDATE goals SET origin = 'coach' WHERE id = ?").run(gid);
+  assert.doesNotMatch((await req(`/goals/${gid}`)).text, /From a coach|From coach/);
 });
 
 test("queue break: review banner at the limit (default 5, adjustable, 0 off); tilt-drift break banner for 30 minutes", async () => {

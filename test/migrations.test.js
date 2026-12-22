@@ -353,10 +353,9 @@ for (const wrapped of [false, true]) {
     const authors = (t) => Object.fromEntries(db.prepare(`SELECT id, author_id FROM ${t}`).all().map((r) => [r.id, r.author_id]));
     assert.deepEqual(authors("goals"), { g_coach: "coach", g_coach_credit: "coach", g_src: "u", g_credit1: "u", g_credit2: "u", g_player: "other", g_starter: "u", g_plain: "u", g_copy: "coach" });
     assert.deepEqual(authors("cues"), { c_coach: "coach", c_player: "other", c_credit: "u", c_credit2: "u", c_plain: "u" });
-    // The old columns are gone and no goals or cues were lost.
-    const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
-    for (const c of ["assigned_by", "suggested_by", "origin", "credit_text", "credit_url", "source_id"]) { assert.ok(!cols("goals").includes(c), `goals.${c}`); }
-    for (const c of ["suggested_by", "origin", "credit_text", "credit_url", "source_id"]) assert.ok(!cols("cues").includes(c), `cues.${c}`);
+    // The old columns are frozen, not dropped: nothing is lost, including the
+    // second tag on a coach goal that also had a credit.
+    assert.deepEqual({ ...db.prepare("SELECT assigned_by, origin, credit_text FROM goals WHERE id = 'g_coach_credit'").get() }, { assigned_by: "coach", origin: "coach", credit_text: "Tale review" });
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals").get().n, 9);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cues").get().n, 5);
     // The rules: at most one row per item, one of goal or cue, source only for kind source.

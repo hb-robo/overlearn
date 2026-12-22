@@ -7,7 +7,9 @@
 // a title and a link, but no page, nothing in anyone's feed.
 //
 // Rows that read goals or cues add provSelect and provJoin to get the fields
-// the tag needs: origin (the kind), from_user_id, source_id, source_title,
+// the tag needs. goals and cues still have frozen pre-0063 columns of the
+// same names (origin, source_id); provSelect comes after g.* / c.* in the
+// SELECT so these values win, and nothing reads the frozen ones. Fields: origin (the kind), from_user_id, source_id, source_title,
 // source_url, source_listed and coach_name (the @handle of from_user_id).
 
 import { nowIso } from "../lib/time.js";

@@ -12,11 +12,14 @@
 -- Goals also gain author_id, who wrote the item. It travels with copies;
 -- from_user_id is only the person who gave it to you.
 --
--- This is the expand and the contract in one step: the old columns are
--- dropped at the end, after a check that every item that had provenance has
--- a row. Overlap is resolved coach, then source, then credit, then player,
--- then starter (the coach rules decide goal order, so coach must survive).
--- DROP COLUMN only touches goals and cues themselves, so no child rows move.
+-- This is the expand step only. The old columns (goals: assigned_by,
+-- suggested_by, origin, credit_text, credit_url, source_id; cues: suggested_by,
+-- origin, credit_text, credit_url, source_id) stay as they were, frozen and
+-- unused, so nothing is lost and a code revert still works. A later migration
+-- drops them. A check below stops the migration if any tagged item didn't get
+-- a row. Where an item carried several tags, one wins: coach, then source,
+-- then credit, then player, then starter (the coach rules decide goal order,
+-- so coach must survive); the others stay readable in the frozen columns.
 
 ALTER TABLE sources ADD COLUMN listed INTEGER NOT NULL DEFAULT 1 CHECK (listed IN (0, 1));
 
@@ -88,17 +91,3 @@ INSERT INTO _check (ok) SELECT CASE WHEN
   (SELECT COUNT(*) FROM cues WHERE origin IS NOT NULL OR source_id IS NOT NULL OR suggested_by IS NOT NULL OR trim(COALESCE(credit_text, '')) <> '')
   = (SELECT COUNT(*) FROM item_provenance WHERE cue_id IS NOT NULL) THEN 1 END;
 DROP TABLE _check;
-
-DROP INDEX goals_source;
-DROP INDEX cues_source;
-ALTER TABLE goals DROP COLUMN assigned_by;
-ALTER TABLE goals DROP COLUMN suggested_by;
-ALTER TABLE goals DROP COLUMN origin;
-ALTER TABLE goals DROP COLUMN credit_text;
-ALTER TABLE goals DROP COLUMN credit_url;
-ALTER TABLE goals DROP COLUMN source_id;
-ALTER TABLE cues DROP COLUMN suggested_by;
-ALTER TABLE cues DROP COLUMN origin;
-ALTER TABLE cues DROP COLUMN credit_text;
-ALTER TABLE cues DROP COLUMN credit_url;
-ALTER TABLE cues DROP COLUMN source_id;
