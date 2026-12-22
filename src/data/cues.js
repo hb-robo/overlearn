@@ -1,5 +1,6 @@
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
+import { scopeJson, scopeStmts, withScope, withScopes } from "./cue-scope.js";
 
 export const GRADES = [
   { value: "missed", label: "Missed" },
@@ -13,7 +14,7 @@ export const STATES = ["suggested", "learning", "learned"];
 export async function listCues(db, userId, gameId, { state = null, archived = false } = {}) {
   const { results } = await db
     .prepare(
-      `SELECT c.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(c.suggested_by, c.author_id)) AS coach_name, (SELECT s.title FROM sources s WHERE s.id = c.source_id) AS source_title,
+      `SELECT c.*, ${scopeJson("c")}, (SELECT u.username FROM users u WHERE u.id = COALESCE(c.suggested_by, c.author_id)) AS coach_name, (SELECT s.title FROM sources s WHERE s.id = c.source_id) AS source_title,
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade != 'not_seen') AS seen,
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'automatic') AS automatic,
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'missed') AS missed,
@@ -27,11 +28,11 @@ export async function listCues(db, userId, gameId, { state = null, archived = fa
     )
     .bind(userId, gameId, archived ? 0 : 1, state)
     .all();
-  return results;
+  return withScopes(results);
 }
 
 export async function getCue(db, userId, id) {
-  return db.prepare("SELECT c.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(c.suggested_by, c.author_id)) AS coach_name, (SELECT s.title FROM sources s WHERE s.id = c.source_id) AS source_title FROM cues c WHERE c.id = ? AND c.user_id = ?").bind(id, userId).first();
+  return withScope(await db.prepare(`SELECT c.*, ${scopeJson("c")}, (SELECT u.username FROM users u WHERE u.id = COALESCE(c.suggested_by, c.author_id)) AS coach_name, (SELECT s.title FROM sources s WHERE s.id = c.source_id) AS source_title FROM cues c WHERE c.id = ? AND c.user_id = ?`).bind(id, userId).first());
 }
 
 export async function cueHistory(db, cueId) {
@@ -60,31 +61,36 @@ export async function cueHistory(db, cueId) {
   return { grades: grades.results, gaps: gaps.results, lessons: lessons.results };
 }
 
-const SLOTS = ["if_text", "then_text", "me_ref", "map_id", "map_ref", "part_id", "ally_ref", "enemy_ref", "state"];
+const COLS = ["if_text", "then_text", "part_id", "state"];
 
+// cue: { if_text, then_text, part_id, state, scope: { me, ally, enemy, map }, ... }
 export async function saveCue(db, { userId, gameId, id, cue }) {
   const now = nowIso();
   const archived = cue.archived ? now : null;
-  const vals = [...SLOTS.map((k) => cue[k]), cue.credit_text ?? null, cue.credit_url ?? null];
+  const vals = [...COLS.map((k) => cue[k]), cue.credit_text ?? null, cue.credit_url ?? null];
   if (id) {
-    await db
-      .prepare(
-        `UPDATE cues SET ${[...SLOTS, "credit_text", "credit_url"].map((k) => `${k} = ?`).join(", ")},
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE cues SET ${[...COLS, "credit_text", "credit_url"].map((k) => `${k} = ?`).join(", ")},
            archived_at = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(archived_at, ?) END, updated_at = ?
          WHERE id = ? AND user_id = ?`,
-      )
-      .bind(...vals, archived, archived, now, id, userId)
-      .run();
+        )
+        .bind(...vals, archived, archived, now, id, userId),
+      ...scopeStmts(db, id, cue.scope),
+    ]);
     return id;
   }
   const newId = ulid();
-  await db
-    .prepare(
-      `INSERT INTO cues (id, user_id, author_id, game_id, ${SLOTS.join(", ")}, credit_text, credit_url, archived_at, source_id)
-       VALUES (?, ?, ?, ?, ${SLOTS.map(() => "?").join(", ")}, ?, ?, ?, ?)`,
-    )
-    .bind(newId, userId, userId, gameId, ...vals, archived, cue.source_id ?? null)
-    .run();
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO cues (id, user_id, author_id, game_id, ${COLS.join(", ")}, credit_text, credit_url, archived_at, source_id)
+       VALUES (?, ?, ?, ?, ${COLS.map(() => "?").join(", ")}, ?, ?, ?, ?)`,
+      )
+      .bind(newId, userId, userId, gameId, ...vals, archived, cue.source_id ?? null),
+    ...scopeStmts(db, newId, cue.scope),
+  ]);
   return newId;
 }
 

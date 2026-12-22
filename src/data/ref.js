@@ -50,9 +50,11 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
   ref.mapGroupMaps = new Map(ref.mapGroups.map((g) => [g.id, g.mode_id ? ref.maps.filter((m) => m.mode_id === g.mode_id).map((m) => m.id) : picked.get(g.id) ?? []]));
   // One name, or several joined with "or" ("Ana or Kiriko").
   ref.name = (id) => {
-    if (id && String(id).includes(",")) {
-      const names = splitRefs(id).map((x) => ref.name(x) ?? "?");
-      return names.join(" or ");
+    if (Array.isArray(id) || (id && String(id).includes(","))) {
+      const ids = splitRefs(id);
+      if (!ids.length) return null;
+      if (ids.length > 1) return ids.map((x) => ref.name(x) ?? "?").join(" or ");
+      id = ids[0];
     }
     const r = id && ref.byId.get(id);
     return r ? r.name ?? r.label : null;
@@ -86,22 +88,24 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
 // full: only members that always count, not partial ones (only_when set:
 // Kiriko is a speed support only during her ult).
 export function refMatches(ref, scopeRef, heroIds, at, { full = false } = {}) {
-  if (!scopeRef) return true;
-  return splitRefs(scopeRef).some(
+  const ids = splitRefs(scopeRef);
+  if (!ids.length) return true;
+  return ids.some(
     (one) => heroIds.includes(one) || ref.members.some((m) => m.group_id === one && heroIds.includes(m.hero_id) && memberAt(m, at) && !(full && m.only_when)),
   );
 }
 
 // Does a cue's map scope (a map, a map group, or a list of them) fit this map?
 export function mapMatches(ref, mapScope, mapId) {
-  if (!mapScope) return true;
-  return splitRefs(mapScope).some((one) => one === mapId || ref.mapGroupMaps?.get(one)?.includes(mapId));
+  const ids = splitRefs(mapScope);
+  if (!ids.length) return true;
+  return ids.some((one) => one === mapId || ref.mapGroupMaps?.get(one)?.includes(mapId));
 }
 
 // Do two hero-or-group refs share a hero? Either alone (a hero id, or a
 // group id) works; null/empty overlaps nothing.
 export function refsOverlap(ref, a, b) {
-  if (!a || !b) return false;
+  if (!splitRefs(a).length || !splitRefs(b).length) return false;
   const heroes = (list) => splitRefs(list).flatMap((id) => (ref.heroes.some((h) => h.id === id) ? [id] : ref.members.filter((m) => m.group_id === id).map((m) => m.hero_id)));
   const want = new Set(heroes(a));
   return heroes(b).some((h) => want.has(h));
@@ -109,8 +113,8 @@ export function refsOverlap(ref, a, b) {
 
 // The partial members of a group among heroIds, as { hero_id, only_when }.
 export function partialMembers(ref, scopeRef, heroIds, at) {
-  if (!scopeRef) return [];
   const ids = splitRefs(scopeRef);
+  if (!ids.length) return [];
   return ref.members.filter((m) => ids.includes(m.group_id) && m.only_when && heroIds.includes(m.hero_id) && memberAt(m, at));
 }
 

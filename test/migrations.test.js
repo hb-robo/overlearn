@@ -71,7 +71,10 @@ test("rows can't point at another game's heroes, maps or parts", () => {
   addOtherGame(db);
   const cue = (cols, vals) =>
     db.exec(`INSERT INTO cues (id, user_id, game_id, if_text, then_text${cols}) VALUES ('c', 'u', '${ow}', 'if', 'then'${vals})`);
-  assert.throws(() => cue(", enemy_ref", ", 'g2hero'"), /another game/);
+  cue("", "");
+  assert.throws(() => db.exec("INSERT INTO cue_scope (cue_id, slot, ref_id, position) VALUES ('c', 'enemy', 'g2hero', 0)"), /game/);
+  assert.throws(() => db.exec("INSERT INTO cue_scope (cue_id, slot, ref_id, position) VALUES ('c', 'map', 'g2map', 0)"), /game/);
+  db.exec("DELETE FROM cues WHERE id = 'c'");
   assert.throws(() => cue(", part_id", ", 'g2laning'"), /another game/);
   assert.throws(() => db.exec("INSERT INTO match_others (id, match_id, side, hero_id) VALUES ('o', 'x', 'enemy', 'g2hero')"), /another game/);
   assert.throws(() => db.exec("UPDATE matches SET map_id = 'g2map' WHERE id = 'x'"), /another game/);
@@ -79,7 +82,8 @@ test("rows can't point at another game's heroes, maps or parts", () => {
   assert.throws(() => db.exec(`INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct) VALUES ('g', 'u', 'g2', 'hero', '${heroId("Ana")}', 'T', 80)`), /game of the goal/);
   assert.throws(() => db.exec("UPDATE goals SET game_id = 'g2' WHERE id = 'goal'"), /cannot change/);
   // Same-game scopes still work, including "any" (all refs NULL).
-  cue(", me_ref, enemy_ref", `, '${heroId("Kiriko")}', '${heroId("Orisa")}'`);
+  cue("", "");
+  db.exec(`INSERT INTO cue_scope (cue_id, slot, ref_id, position) VALUES ('c', 'me', '${heroId("Kiriko")}', 0), ('c', 'enemy', '${heroId("Orisa")}', 0)`);
   db.exec(`INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c2', 'u', 'g2', 'if', 'then')`);
 });
 
@@ -109,6 +113,28 @@ test("0024 renames Antarctic Peninsula's Labs and Sublevel and keeps links", () 
   assert.equal(played.label, "Drilling Rig");
   const cue = db.prepare("SELECT c.if_text, p.label FROM cues c JOIN map_parts p ON p.id = c.part_id WHERE c.id = 'c'").get();
   assert.deepEqual({ ...cue }, { if_text: "On Antarctic Peninsula (Anomaly)", label: "Anomaly" });
+});
+
+test("0059 splits each cue's comma lists into cue_scope rows, in order", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  for (const f of files.filter((f) => f < "0059")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const [ana, kiri, orisa, busan, dorado] = [heroId("Ana"), heroId("Kiriko"), heroId("Orisa"), mapId("Busan"), mapId("Dorado")];
+  db.exec(`
+    INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text, me_ref, enemy_ref, map_id) VALUES ('one', 'u', '${ow}', 'if', 'then', '${ana}', '${orisa}', '${busan}');
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text, me_ref, map_ref) VALUES ('many', 'u', '${ow}', 'if', 'then', '${ana},${kiri}', '${busan},${dorado}');
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('any', 'u', '${ow}', 'if', 'then');
+  `);
+  db.exec(readFileSync(new URL("0059_cue_scope.sql", dir), "utf8"));
+  const picks = (id) => db.prepare("SELECT slot, ref_id FROM cue_scope WHERE cue_id = ? ORDER BY slot, position").all(id).map((r) => `${r.slot}:${r.ref_id}`);
+  assert.deepEqual(picks("one"), [`enemy:${orisa}`, `map:${busan}`, `me:${ana}`]);
+  assert.deepEqual(picks("many"), [`map:${busan}`, `map:${dorado}`, `me:${ana}`, `me:${kiri}`]);
+  assert.deepEqual(picks("any"), []);
+  // Deleting a cue takes its scope with it.
+  db.exec("DELETE FROM cues WHERE id = 'many'");
+  assert.deepEqual(picks("many"), []);
 });
 
 test("every hero has a role and sub-role; the hero_groups views derive role and sub-role groups from them", () => {

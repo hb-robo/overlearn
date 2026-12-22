@@ -13,12 +13,13 @@ import { replayLine } from "./patches.js";
 import { queueLine } from "./games.js";
 import { cueRates, getMatch, owedAfterWidening, partialOnly, pickGoal, recentGoalNotes, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
 import { mentions } from "../lib/match.js";
-import { cueMap, splitRefs } from "../lib/refs.js";
+import { cueMap, scopeKey, toScope } from "../lib/refs.js";
 import { cueLine, cueScope, cueSentence, cueSource, ifParts, isScopeRef, lessonSummary, scopePhrase, scopeSelectOptions } from "./cue-bits.js";
 import { errorBox, mapThumb, page, partTags, portrait, tok } from "./layout.js";
 import { moodText } from "./mood.js";
 import { GRADE_ICONS } from "../icons.js";
 import { partialLabel } from "../data/ref.js";
+import { scopeJson, withScope, withScopes } from "../data/cue-scope.js";
 
 const GRADE_HINT = {
   missed: "only saw it in the VOD",
@@ -28,6 +29,8 @@ const GRADE_HINT = {
   not_seen: "never happened; the schedule doesn't move",
 };
 
+// Is the cue scoped to exactly this one map?
+const onMapOf = (c, mapId) => c.scope.map.length === 1 && c.scope.map[0] === mapId;
 const GRADE_ORDER = { missed: 0, late: 1, not_seen: 2, applied: 3, automatic: 4 };
 
 function panel(title, aside, body, id = null) {
@@ -81,9 +84,9 @@ async function cuesFor(ctx, ref, m) {
   const ids = [...new Set([...surfaced.map((c) => c.id), ...m.grades.map((g) => g.cue_id), ...m.gaps.map((g) => g.cue_id)])];
   const rows = [];
   if (ids.length) {
-    const { results } = await ctx.db.prepare(`SELECT * FROM cues WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
+    const { results } = await ctx.db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
     for (const id of ids) {
-      const c = results.find((r) => r.id === id);
+      const c = withScopes(results).find((r) => r.id === id);
       if (c) rows.push(c);
     }
   }
@@ -242,7 +245,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   // for this kind of game), plus any part a cue here is scoped to.
   const played = new Set(m.heroes.flatMap((h) => h.parts));
   const stadium = ref.byId.get(m.mode_id)?.slug === "stadium";
-  const cueParts = new Set(cues.filter((c) => c.map_id === m.map_id && c.part_id).map((c) => c.part_id));
+  const cueParts = new Set(cues.filter((c) => c.scope.map.length === 1 && c.scope.map[0] === m.map_id && c.part_id).map((c) => c.part_id));
   const parts = ref.parts.filter((p) => (played.size ? played.has(p.id) : ref.partsFor(m.map_id, stadium).includes(p)) || cueParts.has(p.id));
   const lessonMode = values?.lessonMode ?? "new";
   const d = values?.draft ?? { me: heroIds[0], map: "1", part: "", ally: "", enemy: "", then: "" };
@@ -255,11 +258,11 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   };
   const gradedHere = cues.filter((c) => current[c.id]).sort((a, b) => GRADE_ORDER[current[a.id]] - GRADE_ORDER[current[b.id]]);
   // What the builder loads when a cue is picked to sharpen.
-  const scopeOf = (c) => ({ me: c.me_ref ?? "", map: c.map_id === m.map_id ? "1" : "", part: c.map_id === m.map_id ? c.part_id ?? "" : "", ally: c.ally_ref ?? "", enemy: c.enemy_ref ?? "", then: c.then_text });
+  const builderScope = (c) => ({ me: c.scope.me.join(","), map: onMapOf(c, m.map_id) ? "1" : "", part: onMapOf(c, m.map_id) ? c.part_id ?? "" : "", ally: c.scope.ally.join(","), enemy: c.scope.enemy.join(","), then: c.then_text });
   const sharpenPick = html`<div class="when-sharpen" style="flex-direction:column;gap:10px;margin-bottom:12px">
   <span class="small muted" data-sharpen-has${gradedHere.length ? "" : raw(" hidden")}>Pick a cue you graded above. Its If and Then load below: fix the context if it was off, and rewrite the then.</span>
   <span class="small muted" data-sharpen-none${gradedHere.length ? raw(" hidden") : ""}>Grade a cue in section B first, then pick it here.</span>
-  <div class="pick">${[...gradedHere, ...cues.filter((c) => !current[c.id])].map((c) => html`<label${current[c.id] ? "" : raw(" hidden")} data-sharpen-pick="${c.id}"><input type="radio" name="sharpen_cue" value="${c.id}" data-scope="${JSON.stringify(scopeOf(c))}"${values?.sharpenCue === c.id ? raw(" checked") : ""}><span class="tiny" data-grade-label style="color:${gradeColor(current[c.id])}">${current[c.id] ? GRADES.find((g) => g.value === current[c.id]).label.toLowerCase() : ""}</span><span>${cueSentence(c)}</span></label>`)}</div>
+  <div class="pick">${[...gradedHere, ...cues.filter((c) => !current[c.id])].map((c) => html`<label${current[c.id] ? "" : raw(" hidden")} data-sharpen-pick="${c.id}"><input type="radio" name="sharpen_cue" value="${c.id}" data-scope="${JSON.stringify(builderScope(c))}"${values?.sharpenCue === c.id ? raw(" checked") : ""}><span class="tiny" data-grade-label style="color:${gradeColor(current[c.id])}">${current[c.id] ? GRADES.find((g) => g.value === current[c.id]).label.toLowerCase() : ""}</span><span>${cueSentence(c)}</span></label>`)}</div>
   <input type="hidden" name="sharpen_from" value="${values?.sharpenFrom ?? ""}">
 </div>`;
   const builder = html`<div class="builder">
@@ -438,20 +441,21 @@ export async function save(ctx) {
     if (![dr.me, dr.ally, dr.enemy].every((id) => isScopeRef(ref, id))) return { error: "Unknown hero or group." };
     const onMap = dr.map === "1";
     const part = onMap && ref.parts.some((p) => p.id === dr.part && p.map_id === m.map_id) ? dr.part : null;
-    return { me_ref: dr.me || null, map_id: onMap ? m.map_id : null, map_ref: null, part_id: part, ally_ref: dr.ally || null, enemy_ref: dr.enemy || null };
+    return { part_id: part, scope: toScope({ me: dr.me, map: onMap ? m.map_id : "", ally: dr.ally, enemy: dr.enemy }) };
   };
-  const context = (sc) => sc.map_id || sc.map_ref || sc.ally_ref || sc.enemy_ref;
+  const context = (sc) => sc.scope.map.length || sc.scope.ally.length || sc.scope.enemy.length;
   const then = (values.draft.then ?? "").replace(/[.\s]+$/, "");
   if (mode === "new" && then) {
     const sc = readScope();
     if (sc.error) errors.push(sc.error);
-    else if (!sc.me_ref && !context(sc)) errors.push("Pick at least one thing the lesson depends on.");
+    else if (!sc.scope.me.length && !context(sc)) errors.push("Pick at least one thing the lesson depends on.");
     else if (!context(sc)) {
       // Only the hero (or a group): nothing in the game triggers it, so
       // it's a goal. It queues behind the goal that already covers it.
-      const isGroup = ref.groups.some((g) => g.id === sc.me_ref);
-      const current = isGroup ? goalsList.find((g) => g.status === "active" && !g.archived_at && g.scope_kind === "group" && g.scope_ref === sc.me_ref) : pickGoal(goalsList, ref, sc.me_ref, m.played_at);
-      lesson = { kind: "goal", goal: { scope_kind: isGroup ? "group" : "hero", scope_ref: sc.me_ref, title: then.charAt(0).toUpperCase() + then.slice(1), status: current ? "queued" : "active" } };
+      const me = sc.scope.me[0];
+      const isGroup = ref.groups.some((g) => g.id === me);
+      const current = isGroup ? goalsList.find((g) => g.status === "active" && !g.archived_at && g.scope_kind === "group" && g.scope_ref === me) : pickGoal(goalsList, ref, me, m.played_at);
+      lesson = { kind: "goal", goal: { scope_kind: isGroup ? "group" : "hero", scope_ref: me, title: then.charAt(0).toUpperCase() + then.slice(1), status: current ? "queued" : "active" } };
     } else {
       lesson = { kind: "new", cue: { if_text: scopePhrase(ref, sc), then_text: lc(then), ...sc } };
     }
@@ -467,14 +471,14 @@ export async function save(ctx) {
       let sc = readScope();
       // A cue from another map keeps that map (this game's builder can't
       // show it); change it on the cue's own page.
-      if (!sc.error && cueMap(c) && cueMap(c) !== m.map_id && !sc.map_id) sc = { ...sc, map_id: c.map_id, map_ref: c.map_ref ?? null, part_id: c.part_id };
+      if (!sc.error && cueMap(c).length && !onMapOf(c, m.map_id) && !sc.scope.map.length) sc = { ...sc, scope: { ...sc.scope, map: c.scope.map }, part_id: c.part_id };
       // Likewise a hero slot holding several picks: the builder shows one,
       // so a slot left blank keeps the cue's list.
-      if (!sc.error) for (const k of ["me_ref", "ally_ref", "enemy_ref"]) if (!sc[k] && splitRefs(c[k]).length > 1) sc = { ...sc, [k]: c[k] };
+      if (!sc.error) for (const k of ["me", "ally", "enemy"]) if (!sc.scope[k].length && c.scope[k].length > 1) sc = { ...sc, scope: { ...sc.scope, [k]: c.scope[k] } };
       if (sc.error) errors.push(sc.error);
       else if (!context(sc)) errors.push("A cue needs a map, part, ally or enemy in its If. With only a hero it's a goal: save it as a new lesson instead.");
       else {
-        const same = ["me_ref", "map_id", "map_ref", "part_id", "ally_ref", "enemy_ref"].every((k) => (c[k] ?? null) === (sc[k] ?? null));
+        const same = scopeKey(c.scope) === scopeKey(sc.scope) && (c.part_id ?? null) === (sc.part_id ?? null);
         lesson = { kind: "sharpen", cue_id: c.id, then_text: then, scope: same ? null : { ...sc, if_text: scopePhrase(ref, sc) } };
       }
     }
@@ -496,7 +500,7 @@ export async function save(ctx) {
   let owed = 0;
   if (lesson.kind === "sharpen" && lesson.scope) {
     const before = rows.find((c) => c.id === lesson.cue_id);
-    const after = await ctx.db.prepare("SELECT * FROM cues WHERE id = ?").bind(lesson.cue_id).first();
+    const after = withScope(await ctx.db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE id = ?`).bind(lesson.cue_id).first());
     if (!after.archived_at) owed = await owedAfterWidening(ctx.db, ref, ctx.game, before, after);
   }
   if (f.get("action") === "lesson") return redirect(`/games/${m.id}/review?lesson=1${owed ? `&owed=${owed}` : ""}#lessons`);

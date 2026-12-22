@@ -98,7 +98,7 @@ async function lists(ctx, sub, scope) {
     listCues(ctx.db, sub.userId, ctx.game.id, {}),
     listCues(ctx.db, sub.userId, ctx.game.id, { archived: true }),
   ]);
-  const mine = (c) => every || (scope ? !c.me_ref || refsOverlap(ref, scope, c.me_ref) : !c.me_ref);
+  const mine = (c) => every || (scope ? !c.scope.me.length || refsOverlap(ref, scope, c.scope.me) : !c.scope.me.length);
   const goalsHere = cur.filter(fitsGoal);
   const shown = gt === "archived" ? arch.filter(fitsGoal) : goalsHere.filter((g) => (gt === "done" ? g.status === "done" : g.status !== "done"));
   const goalItems = sortByProjection(goalProgress(shown, gt === "archived" ? archCounts : curCounts, ctx.user.tz));

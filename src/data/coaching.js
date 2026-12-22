@@ -8,6 +8,8 @@
 // coach_profiles row is what makes an account a coach.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
+import { scopeKey } from "../lib/refs.js";
+import { scopeJson, scopeStmts, withScopes } from "./cue-scope.js";
 
 export const INVITE_DAYS = 7;
 // No 0/O, 1/I/L: codes get read aloud and typed from screenshots.
@@ -225,9 +227,9 @@ export async function saveCoachProfile(db, userId, v) {
 export async function coachOwn(db, coachId, gameId) {
   const [goals, cues] = await db.batch([
     db.prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status != 'done' ORDER BY created_at").bind(coachId, gameId),
-    db.prepare("SELECT * FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'suggested' ORDER BY created_at").bind(coachId, gameId),
+    db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'suggested' ORDER BY created_at`).bind(coachId, gameId),
   ]);
-  return { goals: goals.results, cues: cues.results };
+  return { goals: goals.results, cues: withScopes(cues.results) };
 }
 
 // Assign goals to a student (origin 'coach', assigned_by the coach). Rules
@@ -285,20 +287,22 @@ export async function assignCues(db, { coachId, studentId, gameId, cues }) {
   let added = 0;
   let skipped = 0;
   for (const c of cues) {
-    const same = await db
-      .prepare(`SELECT 1 AS y FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND lower(then_text) = lower(?)
-        AND me_ref IS ? AND map_id IS ? AND map_ref IS ? AND part_id IS ? AND ally_ref IS ? AND enemy_ref IS ?`)
-      .bind(studentId, gameId, c.then_text, c.me_ref, c.map_id, c.map_ref ?? null, c.part_id, c.ally_ref, c.enemy_ref)
-      .first();
-    if (same) {
+    const { results: twins } = await db
+      .prepare(`SELECT c.part_id, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND lower(then_text) = lower(?)`)
+      .bind(studentId, gameId, c.then_text)
+      .all();
+    if (withScopes(twins).some((t) => t.part_id === (c.part_id ?? null) && scopeKey(t.scope) === scopeKey(c.scope))) {
       skipped++;
       continue;
     }
-    await db
-      .prepare(`INSERT INTO cues (id, user_id, author_id, origin, game_id, if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref, state)
-        VALUES (?, ?, ?, 'coach', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'learning')`)
-      .bind(ulid(), studentId, coachId, gameId, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref ?? null, c.part_id, c.ally_ref, c.enemy_ref)
-      .run();
+    const id = ulid();
+    await db.batch([
+      db
+        .prepare(`INSERT INTO cues (id, user_id, author_id, origin, game_id, if_text, then_text, part_id, state)
+          VALUES (?, ?, ?, 'coach', ?, ?, ?, ?, 'learning')`)
+        .bind(id, studentId, coachId, gameId, c.if_text, c.then_text, c.part_id ?? null),
+      ...scopeStmts(db, id, c.scope),
+    ]);
     added++;
   }
   return { added, skipped };

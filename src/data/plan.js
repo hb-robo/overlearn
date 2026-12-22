@@ -93,7 +93,7 @@ export async function loadPlan(db, { userId, gameId, ref, scope: asked, tz, cp =
   const rankedGoals = scope ? rankGoals(goals, ref, scope, null) : goals.filter((g) => g.status !== "done" && !g.archived_at && g.scope_kind === "all").sort(compareGoals);
   const ranked = rankedGoals.map((g) => byId.get(g.id) ?? { goal: g, rows: [], pace: null });
 
-  const mine = (c) => every || (scope ? !c.me_ref || refsOverlap(ref, scope, c.me_ref) : !c.me_ref);
+  const mine = (c) => every || (scope ? !c.scope.me.length || refsOverlap(ref, scope, c.scope.me) : !c.scope.me.length);
   const scoped = cues.filter(mine);
   // Live cues in the Cues tab's order: closest to learned first.
   const live = sortByProgress(scoped.filter((c) => c.state !== "suggested"));
@@ -109,7 +109,7 @@ export async function loadPlan(db, { userId, gameId, ref, scope: asked, tz, cp =
   // then those with a goal or cue, then the rest.
   const planned = [];
   for (const g of goals) if (g.scope_kind === "hero" && g.status !== "done" && !planned.includes(g.scope_ref)) planned.push(g.scope_ref);
-  for (const c of cues) if (c.me_ref && ref.heroes.some((h) => h.id === c.me_ref) && !planned.includes(c.me_ref)) planned.push(c.me_ref);
+  for (const c of cues) for (const id of c.scope.me) if (ref.heroes.some((h) => h.id === id) && !planned.includes(id)) planned.push(id);
   const recent = shares.map((h) => h.id);
   const tabs = [...recent, ...planned.filter((id) => !recent.includes(id))].slice(0, TAB_HEROES);
   const pick = {
