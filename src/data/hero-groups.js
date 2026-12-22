@@ -8,30 +8,30 @@ export const GROUP_NAME_MAX = 40;
 export const WHEN_MAX = 40;
 
 export async function getCurated(db, gameId, id) {
-  const g = await db.prepare("SELECT id, name FROM hero_groups WHERE id = ? AND game_id = ? AND kind = 'curated' AND archived_at IS NULL").bind(id, gameId).first();
+  const g = await db.prepare("SELECT id, name FROM custom_hero_groups WHERE id = ? AND game_id = ? AND kind = 'curated' AND archived_at IS NULL").bind(id, gameId).first();
   if (!g) return null;
-  const { results } = await db.prepare("SELECT hero_id, only_when FROM hero_group_members WHERE group_id = ?").bind(id).all();
+  const { results } = await db.prepare("SELECT hero_id, only_when FROM custom_hero_group_members WHERE group_id = ?").bind(id).all();
   return { ...g, members: results };
 }
 
 export const nameTaken = (db, gameId, name, exceptId = "") =>
-  db.prepare("SELECT 1 AS y FROM hero_groups WHERE game_id = ? AND kind = 'curated' AND archived_at IS NULL AND lower(name) = lower(?) AND id != ?").bind(gameId, name, exceptId).first();
+  db.prepare("SELECT 1 AS y FROM custom_hero_groups WHERE game_id = ? AND kind = 'curated' AND archived_at IS NULL AND lower(name) = lower(?) AND id != ?").bind(gameId, name, exceptId).first();
 
 // members: [{ hero_id, only_when|null }]. Returns the group id.
 export async function saveCurated(db, { gameId, id, name, members }) {
   const gid = id || ulid();
   const stmts = [];
   if (id) {
-    stmts.push(db.prepare("UPDATE hero_groups SET name = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?").bind(name, id));
-    stmts.push(db.prepare("DELETE FROM hero_group_members WHERE group_id = ?").bind(id));
+    stmts.push(db.prepare("UPDATE custom_hero_groups SET name = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?").bind(name, id));
+    stmts.push(db.prepare("DELETE FROM custom_hero_group_members WHERE group_id = ?").bind(id));
   } else {
-    stmts.push(db.prepare("INSERT INTO hero_groups (id, owner_id, game_id, kind, name) VALUES (?, NULL, ?, 'curated', ?)").bind(gid, gameId, name));
+    stmts.push(db.prepare("INSERT INTO custom_hero_groups (id, owner_id, game_id, kind, name) VALUES (?, NULL, ?, 'curated', ?)").bind(gid, gameId, name));
   }
-  for (const m of members) stmts.push(db.prepare("INSERT INTO hero_group_members (group_id, hero_id, only_when) VALUES (?, ?, ?)").bind(gid, m.hero_id, m.only_when));
+  for (const m of members) stmts.push(db.prepare("INSERT INTO custom_hero_group_members (group_id, hero_id, only_when) VALUES (?, ?, ?)").bind(gid, m.hero_id, m.only_when));
   await db.batch(stmts);
   return gid;
 }
 
 // Archived, not deleted: cues and goals scoped to it keep their reference.
 export const archiveCurated = (db, id) =>
-  db.prepare("UPDATE hero_groups SET archived_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? AND kind = 'curated'").bind(id).run();
+  db.prepare("UPDATE custom_hero_groups SET archived_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? AND kind = 'curated'").bind(id).run();

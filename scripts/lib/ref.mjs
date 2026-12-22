@@ -31,3 +31,6 @@ export const mapId = (name, game) => refId("map", slugify(name), game);
 export const partId = (mapName, label, game) => refId("part", `${slugify(mapName)}:${slugify(label)}`, game);
 export const roleGroupId = (role, game) => refId("group", `role-${String(role).toLowerCase()}`, game);
 export const curatedGroupId = (name, game) => refId("group", `curated-${slugify(name)}`, game);
+// Sub-roles are also hero groups (so a goal or cue can be scoped to one);
+// the sub-role id and its group id are the same value.
+export const subroleId = (name, game) => refId("group", `subrole-${slugify(name)}`, game);
