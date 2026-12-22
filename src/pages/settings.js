@@ -5,7 +5,7 @@ import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
 import { addAccount, getAccount, listAccounts, parseBattleTag, pickProfile, refreshAccount, removeAccount, showAccount } from "../data/accounts.js";
-import { checkBannerGoal, checkTwitchName, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
+import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
 import { settingsBox } from "./private-bits.js";
 import { settingsSection as settingsSuggestions } from "./suggest.js";
 import { scopePicker } from "./form-bits.js";
@@ -301,7 +301,7 @@ export async function saveProfile(ctx) {
   const format = formats.includes(f.get("bg_format")) ? f.get("bg_format") : "";
   const v = { username: f.get("username"), banner_goal: f.get("banner_goal"), twitch: f.get("twitch"), bg_rank: rank, bg_scope: scope, bg_format: format };
   const line = rank ? composeBannerGoal(ref, { rank, scope, format }) : v.banner_goal;
-  const checks = { username: checkUsername(v.username), banner_goal: checkBannerGoal(line), twitch: checkTwitchName(v.twitch) };
+  const checks = { username: checkUsername(v.username), banner_goal: checkBannerGoal(line), twitch: checkTwitch(v.twitch) };
   const errors = Object.values(checks).map((c) => c.error).filter(Boolean);
   if (!errors.length && checks.username.value) {
     const taken = await ctx.db.prepare("SELECT 1 FROM users WHERE username = ? COLLATE NOCASE AND id <> ?").bind(checks.username.value, ctx.user.id).first();
