@@ -7,9 +7,8 @@ an account when its code is used, then picks a handle on `/welcome`.
 ## Without an email
 
 `/signup` makes an account from a handle and a password (min 10 chars),
-`/login/handle` signs in. No mail is ever sent. `users.email` stays NOT NULL
-UNIQUE, so these accounts hold the placeholder `<id>@no-email.invalid`
-(`hasEmail()` in `src/lib/password.js`; every email send checks it).
+`/login/handle` signs in. No mail is ever sent. These accounts have `users.email` NULL (UNIQUE, so many NULLs are fine;
+`hasEmail()` in `src/lib/password.js` is a null check, and every email send checks it).
 Passwords are PBKDF2-SHA256 at 100k iterations (the Workers cap) in
 `users.password_hash`. Sign-ups (5/hour/IP) and wrong passwords (8/15 min
 per handle, 30 per IP) are throttled via `auth_attempts` (migration 0040).

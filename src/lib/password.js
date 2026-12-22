@@ -39,7 +39,5 @@ export function checkPassword(pw) {
   return null;
 }
 
-// Accounts without an email hold this placeholder; nothing is ever sent to it.
-export const NO_EMAIL_SUFFIX = "@no-email.invalid";
-export const noEmail = (id) => `${id.toLowerCase()}${NO_EMAIL_SUFFIX}`;
-export const hasEmail = (user) => !String(user?.email ?? "").endsWith(NO_EMAIL_SUFFIX);
+// Accounts that signed up with a handle and password have no email (NULL).
+export const hasEmail = (user) => Boolean(user?.email);
