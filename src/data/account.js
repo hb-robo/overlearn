@@ -21,7 +21,7 @@ const OWN = [
   ["sources", "SELECT * FROM sources WHERE user_id = ?1 ORDER BY created_at"],
   ["source_notes", "SELECT n.* FROM source_notes n JOIN sources s ON s.id = n.source_id WHERE s.user_id = ?1"],
   ["item_provenance", "SELECT p.* FROM item_provenance p LEFT JOIN goals g ON g.id = p.goal_id LEFT JOIN cues c ON c.id = p.cue_id WHERE g.user_id = ?1 OR c.user_id = ?1"],
-  ["cue_scope", "SELECT s.* FROM cue_scope s JOIN cues c ON c.id = s.cue_id WHERE c.user_id = ?1"],
+  ["item_scope", "SELECT s.* FROM item_scope s LEFT JOIN goals g ON g.id = s.goal_id LEFT JOIN cues c ON c.id = s.cue_id WHERE g.user_id = ?1 OR c.user_id = ?1"],
   ["cue_grades", "SELECT g.* FROM cue_grades g JOIN matches m ON m.id = g.match_id WHERE m.user_id = ?1"],
   ["cue_grade_gaps", "SELECT g.* FROM cue_grade_gaps g JOIN matches m ON m.id = g.match_id WHERE m.user_id = ?1"],
   ["lessons", "SELECT l.* FROM lessons l JOIN matches m ON m.id = l.match_id WHERE m.user_id = ?1"],

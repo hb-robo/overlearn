@@ -20,14 +20,14 @@ function clearPatches(db) {
   db.prepare("UPDATE matches SET patch_id = NULL").run();
   db.prepare("DELETE FROM ow_game_patches").run();
 }
-// A cue's picks, read back from cue_scope as { me: [...], enemy: [...] }.
+// A cue's picks, read back from item_scope as { me: [...], enemy: [...] }.
 function scopeOfCue(db, id) {
   const out = { me: [], ally: [], enemy: [], map: [] };
-  for (const r of db.prepare("SELECT slot, ref_id FROM cue_scope WHERE cue_id = ? ORDER BY position").all(id)) out[r.slot].push(r.ref_id);
+  for (const r of db.prepare("SELECT slot, ref_id FROM item_scope WHERE cue_id = ? ORDER BY position").all(id)) out[r.slot].push(r.ref_id);
   return out;
 }
 function putScope(db, cueId, slot, ...refs) {
-  refs.forEach((ref, i) => db.prepare("INSERT INTO cue_scope (cue_id, slot, ref_id, position) VALUES (?, ?, ?, ?)").run(cueId, slot, ref, i));
+  refs.forEach((ref, i) => db.prepare("INSERT INTO item_scope (cue_id, slot, ref_id, position) VALUES (?, ?, ?, ?)").run(cueId, slot, ref, i));
 }
 function setup(extraEnv = {}) {
   const db = migratedDb();
@@ -336,7 +336,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM lessons WHERE match_id = ?").get(gameId).n, 2);
 
   // The Kiriko cue this review wrote isn't asked for a grade on its own game.
-  const kiriCue = db.prepare("SELECT cue_id AS id FROM cue_scope WHERE slot = 'enemy' AND ref_id = ?").get(heroId("Kiriko")).id;
+  const kiriCue = db.prepare("SELECT cue_id AS id FROM item_scope WHERE slot = 'enemy' AND ref_id = ?").get(heroId("Kiriko")).id;
   r = await req(`/games/${gameId}/review`);
   assert.doesNotMatch(r.text, new RegExp(`name="g_${kiriCue}"`));
   assert.match(r.text, /Add another lesson/);
@@ -2388,7 +2388,7 @@ test("Cues tab: Suggested and Needs review tabs show only when something is in t
   t = (await req("/plan?h=*")).text;
   assert.match(t, /<h2>Library <span class="count">1</, "library cues wait in the Library");
   db.prepare("UPDATE cues SET state = 'learning' WHERE id = ?").run(id);
-  db.prepare("DELETE FROM cue_scope WHERE cue_id = ? AND slot = 'enemy'").run(id);
+  db.prepare("DELETE FROM item_scope WHERE cue_id = ? AND slot = 'enemy'").run(id);
   t = (await req("/plan?h=*")).text;
   assert.match(t, /Needs review <span class="faint">1</); assert.match(t, /tag late[^>]*>needs review/);
   t = (await req("/plan?h=*&cues=review")).text;

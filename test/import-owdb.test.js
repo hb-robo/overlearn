@@ -112,12 +112,12 @@ test("field mapping", () => {
   const busan = get("SELECT * FROM cues WHERE then_text = 'Play the left flank'");
   assert.equal(busan.state, "learning");
   assert.equal(busan.if_text, "On Busan");
-  assert.equal(get("SELECT ref_id FROM cue_scope WHERE cue_id = ? AND slot = 'map'", busan.id).ref_id, mapId("Busan"));
+  assert.equal(get("SELECT ref_id FROM item_scope WHERE cue_id = ? AND slot = 'map'", busan.id).ref_id, mapId("Busan"));
   assert.equal(busan.due_at, null);
   assert.equal(busan.interval_days, 1);
   const orisa = get("SELECT * FROM cues WHERE then_text = 'Wait out javelin'");
   assert.equal(orisa.state, "learning");
-  assert.equal(get("SELECT ref_id FROM cue_scope WHERE cue_id = ? AND slot = 'enemy'", orisa.id).ref_id, heroId("Orisa"));
+  assert.equal(get("SELECT ref_id FROM item_scope WHERE cue_id = ? AND slot = 'enemy'", orisa.id).ref_id, heroId("Orisa"));
   assert.equal(get("SELECT if_text FROM cues WHERE then_text = 'Breathe between fights'").if_text, "Playing Kiriko");
 
   // Gaps: game 6 matches both Wuyang cards and has no grades. The Busan card
