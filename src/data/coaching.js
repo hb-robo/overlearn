@@ -295,9 +295,9 @@ export async function assignCues(db, { coachId, studentId, gameId, cues }) {
       continue;
     }
     await db
-      .prepare(`INSERT INTO cues (id, user_id, author_id, source_cue_id, origin, game_id, if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref, state)
-        VALUES (?, ?, ?, ?, 'coach', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'learning')`)
-      .bind(ulid(), studentId, coachId, c.id, gameId, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref ?? null, c.part_id, c.ally_ref, c.enemy_ref)
+      .prepare(`INSERT INTO cues (id, user_id, author_id, origin, game_id, if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref, state)
+        VALUES (?, ?, ?, 'coach', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'learning')`)
+      .bind(ulid(), studentId, coachId, gameId, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref ?? null, c.part_id, c.ally_ref, c.enemy_ref)
       .run();
     added++;
   }

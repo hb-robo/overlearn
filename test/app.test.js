@@ -1921,7 +1921,7 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   assert.equal(new Set(rows.map((x) => x.queue_pos)).size, 4);
   assert.equal(rows[0].assigned_by, "01JZERO0000000000000000000");
   const cue = s.db.prepare("SELECT * FROM cues WHERE user_id = '01JOTHER000000000000000000'").get();
-  assert.deepEqual([cue.origin, cue.author_id, cue.source_cue_id, cue.state, cue.then_text], ["coach", "01JZERO0000000000000000000", myCue, "learning", "hold sleep for the dive"]);
+  assert.deepEqual([cue.origin, cue.author_id, cue.state, cue.then_text], ["coach", "01JZERO0000000000000000000", "learning", "hold sleep for the dive"]);
   // Again: nothing doubled.
   for (const pick of [`g:${myGoal}`, `c:${myCue}`]) assert.equal((await s.req(`${L}/pick`, { method: "POST", form: { pick } })).location, "/coach?saved=already");
   // Or write a new goal right there: assigned, not added to the coach's own list.

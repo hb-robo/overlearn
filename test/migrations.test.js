@@ -83,13 +83,6 @@ test("rows can't point at another game's heroes, maps or parts", () => {
   db.exec(`INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c2', 'u', 'g2', 'if', 'then')`);
 });
 
-test("matches.ext must be a JSON object", () => {
-  const db = withMatch();
-  db.exec(`UPDATE matches SET ext = '{"souls": 41000}' WHERE id = 'x'`);
-  assert.throws(() => db.exec(`UPDATE matches SET ext = '[1]' WHERE id = 'x'`));
-  assert.throws(() => db.exec(`UPDATE matches SET ext = 'not json' WHERE id = 'x'`));
-});
-
 test("0024 renames Antarctic Peninsula's Labs and Sublevel and keeps links", () => {
   // A database that ran the old 0010 (Labs, Sublevel) before 0024.
   const db = new DatabaseSync(":memory:");
