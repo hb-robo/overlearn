@@ -84,7 +84,7 @@ test("field mapping", () => {
   const get = (q, ...a) => ({ ...db.prepare(q).get(...a) });
   const all = (q, ...a) => db.prepare(q).all(...a).map((r) => ({ ...r }));
 
-  assert.equal(get("SELECT track_results, tz FROM users WHERE id = ?", userId).track_results, 1);
+  assert.equal(get("SELECT track_results FROM user_settings WHERE user_id = ?", userId).track_results, 1);
 
   // Scopes: hero, role group, all.
   assert.deepEqual(all("SELECT scope_kind, scope_ref FROM goals ORDER BY title"), [

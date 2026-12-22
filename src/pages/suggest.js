@@ -1,6 +1,7 @@
 // Player-to-player suggestions (Hayden, 2026-12-10): the sender's forms on
 // /u/<name>/suggest, the recipient's list on the Practice plan, and the
 // Settings choice of who may suggest. Data rules live in data/suggestions.js.
+import { updateSettings } from "../data/user-settings.js";
 import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
@@ -133,9 +134,9 @@ const MODES = {
   nobody: ["Nobody", "Hides the Suggest button on your profile. A coach can still assign you goals and cues."],
 };
 
-export const settingsSection = (u) => html`<form class="panel" method="post" action="/settings/suggestions" id="suggestions">
+export const settingsSection = (s) => html`<form class="panel" method="post" action="/settings/suggestions" id="suggestions">
   <div class="panel-h"><h2>Suggestions from players</h2><span class="aside">Goals and cues other players suggest wait on your Practice plan until you accept or dismiss them.</span></div>
-  ${SUGGEST_MODES.map((m) => html`<label class="opt"><input type="radio" name="suggest_from" value="${m}"${(u.suggest_from ?? "following") === m ? html` checked` : ""}><span><b>${MODES[m][0]}</b><span class="small muted">${MODES[m][1]}</span></span></label>`)}
+  ${SUGGEST_MODES.map((m) => html`<label class="opt"><input type="radio" name="suggest_from" value="${m}"${(s.suggest_from ?? "following") === m ? html` checked` : ""}><span><b>${MODES[m][0]}</b><span class="small muted">${MODES[m][1]}</span></span></label>`)}
   <p class="small muted">Dismissing a suggestion is silent to the sender. "Dismiss and mute" also stops that player from suggesting again.</p>
   <div><button class="btn">Save</button></div>
 </form>`;
@@ -143,6 +144,6 @@ export const settingsSection = (u) => html`<form class="panel" method="post" act
 export async function saveSettings(ctx) {
   const f = await readForm(ctx.request);
   const m = f.get("suggest_from");
-  if (SUGGEST_MODES.includes(m)) await ctx.db.prepare("UPDATE users SET suggest_from = ? WHERE id = ?").bind(m, ctx.user.id).run();
+  if (SUGGEST_MODES.includes(m)) await updateSettings(ctx.db, ctx.user.id, { suggest_from: m }).run();
   return redirect("/settings/privacy?saved=suggestions#suggestions");
 }

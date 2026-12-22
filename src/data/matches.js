@@ -546,7 +546,7 @@ export async function carriedCheckin(db, userId, gameId, nowMs = Date.now(), exc
 export async function fillComingIn(db, userId, gameId, matchId) {
   const m = await db
     .prepare(
-      `SELECT m.played_at FROM matches m JOIN users u ON u.id = m.user_id
+      `SELECT m.played_at FROM matches m JOIN user_settings u ON u.user_id = m.user_id
        WHERE m.id = ? AND m.user_id = ? AND m.game_id = ? AND m.coming_in_skipped = 0 AND u.track_checkins = 1
          AND NOT EXISTS (SELECT 1 FROM checkins x WHERE x.match_id = m.id AND x.phase = 'coming_in')`,
     )

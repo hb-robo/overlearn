@@ -100,7 +100,9 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
   // ---- user ----
   if (!userId) {
     userId = stableUlid(firstMs, `${SOURCE}:user:${email.toLowerCase()}`);
-    emit("users", { id: userId, email, display_name: name, tz, track_results: 1 }, null);
+    emit("users", { id: userId, email, display_name: name, tz }, null);
+    // The new user's settings row is made by a trigger; the old tracker logged results.
+    out.push(`UPDATE user_settings SET track_results = 1 WHERE user_id = ${sqlValue(userId)};`);
   }
 
   if (replace) {
