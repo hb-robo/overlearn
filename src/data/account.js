@@ -15,6 +15,7 @@ const OWN = [
   ["goal_checks", "SELECT k.* FROM goal_checks k JOIN matches m ON m.id = k.match_id WHERE m.user_id = ?1"],
   ["note_mentions", "SELECT n.* FROM note_mentions n JOIN goal_results r ON r.id = n.goal_result_id JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ?1"],
   ["cues", "SELECT * FROM cues WHERE user_id = ?1 ORDER BY created_at"],
+  ["cue_scope", "SELECT s.* FROM cue_scope s JOIN cues c ON c.id = s.cue_id WHERE c.user_id = ?1"],
   ["cue_grades", "SELECT g.* FROM cue_grades g JOIN matches m ON m.id = g.match_id WHERE m.user_id = ?1"],
   ["cue_grade_gaps", "SELECT g.* FROM cue_grade_gaps g JOIN matches m ON m.id = g.match_id WHERE m.user_id = ?1"],
   ["lessons", "SELECT l.* FROM lessons l JOIN matches m ON m.id = l.match_id WHERE m.user_id = ?1"],

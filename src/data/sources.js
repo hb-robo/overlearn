@@ -5,6 +5,7 @@
 // cue from it into their own plan (the copy keeps the tag).
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
+import { scopeJson, withScopes } from "./cue-scope.js";
 
 export const ownedSource = (db, userId, id) =>
   db.prepare("SELECT * FROM sources WHERE id = ? AND user_id = ?").bind(id, userId).first();
@@ -70,10 +71,10 @@ export async function backfillPreviews(db, fetchImpl, feed, fetchPreview, limit 
 export async function sourceItems(db, sourceId) {
   const [goals, cues, notes] = await Promise.all([
     db.prepare("SELECT * FROM goals WHERE source_id = ? AND archived_at IS NULL ORDER BY created_at").bind(sourceId).all(),
-    db.prepare("SELECT * FROM cues WHERE source_id = ? AND archived_at IS NULL ORDER BY created_at").bind(sourceId).all(),
+    db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE source_id = ? AND archived_at IS NULL ORDER BY created_at`).bind(sourceId).all(),
     db.prepare("SELECT * FROM source_notes WHERE source_id = ? ORDER BY created_at").bind(sourceId).all(),
   ]);
-  return { goals: goals.results, cues: cues.results, notes: notes.results };
+  return { goals: goals.results, cues: withScopes(cues.results), notes: notes.results };
 }
 
 // preview: { image, title, desc } read from the link, or undefined to leave
@@ -165,8 +166,11 @@ export async function adoptItem(db, viewerId, gameId, source, kind, itemId) {
     const c = await db.prepare("SELECT * FROM cues WHERE id = ? AND source_id = ? AND archived_at IS NULL").bind(itemId, source.id).first();
     if (!c) return null;
     const id = ulid();
-    await db.prepare(`INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref, state, source_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'suggested', ?)`).bind(id, viewerId, viewerId, gameId, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref, c.part_id, c.ally_ref, c.enemy_ref, source.id).run();
+    await db.batch([
+      db.prepare(`INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, part_id, state, source_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'suggested', ?)`).bind(id, viewerId, viewerId, gameId, c.if_text, c.then_text, c.part_id, source.id),
+      db.prepare("INSERT INTO cue_scope (cue_id, slot, ref_id, position) SELECT ?, slot, ref_id, position FROM cue_scope WHERE cue_id = ?").bind(id, c.id),
+    ]);
     return id;
   }
   const g = await db.prepare("SELECT * FROM goals WHERE id = ? AND source_id = ? AND archived_at IS NULL").bind(itemId, source.id).first();

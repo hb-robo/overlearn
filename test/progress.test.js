@@ -46,11 +46,13 @@ test("grade mix groups games in order and leaves out Didn't come up", () => {
   assert.deepEqual(mix.groups.map((b) => [b.missed, b.automatic, b.n]), [[5, 0, 5], [5, 0, 5], [0, 5, 5], [0, 5, 5]]);
 });
 
+const none = { me: [], ally: [], enemy: [], map: [] };
+
 test("time to automatic groups learned cues by their most specific slot", () => {
   const cues = [
-    { id: "a", state: "learned", created_at: day(1), enemy_ref: "x", me_ref: "y" },
-    { id: "b", state: "learned", created_at: day(1), me_ref: "y" },
-    { id: "c", state: "learning", created_at: day(1) },
+    { id: "a", state: "learned", created_at: day(1), scope: { ...none, me: ["y"], enemy: ["x"] } },
+    { id: "b", state: "learned", created_at: day(1), scope: { ...none, me: ["y"] } },
+    { id: "c", state: "learning", created_at: day(1), scope: none },
   ];
   const grades = ["a", "b"].flatMap((id) => [2, 4, 6].map((d) => ({ cue_id: id, grade: "automatic", graded_at: day(d), played_at: day(d), match_id: `${id}${d}` })));
   const t = timeToAutomatic(cueLadder(cues, grades));
@@ -98,12 +100,12 @@ const G = (cue_id, grade, d, match_id = `m${d}`) => ({ cue_id, grade, played_at:
 
 test("cues to look at: slipped (with a recent patch), stuck, and rarely comes up from Didn't come up answers", () => {
   const cues = [
-    { id: "slip", state: "learning", created_at: day(1) },
-    { id: "stuck", state: "learning", created_at: day(1) },
-    { id: "rare", state: "learning", created_at: day(1) },
-    { id: "fine", state: "learning", created_at: day(1) },
-    { id: "few", state: "learning", created_at: day(1) },
-    { id: "done", state: "learned", created_at: day(1) },
+    { id: "slip", state: "learning", created_at: day(1), scope: none },
+    { id: "stuck", state: "learning", created_at: day(1), scope: none },
+    { id: "rare", state: "learning", created_at: day(1), scope: none },
+    { id: "fine", state: "learning", created_at: day(1), scope: none },
+    { id: "few", state: "learning", created_at: day(1), scope: none },
+    { id: "done", state: "learned", created_at: day(1), scope: none },
   ];
   const grades = [
     G("slip", "automatic", 2), G("slip", "automatic", 3), G("slip", "automatic", 4), G("slip", "missed", 20),

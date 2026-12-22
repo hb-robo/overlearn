@@ -20,6 +20,15 @@ function clearPatches(db) {
   db.prepare("UPDATE matches SET patch_id = NULL").run();
   db.prepare("DELETE FROM ow_game_patches").run();
 }
+// A cue's picks, read back from cue_scope as { me: [...], enemy: [...] }.
+function scopeOfCue(db, id) {
+  const out = { me: [], ally: [], enemy: [], map: [] };
+  for (const r of db.prepare("SELECT slot, ref_id FROM cue_scope WHERE cue_id = ? ORDER BY position").all(id)) out[r.slot].push(r.ref_id);
+  return out;
+}
+function putScope(db, cueId, slot, ...refs) {
+  refs.forEach((ref, i) => db.prepare("INSERT INTO cue_scope (cue_id, slot, ref_id, position) VALUES (?, ?, ?, ?)").run(cueId, slot, ref, i));
+}
 function setup(extraEnv = {}) {
   const db = migratedDb();
   db.prepare("INSERT INTO users (id, email, display_name, tz, track_results, is_admin, setup_at, start_seen_at, results_asked_at, log_hints_left, first_loop_at) VALUES (?, ?, ?, ?, ?, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, '2026-01-01T00:00:00Z')").run(
@@ -263,8 +272,10 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   const done = db.prepare("SELECT reviewed_at, replay_code FROM matches WHERE id = ?").get(gameId);
   assert.ok(done.reviewed_at);
   assert.equal(done.replay_code, "AB12CD");
-  const lesson = db.prepare("SELECT l.kind, c.if_text, c.then_text, c.me_ref, c.map_id, c.enemy_ref, c.state FROM lessons l JOIN cues c ON c.id = l.cue_id").get();
-  assert.deepEqual({ ...lesson }, { kind: "new", if_text: "As Wuyang, on Busan, vs. Kiriko", then_text: "hold sleep for her TP", me_ref: heroId("Wuyang"), map_id: mapId("Busan"), enemy_ref: heroId("Kiriko"), state: "learning" });
+  const lesson = db.prepare("SELECT l.kind, l.cue_id, c.if_text, c.then_text, c.state FROM lessons l JOIN cues c ON c.id = l.cue_id").get();
+  const { cue_id: lessonCue, ...lessonRow } = lesson;
+  assert.deepEqual({ ...lessonRow }, { kind: "new", if_text: "As Wuyang, on Busan, vs. Kiriko", then_text: "hold sleep for her TP", state: "learning" });
+  assert.deepEqual(scopeOfCue(db, lessonCue), { me: [heroId("Wuyang")], ally: [], enemy: [heroId("Kiriko")], map: [mapId("Busan")] });
   const cue = db.prepare("SELECT * FROM cues WHERE id = ?").get(cueId);
   assert.equal(cue.automatic_streak, 1);
 
@@ -303,14 +314,15 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
     form: { ...base, [`g_${cueId}`]: "automatic", lesson_mode: "sharpen", sharpen_cue: cueId, if_me: heroId("Wuyang"), if_enemy_more: roleGroupId("Tank"), then: "wait out the tank's cooldown", action: "lesson" },
   });
   assert.equal(r.status, 303);
-  assert.equal(db.prepare("SELECT enemy_ref FROM cues WHERE id = ?").get(cueId).enemy_ref, heroId("Orisa"));
+  assert.deepEqual(scopeOfCue(db, cueId).enemy, [heroId("Orisa")]);
   r = await req(`/games/${gameId}/review`, {
     method: "POST",
     form: { ...base, [`g_${cueId}`]: "automatic", lesson_mode: "sharpen", sharpen_cue: cueId, sharpen_from: cueId, if_me: heroId("Wuyang"), if_enemy_more: roleGroupId("Tank"), then: "wait out the tank's cooldown", action: "lesson" },
   });
   assert.equal(r.status, 303);
-  const widened = db.prepare("SELECT if_text, then_text, me_ref, enemy_ref FROM cues WHERE id = ?").get(cueId);
-  assert.deepEqual({ ...widened }, { if_text: "As Wuyang, vs. Tank", then_text: "wait out the tank's cooldown", me_ref: heroId("Wuyang"), enemy_ref: roleGroupId("Tank") });
+  const widened = db.prepare("SELECT if_text, then_text FROM cues WHERE id = ?").get(cueId);
+  assert.deepEqual({ ...widened }, { if_text: "As Wuyang, vs. Tank", then_text: "wait out the tank's cooldown" });
+  assert.deepEqual(scopeOfCue(db, cueId), { me: [heroId("Wuyang")], ally: [], enemy: [roleGroupId("Tank")], map: [] });
   assert.equal(db.prepare("SELECT before_if FROM lessons WHERE kind = 'sharpen'").get().before_if, "As Wuyang, vs. Orisa", "the first wording stays on the lesson");
   // Sharpening down to a hero alone is refused: that's a goal.
   r = await req(`/games/${gameId}/review`, {
@@ -323,7 +335,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM lessons WHERE match_id = ?").get(gameId).n, 2);
 
   // The Kiriko cue this review wrote isn't asked for a grade on its own game.
-  const kiriCue = db.prepare("SELECT id FROM cues WHERE enemy_ref = ?").get(heroId("Kiriko")).id;
+  const kiriCue = db.prepare("SELECT cue_id AS id FROM cue_scope WHERE slot = 'enemy' AND ref_id = ?").get(heroId("Kiriko")).id;
   r = await req(`/games/${gameId}/review`);
   assert.doesNotMatch(r.text, new RegExp(`name="g_${kiriCue}"`));
   assert.match(r.text, /Add another lesson/);
@@ -895,7 +907,7 @@ test("an older If folds into a pick when it only names one, else into the Then",
   assert.deepEqual(foldOlderIf(ref, { then_text: "x" }, "against dive."), { picks: { enemy_ref: "g-dive" } });
   assert.deepEqual(foldOlderIf(ref, { then_text: "x" }, "on Busan"), { picks: { map_id: "m-bus" } });
   // A slot already holding someone else isn't overwritten: the text goes to the Then.
-  assert.deepEqual(foldOlderIf(ref, { enemy_ref: "h-ori", then_text: "Hold sleep" }, "Vs Winston"), { then: "when vs Winston, hold sleep" });
+  assert.deepEqual(foldOlderIf(ref, { scope: { enemy: ["h-ori"] }, then_text: "Hold sleep" }, "Vs Winston"), { then: "when vs Winston, hold sleep" });
   assert.deepEqual(foldOlderIf(ref, { then_text: "Wait it out behind cover" }, "Orisa has javelin up"), { then: "when Orisa has javelin up, wait it out behind cover" });
   assert.deepEqual(foldOlderIf(ref, { then_text: "Orisa: bait it" }, "When Enemy dives"), { then: "when enemy dives, Orisa: bait it" });
 });
@@ -2373,12 +2385,13 @@ test("Cues tab: Suggested and Needs review tabs show only when something is in t
   db.prepare("UPDATE cues SET state = 'suggested' WHERE id = ?").run(id);
   t = (await req("/plan?h=*")).text;
   assert.match(t, /<h2>Backlog <span class="count">1</, "suggested cues wait in the Backlog");
-  db.prepare("UPDATE cues SET state = 'learning', enemy_ref = NULL WHERE id = ?").run(id);
+  db.prepare("UPDATE cues SET state = 'learning' WHERE id = ?").run(id);
+  db.prepare("DELETE FROM cue_scope WHERE cue_id = ? AND slot = 'enemy'").run(id);
   t = (await req("/plan?h=*")).text;
   assert.match(t, /Needs review <span class="faint">1</); assert.match(t, /tag late[^>]*>needs review/);
   t = (await req("/plan?h=*&cues=review")).text;
   assert.match(t, /hold sleep/);
-  db.prepare("UPDATE cues SET enemy_ref = ? WHERE id = ?").run(heroId("Winston"), id);
+  putScope(db, id, "enemy", heroId("Winston"));
   t = (await req("/plan?h=*&cues=review")).text;
   assert.doesNotMatch(t, /hold sleep/);
 });
@@ -2681,11 +2694,16 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   r = await req(`/plan?h=${heroId("Kiriko")}`);
   assert.match(r.text, /class="pa-focus"[^]*Say the ult out loud/, "unpinned, the widest goal is the focus again");
   // 13 live cues for Kiriko and one suggested: 10 per page.
-  const ins = db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, me_ref, state) VALUES (?, ?, ?, 'As Kiriko', ?, ?, ?)");
+  const ins = db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, state) VALUES (?, ?, ?, 'As Kiriko', ?, ?)");
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const uid = db.prepare("SELECT user_id FROM goals LIMIT 1").get().user_id;
-  for (let i = 1; i <= 13; i++) ins.run(`01JCUE${String(i).padStart(21, "0")}`, uid, gid, `then number ${String(i).padStart(2, "0")}`, heroId("Kiriko"), "learning");
-  ins.run("01JCUESUG0000000000000000A", uid, gid, "suggested one", heroId("Kiriko"), "suggested");
+  for (let i = 1; i <= 13; i++) {
+    const id = `01JCUE${String(i).padStart(21, "0")}`;
+    ins.run(id, uid, gid, `then number ${String(i).padStart(2, "0")}`, "learning");
+    putScope(db, id, "me", heroId("Kiriko"));
+  }
+  ins.run("01JCUESUG0000000000000000A", uid, gid, "suggested one", "suggested");
+  putScope(db, "01JCUESUG0000000000000000A", "me", heroId("Kiriko"));
   r = await req(`/plan?h=${heroId("Kiriko")}`);
   assert.match(r.text, /Showing 1–10 of 13/);
   assert.equal((r.text.match(/then number/g) ?? []).length, 10);
@@ -2820,7 +2838,9 @@ test("Practice plan: tabs follow what you play, the selector lists every hero, c
   // Cues use the Cues tab's table: Automatic days and the grade bar.
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const uid = db.prepare("SELECT id FROM users LIMIT 1").get().id;
-  db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, me_ref, enemy_ref, state, automatic_streak) VALUES ('01JCUEGR000000000000000001', ?, ?, 'x', 'wait for the dive', ?, ?, 'learning', 2)").run(uid, gid, heroId("Wuyang"), heroId("Genji"));
+  db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, state, automatic_streak) VALUES ('01JCUEGR000000000000000001', ?, ?, 'x', 'wait for the dive', 'learning', 2)").run(uid, gid);
+  putScope(db, "01JCUEGR000000000000000001", "me", heroId("Wuyang"));
+  putScope(db, "01JCUEGR000000000000000001", "enemy", heroId("Genji"));
   r = await req(`/plan?h=${heroId("Wuyang")}`);
   assert.match(r.text, /<th>Automatic days<\/th>[^]*<th[^>]*>Grades<\/th>/);
   assert.match(r.text, /2 of 3 days/);
@@ -2866,7 +2886,11 @@ test("Practice plan: live cues in the Cues tab's order; the focus goal is the la
   const uid = db.prepare("SELECT id FROM users LIMIT 1").get().id;
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const game = (await req("/log", { method: "POST", form: logForm({ hero: "wu", played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1];
-  const cue = (id, then, streak, state = "learning") => db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, me_ref, enemy_ref, state, automatic_streak) VALUES (?, ?, ?, 'x', ?, ?, ?, ?, ?)").run(id, uid, gid, then, heroId("Wuyang"), heroId("Genji"), state, streak);
+  const cue = (id, then, streak, state = "learning") => {
+    db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, state, automatic_streak) VALUES (?, ?, ?, 'x', ?, ?, ?)").run(id, uid, gid, then, state, streak);
+    putScope(db, id, "me", heroId("Wuyang"));
+    putScope(db, id, "enemy", heroId("Genji"));
+  };
   cue("01JCUE0000000000000000000A", "never seen cue", 0);
   cue("01JCUE0000000000000000000B", "furthest along cue", 2);
   cue("01JCUE0000000000000000000C", "learned cue", 3, "learned");
@@ -3443,15 +3467,14 @@ test("cues take several heroes and maps at once, and map groups (each game mode 
   let r = await req("/cues/new", { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: `${heroId("Winston")},${heroId("Reinhardt")}`, map_id: `${escort.id},${mapId("Busan")}` } });
   assert.equal(r.status, 303, r.text);
   const id = r.location.split("/").pop();
-  const row = db.prepare("SELECT if_text, enemy_ref, map_id, map_ref FROM cues WHERE id = ?").get(id);
+  const row = db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id);
   assert.equal(row.if_text, "As Ana, on Escort or Busan, vs. Winston or Reinhardt");
-  assert.equal(row.map_id, null, "several maps live in map_ref");
-  assert.equal(row.map_ref, `${escort.id},${mapId("Busan")}`);
-  // The edit form shows the picks again, and a single plain map goes back to map_id.
+  assert.deepEqual(scopeOfCue(db, id), { me: [heroId("Ana")], ally: [], enemy: [heroId("Winston"), heroId("Reinhardt")], map: [escort.id, mapId("Busan")] });
+  // The edit form shows the picks again.
   r = await req(`/cues/${id}/edit`);
   assert.match(r.text, new RegExp(`<select[^>]*name="map_id" multiple[^>]*>[^]*<option value="${escort.id}" selected>`));
   await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), map_id: mapId("Busan") } });
-  assert.deepEqual({ ...db.prepare("SELECT map_id, map_ref FROM cues WHERE id = ?").get(id) }, { map_id: mapId("Busan"), map_ref: null });
+  assert.deepEqual(scopeOfCue(db, id).map, [mapId("Busan")]);
   // Unknown ids are refused.
   r = await req("/cues/new", { method: "POST", form: { ...base, enemy_ref: "nope,nada", map_id: "zzz" } });
   assert.equal(r.status, 400);

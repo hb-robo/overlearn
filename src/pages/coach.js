@@ -244,5 +244,5 @@ export async function assignNew(ctx) {
   }
   const { v, errors } = readCueForm(ref, f, { isNew: true, suggest: true });
   if (errors.length) return renderAssign(ctx, link, { kind, v, errors });
-  return give(ctx, link, "cue", { ...Object.fromEntries(["if_text", "then_text", "me_ref", "map_id", "map_ref", "part_id", "ally_ref", "enemy_ref"].map((k) => [k, v[k] || null])), id: null });
+  return give(ctx, link, "cue", { if_text: v.if_text || null, then_text: v.then_text || null, part_id: v.part_id || null, scope: v.scope, id: null });
 }

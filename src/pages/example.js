@@ -112,7 +112,7 @@ function exampleData(ref, nowMs) {
   const last = comp.slice(0, 10).map((g, i) => ({
     ...g,
     legacy_note: null,
-    lessons: LESSONS[i] ? [{ kind: LESSONS[i][0], cue_id: `ex${i}`, if_text: null, then_text: LESSONS[i][2], me_ref: g.heroId, enemy_ref: id(ref.heroes, LESSONS[i][1]) }] : [],
+    lessons: LESSONS[i] ? [{ kind: LESSONS[i][0], cue_id: `ex${i}`, if_text: null, then_text: LESSONS[i][2], scope: { me: [g.heroId], enemy: [id(ref.heroes, LESSONS[i][1])] } }] : [],
     heroes: [g.hero === "Cassidy" ? { hero_id: g.heroId, goal_title: GOAL.title, target_pct: GOAL.target_pct, correct: RATES[RATES.length - 1 - i] ?? 11, total: 14, note: NOTES[i] ?? null } : { hero_id: g.heroId }],
   }));
   return { counts, ranges, last30: { games: g30.length, roles, heroes, group }, modes, last };

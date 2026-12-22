@@ -9,6 +9,7 @@ import { saveGoal } from "../data/goals.js";
 import { cueSentence } from "./cue-bits.js";
 import { scopePicker } from "./form-bits.js";
 import { errorBox, meter, page, slotFace } from "./layout.js";
+import { scopeJson, withScope } from "../data/cue-scope.js";
 
 // An example's scope as a goal scope id ("" = every hero), or null when
 // this game has no such hero or group.
@@ -114,10 +115,12 @@ export async function done(ctx) {
       WHERE mh.match_id = ? ORDER BY mh.ordinal`)
     .bind(m.id)
     .all();
-  const cue = await ctx.db
-    .prepare("SELECT * FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL ORDER BY created_at DESC LIMIT 1")
-    .bind(ctx.user.id, ctx.game.id)
-    .first();
+  const cue = withScope(
+    await ctx.db
+      .prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL ORDER BY created_at DESC LIMIT 1`)
+      .bind(ctx.user.id, ctx.game.id)
+      .first(),
+  );
   if (!ctx.user.first_loop_at) await ctx.db.prepare("UPDATE users SET first_loop_at = ? WHERE id = ?").bind(nowIso(), ctx.user.id).run();
   const body = html`<div class="start-cols">
   <div class="loop">

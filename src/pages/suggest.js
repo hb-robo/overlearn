@@ -69,7 +69,7 @@ export async function send(ctx) {
     ({ v, errors, goal: item } = readGoalForm(ref, f));
   } else {
     ({ v, errors } = readCueForm(ref, f, { isNew: true, suggest: true }));
-    item = Object.fromEntries(["if_text", "then_text", "me_ref", "map_id", "map_ref", "part_id", "ally_ref", "enemy_ref"].map((k) => [k, v[k] || null]));
+    item = { if_text: v.if_text || null, then_text: v.then_text || null, part_id: v.part_id || null, scope: v.scope };
   }
   v.note = note;
   if (errors.length) return render(ctx, to, kind, { v, errors });

@@ -68,6 +68,10 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
   const count = (t) => (report.counts[t] = (report.counts[t] ?? 0) + 1);
   const out = [];
   const emit = (table, row, update) => { out.push(upsert(table, row, update)); count(table); };
+  // Where a cue applies: one cue_scope row per pick.
+  const emitScope = (cueId, picks) => {
+    for (const [slot, ref] of Object.entries(picks)) if (ref) emit("cue_scope", { cue_id: cueId, slot, ref_id: ref, position: 0 }, null);
+  };
   const stamp = isoUtc(now);
   const game = gameId(); // ow-db only ever held Overwatch 2
 
@@ -137,12 +141,10 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
     emit("cues", {
       id, user_id: userId, author_id: userId, game_id: game,
       if_text: IF_TEXT[c.kind](target), then_text: c.body.trim(),
-      me_ref: hero(c.hero_id),
-      map_id: c.kind === "map" ? map(c.map_id) : null,
-      enemy_ref: c.kind === "matchup" ? hero(c.vs_hero_id) : null,
       state: "learning",
       source: SOURCE, created_at: isoUtc(sec(c.created_at)),
     }, null);
+    emitScope(id, { me: hero(c.hero_id), map: c.kind === "map" ? map(c.map_id) : null, enemy: c.kind === "matchup" ? hero(c.vs_hero_id) : null });
   }
 
   // A card written from a game is that game's lesson. The old tracker had
@@ -259,14 +261,14 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
       const vs = l.about.startsWith("vs ") ? heroes.find((h) => `vs ${h.name}` === l.about) : null;
       const kind = mapRow ? "map" : vs ? "matchup" : "general";
       const heroName = heroById.get(m.main_hero_id).name;
+      const cueId = stableUlid(sec(m.created_at), `${SOURCE}:note:${m.id}:${i}`);
       emit("cues", {
-        id: stableUlid(sec(m.created_at), `${SOURCE}:note:${m.id}:${i}`),
+        id: cueId,
         user_id: userId, author_id: userId, game_id: game,
         if_text: IF_TEXT[kind](mapRow?.name ?? vs?.name ?? heroName), then_text: l.body,
-        me_ref: hero(m.main_hero_id),
-        map_id: mapRow ? mapId(mapRow.name) : null, enemy_ref: vs ? heroId(vs.name) : null,
         state: "suggested", source: SOURCE, created_at: isoUtc(sec(m.created_at)),
       }, null);
+      emitScope(cueId, { me: hero(m.main_hero_id), map: mapRow ? mapId(mapRow.name) : null, enemy: vs ? heroId(vs.name) : null });
       report.counts.suggested_cues = (report.counts.suggested_cues ?? 0) + 1;
     });
   }
