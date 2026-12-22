@@ -455,7 +455,7 @@ export async function save(ctx) {
       const me = sc.scope.me[0];
       const isGroup = ref.groups.some((g) => g.id === me);
       const current = isGroup ? goalsList.find((g) => g.status === "active" && !g.archived_at && g.scope_kind === "group" && g.scope_ref === me) : pickGoal(goalsList, ref, me, m.played_at);
-      lesson = { kind: "goal", goal: { scope_kind: isGroup ? "group" : "hero", scope_ref: me, title: then.charAt(0).toUpperCase() + then.slice(1), status: current ? "queued" : "active" } };
+      lesson = { kind: "goal", goal: { scope_kind: isGroup ? "group" : "hero", scope_ref: me, title: then.charAt(0).toUpperCase() + then.slice(1), queue: Boolean(current) } };
     } else {
       lesson = { kind: "new", cue: { if_text: scopePhrase(ref, sc), then_text: lc(then), ...sc } };
     }

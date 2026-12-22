@@ -6,6 +6,7 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { scopeKey } from "../lib/refs.js";
 import { scopeJson, scopeStmts, withScopes } from "./cue-scope.js";
+import { newGoal } from "./goals.js";
 import { notifySuggested } from "./notifications.js";
 
 export const SUGGEST_MODES = ["following", "mutual", "any", "nobody"];
@@ -90,15 +91,8 @@ export async function acceptSuggestion(db, userId, id, now = nowIso()) {
       .first();
     if (has) result = "duplicate";
     else {
-      const covered = await db
-        .prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status = 'active' AND scope_kind = ? AND scope_ref IS ?")
-        .bind(userId, s.game_id, s.scope_kind, s.scope_ref)
-        .first();
-      await db
-        .prepare(`INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos, suggested_by)
-          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, (SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3), ?11)`)
-        .bind(ulid(), userId, s.game_id, s.scope_kind, s.scope_ref, s.title, s.success_text, s.failure_text, s.target_pct ?? 80, covered ? "queued" : "active", s.from_id)
-        .run();
+      const { stmts } = await newGoal(db, { userId, gameId: s.game_id, scope_kind: s.scope_kind, scope_ref: s.scope_ref, title: s.title, success_text: s.success_text, failure_text: s.failure_text, target_pct: s.target_pct, suggested_by: s.from_id });
+      await db.batch(stmts);
     }
   } else {
     const { results: twins } = await db

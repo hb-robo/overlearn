@@ -200,21 +200,38 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
     }
     return id;
   }
-  const newId = ulid();
-  const taken = await db.prepare(`${ACTIVE_IN_SCOPE} LIMIT 1`).bind(userId, gameId, goal.scope_kind, goal.scope_ref).first();
-  const makeActive = !taken || goal.makeActive;
+  const { id: newId, stmts } = await newGoal(db, { userId, gameId, ...goal, archived_at: archived }, { makeActive: goal.makeActive, now });
+  await db.batch(stmts);
+  return newId;
+}
+
+// The one way a goal joins a plan. It takes its scope when nothing else is
+// active there, otherwise it joins the back of the queue; makeActive takes the
+// scope anyway and sends the active goal to the front of the line; queue always
+// joins the line (a goal adopted from a source or written as a lesson waits its
+// turn, Hayden's rule). Returns the
+// new id, the status it got and the statements to run (in a batch with
+// whatever else the caller is saving). Active goals have no queue_pos.
+// fields: userId, gameId, scope_kind, scope_ref, title, success_text,
+// failure_text, target_pct, and optionally origin, assigned_by, suggested_by,
+// source_id, credit_text, credit_url, archived_at.
+export async function newGoal(db, g, { makeActive = false, queue = false, now = nowIso() } = {}) {
+  const taken = await db.prepare(`${ACTIVE_IN_SCOPE} LIMIT 1`).bind(g.userId, g.gameId, g.scope_kind, g.scope_ref ?? null).first();
+  const active = makeActive || (!taken && !queue);
+  const id = ulid();
   const stmts = [];
-  if (taken && goal.makeActive) stmts.push(db.prepare(`UPDATE goals SET status = 'queued', pinned_at = NULL, queue_pos = ${frontPos}, updated_at = ? WHERE id = ?`).bind(userId, gameId, now, taken.id));
+  if (taken && makeActive) stmts.push(db.prepare(`UPDATE goals SET status = 'queued', pinned_at = NULL, queue_pos = ${frontPos}, updated_at = ? WHERE id = ?`).bind(g.userId, g.gameId, now, taken.id));
   stmts.push(
     db
       .prepare(
-        `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos, archived_at, credit_text, credit_url, source_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ${makeActive ? "NULL" : "(SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3)"}, ?11, ?12, ?13, ?14)`,
+        `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos,
+           archived_at, origin, assigned_by, suggested_by, source_id, credit_text, credit_url)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ${active ? "NULL" : "(SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3)"}, ?11, ?12, ?13, ?14, ?15, ?16, ?17)`,
       )
-      .bind(newId, userId, gameId, goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, makeActive ? "active" : "queued", archived, goal.credit_text ?? null, goal.credit_url ?? null, goal.source_id ?? null),
+      .bind(id, g.userId, g.gameId, g.scope_kind, g.scope_ref ?? null, g.title, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? 80, active ? "active" : "queued",
+        g.archived_at ?? null, g.origin ?? null, g.assigned_by ?? null, g.suggested_by ?? null, g.source_id ?? null, g.credit_text ?? null, g.credit_url ?? null),
   );
-  await db.batch(stmts);
-  return newId;
+  return { id, status: active ? "active" : "queued", stmts };
 }
 
 // Goals with their counts over the last PREQUEUE_GAMES counted games
@@ -392,17 +409,8 @@ export async function addStarterGoals(db, { userId, gameId, goals }) {
       skipped++;
       continue;
     }
-    const covered = await db
-      .prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status = 'active' AND scope_kind = ? AND scope_ref IS ?")
-      .bind(userId, gameId, g.scope_kind, g.scope_ref)
-      .first();
-    await db
-      .prepare(
-        `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos, origin)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 80, ?9, (SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3), 'starter')`,
-      )
-      .bind(ulid(), userId, gameId, g.scope_kind, g.scope_ref, g.title, g.success_text ?? null, g.failure_text ?? null, covered ? "queued" : "active")
-      .run();
+    const { stmts } = await newGoal(db, { userId, gameId, ...g, target_pct: 80, origin: "starter" });
+    await db.batch(stmts);
     added++;
   }
   return { added, skipped };

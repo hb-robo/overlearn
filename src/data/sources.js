@@ -6,6 +6,7 @@
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { scopeJson, withScopes } from "./cue-scope.js";
+import { newGoal } from "./goals.js";
 
 export const ownedSource = (db, userId, id) =>
   db.prepare("SELECT * FROM sources WHERE id = ? AND user_id = ?").bind(id, userId).first();
@@ -176,9 +177,7 @@ export async function adoptItem(db, viewerId, gameId, source, kind, itemId) {
   const g = await db.prepare("SELECT * FROM goals WHERE id = ? AND source_id = ? AND archived_at IS NULL").bind(itemId, source.id).first();
   if (!g) return null;
   if (await db.prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND source_id = ? AND title = ? AND archived_at IS NULL").bind(viewerId, gameId, source.id, g.title).first()) return null;
-  const id = ulid();
-  await db.prepare(`INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos, source_id)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'queued', (SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3), ?10)`)
-    .bind(id, viewerId, gameId, g.scope_kind, g.scope_ref, g.title, g.success_text, g.failure_text, g.target_pct, source.id).run();
+  const { id, stmts } = await newGoal(db, { userId: viewerId, gameId, scope_kind: g.scope_kind, scope_ref: g.scope_ref, title: g.title, success_text: g.success_text, failure_text: g.failure_text, target_pct: g.target_pct, source_id: source.id }, { queue: true });
+  await db.batch(stmts);
   return id;
 }

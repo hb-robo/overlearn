@@ -5,7 +5,7 @@ import { mapMatches, partialMembers, refMatches } from "./ref.js";
 import { cueMap } from "../lib/refs.js";
 import { scopeJson, scopeStmts, withScopes } from "./cue-scope.js";
 import { replaySchedule } from "./schedule.js";
-import { rescheduleGoals } from "./goals.js";
+import { newGoal, rescheduleGoals } from "./goals.js";
 
 export const PAGE = 50;
 
@@ -488,21 +488,11 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
     }
   } else if (lesson?.kind === "goal") {
     // A hero-only lesson becomes a hero goal at the back of the queue.
-    const goalId = ulid();
     const g = lesson.goal;
+    const made = await newGoal(db, { userId: m.user_id, gameId: m.game_id, scope_kind: g.scope_kind ?? "hero", scope_ref: g.scope_ref, title: g.title }, { queue: g.queue });
     stmts.push(
-      db
-        .prepare(
-          `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos)
-           VALUES (?1, ?2, ?3, ?7, ?4, ?5, 80, ?6,
-             (SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3))`,
-        )
-        .bind(goalId, m.user_id, m.game_id, g.scope_ref, g.title, g.status, g.scope_kind ?? "hero"),
-      db
-        .prepare(
-          "INSERT INTO lessons (id, match_id, goal_id, kind) VALUES (?, ?, ?, 'goal')",
-        )
-        .bind(ulid(), m.id, goalId),
+      ...made.stmts,
+      db.prepare("INSERT INTO lessons (id, match_id, goal_id, kind) VALUES (?, ?, ?, 'goal')").bind(ulid(), m.id, made.id),
     );
   }
   stmts.push(
