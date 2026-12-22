@@ -2,6 +2,7 @@
 //  - email account -> add a password (so the handle + password form works),
 //  - password account -> add an email (proved with a code, like sign-in).
 // Both stay usable afterwards; nothing is removed.
+import { updateSettings } from "../data/user-settings.js";
 import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { EmailError, sendEmail } from "../lib/email.js";
@@ -87,7 +88,10 @@ export async function codeSubmit(ctx) {
   const taken = await ctx.db.prepare("SELECT 1 FROM users WHERE email = ? COLLATE NOCASE AND id <> ?").bind(r.email, ctx.user.id).first();
   if (taken) return redirect(`/settings?email_error=${encodeURIComponent("That email is already on another account. Sign in with it to use that account.")}#account`);
   try {
-    await ctx.db.prepare("UPDATE users SET email = ?, notify_email = 1, updated_at = ? WHERE id = ? AND email LIKE '%@no-email.invalid'").bind(r.email, nowIso(), ctx.user.id).run();
+    await ctx.db.batch([
+      ctx.db.prepare("UPDATE users SET email = ?, updated_at = ? WHERE id = ? AND email LIKE '%@no-email.invalid'").bind(r.email, nowIso(), ctx.user.id),
+      updateSettings(ctx.db, ctx.user.id, { notify_email: 1 }),
+    ]);
   } catch {
     return redirect(`/settings?email_error=${encodeURIComponent("That email is already on another account.")}#account`);
   }

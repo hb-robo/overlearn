@@ -311,7 +311,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   ${m.tilt && html`<div class="dashed"><span style="font-weight:600;color:var(--accent)">Tilt game</span><span class="small">${m.tilt}</span><span class="tiny muted">Flagged automatically from your check-ins. Only shown here.</span></div>`}
   ${panel("Goals", null, html`<div class="rv-rows">${goalRows}</div>`)}
   ${checkRows.length ? panel("Spot check", "a goal you've marked done", html`<p class="small muted rv-note">You didn't carry this one into the game. Count it anyway: holding the target without thinking about it is how you know it stuck.</p><div class="rv-rows">${checkRows}</div>`) : ""}
-  ${panel("Cues that came up", null, cueRows.length ? html`<div class="rv-rows">${cueRows}</div>` : ctx.user.first_loop_at ? html`<span class="small muted">No cues match this game's heroes, map, allies or enemies yet.</span>` : html`<span class="small muted">None yet, which is expected. The lesson below becomes your first cue, and later reviews ask you to grade it whenever its situation shows up.</span>`)}
+  ${panel("Cues that came up", null, cueRows.length ? html`<div class="rv-rows">${cueRows}</div>` : ctx.flags.first_loop ? html`<span class="small muted">No cues match this game's heroes, map, allies or enemies yet.</span>` : html`<span class="small muted">None yet, which is expected. The lesson below becomes your first cue, and later reviews ask you to grade it whenever its situation shows up.</span>`)}
   ${panel("Lessons", "a new or rewritten cue, or a goal", lessonBody, "lessons")}
   <div class="finish">
     <button class="btn big" name="action" value="finish" data-finish>Mark reviewed</button>
@@ -320,7 +320,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   </div>
   </div>
   <aside class="rv-side">
-    ${!ctx.user.first_loop_at && html`<div class="first-notes">
+    ${!ctx.flags.first_loop && html`<div class="first-notes">
       <h2>Your first review</h2>
       <p><b>1.</b> Open the replay code in game. Free camera beats your own view: you see what you missed.</p>
       <p><b>2.</b> Watch once for the goal only. Tap ✓ +1 or ✕ +1 each time it comes up.</p>
@@ -347,7 +347,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
 }
 
 async function tiltLine(ctx, m) {
-  if (!ctx.user.track_checkins) return null;
+  if (!ctx.settings.track_checkins) return null;
   const { results } = await ctx.db
     .prepare("SELECT phase, valence, arousal, in_control, tilt_flag FROM checkins WHERE match_id = ? ORDER BY created_at")
     .bind(m.id)
@@ -505,6 +505,6 @@ export async function save(ctx) {
   }
   if (f.get("action") === "lesson") return redirect(`/games/${m.id}/review?lesson=1${owed ? `&owed=${owed}` : ""}#lessons`);
   if (f.get("action") === "edit") return redirect(`/games/${m.id}/edit?back=review`);
-  if (finish && !missing.length) return redirect(ctx.user.first_loop_at ? `/games?f=to_review&reviewed=${m.id}` : "/start/done");
+  if (finish && !missing.length) return redirect(ctx.flags.first_loop ? `/games?f=to_review&reviewed=${m.id}` : "/start/done");
   return redirect(`/games/${m.id}/review?saved=1`);
 }

@@ -400,6 +400,33 @@ for (const wrapped of [false, true]) {
   });
 }
 
+test("0065 moves settings and one-time flags out of users and gives every user a settings row", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0065")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  db.exec(`
+    INSERT INTO users (id, email, display_name, track_results, track_checkins, cue_grading, notify_email, suggest_from, queue_break_reviews, queue_break_tilt, log_hints_left, start_seen_at, results_asked_at, first_loop_at, private_notice_dismissed_at)
+      VALUES ('a', 'a@e.com', 'A', 1, 0, 'log', 0, 'nobody', 12, 0, 1, '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z', NULL, '2026-12-03T00:00:00Z'),
+             ('b', 'b@e.com', 'B', 0, 1, 'both', 1, 'following', 5, 1, 3, NULL, NULL, NULL, NULL);
+  `);
+  db.exec(readFileSync(new URL("0065_user_settings_flags.sql", dir), "utf8"));
+  const settings = (id) => ({ ...db.prepare("SELECT track_results, track_checkins, cue_grading, notify_email, suggest_from, queue_break_reviews, queue_break_tilt, log_hints_left FROM user_settings WHERE user_id = ?").get(id) });
+  assert.deepEqual(settings("a"), { track_results: 1, track_checkins: 0, cue_grading: "log", notify_email: 0, suggest_from: "nobody", queue_break_reviews: 12, queue_break_tilt: 0, log_hints_left: 1 });
+  assert.deepEqual(settings("b"), { track_results: 0, track_checkins: 1, cue_grading: "both", notify_email: 1, suggest_from: "following", queue_break_reviews: 5, queue_break_tilt: 1, log_hints_left: 3 });
+  const flags = (id) => db.prepare("SELECT key, at FROM user_flags WHERE user_id = ? ORDER BY key").all(id).map((r) => `${r.key}@${r.at.slice(0, 10)}`);
+  assert.deepEqual(flags("a"), ["private_notice_dismissed@2026-12-03", "results_asked@2026-12-02", "start_seen@2026-12-01"]);
+  assert.deepEqual(flags("b"), []);
+  // A user made later gets a row with the defaults from the trigger.
+  db.exec("INSERT INTO users (id, email, display_name) VALUES ('c', 'c@e.com', 'C')");
+  assert.equal(settings("c").queue_break_reviews, 5);
+  assert.throws(() => db.exec("UPDATE user_settings SET cue_grading = 'nope' WHERE user_id = 'c'"), /CHECK/);
+  assert.throws(() => db.exec("INSERT INTO user_flags (user_id, key, at) VALUES ('c', 'whatever', 'x')"), /CHECK/);
+  // Deleting the user removes both.
+  db.exec("DELETE FROM users WHERE id = 'a'");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM user_settings WHERE user_id = 'a'").get().n + db.prepare("SELECT COUNT(*) AS n FROM user_flags WHERE user_id = 'a'").get().n, 0);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
 test("every hero has a role and sub-role; the hero_groups views derive role and sub-role groups from them", () => {
   const db = migrated();
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM heroes WHERE id NOT IN (SELECT hero_id FROM ow_hero_current_roles WHERE subrole_id IS NOT NULL)").get().n, 0);

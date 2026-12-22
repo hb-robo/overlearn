@@ -10,7 +10,7 @@ const STEPS = "In Overwatch open Options, then Social, and set Career Profile Vi
 // Below the profile banner. The X posts to /settings/private-notice/dismiss
 // and never comes back; the settings and home warnings stay.
 export function profileNotice(ctx, account) {
-  if (!isPrivate(account) || ctx.user.private_notice_dismissed_at) return "";
+  if (!isPrivate(account) || ctx.flags.private_notice_dismissed) return "";
   return html`<div class="notice due pnote" role="status">
   <span><b>Look a little barren?</b> Your Overwatch profile might be private, so there's no icon, namecard or rank to show. <a href="/settings#accounts">Fix it in settings</a></span>
   <form method="post" action="/settings/private-notice/dismiss"><button class="pnote-x" aria-label="Close this notice for good" title="Close for good">&times;</button></form>

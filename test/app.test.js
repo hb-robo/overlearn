@@ -8,7 +8,7 @@ import { startSession } from "../src/lib/auth.js";
 import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replayGoalChecks, replaySchedule } from "../src/data/schedule.js";
-import { d1, migratedDb } from "./helpers/d1.js";
+import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
 const ORIGIN = "https://overlearn.test";
@@ -31,9 +31,10 @@ function putScope(db, cueId, slot, ...refs) {
 }
 function setup(extraEnv = {}) {
   const db = migratedDb();
-  db.prepare("INSERT INTO users (id, email, display_name, tz, track_results, is_admin, setup_at, start_seen_at, results_asked_at, log_hints_left, first_loop_at) VALUES (?, ?, ?, ?, ?, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, '2026-01-01T00:00:00Z')").run(
-    "01JZERO0000000000000000000", "zero@example.com", "Zero", "America/New_York", 0,
+  db.prepare("INSERT INTO users (id, email, display_name, tz, is_admin, setup_at) VALUES (?, ?, ?, ?, 1, '2026-01-01T00:00:00Z')").run(
+    "01JZERO0000000000000000000", "zero@example.com", "Zero", "America/New_York",
   );
+  onboard(db, "01JZERO0000000000000000000");
   const env = { DB: d1(db), ...extraEnv };
   let cookie = "";
   const signIn = async (id) => (cookie = (await startSession(env, id)).split(";")[0]);
@@ -762,7 +763,7 @@ test("header: Play, History, Plan, Quick log and the account chip (Methods in it
 
 test("settings: username, banner goal and Twitch are checked; tracking saves both toggles", async () => {
   const { req, db } = await signedIn();
-  const user = () => db.prepare("SELECT username, banner_goal, twitch, track_checkins, track_results FROM users").get();
+  const user = () => db.prepare("SELECT u.username, u.banner_goal, u.twitch, s.track_checkins, s.track_results FROM users u JOIN user_settings s ON s.user_id = u.id").get();
   let r = await req("/settings");
   assert.equal(r.status, 200);
   assert.match(r.text, /name="bg_rank"/);
@@ -1296,7 +1297,8 @@ test("group size: logged, carried to the next log, shown with queue and format",
 // A second account, signed in straight through a session row.
 async function asOther(s) {
   const { startSession } = await import("../src/lib/auth.js");
-  s.db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at, first_loop_at, results_asked_at, log_hints_left) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0)").run("01JOTHER000000000000000000", "other@example.com", "Other", "UTC");
+  s.db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z')").run("01JOTHER000000000000000000", "other@example.com", "Other", "UTC");
+  onboard(s.db, "01JOTHER000000000000000000", { flags: ["first_loop", "results_asked"] });
   const cookie = (await startSession(s.env, "01JOTHER000000000000000000")).split(";")[0];
   const send = async (path, { method = "GET", form } = {}) => {
     const headers = { cookie };
@@ -1536,9 +1538,9 @@ test("first run: handle, first goal from an example, first log asks about win/lo
   r = await req("/log", { method: "POST", form: { ...logForm({ hero: "kiri", result: "win" }), track_results: "1" } });
   assert.equal(r.status, 303);
   const gameId = r.location.split("saved=")[1];
-  let u = db.prepare("SELECT * FROM users WHERE id = ?").get(uid);
+  let u = db.prepare("SELECT * FROM user_settings WHERE user_id = ?").get(uid);
   assert.equal(u.track_results, 1);
-  assert.ok(u.results_asked_at);
+  assert.ok(db.prepare("SELECT at FROM user_flags WHERE user_id = ? AND key = 'results_asked'").get(uid));
   assert.equal(u.log_hints_left, 2);
   assert.equal(db.prepare("SELECT result FROM matches WHERE id = ?").get(gameId).result, "win");
   r = await req("/log");
@@ -1556,8 +1558,7 @@ test("first run: handle, first goal from an example, first log asks about win/lo
   assert.match(r.text, /That&#39;s one full loop/);
   assert.match(r.text, /6\/9/);
   assert.match(r.text, /As Kiriko, vs\. Orisa, stand near a wall I can climb\./);
-  u = db.prepare("SELECT * FROM users WHERE id = ?").get(uid);
-  assert.ok(u.first_loop_at);
+  assert.ok(db.prepare("SELECT at FROM user_flags WHERE user_id = ? AND key = 'first_loop'").get(uid));
   r = await req("/");
   assert.doesNotMatch(r.text, /Your first game/);
   assert.match(r.text, /over·learn, verb/);
@@ -2068,7 +2069,7 @@ test("log: Save and review now goes straight to the review; Enter keeps the revi
 test("log: check-ins off in Settings hides the Check-in row entirely", async () => {
   const { req, db } = await signedIn();
   assert.match((await req("/log")).text, /<h2>Check-in<\/h2>/);
-  db.prepare("UPDATE users SET track_checkins = 0").run();
+  db.prepare("UPDATE user_settings SET track_checkins = 0").run();
   const page = (await req("/log")).text;
   assert.doesNotMatch(page, /Check-in|name="start"|name="now"|Coming in/);
 });
@@ -2570,7 +2571,8 @@ test("Following: button on a profile, recent games on Next up, hidden profiles a
   const { req, db } = await signedIn();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const map = db.prepare("SELECT id, mode_id FROM maps LIMIT 1").get();
-  db.prepare("INSERT INTO users (id, email, display_name, tz, username, setup_at, track_results) VALUES ('01JFOLLOW000000000000000A', 'f@example.com', 'Fol', 'UTC', 'fol_low', '2026-01-01T00:00:00Z', 1)").run();
+  db.prepare("INSERT INTO users (id, email, display_name, tz, username, setup_at) VALUES ('01JFOLLOW000000000000000A', 'f@example.com', 'Fol', 'UTC', 'fol_low', '2026-01-01T00:00:00Z')").run();
+  db.prepare("UPDATE user_settings SET track_results = 1 WHERE user_id = '01JFOLLOW000000000000000A'").run();
   db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, result) VALUES ('FM1', '01JFOLLOW000000000000000A', ?, '2026-12-05T20:00:00Z', ?, ?, 'win')").run(game, map.id, map.mode_id);
   db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('FMH1', 'FM1', (SELECT id FROM heroes WHERE slug = 'ana'))").run();
   assert.doesNotMatch((await req("/")).text, /players you follow/, "nothing until you follow someone");
@@ -3132,6 +3134,7 @@ test("no-email sign-up: handle + password, no mail, login, throttle, settings", 
   assert.match(u.email, /@no-email\.invalid$/);
   assert.match(u.password_hash, /^pbkdf2\$100000\$/);
   assert.equal(db.prepare("SELECT badge FROM user_badges WHERE user_id = ?").get(u.id).badge, "pilot");
+  assert.deepEqual({ ...db.prepare("SELECT notify_email, track_checkins, log_hints_left FROM user_settings WHERE user_id = ?").get(u.id) }, { notify_email: 0, track_checkins: 1, log_hints_left: 3 }, "a new user gets a settings row with defaults; no email to send to");
   assert.equal(box.sent.length, 0);
   assert.equal((await req("/signup", { method: "POST", form: { ...form, username: "QUIET_one" } })).status, 400, "handle taken");
   // Welcome is prefilled and finishes the account.
@@ -3214,7 +3217,7 @@ test("queue break: review banner at the limit (default 5, adjustable, 0 off); ti
   await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "2", queue_break_tilt: "1" } });
   assert.match((await req("/")).text, /data-intervention="reviews"/, "lowered limit");
   await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "99", queue_break_tilt: "" } });
-  assert.equal(db.prepare("SELECT queue_break_reviews AS n, queue_break_tilt AS t FROM users").get().n, 50, "clamped to 50");
+  assert.equal(db.prepare("SELECT queue_break_reviews AS n, queue_break_tilt AS t FROM user_settings").get().n, 50, "clamped to 50");
   await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "0", queue_break_tilt: "1" } });
   assert.doesNotMatch((await req("/")).text, /data-intervention="reviews"/, "0 turns it off");
 
@@ -3306,7 +3309,7 @@ test("link sign-in methods: password onto an email account, email onto a passwor
   assert.equal((await req("/settings/email/code", { method: "POST", form: { c: id, code: wrong } })).status, 400);
   assert.match(db.prepare("SELECT email FROM users WHERE id = ?").get(q.id).email, /@no-email\.invalid$/);
   assert.match((await req("/settings/email/code", { method: "POST", form: { c: id, code: codeIn(box.sent.at(-1)) } })).location, /saved=email_added/);
-  const after = db.prepare("SELECT email, notify_email FROM users WHERE id = ?").get(q.id);
+  const after = db.prepare("SELECT u.email, s.notify_email FROM users u JOIN user_settings s ON s.user_id = u.id WHERE u.id = ?").get(q.id);
   assert.equal(after.email, "quiet.three@example.com");
   assert.equal(after.notify_email, 1);
   assert.doesNotMatch((await req("/settings")).text, /Add an email/);
@@ -3472,7 +3475,8 @@ test("patch check button: admin-only, runs the watcher now and reports what it f
 test("sources: goals, cues and notes hang off a linked resource, tags link back, followers see it and can copy", async () => {
   const { db, req, signIn } = await signedIn();
   db.prepare("UPDATE users SET username = 'zero' WHERE id = '01JZERO0000000000000000000'").run();
-  db.prepare("INSERT INTO users (id, email, display_name, username, tz, setup_at, first_loop_at) VALUES ('01JANA00000000000000000000', 'ana@example.com', 'Ana', 'anaplays', 'UTC', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')").run();
+  db.prepare("INSERT INTO users (id, email, display_name, username, tz, setup_at) VALUES ('01JANA00000000000000000000', 'ana@example.com', 'Ana', 'anaplays', 'UTC', '2026-01-01T00:00:00Z')").run();
+  onboard(db, "01JANA00000000000000000000", { flags: ["first_loop"], settings: {} });
   const bad = await req("/sources/new", { method: "POST", form: { title: "x", url: "javascript:alert(1)" } });
   assert.equal(bad.status, 400);
   const made = await req("/sources/new", { method: "POST", form: { title: "Tale's VOD review", url: "https://example.com/vod" } });

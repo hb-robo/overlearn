@@ -7,7 +7,7 @@ import { hasEmail } from "./password.js";
 // Tell a student a coach assigned them something. Best effort: the on-site
 // notice is already saved, so a failed or missing mail never fails the assign.
 export async function assignedEmail(ctx, { studentId, coach, goals, cues }) {
-  const s = await ctx.db.prepare("SELECT email, notify_email FROM users WHERE id = ?").bind(studentId).first();
+  const s = await ctx.db.prepare("SELECT u.email, s.notify_email FROM users u JOIN user_settings s ON s.user_id = u.id WHERE u.id = ?").bind(studentId).first();
   if (!s?.notify_email || !hasEmail(s)) return;
   const origin = ctx.env.APP_ORIGIN || ctx.url.origin;
   const what = assignedWhat({ goals_n: goals, cues_n: cues });
@@ -27,7 +27,7 @@ export async function assignedEmail(ctx, { studentId, coach, goals, cues }) {
 
 // Tell a player someone suggested a goal or cue. Same rules: best effort.
 export async function suggestedEmail(ctx, { toId, from, kind }) {
-  const s = await ctx.db.prepare("SELECT email, notify_email FROM users WHERE id = ?").bind(toId).first();
+  const s = await ctx.db.prepare("SELECT u.email, s.notify_email FROM users u JOIN user_settings s ON s.user_id = u.id WHERE u.id = ?").bind(toId).first();
   if (!s?.notify_email || !hasEmail(s)) return;
   const origin = ctx.env.APP_ORIGIN || ctx.url.origin;
   const name = from.username ?? fallbackUsername(from);

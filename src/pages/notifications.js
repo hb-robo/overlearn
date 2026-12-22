@@ -1,4 +1,5 @@
 import { html } from "../lib/html.js";
+import { updateSettings } from "../data/user-settings.js";
 import { readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
 import { fallbackUsername } from "../lib/textcheck.js";
@@ -24,6 +25,6 @@ export async function list(ctx) {
 
 export async function saveEmail(ctx) {
   const f = await readForm(ctx.request);
-  await ctx.db.prepare("UPDATE users SET notify_email = ? WHERE id = ?").bind(f.get("notify_email") === "1" ? 1 : 0, ctx.user.id).run();
+  await updateSettings(ctx.db, ctx.user.id, { notify_email: f.get("notify_email") === "1" ? 1 : 0 }).run();
   return redirect("/settings/privacy?saved=notifications#notifications");
 }

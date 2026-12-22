@@ -149,7 +149,7 @@ const TOPICS = [
 // Signed in and before the first full loop: three steps instead of the
 // pitch (accounts and first-run plan, screen 5). Gone after the first review.
 async function firstRun(ctx) {
-  if (!ctx.signedIn || ctx.user.first_loop_at || !ctx.game) return null;
+  if (!ctx.signedIn || ctx.flags.first_loop || !ctx.game) return null;
   const db = ctx.db;
   const ids = [ctx.user.id, ctx.game.id];
   const [goal, counts, toReview] = await Promise.all([

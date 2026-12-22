@@ -23,7 +23,7 @@ export async function suggestBlock(db, fromId, toId) {
         EXISTS (SELECT 1 FROM follows WHERE follower_id = ?2 AND followee_id = ?1) AS they_follow_sender,
         EXISTS (SELECT 1 FROM follows WHERE follower_id = ?1 AND followee_id = ?2) AS sender_follows_them,
         EXISTS (SELECT 1 FROM suggestion_mutes WHERE user_id = ?2 AND muted_id = ?1) AS muted
-      FROM users u WHERE u.id = ?2`)
+      FROM user_settings u WHERE u.user_id = ?2`)
     .bind(fromId, toId)
     .first();
   if (!r || r.muted || r.mode === "nobody") return "This player isn't taking suggestions.";

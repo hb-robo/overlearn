@@ -58,3 +58,10 @@ export function migratedDb() {
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(f, dir), "utf8"));
   return db;
 }
+
+// Mark a test user as past the first-run steps: the flags it has answered
+// (default all four) and any settings that differ from the defaults.
+export function onboard(db, userId, { flags = ["start_seen", "results_asked", "first_loop"], settings = { log_hints_left: 0 } } = {}) {
+  for (const key of flags) db.prepare("INSERT INTO user_flags (user_id, key, at) VALUES (?, ?, '2026-01-01T00:00:00Z')").run(userId, key);
+  for (const [col, value] of Object.entries(settings)) db.prepare(`UPDATE user_settings SET ${col} = ? WHERE user_id = ?`).run(value, userId);
+}

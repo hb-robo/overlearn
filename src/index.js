@@ -10,6 +10,7 @@
 //   games, goals, cues or check-ins are shown signed out.
 import { GAMES } from "./games/index.js";
 import { currentUser } from "./lib/auth.js";
+import { loadSettings, SETTING_DEFAULTS } from "./data/user-settings.js";
 import { html } from "./lib/html.js";
 import { HttpError, redirect, sameOrigin } from "./lib/http.js";
 import { currentGame, loadRef } from "./data/ref.js";
@@ -281,6 +282,8 @@ export default {
 
     const signed = await currentUser(request, env);
     const ctx = { request, env, url, params, db: env.DB, signedIn: !!signed, user: signed, waitUntil: exec?.waitUntil?.bind(exec) };
+    // Settings and one-time flags of the signed-in user (defaults when signed out).
+    Object.assign(ctx, signed ? await loadSettings(env.DB, signed.id) : { settings: { ...SETTING_DEFAULTS }, flags: {} });
 
     try {
       if (route.access !== "public" && !signed) {
