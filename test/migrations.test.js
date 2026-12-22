@@ -146,6 +146,7 @@ test("0060 turns pending suggestions into the sender's own goals and cues and po
   db.exec(`
     INSERT INTO users (id, email, display_name) VALUES ('from', 'f@example.com', 'F'), ('to', 't@example.com', 'T');
     INSERT INTO suggestions (id, game_id, from_id, to_id, kind, scope_kind, title, target_pct) VALUES ('sg', '${ow}', 'from', 'to', 'goal', 'all', 'Peel', 70);
+    INSERT INTO suggestions (id, game_id, from_id, to_id, kind, scope_kind, title, target_pct) VALUES ('sg2', '${ow}', 'from', 'to', 'goal', 'all', 'Second', 70);
     INSERT INTO suggestions (id, game_id, from_id, to_id, kind, if_text, then_text, me_ref, enemy_ref, map_ref) VALUES ('sc', '${ow}', 'from', 'to', 'cue', 'if', 'then', '${ana}', '${orisa}', '${busan}');
     INSERT INTO suggestions (id, game_id, from_id, to_id, kind, scope_kind, title, status) VALUES ('old', '${ow}', 'from', 'to', 'goal', 'all', 'Done', 'accepted');
   `);
@@ -155,8 +156,10 @@ test("0060 turns pending suggestions into the sender's own goals and cues and po
     { id: "old", goal_id: null, cue_id: null, status: "accepted" },
     { id: "sc", goal_id: null, cue_id: "sc", status: "pending" },
     { id: "sg", goal_id: "sg", cue_id: null, status: "pending" },
+    { id: "sg2", goal_id: "sg2", cue_id: null, status: "pending" },
   ]);
-  assert.deepEqual({ ...db.prepare("SELECT user_id, title, target_pct FROM goals WHERE id = 'sg'").get() }, { user_id: "from", title: "Peel", target_pct: 70 });
+  assert.equal(db.prepare("SELECT status FROM goals WHERE id = 'sg2'").get().status, "queued", "one active goal per scope");
+  assert.deepEqual({ ...db.prepare("SELECT user_id, title, target_pct, status FROM goals WHERE id = 'sg'").get() }, { user_id: "from", title: "Peel", target_pct: 70, status: "active" }, "a free scope makes it active");
   assert.deepEqual({ ...db.prepare("SELECT user_id, state FROM cues WHERE id = 'sc'").get() }, { user_id: "from", state: "suggested" });
   assert.deepEqual(db.prepare("SELECT slot, ref_id FROM cue_scope WHERE cue_id = 'sc' ORDER BY slot").all().map((r) => `${r.slot}:${r.ref_id}`), [`enemy:${orisa}`, `map:${busan}`, `me:${ana}`]);
   // A pending suggestion must point at exactly one thing; deleting the item removes it.

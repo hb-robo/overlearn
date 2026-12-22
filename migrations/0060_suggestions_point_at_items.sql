@@ -8,12 +8,31 @@
 -- keep their status and dates but point at nothing (the accepted copy is the
 -- recipient's own goal or cue, tagged suggested_by).
 
+-- A goal is active when its scope is free (nothing else active there, and no
+-- earlier migrated goal took it), else it queues at the back.
 INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos)
+WITH pending (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, rn, scope_rn) AS (
+  SELECT
+    s.id, s.from_id, s.game_id, s.scope_kind, s.scope_ref, s.title, s.success_text, s.failure_text, COALESCE(s.target_pct, 80),
+    ROW_NUMBER() OVER (PARTITION BY s.from_id, s.game_id ORDER BY s.created_at, s.id),
+    ROW_NUMBER() OVER (PARTITION BY s.from_id, s.game_id, s.scope_kind, s.scope_ref ORDER BY s.created_at, s.id)
+  FROM suggestions AS s WHERE s.kind = 'goal' AND s.status = 'pending'
+),
+placed (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, rn, scope_rn, active) AS (
+  SELECT
+    p.*,
+    p.scope_rn = 1 AND NOT EXISTS (
+      SELECT 1 FROM goals AS g
+      WHERE g.user_id = p.user_id AND g.game_id = p.game_id AND g.status = 'active' AND g.archived_at IS NULL
+        AND g.scope_kind = p.scope_kind AND g.scope_ref IS p.scope_ref
+    )
+  FROM pending AS p
+)
 SELECT
-  s.id, s.from_id, s.game_id, s.scope_kind, s.scope_ref, s.title, s.success_text, s.failure_text, COALESCE(s.target_pct, 80), 'queued',
-  (SELECT COALESCE(MAX(g.queue_pos), 0) FROM goals AS g WHERE g.user_id = s.from_id AND g.game_id = s.game_id)
-  + ROW_NUMBER() OVER (PARTITION BY s.from_id, s.game_id ORDER BY s.created_at, s.id)
-FROM suggestions AS s WHERE s.kind = 'goal' AND s.status = 'pending';
+  id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct,
+  CASE WHEN active THEN 'active' ELSE 'queued' END,
+  CASE WHEN active THEN NULL ELSE (SELECT COALESCE(MAX(g.queue_pos), 0) FROM goals AS g WHERE g.user_id = placed.user_id AND g.game_id = placed.game_id) + rn END
+FROM placed;
 
 INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, part_id, state)
 SELECT s.id, s.from_id, s.from_id, s.game_id, s.if_text, s.then_text, s.part_id, 'suggested'
