@@ -343,7 +343,10 @@ export async function markDone(db, userId, id, now = nowIso()) {
   return null;
 }
 
-// Replay each done goal's spot checks. A check below target sends the goal
+// Replay each done goal's spot checks. A game counts once however many heroes
+// were asked (their counts are pooled, as for a shared focus goal), so two heroes
+// never move the schedule twice or lapse it on one after a pass on the other.
+// A check below target sends the goal
 // back into the order, at the front of the goals as wide as it is.
 export async function rescheduleGoals(db, goalIds) {
   const now = nowIso();
@@ -351,7 +354,7 @@ export async function rescheduleGoals(db, goalIds) {
     const g = await db.prepare("SELECT * FROM goals WHERE id = ?").bind(id).first();
     if (!g || g.status !== "done" || !g.done_at) continue;
     const { results } = await db
-      .prepare("SELECT k.correct, k.total, m.played_at FROM goal_counts k JOIN matches m ON m.id = k.match_id WHERE k.kind = 'check' AND k.goal_id = ?")
+      .prepare("SELECT SUM(k.correct) AS correct, SUM(k.total) AS total, m.played_at FROM goal_counts k JOIN matches m ON m.id = k.match_id WHERE k.kind = 'check' AND k.goal_id = ? GROUP BY k.match_id")
       .bind(id)
       .all();
     const s = replayGoalChecks(g.done_at, results, g.target_pct);

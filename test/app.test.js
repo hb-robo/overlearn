@@ -2364,6 +2364,26 @@ test("a spot check is asked once for each fitting hero, each can be skipped, and
   assert.ok(!t.includes('name="ck_t_') || t.includes(`name="ck_t_${any}_${ana}"`), "saved checks show on the review");
 });
 
+test("a game's spot checks on several heroes are pooled: one step on the schedule, one verdict", async () => {
+  const { req, db } = await signedIn();
+  const any = (await req("/goals/new", { method: "POST", form: { title: "Hold your cooldowns", scope: "", target_pct: "80" } })).location.split("/").pop();
+  await req(`/goals/${any}/done`, { method: "POST", form: {} });
+  db.prepare("UPDATE goals SET done_at = '2026-11-01T00:00:00Z', check_due_at = '2026-11-04T00:00:00Z' WHERE id = ?").run(any);
+  const ana = heroId("Ana");
+  const kiri = heroId("Kiriko");
+  const both = (await req("/log", { method: "POST", form: logForm({ hero: "", hero_0: "ana", hero_1: "kiri", played_at: "2026-12-04T22:15" }) })).location.split("saved=")[1];
+  const base = { lesson_mode: "new", replay_code: "", no_lesson: "1", action: "finish" };
+  const form = { ...base };
+  for (const h of db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").all(both)) Object.assign(form, { [`c_${h.id}`]: "1", [`t_${h.id}`]: "1" });
+  // Ana 1/2 alone would miss the target; Kiriko 4/4 alongside makes the game 5/6, which holds.
+  Object.assign(form, { [`ck_c_${any}_${ana}`]: "1", [`ck_t_${any}_${ana}`]: "2", [`ck_c_${any}_${kiri}`]: "4", [`ck_t_${any}_${kiri}`]: "4" });
+  await req(`/games/${both}/review`, { method: "POST", form });
+  const g = db.prepare("SELECT status, check_interval_days FROM goals WHERE id = ?").get(any);
+  assert.deepEqual({ ...g }, { status: "done", check_interval_days: 7.5 }, "held once: one step, not two");
+  // Both rows are kept; only the schedule pools them.
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goal_counts WHERE kind = 'check'").get().n, 2);
+});
+
 test("Goals tab: hero filter, hide completed, soonest-to-complete first, done last", async () => {
   const { req, db } = await signedIn();
   const mk = async (title, scope, status = "active") => {
