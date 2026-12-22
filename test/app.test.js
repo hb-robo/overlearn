@@ -3339,7 +3339,7 @@ test("devlog: admins write and publish; everyone reads the page and the Atom fee
 
   r = await req("/admin/devlog", { method: "POST", form: { title: "Draft <b>", body: "secret", action: "draft" } });
   assert.equal(r.location, "/admin/devlog");
-  r = await req("/admin/devlog", { method: "POST", form: { title: "Devlog added", body: "Now live.\n\n- one <script>\n- two https://example.com/x.", action: "publish" } });
+  r = await req("/admin/devlog", { method: "POST", form: { title: "Devlog added", body: "Now live **bold**.\n\n- one <script>\n- two https://example.com/x\n\n[bad](javascript:alert(1)) [rel](/plan) ![i](/media/a.png)", action: "publish" } });
   assert.equal(r.status, 303);
   const rows = db.prepare("SELECT * FROM changelog_entries ORDER BY created_at, id").all();
   assert.equal(rows.length, 2);
@@ -3351,7 +3351,9 @@ test("devlog: admins write and publish; everyone reads the page and the Atom fee
   assert.match(pub.text, /Devlog added/);
   assert.doesNotMatch(pub.text, /secret|Draft/);
   assert.match(pub.text, /<li>one &lt;script&gt;<\/li>/);
-  assert.match(pub.text, /<a href="https:\/\/example.com\/x" rel="noopener">https:\/\/example.com\/x<\/a>\./);
+  assert.match(pub.text, /<a href="https:\/\/example.com\/x" rel="noopener">https:\/\/example.com\/x<\/a>/);
+  assert.match(pub.text, /<strong>bold<\/strong>/);
+  assert.doesNotMatch(pub.text, /href="javascript:/);
   assert.match(pub.text, /rel="alternate" type="application\/atom\+xml"/);
   assert.equal((await anon.req(`/devlog/${live.id}`)).status, 200);
   const draft = rows.find((x) => x.title !== "Devlog added");
@@ -3363,6 +3365,8 @@ test("devlog: admins write and publish; everyone reads the page and the Atom fee
   assert.match(feed.text, /<feed xmlns="http:\/\/www.w3.org\/2005\/Atom">/);
   assert.match(feed.text, /<title>Devlog added<\/title>/);
   assert.doesNotMatch(feed.text, /secret/);
+  assert.match(feed.text, new RegExp(`href=&quot;${ORIGIN}/plan&quot;`), "feed links are absolute");
+  assert.match(feed.text, new RegExp(`src=&quot;${ORIGIN}/media/a.png&quot;`));
   assert.match(feed.text, new RegExp(`<id>[^<]*/devlog/${live.id}</id>`));
 
   // Unpublish, edit, delete.
