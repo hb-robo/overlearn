@@ -9,6 +9,7 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { scopeJson, withScope, withScopes } from "./cue-scope.js";
 import { newCue } from "./cues.js";
+import { goalScopeSql, withGoalScope, withGoalScopes } from "./goal-scope.js";
 import { newGoal } from "./goals.js";
 import { provenanceStmts, pruneCredits } from "./provenance.js";
 
@@ -80,11 +81,11 @@ export async function backfillPreviews(db, fetchImpl, feed, fetchPreview, limit 
 // The owner's own items from a source, for its page.
 export async function sourceItems(db, sourceId) {
   const [goals, cues, notes] = await Promise.all([
-    db.prepare("SELECT g.* FROM goals g JOIN item_provenance p ON p.goal_id = g.id JOIN sources s ON s.id = p.source_id WHERE p.source_id = ? AND g.user_id = s.user_id AND g.archived_at IS NULL ORDER BY g.created_at").bind(sourceId).all(),
+    db.prepare(`SELECT g.*, ${goalScopeSql("g")} FROM goals g JOIN item_provenance p ON p.goal_id = g.id JOIN sources s ON s.id = p.source_id WHERE p.source_id = ? AND g.user_id = s.user_id AND g.archived_at IS NULL ORDER BY g.created_at`).bind(sourceId).all(),
     db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c JOIN item_provenance p ON p.cue_id = c.id JOIN sources s ON s.id = p.source_id WHERE p.source_id = ? AND c.user_id = s.user_id AND c.archived_at IS NULL ORDER BY c.created_at`).bind(sourceId).all(),
     db.prepare("SELECT * FROM source_notes WHERE source_id = ? ORDER BY created_at").bind(sourceId).all(),
   ]);
-  return { goals: goals.results, cues: withScopes(cues.results), notes: notes.results };
+  return { goals: withGoalScopes(goals.results), cues: withScopes(cues.results), notes: notes.results };
 }
 
 // preview: { image, title, desc } read from the link, or undefined to leave
@@ -212,10 +213,10 @@ export async function adoptItem(db, viewerId, gameId, source, kind, itemId) {
     await db.batch(made.stmts);
     return made.id;
   }
-  const g = await db.prepare(`SELECT i.* FROM goals i JOIN item_provenance p ON p.goal_id = i.id WHERE i.id = ?1 AND p.source_id = ?2 ${own}`).bind(itemId, source.id, source.user_id).first();
+  const g = withGoalScope(await db.prepare(`SELECT i.*, ${goalScopeSql("i")} FROM goals i JOIN item_provenance p ON p.goal_id = i.id WHERE i.id = ?1 AND p.source_id = ?2 ${own}`).bind(itemId, source.id, source.user_id).first());
   if (!g) return null;
   if (await db.prepare("SELECT 1 AS y FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = ? AND g.game_id = ? AND p.source_id = ? AND g.title = ? AND g.archived_at IS NULL").bind(viewerId, gameId, source.id, g.title).first()) return null;
-  const { id, stmts } = await newGoal(db, { userId: viewerId, gameId, authorId: g.author_id ?? source.user_id, scope_kind: g.scope_kind, scope_ref: g.scope_ref, title: g.title, success_text: g.success_text, failure_text: g.failure_text, target_pct: g.target_pct, prov }, { queue: true });
+  const { id, stmts } = await newGoal(db, { userId: viewerId, gameId, authorId: g.author_id ?? source.user_id, scope: g.scope, title: g.title, success_text: g.success_text, failure_text: g.failure_text, target_pct: g.target_pct, prov }, { queue: true });
   await db.batch(stmts);
   return id;
 }

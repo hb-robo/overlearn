@@ -153,7 +153,7 @@ async function firstRun(ctx) {
   const db = ctx.db;
   const ids = [ctx.user.id, ctx.game.id];
   const [goal, counts, toReview] = await Promise.all([
-    db.prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND status = 'active' AND archived_at IS NULL ORDER BY created_at LIMIT 1").bind(...ids).first(),
+    db.prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND status IN ('active', 'queued') AND archived_at IS NULL ORDER BY position IS NULL, position, created_at LIMIT 1").bind(...ids).first(),
     db.prepare(`SELECT (SELECT COUNT(*) FROM matches WHERE user_id = ?1 AND game_id = ?2) AS games,
       (SELECT COUNT(*) FROM goals WHERE user_id = ?1 AND game_id = ?2 AND archived_at IS NULL) AS goals,
       (SELECT COUNT(*) FROM cues WHERE user_id = ?1 AND game_id = ?2 AND archived_at IS NULL) AS cues`).bind(...ids).first(),

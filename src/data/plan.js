@@ -109,7 +109,7 @@ export async function loadPlan(db, { userId, gameId, ref, scope: asked, tz, cp =
   // have a plan. The selector lists every hero: recent (with their share),
   // then those with a goal or cue, then the rest.
   const planned = [];
-  for (const g of goals) if (g.scope_kind === "hero" && g.status !== "done" && !planned.includes(g.scope_ref)) planned.push(g.scope_ref);
+  for (const g of goals) if (g.status !== "done") for (const id of g.scope) if (ref.heroes.some((h) => h.id === id) && !planned.includes(id)) planned.push(id);
   for (const c of cues) for (const id of c.scope.me) if (ref.heroes.some((h) => h.id === id) && !planned.includes(id)) planned.push(id);
   const recent = shares.map((h) => h.id);
   const tabs = [...recent, ...planned.filter((id) => !recent.includes(id))].slice(0, TAB_HEROES);

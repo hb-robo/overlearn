@@ -1,6 +1,6 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { activateGoal, addToPlan, goalCounts, goalOverlaps, listGoals, moveGoal, pinGoal } from "../data/goals.js";
+import { addToPlan, goalCounts, goalOverlaps, listGoals, moveGoal, pinGoal } from "../data/goals.js";
 import { listCues, removeCue, sortByProgress, startCue } from "../data/cues.js";
 import { loadPlan, PLAN_PAGE } from "../data/plan.js";
 import { goalTier } from "../data/matches.js";
@@ -242,13 +242,6 @@ export async function focus(ctx) {
   const sub = await subject(ctx);
   const f = await readForm(ctx.request);
   await pinGoal(ctx.db, sub.userId, ctx.game.id, f.get("g"), { unpin: f.get("unpin") === "1" });
-  return back(sub, f.get("h"));
-}
-
-export async function activate(ctx) {
-  const sub = await subject(ctx);
-  const f = await readForm(ctx.request);
-  await activateGoal(ctx.db, sub.userId, ctx.game.id, f.get("g"), { coach: sub.coach });
   return back(sub, f.get("h"));
 }
 
