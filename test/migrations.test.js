@@ -137,6 +137,34 @@ test("0059 splits each cue's comma lists into cue_scope rows, in order", () => {
   assert.deepEqual(picks("many"), []);
 });
 
+test("0060 turns pending suggestions into the sender's own goals and cues and points at them", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  for (const f of files.filter((f) => f < "0060")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const [ana, orisa, busan] = [heroId("Ana"), heroId("Orisa"), mapId("Busan")];
+  db.exec(`
+    INSERT INTO users (id, email, display_name) VALUES ('from', 'f@example.com', 'F'), ('to', 't@example.com', 'T');
+    INSERT INTO suggestions (id, game_id, from_id, to_id, kind, scope_kind, title, target_pct) VALUES ('sg', '${ow}', 'from', 'to', 'goal', 'all', 'Peel', 70);
+    INSERT INTO suggestions (id, game_id, from_id, to_id, kind, if_text, then_text, me_ref, enemy_ref, map_ref) VALUES ('sc', '${ow}', 'from', 'to', 'cue', 'if', 'then', '${ana}', '${orisa}', '${busan}');
+    INSERT INTO suggestions (id, game_id, from_id, to_id, kind, scope_kind, title, status) VALUES ('old', '${ow}', 'from', 'to', 'goal', 'all', 'Done', 'accepted');
+  `);
+  db.exec(readFileSync(new URL("0060_suggestions_point_at_items.sql", dir), "utf8"));
+  const rows = db.prepare("SELECT id, goal_id, cue_id, status FROM suggestions ORDER BY id").all().map((r) => ({ ...r }));
+  assert.deepEqual(rows, [
+    { id: "old", goal_id: null, cue_id: null, status: "accepted" },
+    { id: "sc", goal_id: null, cue_id: "sc", status: "pending" },
+    { id: "sg", goal_id: "sg", cue_id: null, status: "pending" },
+  ]);
+  assert.deepEqual({ ...db.prepare("SELECT user_id, title, target_pct FROM goals WHERE id = 'sg'").get() }, { user_id: "from", title: "Peel", target_pct: 70 });
+  assert.deepEqual({ ...db.prepare("SELECT user_id, state FROM cues WHERE id = 'sc'").get() }, { user_id: "from", state: "suggested" });
+  assert.deepEqual(db.prepare("SELECT slot, ref_id FROM cue_scope WHERE cue_id = 'sc' ORDER BY slot").all().map((r) => `${r.slot}:${r.ref_id}`), [`enemy:${orisa}`, `map:${busan}`, `me:${ana}`]);
+  // A pending suggestion must point at exactly one thing; deleting the item removes it.
+  assert.throws(() => db.exec("INSERT INTO suggestions (id, game_id, from_id, to_id) VALUES ('bad', '" + ow + "', 'from', 'to')"));
+  db.exec("DELETE FROM goals WHERE id = 'sg'");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM suggestions WHERE id = 'sg'").get().n, 0);
+});
+
 test("every hero has a role and sub-role; the hero_groups views derive role and sub-role groups from them", () => {
   const db = migrated();
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM heroes WHERE id NOT IN (SELECT hero_id FROM ow_hero_current_roles WHERE subrole_id IS NOT NULL)").get().n, 0);

@@ -7,6 +7,8 @@ import { fmtDate } from "../lib/time.js";
 import { mayView, playerByUsername } from "../data/profile.js";
 import { acceptSuggestion, createSuggestion, dismissSuggestion, limitBlock, SUGGEST_MODES, suggestBlock } from "../data/suggestions.js";
 import { suggestedEmail } from "../lib/assigned-email.js";
+import { saveCue } from "../data/cues.js";
+import { saveGoal } from "../data/goals.js";
 import { cueLine } from "./cue-bits.js";
 import { readCueForm, readGoalForm, renderGive, resolvePick } from "./give.js";
 import { page } from "./layout.js";
@@ -38,8 +40,10 @@ async function render(ctx, to, kind, { v, errors, why } = {}) {
   return renderGive(ctx, { base: `${back}/suggest`, title, backHref: back, backName: `@${to.username}`, kind, intro, noun: "Suggest", starter: false, v, errors });
 }
 
-async function finish(ctx, to, kind, item, note) {
-  await createSuggestion(ctx.db, { fromId: ctx.user.id, toId: to.id, gameId: ctx.game.id, kind, item, note });
+// goalId / cueId: the sender's own item the suggestion points at.
+async function finish(ctx, to, { goalId = null, cueId = null }, note) {
+  const kind = goalId ? "goal" : "cue";
+  await createSuggestion(ctx.db, { fromId: ctx.user.id, toId: to.id, gameId: ctx.game.id, goalId, cueId, note });
   if (ctx.waitUntil) ctx.waitUntil(suggestedEmail(ctx, { toId: to.id, from: ctx.user, kind }));
   else await suggestedEmail(ctx, { toId: to.id, from: ctx.user, kind });
   return redirect(`/u/${to.username}?suggested=1`);
@@ -53,7 +57,7 @@ export async function sendPick(ctx) {
   const ref = await ctx.ref();
   const picked = await resolvePick(ctx, ref, (await readForm(ctx.request)).get("pick"), { starter: false });
   if (!picked) return render(ctx, to, "goal", { errors: ["Search and pick one of yours first."] });
-  return finish(ctx, to, picked.kind, picked.item, "");
+  return finish(ctx, to, picked.kind === "goal" ? { goalId: picked.item.id } : { cueId: picked.item.id }, "");
 }
 
 export async function send(ctx) {
@@ -69,11 +73,15 @@ export async function send(ctx) {
     ({ v, errors, goal: item } = readGoalForm(ref, f));
   } else {
     ({ v, errors } = readCueForm(ref, f, { isNew: true, suggest: true }));
-    item = { if_text: v.if_text || null, then_text: v.then_text || null, part_id: v.part_id || null, scope: v.scope };
+    item = { if_text: v.if_text, then_text: v.then_text, part_id: v.part_id || null, state: "suggested", scope: v.scope };
   }
   v.note = note;
   if (errors.length) return render(ctx, to, kind, { v, errors });
-  return finish(ctx, to, kind, item, note);
+  // A new one is saved as the sender's own goal or cue first (a goal joins
+  // their queue, a cue their Backlog); the suggestion points at it.
+  const own = { userId: ctx.user.id, gameId: ctx.game.id };
+  if (kind === "goal") return finish(ctx, to, { goalId: await saveGoal(ctx.db, { ...own, goal: { ...item, source_id: null, makeActive: false } }) }, note);
+  return finish(ctx, to, { cueId: await saveCue(ctx.db, { ...own, cue: item }) }, note);
 }
 
 // ---- Recipient ----

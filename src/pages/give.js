@@ -13,7 +13,7 @@ import { mapThumb, slotFace } from "./layout.js";
 import { scopeOf } from "../lib/refs.js";
 
 const GOAL_KEYS = ["scope_kind", "scope_ref", "title", "success_text", "failure_text", "target_pct"];
-const pickGoal = (g) => ({ kind: "goal", item: Object.fromEntries(GOAL_KEYS.map((k) => [k, g[k] ?? null])) });
+const pickGoal = (g) => ({ kind: "goal", item: { ...Object.fromEntries(GOAL_KEYS.map((k) => [k, g[k] ?? null])), id: g.id ?? null } });
 const pickCue = (c) => ({ kind: "cue", item: { if_text: c.if_text ?? null, then_text: c.then_text ?? null, part_id: c.part_id ?? null, scope: scopeOf(c), id: c.id } });
 
 const scopeName = (ref, g) => (g.scope_ref ? ref.name(g.scope_ref) : "Any hero");
