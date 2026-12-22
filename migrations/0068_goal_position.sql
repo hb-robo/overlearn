@@ -24,12 +24,12 @@ UPDATE goals SET position = (
     SELECT g.id AS id, ROW_NUMBER() OVER (
       PARTITION BY g.user_id, g.game_id
       ORDER BY
-        CASE WHEN p.kind = 'coach' THEN 0 WHEN g.pinned_at IS NOT NULL THEN 1 ELSE 2 END,
-        g.rank_pos IS NULL, g.rank_pos,
+        CASE WHEN p.kind = 'coach' THEN 0 WHEN g.pinned_at IS NOT NULL THEN 1 ELSE 2 END ASC,
+        g.rank_pos IS NULL ASC, g.rank_pos ASC,
         CASE WHEN p.kind <> 'coach' OR p.kind IS NULL THEN g.pinned_at END DESC,
-        CASE WHEN (p.kind IS NULL OR p.kind <> 'coach') AND g.pinned_at IS NULL THEN CASE g.scope_kind WHEN 'all' THEN 0 WHEN 'group' THEN 1 ELSE 2 END ELSE 0 END,
-        CASE g.status WHEN 'active' THEN 0 ELSE 1 END,
-        g.queue_pos IS NULL, g.queue_pos, g.created_at, g.id
+        CASE WHEN (p.kind IS NULL OR p.kind <> 'coach') AND g.pinned_at IS NULL THEN CASE g.scope_kind WHEN 'all' THEN 0 WHEN 'group' THEN 1 ELSE 2 END ELSE 0 END ASC,
+        CASE g.status WHEN 'active' THEN 0 ELSE 1 END ASC,
+        g.queue_pos IS NULL ASC, g.queue_pos ASC, g.created_at ASC, g.id ASC
     ) AS n
     FROM goals AS g LEFT JOIN item_provenance AS p ON p.goal_id = g.id
     WHERE g.status IN ('active', 'queued') AND g.archived_at IS NULL

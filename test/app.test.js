@@ -2296,7 +2296,7 @@ test("marking a goal done takes it out of the order, and reviews spot-check it u
   g = db.prepare("SELECT status, done_at, position, (SELECT MIN(position) FROM goals) AS front FROM goals WHERE id = ?").get(cover);
   assert.equal(g.status, "active", "back in the plan");
   assert.equal(g.done_at, null);
-  assert.equal(g.position, g.front, "first of your own goals");
+  assert.equal(g.position, g.front, "front of the goals as wide as it is");
   const page = (await req(`/goals/${cover}`)).text;
   assert.match(page, /<h2>Spot checks<\/h2>[^]*1\/4/);
   assert.match((await req(`/games/${g3}/review`)).text, /Spot check[^]*value="4"/, "a saved check stays on its review");

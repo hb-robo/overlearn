@@ -124,7 +124,8 @@ async function getOwn(db, userId, gameId, id) {
 // The position a goal takes, and the statements that make room for it.
 //   where: "default" (by scope kind, see above), "front" (before everything),
 //   "top" (first of the player's own, behind coach and pinned goals), "back",
-//   or "coach" (behind the other coach goals).
+//   "coach" (behind the other coach goals), or "classFront" (first among the
+//   goals as wide as `kind`, behind the wider ones).
 export async function slot(db, userId, gameId, { where, kind = "all", exclude = null }) {
   const { results } = await db
     .prepare(`${WITH_ORIGIN} WHERE g.user_id = ? AND g.game_id = ? AND g.status IN ('active', 'queued') AND g.archived_at IS NULL AND g.position IS NOT NULL AND g.id IS NOT ? ORDER BY g.position`)
@@ -139,6 +140,9 @@ export async function slot(db, userId, gameId, { where, kind = "all", exclude = 
   } else if (where === "top") {
     const first = live.find((g) => goalTier(g) === 2);
     pos = first ? first.position : live.length ? live[live.length - 1].position + 1 : 1;
+  } else if (where === "classFront") {
+    const last = live.filter((g) => goalTier(g) < 2 || (KIND_RANK[g.scope_kind] ?? 2) < (KIND_RANK[kind] ?? 2)).pop();
+    pos = last ? last.position + 1 : 1;
   } else if (where === "default") {
     const last = live.filter((g) => goalTier(g) < 2 || (KIND_RANK[g.scope_kind] ?? 2) <= (KIND_RANK[kind] ?? 2)).pop();
     pos = last ? last.position + 1 : 1;
@@ -340,7 +344,7 @@ export async function markDone(db, userId, id, now = nowIso()) {
 }
 
 // Replay each done goal's spot checks. A check below target sends the goal
-// back into the order, first of the player's own goals (it needs the work).
+// back into the order, at the front of the goals as wide as it is.
 export async function rescheduleGoals(db, goalIds) {
   const now = nowIso();
   for (const id of new Set(goalIds)) {
@@ -358,7 +362,7 @@ export async function rescheduleGoals(db, goalIds) {
         .run();
       continue;
     }
-    const { pos, shift } = await slot(db, g.user_id, g.game_id, { where: "top", exclude: id });
+    const { pos, shift } = await slot(db, g.user_id, g.game_id, { where: "classFront", kind: (await getGoal(db, g.user_id, id)).scope_kind, exclude: id });
     await db.batch([
       ...shift,
       db.prepare("UPDATE goals SET status = 'active', position = ?, done_at = NULL, check_interval_days = NULL, check_ease = NULL, check_due_at = NULL, updated_at = ? WHERE id = ?").bind(pos, now, id),
