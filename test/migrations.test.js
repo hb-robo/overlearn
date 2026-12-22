@@ -78,7 +78,6 @@ test("rows can't point at another game's heroes, maps or parts", () => {
   assert.throws(() => cue(", part_id", ", 'g2laning'"), /another game/);
   assert.throws(() => db.exec("INSERT INTO match_others (id, match_id, side, hero_id) VALUES ('o', 'x', 'enemy', 'g2hero')"), /another game/);
   assert.throws(() => db.exec("UPDATE matches SET map_id = 'g2map' WHERE id = 'x'"), /another game/);
-  assert.throws(() => db.exec("UPDATE match_heroes SET part_id = 'g2laning' WHERE id = 'mh'"), /not on the map/);
   assert.throws(() => db.exec(`INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct) VALUES ('g', 'u', 'g2', 'hero', '${heroId("Ana")}', 'T', 80)`), /game of the goal/);
   assert.throws(() => db.exec("UPDATE goals SET game_id = 'g2' WHERE id = 'goal'"), /cannot change/);
   // Same-game scopes still work, including "any" (all refs NULL).
@@ -245,6 +244,41 @@ for (const wrapped of [false, true]) {
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cue_grades").get().n, 0);
   });
 }
+
+test("0062 drops the frozen columns and keeps every row; it stops if a hero row still has a part_id", () => {
+  const build = () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON");
+    for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0062")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+    db.exec(`
+      INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
+      INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('x', 'u', '${ow}', '2026-12-01T00:00:00Z', '${lijiang}', '${modeId("control")}');
+      INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('mh', 'x', '${heroId("Kiriko")}');
+      INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c', 'u', '${ow}', 'if', 'then');
+      INSERT INTO cue_scope (cue_id, slot, ref_id) VALUES ('c', 'me', '${heroId("Kiriko")}');
+      INSERT INTO cue_grades (id, cue_id, match_id, grade, graded_at) VALUES ('cg', 'c', 'x', 'applied', '2026-12-01T01:00:00Z');
+    `);
+    return db;
+  };
+  const sql = readFileSync(new URL("0062_drop_frozen_columns.sql", dir), "utf8");
+  const db = build();
+  const counts = () => ["cues", "cue_scope", "cue_grades", "matches", "match_heroes"].map((t) => db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n);
+  const before = counts();
+  db.exec(sql);
+  assert.deepEqual(counts(), before);
+  const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+  for (const c of ["me_ref", "ally_ref", "enemy_ref", "map_ref", "map_id"]) assert.ok(!cols("cues").includes(c), `cues.${c} is gone`);
+  assert.ok(!cols("match_heroes").includes("part_id"));
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  // The game checks on match_heroes still hold.
+  addOtherGame(db);
+  assert.throws(() => db.exec("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('bad', 'x', 'g2hero')"), /another game/);
+  // A leftover part_id on a hero row would be lost, so the migration refuses.
+  const dirty = build();
+  dirty.exec(`UPDATE match_heroes SET part_id = (SELECT id FROM ow_map_parts WHERE map_id = '${lijiang}' LIMIT 1)`);
+  assert.throws(() => dirty.exec(sql), /NOT NULL/);
+});
 
 test("every hero has a role and sub-role; the hero_groups views derive role and sub-role groups from them", () => {
   const db = migrated();

@@ -9,8 +9,7 @@ export const scopeJson = (alias = "c") =>
 
 export function withScope(row) {
   if (!row) return row;
-  // The old text columns are frozen (see migration 0059); drop them so nothing reads them by mistake.
-  const { scope_json: raw, me_ref, ally_ref, enemy_ref, map_ref, map_id, ...rest } = row; // eslint-disable-line no-unused-vars
+  const { scope_json: raw, ...rest } = row;
   return { ...rest, scope: raw ? toScope(JSON.parse(raw)) : emptyScope() };
 }
 export const withScopes = (rows) => rows.map(withScope);
