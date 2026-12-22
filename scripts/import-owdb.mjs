@@ -266,7 +266,7 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
         id: cueId,
         user_id: userId, author_id: userId, game_id: game,
         if_text: IF_TEXT[kind](mapRow?.name ?? vs?.name ?? heroName), then_text: l.body,
-        state: "suggested", source: SOURCE, created_at: isoUtc(sec(m.created_at)),
+        state: "library", source: SOURCE, created_at: isoUtc(sec(m.created_at)),
       }, null);
       emitScope(cueId, { me: hero(m.main_hero_id), map: mapRow ? mapId(mapRow.name) : null, enemy: vs ? heroId(vs.name) : null });
       report.counts.suggested_cues = (report.counts.suggested_cues ?? 0) + 1;

@@ -50,7 +50,7 @@ export async function loadProgress(db, userId, gameId) {
          WHERE c.user_id = ? AND c.game_id = ? ORDER BY m.played_at, g.graded_at`,
       )
       .bind(userId, gameId),
-    db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'suggested' ORDER BY created_at`).bind(userId, gameId),
+    db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'library' ORDER BY created_at`).bind(userId, gameId),
     db.prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status = 'active' ORDER BY queue_pos, created_at").bind(userId, gameId),
     db
       .prepare(

@@ -202,7 +202,7 @@ export function gradeBar(c, { legend = false, icons = false, count = true } = {}
 export const streakDots = (n) => html`<span class="streak" aria-hidden="true">${[0, 1, 2].map((i) => html`<i${i < n ? raw(' class="on"') : ""}></i>`)}</span>`;
 
 export const gradeTag = (g) => html`<span class="tag ${GRADE_TAG[g] ?? ""}">${GRADE_LABEL[g] ?? g}</span>`;
-export const stateTag = (s) => html`<span class="tag ${s === "learned" ? "good" : s === "suggested" ? "info" : ""}">${s}</span>`;
+export const stateTag = (s) => html`<span class="tag ${s === "learned" ? "good" : s === "library" ? "info" : ""}">${s}</span>`;
 
 // The lesson a review left: a new cue, a sharpened cue (with its old
 // wording), or a hero-only lesson saved as a goal.

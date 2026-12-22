@@ -136,7 +136,7 @@ test("field mapping", () => {
   assert.deepEqual(all("SELECT c.then_text FROM lessons l JOIN cues c ON c.id = l.cue_id").map((r) => r.then_text), ["Play the left flank"]);
 
   // Unreviewed note -> suggested cues; the reviewed note (match 2) gets none.
-  assert.deepEqual(all("SELECT if_text, then_text FROM cues WHERE state = 'suggested' ORDER BY if_text"), [
+  assert.deepEqual(all("SELECT if_text, then_text FROM cues WHERE state = 'library' ORDER BY if_text"), [
     { if_text: "On Numbani", then_text: "hold high ground" },
     { if_text: "Vs Orisa", then_text: "don't wave into her" },
   ]);

@@ -227,7 +227,7 @@ export async function saveCoachProfile(db, userId, v) {
 export async function coachOwn(db, coachId, gameId) {
   const [goals, cues] = await db.batch([
     db.prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status != 'done' ORDER BY created_at").bind(coachId, gameId),
-    db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'suggested' ORDER BY created_at`).bind(coachId, gameId),
+    db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'library' ORDER BY created_at`).bind(coachId, gameId),
   ]);
   return { goals: goals.results, cues: withScopes(cues.results) };
 }

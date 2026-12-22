@@ -8,7 +8,7 @@ import { mayView, playerByUsername } from "../data/profile.js";
 import { acceptSuggestion, createSuggestion, dismissSuggestion, limitBlock, SUGGEST_MODES, suggestBlock } from "../data/suggestions.js";
 import { suggestedEmail } from "../lib/assigned-email.js";
 import { saveCue } from "../data/cues.js";
-import { saveGoal } from "../data/goals.js";
+import { newGoal } from "../data/goals.js";
 import { cueLine } from "./cue-bits.js";
 import { readCueForm, readGoalForm, renderGive, resolvePick } from "./give.js";
 import { page } from "./layout.js";
@@ -73,14 +73,18 @@ export async function send(ctx) {
     ({ v, errors, goal: item } = readGoalForm(ref, f));
   } else {
     ({ v, errors } = readCueForm(ref, f, { isNew: true, suggest: true }));
-    item = { if_text: v.if_text, then_text: v.then_text, part_id: v.part_id || null, state: "suggested", scope: v.scope };
+    item = { if_text: v.if_text, then_text: v.then_text, part_id: v.part_id || null, state: "library", scope: v.scope };
   }
   v.note = note;
   if (errors.length) return render(ctx, to, kind, { v, errors });
-  // A new one is saved as the sender's own goal or cue first (a goal joins
-  // their queue, a cue their Backlog); the suggestion points at it.
+  // A new one is saved as the sender's own goal or cue first, in their library
+  // (not in their plan); the suggestion points at it.
   const own = { userId: ctx.user.id, gameId: ctx.game.id };
-  if (kind === "goal") return finish(ctx, to, { goalId: await saveGoal(ctx.db, { ...own, goal: { ...item, source_id: null, makeActive: false } }) }, note);
+  if (kind === "goal") {
+    const made = await newGoal(ctx.db, { ...own, ...item, source_id: null, credit_text: null, credit_url: null }, { library: true });
+    await ctx.db.batch(made.stmts);
+    return finish(ctx, to, { goalId: made.id }, note);
+  }
   return finish(ctx, to, { cueId: await saveCue(ctx.db, { ...own, cue: item }) }, note);
 }
 
@@ -98,7 +102,7 @@ export function suggestionsSection(ref, rows, tz) {
       <span class="small muted sg-from">from <a href="/u/${s.from_name}">@${s.from_name}</a> · ${fmtDate(s.created_at, tz)}</span>
       ${s.note ? html`<span class="small muted sg-note">${s.note}</span>` : ""}</span>
     <span class="act">
-      <form method="post" action="/suggestions/${s.id}/accept"><button class="btn sm accent">${s.kind === "goal" ? "Add to queue" : "Add to backlog"}</button></form>
+      <form method="post" action="/suggestions/${s.id}/accept"><button class="btn sm accent">${s.kind === "goal" ? "Add to queue" : "Add to library"}</button></form>
       <form method="post" action="/suggestions/${s.id}/dismiss"><button class="btn sm">Dismiss</button></form>
       <form method="post" action="/suggestions/${s.id}/mute"><button class="linkish" title="Dismiss and stop @${s.from_name} suggesting to you">Dismiss and mute</button></form>
     </span></div>`)}</div>
