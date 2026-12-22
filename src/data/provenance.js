@@ -9,11 +9,9 @@
 // points at a credit another player owns; it gets one of its own.
 //
 // Rows that read goals or cues add provSelect and provJoin to get the fields
-// the tag needs. goals and cues still have frozen pre-0063 columns of the
-// same names (origin, source_id); provSelect comes after g.* / c.* in the
-// SELECT so its values win, and nothing reads the frozen ones. Fields: origin
-// (the kind), from_user_id, source_id, source_title, source_url, source_listed,
-// coach_name (the @handle of from_user_id) and author_name (of author_id).
+// the tag needs: origin (the kind), from_user_id, source_id, source_title,
+// source_url, source_listed, coach_name (the @handle of from_user_id) and
+// author_name (of author_id).
 import { nowIso } from "../lib/time.js";
 
 export const provSelect = `p.kind AS origin, p.from_user_id, p.source_id, ps.title AS source_title, ps.url AS source_url,

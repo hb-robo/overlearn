@@ -372,6 +372,34 @@ for (const wrapped of [false, true]) {
   });
 }
 
+// 0064 drops the columns 0063 froze. Run on top of a seeded 0063 database
+// the way production will see it.
+for (const wrapped of [false, true]) {
+  test(`0064 drops the old provenance columns and keeps every row (${wrapped ? "in a transaction" : "on its own"})`, () => {
+    const db = seedBefore0063();
+    db.exec(readFileSync(new URL("0063_item_provenance.sql", dir), "utf8"));
+    const rows = (t) => JSON.stringify(db.prepare(`SELECT id, user_id, title FROM ${t} ORDER BY id`).all().map((r) => ({ ...r })));
+    const goalsBefore = rows("goals");
+    const kids = () => JSON.stringify(["goal_results", "cue_grades", "cue_scope", "suggestions", "match_heroes", "item_provenance"].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all()));
+    const before = kids();
+    const sql = readFileSync(new URL("0064_drop_old_provenance.sql", dir), "utf8");
+    db.exec(wrapped ? `BEGIN;\n${sql}\nCOMMIT;` : sql);
+    assert.equal(rows("goals"), goalsBefore);
+    assert.equal(kids(), before, "children and provenance rows are intact");
+    const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+    for (const c of ["assigned_by", "suggested_by", "origin", "credit_text", "credit_url", "source_id"]) assert.ok(!cols("goals").includes(c), `goals.${c}`);
+    for (const c of ["suggested_by", "origin", "credit_text", "credit_url", "source_id"]) assert.ok(!cols("cues").includes(c), `cues.${c}`);
+    assert.ok(cols("goals").includes("author_id") && cols("cues").includes("author_id") && cols("goals").includes("source"), "the author and the import marker stay");
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+    assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    // The game checks on goals still hold, and deleting a goal removes its provenance.
+    addOtherGame(db);
+    assert.throws(() => db.exec(`INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct) VALUES ('g', 'u', 'g2', 'hero', '${heroId("Ana")}', 'T', 80)`), /game of the goal/);
+    db.exec("DELETE FROM goals WHERE id = 'g_coach'");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM item_provenance WHERE goal_id = 'g_coach'").get().n, 0);
+  });
+}
+
 test("every hero has a role and sub-role; the hero_groups views derive role and sub-role groups from them", () => {
   const db = migrated();
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM heroes WHERE id NOT IN (SELECT hero_id FROM ow_hero_current_roles WHERE subrole_id IS NOT NULL)").get().n, 0);
