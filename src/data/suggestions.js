@@ -4,12 +4,9 @@
 // a plan before then. Coach assignment (coaching.js) is separate.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { joinRefs, scopeKey, SLOTS, toScope } from "../lib/refs.js";
+import { scopeKey } from "../lib/refs.js";
 import { scopeJson, scopeStmts, withScopes } from "./cue-scope.js";
 import { notifySuggested } from "./notifications.js";
-
-// A suggestion row stores the scope as text; the app reads it as lists.
-const withSuggestionScope = (s) => s && { ...s, scope: toScope({ me: s.me_ref, ally: s.ally_ref, enemy: s.enemy_ref, map: s.map_ref ?? s.map_id }) };
 
 export const SUGGEST_MODES = ["following", "mutual", "any", "nobody"];
 export const DAILY_LIMIT = 5; // per sender, all recipients
@@ -37,7 +34,7 @@ export async function limitBlock(db, fromId, toId, now = nowIso()) {
   const day = new Date(Date.parse(now) - 86400000).toISOString();
   const r = await db
     .prepare(`SELECT (SELECT COUNT(*) FROM suggestions WHERE from_id = ?1 AND created_at > ?3) AS today,
-        (SELECT COUNT(*) FROM suggestions WHERE from_id = ?1 AND to_id = ?2 AND status = 'pending') AS pending`)
+        (SELECT COUNT(*) FROM suggestions x LEFT JOIN goals g ON g.id = x.goal_id LEFT JOIN cues c ON c.id = x.cue_id WHERE x.from_id = ?1 AND x.to_id = ?2 AND x.status = 'pending' AND COALESCE(g.archived_at, c.archived_at) IS NULL) AS pending`)
     .bind(fromId, toId, day)
     .first();
   if (r.today >= DAILY_LIMIT) return `You've sent ${DAILY_LIMIT} suggestions in the last day. Try again tomorrow.`;
@@ -45,37 +42,36 @@ export async function limitBlock(db, fromId, toId, now = nowIso()) {
   return "";
 }
 
-// item: a goal { scope_kind, scope_ref, title, success_text, failure_text, target_pct }
-// or a cue { if_text, then_text, part_id, scope: { me, ally, enemy, map } }. The suggestions
-// table still stores the scope as text (me_ref, ally_ref, enemy_ref, map_ref).
-export async function createSuggestion(db, { fromId, toId, gameId, kind, item, note }) {
+// A suggestion points at one of the sender's own goals or cues: goalId or
+// cueId. The item itself lives in goals / cues; nothing is copied here.
+export async function createSuggestion(db, { fromId, toId, gameId, goalId = null, cueId = null, note }) {
   const id = ulid();
-  const g = kind === "goal" ? item : {};
-  const c = kind === "cue" ? item : {};
-  const sc = toScope(c.scope);
-  const text = Object.fromEntries(SLOTS.map((k) => [k, joinRefs(sc[k]) || null]));
   await db
-    .prepare(`INSERT INTO suggestions (id, game_id, from_id, to_id, kind, scope_kind, scope_ref, title, success_text, failure_text, target_pct,
-        if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref, note)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(id, gameId, fromId, toId, kind, g.scope_kind ?? null, g.scope_ref ?? null, g.title ?? null, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? null,
-      c.if_text ?? null, c.then_text ?? null, text.me, null, text.map, c.part_id ?? null, text.ally, text.enemy, note || null)
+    .prepare("INSERT INTO suggestions (id, game_id, from_id, to_id, goal_id, cue_id, note) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, gameId, fromId, toId, goalId, cueId, note || null)
     .run();
-  await notifySuggested(db, { toId, fromId, gameId, kind });
+  await notifySuggested(db, { toId, fromId, gameId, kind: goalId ? "goal" : "cue" });
   return id;
 }
 
+// The live version of what was suggested, with the sender's name. An item the
+// sender has since archived is not offered any more.
+const LIVE = `SELECT s.id, s.game_id, s.from_id, s.note, s.created_at, u.username AS from_name,
+    CASE WHEN s.goal_id IS NOT NULL THEN 'goal' ELSE 'cue' END AS kind,
+    g.scope_kind, g.scope_ref, g.title, g.success_text, g.failure_text, g.target_pct,
+    c.id AS cue_id, c.if_text, c.then_text, c.part_id, ${scopeJson("c")}
+  FROM suggestions s JOIN users u ON u.id = s.from_id
+  LEFT JOIN goals g ON g.id = s.goal_id LEFT JOIN cues c ON c.id = s.cue_id
+  WHERE s.to_id = ? AND s.status = 'pending' AND COALESCE(g.archived_at, c.archived_at) IS NULL`;
+
 export async function pendingFor(db, userId, gameId) {
-  const { results } = await db
-    .prepare(`SELECT s.*, u.username AS from_name FROM suggestions s JOIN users u ON u.id = s.from_id
-      WHERE s.to_id = ? AND s.game_id = ? AND s.status = 'pending' ORDER BY s.created_at DESC, s.id DESC`)
-    .bind(userId, gameId)
-    .all();
-  return results.map(withSuggestionScope);
+  const { results } = await db.prepare(`${LIVE} AND s.game_id = ? ORDER BY s.created_at DESC, s.id DESC`).bind(userId, gameId).all();
+  return withScopes(results);
 }
 
 async function mine(db, userId, id) {
-  return withSuggestionScope(await db.prepare("SELECT * FROM suggestions WHERE id = ? AND to_id = ? AND status = 'pending'").bind(id, userId).first());
+  const row = await db.prepare(`${LIVE} AND s.id = ?`).bind(userId, id).first();
+  return row && withScopes([row])[0];
 }
 
 // A goal joins the back of the queue (never ahead of the active goal in its

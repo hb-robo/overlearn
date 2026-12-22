@@ -2957,7 +2957,12 @@ test("Player suggestions: who may send, accept lands in plan tagged, dismiss and
   // A cue needs a context, like any new cue.
   assert.equal((await other("/u/zero/suggest/cue", { method: "POST", form: { me_ref: "", then_text: "x" } })).status, 400);
   assert.equal((await other("/u/zero/suggest/cue", { method: "POST", form: { map_id: mapId, then_text: "check high ground" } })).location, "/u/zero?suggested=1");
-  const [g, c] = db.prepare("SELECT id, kind FROM suggestions ORDER BY created_at, id").all().map((x) => x.id);
+  const [g, c] = db.prepare("SELECT id FROM suggestions ORDER BY created_at, id").all().map((x) => x.id);
+  // The suggestion holds no copy: it points at the sender's own goal and cue.
+  assert.deepEqual(db.prepare("SELECT g.user_id AS goal_owner, c.user_id AS cue_owner, c.state FROM suggestions s LEFT JOIN goals g ON g.id = s.goal_id LEFT JOIN cues c ON c.id = s.cue_id ORDER BY s.created_at, s.id").all().map((x) => ({ ...x })), [{ goal_owner: O, cue_owner: null, state: null }, { goal_owner: null, cue_owner: O, state: "suggested" }]);
+  // The recipient sees the live version: an edit by the sender shows up before accepting.
+  db.prepare("UPDATE goals SET title = 'Call ult economy early' WHERE id = (SELECT goal_id FROM suggestions WHERE id = ?)").run(g);
+  assert.match((await req("/plan")).text, /Call ult economy early/);
   // Accept the goal: a tagged goal in the queue; accept the cue: Backlog, not live.
   assert.equal((await req(`/suggestions/${g}/accept`, { method: "POST" })).location, "/plan");
   const goal = db.prepare("SELECT status, suggested_by, assigned_by, origin FROM goals WHERE user_id = ?").get(Z);
@@ -2969,6 +2974,7 @@ test("Player suggestions: who may send, accept lands in plan tagged, dismiss and
   assert.doesNotMatch(t, /id="suggestions"/, "answered suggestions leave the list");
   assert.equal((await req(`/suggestions/${g}/accept`, { method: "POST" })).status, 303, "a second accept is a no-op");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = ?").get(Z).n, 1);
+  assert.equal(db.prepare("SELECT title FROM goals WHERE user_id = ?").get(Z).title, "Call ult economy early", "accepting copies the live version");
   // Limits: five a day per sender; three waiting per recipient.
   db.prepare("UPDATE suggestions SET created_at = '2026-01-01T00:00:00Z'").run();
   for (const n of [1, 2, 3]) await other("/u/zero/suggest/goal", { method: "POST", form: { title: `Goal ${n}`, scope: "", target_pct: "70" } });
@@ -2997,7 +3003,11 @@ test("Player suggestions: who may send, accept lands in plan tagged, dismiss and
   assert.equal((await other("/u/zero/suggest/pick", { method: "POST", form: { pick: "g:01JNOTMINE00000000000000000" } })).status, 400);
   assert.equal((await other("/u/zero/suggest/pick", { method: "POST", form: { pick: "s:all:0" } })).status, 400, "starter goals are for coaches");
   assert.equal((await other("/u/zero/suggest/pick", { method: "POST", form: { pick: "g:01JPICK00000000000000000A1" } })).location, "/u/zero?suggested=1");
-  assert.deepEqual({ ...db.prepare("SELECT kind, title, target_pct, status FROM suggestions WHERE status = 'pending'").get() }, { kind: "goal", title: "Peel for the tank", target_pct: 75, status: "pending" });
+  assert.deepEqual({ ...db.prepare("SELECT goal_id, cue_id, status FROM suggestions WHERE status = 'pending'").get() }, { goal_id: "01JPICK00000000000000000A1", cue_id: null, status: "pending" });
+  // If the sender archives it before the recipient answers, it is no longer offered.
+  assert.match((await req("/plan")).text, /Peel for the tank/);
+  db.prepare("UPDATE goals SET archived_at = '2026-12-01T00:00:00Z' WHERE id = '01JPICK00000000000000000A1'").run();
+  assert.doesNotMatch((await req("/plan")).text, /Peel for the tank/);
 });
 
 // Hero, group and map pickers are one component (form-bits.js scopePicker /
