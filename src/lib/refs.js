@@ -1,5 +1,5 @@
 // A cue's scope is four lists of ids (me, ally, enemy, map): any of the ids in
-// a slot fits. It lives in the cue_scope table and comes back on each cue as
+// a slot fits. It lives in the item_scope table and comes back on each cue as
 // cue.scope = { me: [], ally: [], enemy: [], map: [] }. Comma-separated text
 // only appears at the edges: HTML form fields, URLs, and the suggestions table.
 // ULIDs never contain commas.

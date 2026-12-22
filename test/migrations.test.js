@@ -72,8 +72,8 @@ test("rows can't point at another game's heroes, maps or parts", () => {
   const cue = (cols, vals) =>
     db.exec(`INSERT INTO cues (id, user_id, game_id, if_text, then_text${cols}) VALUES ('c', 'u', '${ow}', 'if', 'then'${vals})`);
   cue("", "");
-  assert.throws(() => db.exec("INSERT INTO cue_scope (cue_id, slot, ref_id, position) VALUES ('c', 'enemy', 'g2hero', 0)"), /game/);
-  assert.throws(() => db.exec("INSERT INTO cue_scope (cue_id, slot, ref_id, position) VALUES ('c', 'map', 'g2map', 0)"), /game/);
+  assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, ref_id, position) VALUES ('c', 'enemy', 'g2hero', 0)"), /game/);
+  assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, ref_id, position) VALUES ('c', 'map', 'g2map', 0)"), /game/);
   db.exec("DELETE FROM cues WHERE id = 'c'");
   assert.throws(() => cue(", part_id", ", 'g2laning'"), /another game/);
   assert.throws(() => db.exec("INSERT INTO match_others (id, match_id, side, hero_id) VALUES ('o', 'x', 'enemy', 'g2hero')"), /another game/);
@@ -573,4 +573,43 @@ test("a sub-role must belong to the hero's role", () => {
   const damage = db.prepare("SELECT id FROM ow_roles WHERE slug = 'damage'").get().id;
   const medic = db.prepare("SELECT id FROM ow_subroles WHERE slug = 'medic'").get().id;
   assert.throws(() => db.prepare("INSERT INTO ow_hero_roles (hero_id, role_id, subrole_id, valid_from) VALUES (?, ?, ?, '2030-01-01T00:00:00Z')").run(hero, damage, medic), /sub-role must belong/);
+});
+
+test("0067 copies cue and goal scopes into item_scope, and keeps goals in step afterwards", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  for (const f of files.filter((f) => f < "0067")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const kiriko = heroId("Kiriko");
+  const support = db.prepare("SELECT id FROM ow_roles WHERE slug = 'support'").get().id;
+  db.exec(`
+    INSERT INTO users (id, display_name) VALUES ('u', 'U');
+    INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status) VALUES
+      ('g_all', 'u', '${ow}', 'all', NULL, 'A', 80, 'active'),
+      ('g_hero', 'u', '${ow}', 'hero', '${kiriko}', 'B', 80, 'active'),
+      ('g_group', 'u', '${ow}', 'group', '${support}', 'C', 80, 'active');
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c', 'u', '${ow}', 'if', 'then');
+    INSERT INTO cue_scope (cue_id, slot, ref_id, position) VALUES ('c', 'me', '${kiriko}', 0), ('c', 'enemy', '${heroId("Orisa")}', 0), ('c', 'map', '${lijiang}', 0);
+  `);
+  db.exec(readFileSync(new URL("0067_item_scope.sql", dir), "utf8"));
+  const picks = (col, id) => db.prepare(`SELECT slot, ref_id FROM item_scope WHERE ${col} = ? ORDER BY slot, position`).all(id).map((r) => `${r.slot}:${r.ref_id}`);
+  assert.deepEqual(picks("goal_id", "g_all"), []);
+  assert.deepEqual(picks("goal_id", "g_hero"), [`me:${kiriko}`]);
+  assert.deepEqual(picks("goal_id", "g_group"), [`me:${support}`]);
+  assert.deepEqual(picks("cue_id", "c"), [`enemy:${heroId("Orisa")}`, `map:${lijiang}`, `me:${kiriko}`]);
+
+  // New goals and scope changes show up in item_scope.
+  db.exec(`INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status) VALUES ('g_new', 'u', '${ow}', 'hero', '${heroId("Ana")}', 'D', 80, 'queued')`);
+  assert.deepEqual(picks("goal_id", "g_new"), [`me:${heroId("Ana")}`]);
+  db.exec(`UPDATE goals SET scope_kind = 'all', scope_ref = NULL WHERE id = 'g_new'`);
+  assert.deepEqual(picks("goal_id", "g_new"), []);
+  db.exec(`UPDATE goals SET scope_kind = 'group', scope_ref = '${support}' WHERE id = 'g_new'`);
+  assert.deepEqual(picks("goal_id", "g_new"), [`me:${support}`]);
+
+  // An item has exactly one owner, goals only have the me slot, deleting the owner deletes the picks.
+  assert.throws(() => db.exec(`INSERT INTO item_scope (goal_id, cue_id, slot, ref_id) VALUES ('g_all', 'c', 'me', '${kiriko}')`));
+  assert.throws(() => db.exec(`INSERT INTO item_scope (slot, ref_id) VALUES ('me', '${kiriko}')`));
+  assert.throws(() => db.exec(`INSERT INTO item_scope (goal_id, slot, ref_id) VALUES ('g_all', 'enemy', '${kiriko}')`));
+  db.exec("DELETE FROM cues WHERE id = 'c'");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM item_scope WHERE cue_id = 'c'").get().n, 0);
 });
