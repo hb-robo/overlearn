@@ -2,6 +2,7 @@
 // deleting the account. Rows hang off users with ON DELETE CASCADE, so one
 // DELETE removes them; sign-in codes are keyed by email, not user id.
 import { nowIso } from "../lib/time.js";
+import { handOffCopies } from "./sources.js";
 
 // Tables with the owner's id in a column, and what to select. Sessions
 // and sign-in codes are secrets (hashes), so they stay out.
@@ -49,7 +50,11 @@ export async function canDelete(db, user) {
 }
 
 export async function deleteAccount(db, user) {
+  // Players who copied from this person's sources keep a tag of their own.
+  const { results: sources } = await db.prepare("SELECT * FROM sources WHERE user_id = ?").bind(user.id).all();
+  const handOff = (await Promise.all(sources.map((s) => handOffCopies(db, s)))).flat();
   await db.batch([
+    ...handOff,
     db.prepare("DELETE FROM login_codes WHERE email = ?").bind(user.email),
     db.prepare("DELETE FROM users WHERE id = ?").bind(user.id),
   ]);

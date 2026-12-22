@@ -363,14 +363,15 @@ Table cues {
 }
 
 // How a goal or cue reached its owner. At most one row per item; no row =
-// self-made. A credit ("From Tale's VOD review") is a kind 'source' row
+// self-made. Delivery (kind, from_user_id) and origin (goals.author_id /
+// cues.author_id, source_id) are separate and travel with copies. A credit ("From Tale's VOD review") is a kind 'source' row
 // pointing at a source with listed = 0.
 Table item_provenance {
   goal_id text [unique, ref: > goals.id, note: 'Exactly one of goal_id / cue_id']
   cue_id text [unique, ref: > cues.id]
-  kind text [not null, note: 'starter | coach | player | source']
+  kind text [not null, note: 'Delivery, decides the tag: starter | coach | player | source']
   from_user_id text [ref: > users.id, note: 'Who handed it over (coach, player only)']
-  source_id text [ref: > sources.id, note: 'Set iff kind = source']
+  source_id text [ref: > sources.id, note: 'Origin: where it came from; any kind may carry one, kind source requires one']
   indexes {
     source_id [note: 'partial: not null']
     from_user_id [note: 'partial: not null']

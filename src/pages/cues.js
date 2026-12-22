@@ -1,5 +1,5 @@
 import { logEvent } from "../data/sources.js";
-import { originTag } from "./origin-bits.js";
+import { originLine, originTag } from "./origin-bits.js";
 import { creditEditable, creditOf } from "../data/provenance.js";
 import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
@@ -103,6 +103,7 @@ export async function show(ctx) {
 ${ctx.signedIn && !c.archived_at && olderIf(ref, c) && html`<div class="notice" role="status">This cue's If was typed before the pickers. <a href="/cues/${c.id}/edit">Move it into the Then</a></div>`}
 ${owed > 0 && html`<div class="notice" role="status">The wider scope fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} this cue a grade, listed below.</div>`}
 <p class="sub">${cueScope(ref, c)} · ${stateTag(c.state)}${c.archived_at ? html` <span class="tag">archived</span>` : ""}${c.source === "owdb" ? html` <span class="tag">imported</span>` : ""} ${originTag(c)}</p>
+${originLine(c)}
 <div class="grid2">
   <section class="panel box"><dl class="kv cue"><dt>If</dt><dd>${ifParts(ref, c).art ?? ifParts(ref, c).scope}${ifParts(ref, c).extra ? html`<span class="if-extra">${ifParts(ref, c).extra}</span>` : ""}</dd><dt>Then</dt><dd>${c.then_text}</dd></dl></section>
   <section class="panel box"><dl class="kv">

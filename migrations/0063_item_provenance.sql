@@ -2,24 +2,26 @@
 -- Goals and cues each carried five overlapping columns (origin, assigned_by /
 -- author_id, suggested_by, credit_text + credit_url, source_id), so a row
 -- could say contradictory things. Now every item has at most one
--- item_provenance row: no row means self-made.
---   kind         starter | coach | player | source
---   from_user_id who handed it over (coach and player only)
---   source_id    the source it came from (source only)
+-- item_provenance row: no row means self-made. Two separate facts:
+--   delivery  kind (starter | coach | player | source) and from_user_id, who
+--             handed it over. It decides the tag.
+--   origin    author_id (who wrote it; goals gain the column here, cues have
+--             it) and source_id (where it came from). Both travel with
+--             copies, so a cue a player wrote from a source, suggested to a
+--             coach and assigned to a student still says so on its page.
+-- source_id is allowed on any kind; kind 'source' requires one.
 -- A credit ("From Tale's VOD review") is a source nobody can browse:
 -- sources.listed = 0 keeps it out of the follow feed, the History feed and
--- other players' view, while the tag renders from the same row.
--- Goals also gain author_id, who wrote the item. It travels with copies;
--- from_user_id is only the person who gave it to you.
+-- other players' view. A copy never points at a credit another player owns;
+-- it gets an unlisted source of its own.
 --
 -- This is the expand step only. The old columns (goals: assigned_by,
 -- suggested_by, origin, credit_text, credit_url, source_id; cues: suggested_by,
 -- origin, credit_text, credit_url, source_id) stay as they were, frozen and
 -- unused, so nothing is lost and a code revert still works. A later migration
 -- drops them. A check below stops the migration if any tagged item didn't get
--- a row. Where an item carried several tags, one wins: coach, then source,
--- then credit, then player, then starter (the coach rules decide goal order,
--- so coach must survive); the others stay readable in the frozen columns.
+-- a row. Delivery wins for the kind (coach, then player, then starter, then
+-- source) and the source is kept beside it.
 
 ALTER TABLE sources ADD COLUMN listed INTEGER NOT NULL DEFAULT 1 CHECK (listed IN (0, 1));
 
@@ -30,7 +32,7 @@ CREATE TABLE item_provenance (
   from_user_id TEXT REFERENCES users (id) ON DELETE SET NULL,
   source_id TEXT REFERENCES sources (id) ON DELETE CASCADE,
   CHECK ((goal_id IS NULL) <> (cue_id IS NULL)),
-  CHECK ((kind = 'source') = (source_id IS NOT NULL)),
+  CHECK (kind <> 'source' OR source_id IS NOT NULL),
   CHECK (kind IN ('coach', 'player') OR from_user_id IS NULL)
 );
 CREATE INDEX item_provenance_source ON item_provenance (source_id) WHERE source_id IS NOT NULL;
@@ -45,10 +47,10 @@ CREATE TABLE _credit_src (user_id TEXT NOT NULL, game_id TEXT NOT NULL, title TE
 INSERT INTO _credit_src (user_id, game_id, title, url, source_id)
   SELECT user_id, game_id, title, url, lower(hex(randomblob(16))) FROM (
     SELECT user_id, game_id, substr(trim(credit_text), 1, 120) AS title, substr(credit_url, 1, 500) AS url
-    FROM goals WHERE source_id IS NULL AND origin IS NOT 'coach' AND assigned_by IS NULL AND trim(COALESCE(credit_text, '')) <> ''
+    FROM goals WHERE source_id IS NULL AND trim(COALESCE(credit_text, '')) <> ''
     UNION
     SELECT user_id, game_id, substr(trim(credit_text), 1, 120), substr(credit_url, 1, 500)
-    FROM cues WHERE source_id IS NULL AND origin IS NOT 'coach' AND trim(COALESCE(credit_text, '')) <> ''
+    FROM cues WHERE source_id IS NULL AND trim(COALESCE(credit_text, '')) <> ''
   );
 INSERT INTO sources (id, user_id, game_id, title, url, created_at, updated_at, listed)
   SELECT source_id, user_id, game_id, title, url, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), 0 FROM _credit_src;
@@ -56,13 +58,12 @@ INSERT INTO sources (id, user_id, game_id, title, url, created_at, updated_at, l
 INSERT INTO item_provenance (goal_id, kind, from_user_id, source_id)
   SELECT g.id,
     CASE WHEN g.assigned_by IS NOT NULL OR g.origin = 'coach' THEN 'coach'
-         WHEN g.source_id IS NOT NULL OR cs.source_id IS NOT NULL THEN 'source'
          WHEN g.suggested_by IS NOT NULL THEN 'player'
-         ELSE 'starter' END,
+         WHEN g.origin = 'starter' THEN 'starter'
+         ELSE 'source' END,
     CASE WHEN g.assigned_by IS NOT NULL OR g.origin = 'coach' THEN g.assigned_by
-         WHEN g.source_id IS NOT NULL OR cs.source_id IS NOT NULL THEN NULL
          WHEN g.suggested_by IS NOT NULL THEN g.suggested_by END,
-    CASE WHEN g.assigned_by IS NOT NULL OR g.origin = 'coach' THEN NULL ELSE COALESCE(g.source_id, cs.source_id) END
+    COALESCE(g.source_id, cs.source_id)
   FROM goals g
   LEFT JOIN _credit_src cs ON cs.user_id = g.user_id AND cs.game_id = g.game_id AND cs.title = substr(trim(g.credit_text), 1, 120) AND cs.url IS substr(g.credit_url, 1, 500)
   WHERE g.assigned_by IS NOT NULL OR g.origin IS NOT NULL OR g.source_id IS NOT NULL OR g.suggested_by IS NOT NULL OR cs.source_id IS NOT NULL;
@@ -70,13 +71,12 @@ INSERT INTO item_provenance (goal_id, kind, from_user_id, source_id)
 INSERT INTO item_provenance (cue_id, kind, from_user_id, source_id)
   SELECT c.id,
     CASE WHEN c.origin = 'coach' THEN 'coach'
-         WHEN c.source_id IS NOT NULL OR cs.source_id IS NOT NULL THEN 'source'
          WHEN c.suggested_by IS NOT NULL THEN 'player'
-         ELSE 'starter' END,
+         WHEN c.origin = 'starter' THEN 'starter'
+         ELSE 'source' END,
     CASE WHEN c.origin = 'coach' THEN c.author_id
-         WHEN c.source_id IS NOT NULL OR cs.source_id IS NOT NULL THEN NULL
          WHEN c.suggested_by IS NOT NULL THEN c.suggested_by END,
-    CASE WHEN c.origin = 'coach' THEN NULL ELSE COALESCE(c.source_id, cs.source_id) END
+    COALESCE(c.source_id, cs.source_id)
   FROM cues c
   LEFT JOIN _credit_src cs ON cs.user_id = c.user_id AND cs.game_id = c.game_id AND cs.title = substr(trim(c.credit_text), 1, 120) AND cs.url IS substr(c.credit_url, 1, 500)
   WHERE c.origin IS NOT NULL OR c.source_id IS NOT NULL OR c.suggested_by IS NOT NULL OR cs.source_id IS NOT NULL;

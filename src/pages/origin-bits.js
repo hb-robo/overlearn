@@ -25,3 +25,18 @@ export function originTag(x) {
   const label = originLabel(x);
   return label ? html`<span class="tag origin" title="How you got this">${label}</span>` : "";
 }
+
+// On a goal or cue's own page: the origin behind the tag. Who wrote it, when
+// that isn't the owner, and the source it came from, when the tag names
+// someone else (the tag already names a source-kind source).
+export function originLine(x) {
+  const parts = [];
+  if (x?.author_name && x.author_id && x.author_id !== x.user_id) parts.push(html`written by @${x.author_name}`);
+  if (x?.origin !== "source" && x?.source_title) {
+    parts.push(x.source_listed
+      ? html`from <a href="/sources/${x.source_id}">${x.source_title}</a>`
+      : x.source_url ? html`from <a href="${x.source_url}" target="_blank" rel="noopener noreferrer">${x.source_title} ↗</a>` : html`from ${x.source_title}`);
+  }
+  if (!parts.length) return "";
+  return html`<p class="sub small muted">${parts.map((p, i) => html`${i ? " · " : ""}${p}`)}</p>`;
+}

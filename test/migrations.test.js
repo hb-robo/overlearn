@@ -330,9 +330,10 @@ for (const wrapped of [false, true]) {
       const r = db.prepare(`SELECT p.kind, p.from_user_id AS "from", s.title, s.url, s.listed, s.user_id AS owner FROM item_provenance p LEFT JOIN sources s ON s.id = p.source_id WHERE p.${col} = ?`).get(id);
       return r && { ...r };
     };
-    // Coach wins over a credit; a source with a page wins over a credit.
+    // A source with a page wins over a credit typed beside it.
     assert.deepEqual(tag("goal_id", "g_coach"), { kind: "coach", from: "coach", title: null, url: null, listed: null, owner: null });
-    assert.equal(tag("goal_id", "g_coach_credit").kind, "coach");
+    // Delivery decides the kind; a source or credit rides along on any kind.
+    assert.deepEqual(tag("goal_id", "g_coach_credit"), { kind: "coach", from: "coach", title: "Tale review", url: "https://example.com/t", listed: 0, owner: "u" });
     assert.deepEqual(tag("goal_id", "g_src"), { kind: "source", from: null, title: "A guide", url: "https://example.com/g", listed: 1, owner: "other" });
     assert.deepEqual(tag("goal_id", "g_copy").title, "A guide", "a copy keeps pointing at the source");
     // Credits become sources with no page, one per person and credit.
@@ -341,7 +342,7 @@ for (const wrapped of [false, true]) {
     assert.deepEqual(tag("goal_id", "g_credit2"), one);
     assert.deepEqual(tag("cue_id", "c_credit"), one);
     assert.deepEqual(tag("cue_id", "c_credit2"), { kind: "source", from: null, title: "Another", url: null, listed: 0, owner: "u" });
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sources WHERE listed = 0").get().n, 2);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sources WHERE listed = 0").get().n, 2, "one credit per person, game and words, shared by goals and cues");
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM source_events").get().n, 0, "nothing in any feed");
     assert.deepEqual([tag("goal_id", "g_player").kind, tag("goal_id", "g_player").from], ["player", "other"]);
     assert.equal(tag("goal_id", "g_starter").kind, "starter");
@@ -362,6 +363,8 @@ for (const wrapped of [false, true]) {
     assert.throws(() => db.exec("INSERT INTO item_provenance (goal_id, kind) VALUES ('g_coach', 'starter')"), /UNIQUE/);
     assert.throws(() => db.exec("INSERT INTO item_provenance (goal_id, cue_id, kind) VALUES ('g_plain', 'c_plain', 'starter')"), /CHECK/);
     assert.throws(() => db.exec("INSERT INTO item_provenance (goal_id, kind) VALUES ('g_plain', 'source')"), /CHECK/);
+    db.exec("INSERT INTO item_provenance (goal_id, kind, source_id) VALUES ('g_plain', 'starter', 's1')");
+    db.exec("DELETE FROM item_provenance WHERE goal_id = 'g_plain'");
     assert.throws(() => db.exec("INSERT INTO item_provenance (goal_id, kind, from_user_id) VALUES ('g_plain', 'starter', 'coach')"), /CHECK/);
     // Deleting an item or a user removes its row.
     db.exec("DELETE FROM users WHERE id = 'u'");

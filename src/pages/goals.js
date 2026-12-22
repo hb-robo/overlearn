@@ -5,7 +5,7 @@ import { HttpError, readForm, redirect } from "../lib/http.js";
 import { activateGoal, addToPlan, getGoal, goalCheckHistory, goalResults, listGoals, markDone, moveToLibrary, saveGoal, addStarterGoals } from "../data/goals.js";
 import { GOAL_WINDOW, goalPace } from "../data/progress.js";
 import { fmtDate } from "../lib/time.js";
-import { originTag } from "./origin-bits.js";
+import { originLine, originTag } from "./origin-bits.js";
 import { creditEditable, creditOf } from "../data/provenance.js";
 import { linkedSource } from "./sources.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
@@ -45,6 +45,7 @@ export async function show(ctx) {
   const body = html`
 ${notice}
 <p class="sub">${goalScopeCell(ref, g)} · target ${g.target_pct}% · <span class="tag">${g.status}</span>${g.archived_at ? html` <span class="tag">archived</span>` : ""} ${originTag(g)}</p>
+${originLine(g)}
 ${stands}
 <div class="grid2">
   <section class="panel"><dl class="kv">

@@ -3681,3 +3681,59 @@ test("source preview image is proxied from our own address, raster only", async 
   type = "image/svg+xml";
   assert.equal((await req(`/sources/${sid}/preview`)).status, 404, "SVG is refused");
 });
+
+test("provenance chain: written by player 2 from a source, suggested to a coach, assigned to player 1", async () => {
+  const { db, env } = await signedIn();
+  const { newCue } = await import("../src/data/cues.js");
+  const { createSuggestion, acceptSuggestion } = await import("../src/data/suggestions.js");
+  const { assignCues } = await import("../src/data/coaching.js");
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const [P2, COACH, P1] = ["01JPLAYERTWO000000000000000", "01JCOACH0000000000000000000", "01JPLAYERONE00000000000000"];
+  for (const [id, name] of [[P2, "player2"], [COACH, "thecoach"], [P1, "player1"]]) {
+    db.prepare("INSERT INTO users (id, email, display_name, username, tz) VALUES (?, ?, ?, ?, 'UTC')").run(id, `${name}@e.com`, name, name);
+  }
+  const scope = { me: [heroId("Ana")], ally: [], enemy: [], map: [] };
+  const run = async (kind, withCredit) => {
+    // Player 2 writes a cue from a source with a page, or with a credit.
+    db.prepare("DELETE FROM cues").run();
+    db.prepare("INSERT OR REPLACE INTO sources (id, user_id, game_id, title, url, created_at, updated_at) VALUES ('S1', ?, ?, 'A guide', 'https://example.com/g', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')").run(P2, game);
+    const prov = withCredit ? { credit: { text: "Tale review", url: "https://example.com/t" } } : { kind: "source", sourceId: "S1" };
+    const made = newCue(env.DB, { userId: P2, gameId: game, if_text: "if", then_text: `${kind} chain cue`, scope, prov });
+    await env.DB.batch(made.stmts);
+    // Suggested to the coach, who accepts.
+    const sid = await createSuggestion(env.DB, { fromId: P2, toId: COACH, gameId: game, cueId: made.id });
+    await acceptSuggestion(env.DB, COACH, sid);
+    const coachCue = db.prepare("SELECT id FROM cues WHERE user_id = ?").get(COACH).id;
+    // The coach assigns it to player 1.
+    await assignCues(env.DB, { coachId: COACH, studentId: P1, gameId: game, cues: [{ id: coachCue, if_text: "if", then_text: `${kind} chain cue`, scope }] });
+    const row = (user) => ({ ...db.prepare(`SELECT p.kind, p.from_user_id AS "from", c.author_id AS author, s.title, s.listed, s.user_id AS source_owner
+      FROM cues c JOIN item_provenance p ON p.cue_id = c.id LEFT JOIN sources s ON s.id = p.source_id WHERE c.user_id = ?`).get(user) });
+    return { coach: row(COACH), one: row(P1) };
+  };
+  const a = await run("page", false);
+  assert.deepEqual(a.coach, { kind: "player", from: P2, author: P2, title: "A guide", listed: 1, source_owner: P2 });
+  assert.deepEqual(a.one, { kind: "coach", from: COACH, author: P2, title: "A guide", listed: 1, source_owner: P2 }, "delivery is the coach; origin is player 2's source");
+  // Player 2 leaves: the coach and player 1 keep their tags, with credits of their own.
+  const { deleteAccount } = await import("../src/data/account.js");
+  await deleteAccount(env.DB, { id: P2, email: "player2@e.com" });
+  const left = db.prepare("SELECT p.kind, p.from_user_id AS \"from\", s.title, s.listed, c.user_id AS owner, s.user_id AS source_owner FROM cues c JOIN item_provenance p ON p.cue_id = c.id JOIN sources s ON s.id = p.source_id ORDER BY c.user_id").all().map((r) => ({ ...r }));
+  assert.deepEqual(left, [
+    { kind: "coach", from: COACH, title: "A guide", listed: 0, owner: P1, source_owner: P1 },
+    { kind: "player", from: null, title: "A guide", listed: 0, owner: COACH, source_owner: COACH },
+  ].sort((x, y) => (x.owner < y.owner ? -1 : 1)));
+  db.prepare("INSERT INTO users (id, email, display_name, username, tz) VALUES (?, 'player2@e.com', 'player2', 'player2', 'UTC')").run(P2);
+  db.prepare("DELETE FROM cues").run();
+  db.prepare("DELETE FROM suggestions").run();
+  const b = await run("credit", true);
+  // A credit belongs to whoever typed it: each copy gets one of its own.
+  assert.deepEqual(b.coach, { kind: "player", from: P2, author: P2, title: "Tale review", listed: 0, source_owner: COACH });
+  assert.deepEqual(b.one, { kind: "coach", from: COACH, author: P2, title: "Tale review", listed: 0, source_owner: P1 });
+  // Retyping or clearing the credit changes only the source; the coach tag stays.
+  const { setCredit } = await import("../src/data/provenance.js");
+  const cue1 = db.prepare("SELECT id FROM cues WHERE user_id = ?").get(P1).id;
+  await setCredit(env.DB, { itemKind: "cue", itemId: cue1, userId: P1, gameId: game, credit: { text: "Another review", url: null } });
+  assert.deepEqual({ ...db.prepare("SELECT p.kind, s.title FROM item_provenance p JOIN sources s ON s.id = p.source_id WHERE p.cue_id = ?").get(cue1) }, { kind: "coach", title: "Another review" });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sources WHERE user_id = ? AND title = 'Tale review'").get(P1).n, 0, "the old credit is pruned");
+  await setCredit(env.DB, { itemKind: "cue", itemId: cue1, userId: P1, gameId: game, credit: null });
+  assert.deepEqual({ ...db.prepare("SELECT kind, source_id FROM item_provenance WHERE cue_id = ?").get(cue1) }, { kind: "coach", source_id: null });
+});

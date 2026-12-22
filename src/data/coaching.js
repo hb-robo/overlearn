@@ -10,7 +10,7 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { scopeJson, withScopes } from "./cue-scope.js";
 import { hasTwinCue, newCue } from "./cues.js";
-import { provenanceStmts } from "./provenance.js";
+import { originOf, provenanceStmts } from "./provenance.js";
 
 export const INVITE_DAYS = 7;
 // No 0/O, 1/I/L: codes get read aloud and typed from screenshots.
@@ -270,12 +270,13 @@ export async function assignGoals(db, { coachId, studentId, gameId, goals }) {
     // the student's own goals at or past that spot move down one.
     const pos = "COALESCE((SELECT MAX(g.queue_pos) + 1 FROM goals g JOIN item_provenance p ON p.goal_id = g.id AND p.kind = 'coach' WHERE g.user_id = ?1 AND g.game_id = ?2 AND g.queue_pos IS NOT NULL), (SELECT COALESCE(MIN(queue_pos), 1) FROM goals WHERE user_id = ?1 AND game_id = ?2))";
     const id = ulid();
+    const origin = g.id ? await originOf(db, "goal", g.id, coachId) : { authorId: null, source: {} };
     stmts.push(
       db
         .prepare(`INSERT INTO goals (id, user_id, author_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos)
           VALUES (?3, ?1, ?4, ?2, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ${pos})`)
-        .bind(studentId, gameId, id, g.author_id ?? coachId, g.scope_kind, g.scope_ref, g.title, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? 80, coachActive ? "queued" : "active"),
-      ...provenanceStmts(db, { itemKind: "goal", itemId: id, userId: studentId, gameId, prov: { kind: "coach", from: coachId } }),
+        .bind(studentId, gameId, id, origin.authorId ?? coachId, g.scope_kind, g.scope_ref, g.title, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? 80, coachActive ? "queued" : "active"),
+      ...provenanceStmts(db, { itemKind: "goal", itemId: id, userId: studentId, gameId, prov: { kind: "coach", from: coachId, ...origin.source } }),
       db.prepare(`UPDATE goals SET queue_pos = queue_pos + 1 WHERE user_id = ? AND game_id = ? AND ${NOT_COACH} AND queue_pos >= (SELECT queue_pos FROM goals WHERE id = ?)`).bind(studentId, gameId, id),
     );
     await db.batch(stmts);
@@ -296,7 +297,8 @@ export async function assignCues(db, { coachId, studentId, gameId, cues }) {
       skipped++;
       continue;
     }
-    const made = newCue(db, { userId: studentId, gameId, authorId: c.author_id ?? coachId, prov: { kind: "coach", from: coachId }, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope });
+    const origin = c.id ? await originOf(db, "cue", c.id, coachId) : { authorId: null, source: {} };
+    const made = newCue(db, { userId: studentId, gameId, authorId: origin.authorId ?? coachId, prov: { kind: "coach", from: coachId, ...origin.source }, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope });
     await db.batch(made.stmts);
     added++;
   }
