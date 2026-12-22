@@ -172,7 +172,7 @@ ${suggestionsSection(ref, sugg, ctx.user.tz)}
   <div>${upNext.map(({ it, i }) => planQueueRow(ref, it.goal, { item: it, tz: ctx.user.tz, rule: RULE, why: goalTier(it.goal) === 1 ? "Pinned" : "", controls: ctl(it, i) }))}</div>
   ${upTotal > upNext.length && html`<p class="small muted">${upTotal - upNext.length} more in line. <a href="${sub.base}?h=${hq(scope)}&all=1">Show all in order</a></p>`}
   ${showAll && upTotal > UP_NEXT && html`${pager(ctx, sub, laterPage, "gp")}<p class="small muted"><a href="${sub.base}?h=${hq(scope)}">Show the next ${UP_NEXT}</a></p>`}` : ""}
-  <p class="small muted">Done goals leave this list and come back as spot checks in reviews. A spot check below target puts the goal back at the front of its line.</p>`
+  <p class="small muted">Done goals leave this list and come back as spot checks in reviews. A spot check below target puts the goal back at the front of the goals as wide as it is.</p>`
   : html`<p class="lead">${L.gt === "done" ? "Goals you finished. They come back as spot checks in reviews." : L.gt === "archived" ? "Goals you put away." : "Every current goal, closest to done first. Pick a hero above to set the order for that hero."}</p>
   ${L.goalRows.rows.length ? goalOverview(ref, L.goalRows.rows, { tz: ctx.user.tz, rule: RULE }) : html`<div class="empty">No ${L.gt === "current" ? "current" : L.gt} goals${every ? "" : ` for ${scopeName}`}.</div>`}
   ${pager(ctx, sub, L.goalRows, "gp")}`}
@@ -207,7 +207,7 @@ ${!every && html`<details class="rules" open><summary>How goals are ordered</sum
 <li>Coach goals come first, in the order your coach sets. You can't move or pin past them.</li>
 <li>Goals you pin with "Make focus" come next, newest first. Pin as many as you like and rearrange them with the arrows.</li>
 <li>Every other goal follows, widest scope first (Any hero, group, hero) until you rearrange them.</li>
-<li>When the focus is done, the next goal takes over. A done goal that fails a spot check comes back to the front of the rest.</li>
+<li>When the focus is done, the next goal takes over. A done goal that fails a spot check comes back at the front of the goals as wide as it is.</li>
 </ol></details>`}
 </div>`;
   const title = sub.coach ? `${sub.name}'s practice plan` : "Practice plan";
