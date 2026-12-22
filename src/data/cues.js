@@ -1,5 +1,6 @@
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
+import { scopeKey } from "../lib/refs.js";
 import { scopeJson, scopeStmts, withScope, withScopes } from "./cue-scope.js";
 
 export const GRADES = [
@@ -81,17 +82,44 @@ export async function saveCue(db, { userId, gameId, id, cue }) {
     ]);
     return id;
   }
-  const newId = ulid();
-  await db.batch([
-    db
-      .prepare(
-        `INSERT INTO cues (id, user_id, author_id, game_id, ${COLS.join(", ")}, credit_text, credit_url, archived_at, source_id)
-       VALUES (?, ?, ?, ?, ${COLS.map(() => "?").join(", ")}, ?, ?, ?, ?)`,
-      )
-      .bind(newId, userId, userId, gameId, ...vals, archived, cue.source_id ?? null),
-    ...scopeStmts(db, newId, cue.scope),
-  ]);
-  return newId;
+  const made = newCue(db, { userId, gameId, ...cue, archived_at: archived });
+  await db.batch(made.stmts);
+  return made.id;
+}
+
+// The one way a cue is created, for every path: the cue form, a review lesson,
+// a coach assigning, an accepted suggestion, adopting from a source. Returns
+// the new id and the statements to run (in a batch with whatever else the
+// caller is saving): the cue row and its scope rows together.
+// fields: userId, gameId, if_text, then_text, part_id, scope, and optionally
+// state ('learning', or 'library' to keep it out of reviews), authorId (who
+// wrote it, default the owner), origin, suggested_by, source_id, credit_text,
+// credit_url, archived_at.
+export function newCue(db, c) {
+  const id = ulid();
+  return {
+    id,
+    stmts: [
+      db
+        .prepare(
+          `INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, part_id, state, origin, suggested_by, source_id, credit_text, credit_url, archived_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(id, c.userId, c.authorId ?? c.userId, c.gameId, c.if_text, c.then_text, c.part_id ?? null, c.state ?? "learning", c.origin ?? null, c.suggested_by ?? null,
+          c.source_id ?? null, c.credit_text ?? null, c.credit_url ?? null, c.archived_at ?? null),
+      ...scopeStmts(db, id, c.scope),
+    ],
+  };
+}
+
+// Does this player already have a live cue with the same Then, Part and scope?
+// Coach assignments and accepted suggestions skip these.
+export async function hasTwinCue(db, userId, gameId, c) {
+  const { results } = await db
+    .prepare(`SELECT c.part_id, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND lower(then_text) = lower(?)`)
+    .bind(userId, gameId, c.then_text)
+    .all();
+  return withScopes(results).some((t) => t.part_id === (c.part_id ?? null) && scopeKey(t.scope) === scopeKey(c.scope));
 }
 
 // Library actions on the Practice plan: a library cue starts (learning, so
