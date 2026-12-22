@@ -10,6 +10,8 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { scopeJson, withScopes } from "./cue-scope.js";
 import { hasTwinCue, newCue } from "./cues.js";
+import { goalScopeSql, goalScopeStmts, scopeIds, withGoalScopes } from "./goal-scope.js";
+import { hasGoal, slot } from "./goals.js";
 import { originOf, provenanceStmts } from "./provenance.js";
 
 export const INVITE_DAYS = 7;
@@ -227,59 +229,38 @@ export async function saveCoachProfile(db, userId, v) {
 // itself is listed by the page.
 export async function coachOwn(db, coachId, gameId) {
   const [goals, cues] = await db.batch([
-    db.prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status != 'done' ORDER BY created_at").bind(coachId, gameId),
+    db.prepare(`SELECT g.*, ${goalScopeSql("g")} FROM goals g WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status != 'done' ORDER BY created_at`).bind(coachId, gameId),
     db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'library' ORDER BY created_at`).bind(coachId, gameId),
   ]);
-  return { goals: goals.results, cues: withScopes(cues.results) };
+  return { goals: withGoalScopes(goals.results), cues: withScopes(cues.results) };
 }
 
-// A goal the coach didn't hand out, in an UPDATE goals ... WHERE.
-const NOT_COACH = "NOT EXISTS (SELECT 1 FROM item_provenance p WHERE p.goal_id = goals.id AND p.kind = 'coach')";
-
 // Assign goals to a student (provenance kind 'coach', from the coach). Rules
-// (Hayden, 2026-12-07): live at once; per scope the first coach goal is
-// active and later ones queue behind it; all queue ahead of the student's own,
-// so the student's own active goal for that scope steps back to the queue. A
-// goal the student has 1:1 (same scope and title) is skipped.
-// goals: [{ scope_kind, scope_ref, title, success_text, failure_text, target_pct }].
+// (Hayden, 2026-12-07): live at once; coach goals rank ahead of the student's
+// own, in assignment order (the student's goals move down behind them). A goal
+// the student has 1:1 (same scope and title) is skipped.
+// goals: [{ scope (list or comma text), title, success_text, failure_text, target_pct }].
 export async function assignGoals(db, { coachId, studentId, gameId, goals }) {
   let added = 0;
   let skipped = 0;
   for (const g of goals) {
-    const same = await db
-      .prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND scope_kind = ? AND scope_ref IS ? AND lower(title) = lower(?)")
-      .bind(studentId, gameId, g.scope_kind, g.scope_ref, g.title)
-      .first();
-    if (same) {
+    if (await hasGoal(db, studentId, gameId, g)) {
       skipped++;
       continue;
     }
-    const coachActive = await db
-      .prepare("SELECT 1 AS y FROM goals g JOIN item_provenance p ON p.goal_id = g.id AND p.kind = 'coach' WHERE g.user_id = ? AND g.game_id = ? AND g.archived_at IS NULL AND g.status = 'active' AND g.scope_kind = ? AND g.scope_ref IS ?")
-      .bind(studentId, gameId, g.scope_kind, g.scope_ref)
-      .first();
-    const stmts = [];
-    if (!coachActive) {
-      stmts.push(
-        db
-          .prepare(`UPDATE goals SET status = 'queued', updated_at = ? WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status = 'active' AND ${NOT_COACH} AND scope_kind = ? AND scope_ref IS ?`)
-          .bind(nowIso(), studentId, gameId, g.scope_kind, g.scope_ref),
-      );
-    }
-    // Behind earlier coach goals, ahead of everything the student queued:
-    // the student's own goals at or past that spot move down one.
-    const pos = "COALESCE((SELECT MAX(g.queue_pos) + 1 FROM goals g JOIN item_provenance p ON p.goal_id = g.id AND p.kind = 'coach' WHERE g.user_id = ?1 AND g.game_id = ?2 AND g.queue_pos IS NOT NULL), (SELECT COALESCE(MIN(queue_pos), 1) FROM goals WHERE user_id = ?1 AND game_id = ?2))";
+    const ids = scopeIds(g);
+    const { pos, shift } = await slot(db, studentId, gameId, { where: "coach" });
     const id = ulid();
     const origin = g.id ? await originOf(db, "goal", g.id, coachId) : { authorId: null, source: {} };
-    stmts.push(
+    await db.batch([
+      ...shift,
       db
-        .prepare(`INSERT INTO goals (id, user_id, author_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos)
-          VALUES (?3, ?1, ?4, ?2, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ${pos})`)
-        .bind(studentId, gameId, id, origin.authorId ?? coachId, g.scope_kind, g.scope_ref, g.title, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? 80, coachActive ? "queued" : "active"),
+        .prepare(`INSERT INTO goals (id, user_id, author_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, position)
+          VALUES (?3, ?1, ?4, ?2, CASE WHEN ?5 IS NULL THEN 'all' ELSE (SELECT kind FROM scope_refs WHERE id = ?5) END, ?5, ?6, ?7, ?8, ?9, 'active', ?10)`)
+        .bind(studentId, gameId, id, origin.authorId ?? coachId, ids[0] ?? null, g.title, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? 80, pos),
+      ...goalScopeStmts(db, id, ids),
       ...provenanceStmts(db, { itemKind: "goal", itemId: id, userId: studentId, gameId, prov: { kind: "coach", from: coachId, ...origin.source } }),
-      db.prepare(`UPDATE goals SET queue_pos = queue_pos + 1 WHERE user_id = ? AND game_id = ? AND ${NOT_COACH} AND queue_pos >= (SELECT queue_pos FROM goals WHERE id = ?)`).bind(studentId, gameId, id),
-    );
-    await db.batch(stmts);
+    ]);
     added++;
   }
   return { added, skipped };

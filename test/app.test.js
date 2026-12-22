@@ -358,7 +358,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.match(r.text, /<details open/);
   assert.equal((r.text.match(/class="lesson-now"/g) ?? []).length, 3);
   const asGoal = db.prepare("SELECT l.kind, l.cue_id, g.scope_kind, g.scope_ref, g.title, g.status FROM lessons l JOIN goals g ON g.id = l.goal_id").get();
-  assert.deepEqual({ ...asGoal }, { kind: "goal", cue_id: null, scope_kind: "hero", scope_ref: heroId("Wuyang"), title: "Roll to cover, never into open ground", status: "queued" });
+  assert.deepEqual({ ...asGoal }, { kind: "goal", cue_id: null, scope_kind: "hero", scope_ref: heroId("Wuyang"), title: "Roll to cover, never into open ground", status: "active" });
   // A role picked from the select, alone, is a group goal.
   r = await req(`/games/${gameId}/review`, {
     method: "POST",
@@ -1009,7 +1009,7 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
   {
     const edit = (await req(`${r.location}/edit`)).text;
     assert.match(edit, /name="scope"[^]*?<template data-pick-rows>[^]*?<span class="sp-o" data-v="[^"]+" data-g="Heroes"[^>]*><span class="portrait" data-i="A"/, "goal form's For picker lists heroes with portraits");
-    assert.match(edit, /<span class="tag">active<\/span>/, "the edit form shows the state; the queue rules set it");
+    assert.doesNotMatch(edit, /<span class="tag">active<\/span>/, "a goal in the plan carries no status tag");
     assert.doesNotMatch(edit, /name="status"/, "no free Status picker");
   }
   await req("/goals/new", { method: "POST", form: { title: "Shoot from cover", scope: roleGroupId("Damage"), target_pct: "70", status: "active" } });
@@ -1901,9 +1901,9 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   await s.req("/cues/new", { method: "POST", form: { then_text: "hold sleep for the dive", me_ref: heroId("Ana"), enemy_ref: heroId("Genji"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
   const myGoal = s.db.prepare("SELECT id FROM goals WHERE user_id = '01JZERO0000000000000000000'").get().id;
   const myCue = s.db.prepare("SELECT id FROM cues WHERE user_id = '01JZERO0000000000000000000'").get().id;
-  const ins = s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES (?, '01JOTHER000000000000000000', ?, 'all', NULL, ?, 80, ?, ?)");
+  const ins = s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, position) VALUES (?, '01JOTHER000000000000000000', ?, 'all', NULL, ?, 80, ?, ?)");
   ins.run("01JGOAL0000000000000000001", gid, "Mine active", "active", 1);
-  ins.run("01JGOAL0000000000000000002", gid, "Team check before every engagement", "queued", 2);
+  ins.run("01JGOAL0000000000000000002", gid, "Team check before every engagement", "active", 2);
 
   let r = await s.req("/coach/assign/01JLINK0000000000000000001");
   assert.equal(r.status, 200);
@@ -1923,16 +1923,16 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
     r = await s.req(`${L}/pick`, { method: "POST", form: { pick } });
     assert.equal(r.location, pick === "s:all:0" ? "/coach?saved=already" : "/coach?saved=assigned");
   }
-  const rows = s.db.prepare("SELECT g.title, g.status, p.kind AS origin, p.from_user_id, g.author_id, g.queue_pos FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = '01JOTHER000000000000000000' ORDER BY g.queue_pos").all();
-  // "Team check..." is the student's already (skipped). The coach's first goal
-  // is active, the second queues behind it, ahead of the student's own.
+  const rows = s.db.prepare("SELECT g.title, g.status, p.kind AS origin, p.from_user_id, g.author_id, g.position FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = '01JOTHER000000000000000000' ORDER BY g.position").all();
+  // "Team check..." is the student's already (skipped). The coach's goals
+  // come first, in the order assigned, ahead of the student's own.
   assert.deepEqual(rows.map((x) => [x.title, x.status, x.origin]), [
     ["Trade ults with the enemy tank", "active", "coach"],
-    ["Check the enemy ult count at every fight", "queued", "coach"],
-    ["Mine active", "queued", null],
-    ["Team check before every engagement", "queued", null],
+    ["Check the enemy ult count at every fight", "active", "coach"],
+    ["Mine active", "active", null],
+    ["Team check before every engagement", "active", null],
   ]);
-  assert.equal(new Set(rows.map((x) => x.queue_pos)).size, 4);
+  assert.equal(new Set(rows.map((x) => x.position)).size, 4);
   assert.deepEqual([rows[0].from_user_id, rows[0].author_id], ["01JZERO0000000000000000000", "01JZERO0000000000000000000"]);
   const cue = s.db.prepare("SELECT c.*, p.kind AS origin, p.from_user_id FROM cues c JOIN item_provenance p ON p.cue_id = c.id WHERE c.user_id = '01JOTHER000000000000000000'").get();
   assert.deepEqual([cue.origin, cue.from_user_id, cue.author_id, cue.state, cue.then_text], ["coach", "01JZERO0000000000000000000", "01JZERO0000000000000000000", "learning", "hold sleep for the dive"]);
@@ -2212,7 +2212,8 @@ test("Next up shows one focus per hero, and the log counts that one", async () =
   const mk = async (title) => (await req("/goals/new", { method: "POST", form: { title, scope: heroId("Kiriko"), target_pct: "50", status: "active" } })).location.split("/").pop();
   const a = await mk("Suzu the Dragonblade");
   const b = await mk("Rush with the tank");
-  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(b).status, "queued", "a second goal for the scope waits in line");
+  const pos = (id) => db.prepare("SELECT position FROM goals WHERE id = ?").get(id).position;
+  assert.ok(pos(a) < pos(b), "a second goal for the scope goes behind the first");
   const g1 = (await req("/log", { method: "POST", form: logForm({ hero: "kiri", played_at: "2026-12-03T20:15" }) })).location.split("saved=")[1];
   const mh = (id) => db.prepare("SELECT id, goal_id FROM match_heroes WHERE match_id = ?").get(id);
   assert.equal(mh(g1).goal_id, a, "unpinned: the line's order, the active goal first");
@@ -2254,15 +2255,16 @@ test("goal spot checks replay like cue schedules: held stretches, didn't come up
   assert.equal(replayGoalChecks(done, [{ played_at: "2026-10-01T00:00:00Z", correct: 0, total: 5 }], 80).lapsed_at, null, "checks from before it was done don't count");
 });
 
-test("marking a goal done promotes the next queued one, and reviews spot-check it unannounced", async () => {
+test("marking a goal done takes it out of the order, and reviews spot-check it unannounced", async () => {
   const { req, db } = await signedIn();
   const mk = async (title, status) => (await req("/goals/new", { method: "POST", form: { title, scope: "", target_pct: "80", status } })).location.split("/").pop();
   const cover = await mk("Cover before reload", "active");
   const next = await mk("Track the enemy support", "queued");
   let r = await req(`/goals/${cover}/done`, { method: "POST" });
-  assert.equal(r.location, `/goals/${cover}?done=1&next=${next}`);
-  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(next).status, "active", "next queued goal moved up");
-  assert.match((await req(r.location)).text, /Marked done[^]*Your next goal/);
+  assert.equal(r.location, `/goals/${cover}?done=1`);
+  assert.equal(db.prepare("SELECT status, position FROM goals WHERE id = ?").get(cover).position, null, "a done goal leaves the order");
+  assert.match((await req(r.location)).text, /Marked done/);
+  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(next).status, "active", "the goal behind it is untouched");
   // Pretend it was done a while ago, so games after it are due a check.
   db.prepare("UPDATE goals SET done_at = '2026-11-01T00:00:00Z', check_due_at = '2026-11-04T00:00:00Z' WHERE id = ?").run(cover);
 
@@ -2291,10 +2293,10 @@ test("marking a goal done promotes the next queued one, and reviews spot-check i
   const mh3 = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(g3).id;
   r = await req(`/games/${g3}/review`, { method: "POST", form: { ...base, [`c_${mh3}`]: "1", [`t_${mh3}`]: "1", [`ck_c_${cover}`]: "1", [`ck_t_${cover}`]: "4" } });
   assert.match(r.location, /reviewed=/);
-  g = db.prepare("SELECT status, done_at, queue_pos, (SELECT MIN(queue_pos) FROM goals) AS front FROM goals WHERE id = ?").get(cover);
-  assert.equal(g.status, "queued");
+  g = db.prepare("SELECT status, done_at, position, (SELECT MIN(position) FROM goals) AS front FROM goals WHERE id = ?").get(cover);
+  assert.equal(g.status, "active", "back in the plan");
   assert.equal(g.done_at, null);
-  assert.equal(g.queue_pos, g.front);
+  assert.equal(g.position, g.front, "front of the goals as wide as it is");
   const page = (await req(`/goals/${cover}`)).text;
   assert.match(page, /<h2>Spot checks<\/h2>[^]*1\/4/);
   assert.match((await req(`/games/${g3}/review`)).text, /Spot check[^]*value="4"/, "a saved check stays on its review");
@@ -2485,13 +2487,12 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   await s.req("/goals/new", { method: "POST", form: { title: "Mine", scope: "", target_pct: "80", status: "active" } });
   r = await s.req("/goals/library", { method: "POST", form: [["g", "all:0"], ["g", "Support:0"], ["g", "Support:1"]] });
   assert.match(r.location, /^\/goals\/library\?added=/);
-  const rows = s.db.prepare("SELECT g.title, g.scope_kind, g.status, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id ORDER BY g.created_at, g.queue_pos").all();
+  const rows = s.db.prepare("SELECT g.title, g.scope_kind, g.status, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id ORDER BY g.position").all();
   assert.equal(rows.length, 4);
   const by = Object.fromEntries(rows.map((x) => [x.title, x]));
   assert.equal(by["Team check before every engagement"].origin, "starter");
-  assert.equal(by["Team check before every engagement"].status, "queued", "any-hero already covered");
-  assert.equal(by["Healbot during first peeks and power spikes"].status, "active");
-  assert.equal(by["Use your defensive cooldown on the first big threat"].status, "queued", "second Support goal queues");
+  assert.deepEqual(rows.map((x) => x.title), ["Mine", "Team check before every engagement", "Healbot during first peeks and power spikes", "Use your defensive cooldown on the first big threat"], "added goals go behind ones as wide or wider");
+  assert.ok(rows.every((x) => x.status === "active"), "every goal in the plan is simply live");
   assert.equal(by.Mine.origin, null);
   // Again: nothing doubled, and ticked-already goals show as on the list.
   await s.req("/goals/library", { method: "POST", form: [["g", "all:0"]] });
@@ -2631,36 +2632,59 @@ test("BattleTag Overwatch has no profile for: its own warning, not the private o
 
 // ---------- queue rules and the Practice plan (Hayden, 2026-12-10) ----------
 
-test("goals queue by themselves: one active per scope, the next moves up, Make active swaps", async () => {
+test("goals go in one order: widest first by default, Put this first, done and archived leave it", async () => {
   const { req, db } = await signedIn();
   const mk = async (title, scope, extra = {}) => (await req("/goals/new", { method: "POST", form: { title, scope, target_pct: "80", ...extra } })).location.split("/").pop();
-  const st = (id) => db.prepare("SELECT status, queue_pos FROM goals WHERE id = ?").get(id);
+  const order = () => db.prepare("SELECT title FROM goals WHERE position IS NOT NULL ORDER BY position").all().map((x) => x.title);
+  const pos = (id) => db.prepare("SELECT position FROM goals WHERE id = ?").get(id).position;
   const a = await mk("Rush with the tank", heroId("Kiriko"));
-  const b = await mk("Suzu the dive", heroId("Kiriko"));
+  await mk("Suzu the dive", heroId("Kiriko"));
   const c = await mk("Swift Step first", heroId("Kiriko"));
-  const other = await mk("Cover before reload", heroId("Ana"));
-  assert.deepEqual([st(a).status, st(b).status, st(c).status, st(other).status], ["active", "queued", "queued", "active"], "a taken scope queues; another scope is free");
-  assert.ok(st(b).queue_pos < st(c).queue_pos, "joins the back of the line");
-  // A status in the form is ignored.
-  const d = await mk("Forced", heroId("Kiriko"), { status: "active" });
-  assert.equal(st(d).status, "queued");
-  // Make active on a new goal: the current one goes to the front of the line.
+  await mk("Cover before reload", heroId("Ana"));
+  assert.deepEqual(order(), ["Rush with the tank", "Suzu the dive", "Swift Step first", "Cover before reload"], "a new goal goes to the back of the goals as narrow as it is");
+  await mk("Call cooldowns", roleGroupId("Support"));
+  await mk("Say it out loud", "");
+  assert.deepEqual(order(), ["Say it out loud", "Call cooldowns", "Rush with the tank", "Suzu the dive", "Swift Step first", "Cover before reload"], "wider goals go in front");
+  // A status in the form is ignored; every goal in the plan is live.
+  const d = await mk("Forced", heroId("Kiriko"), { status: "queued" });
+  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(d).status, "active");
+  // Put this first: first of your own goals.
   const e = await mk("Take over", heroId("Kiriko"), { make_active: "1" });
-  assert.equal(st(e).status, "active");
-  assert.equal(st(a).status, "queued");
-  assert.ok(st(a).queue_pos < st(b).queue_pos, "the replaced goal is first in line");
-  // Done: the first in line for that scope moves up, other scopes are untouched.
+  assert.equal(order()[0], "Take over");
+  // Done leaves the order; the others keep theirs.
   await req(`/goals/${e}/done`, { method: "POST", form: {} });
-  assert.deepEqual([st(a).status, st(b).status, st(other).status], ["active", "queued", "active"]);
-  // Make active from the goal page swaps.
-  await req(`/goals/${c}/activate`, { method: "POST", form: {} });
-  assert.deepEqual([st(c).status, st(a).status], ["active", "queued"]);
-  // Archiving the active goal promotes the next; moving it to a taken scope queues it.
+  assert.equal(pos(e), null);
+  assert.deepEqual(order().slice(0, 3), ["Say it out loud", "Call cooldowns", "Rush with the tank"]);
+  // Archiving leaves the order; bringing it back puts it in its default place.
   await req(`/goals/${c}/edit`, { method: "POST", form: { title: "Swift Step first", scope: heroId("Kiriko"), target_pct: "80", archived: "1" } });
-  assert.equal(st(c).status, "active", "archived goals keep their state but leave the line");
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE status = 'active' AND archived_at IS NULL AND scope_ref = ?").get(heroId("Kiriko")).n, 1);
-  await req(`/goals/${st(a).status === "active" ? b : a}/edit`, { method: "POST", form: { title: "Moved", scope: heroId("Ana"), target_pct: "80" } });
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE status = 'active' AND archived_at IS NULL AND scope_ref = ?").get(heroId("Ana")).n, 1, "moving into a taken scope queues the goal");
+  assert.equal(pos(c), null);
+  await req(`/goals/${c}/edit`, { method: "POST", form: { title: "Swift Step first", scope: heroId("Kiriko"), target_pct: "80" } });
+  assert.ok(pos(c) > pos(a), "back among the hero goals");
+  // Moving a goal to a scope some other goal has is fine: nothing is unique.
+  await req(`/goals/${a}/edit`, { method: "POST", form: { title: "Moved", scope: heroId("Ana"), target_pct: "80" } });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals g JOIN item_scope s ON s.goal_id = g.id WHERE s.ref_id = ? AND g.archived_at IS NULL").get(heroId("Ana")).n, 2);
+});
+
+test("a goal can be for several heroes and groups at once, and fits a hero when any of them does", async () => {
+  const { req, db } = await signedIn();
+  const both = [heroId("Kiriko"), heroId("Ana")];
+  let r = await req("/goals/new", { method: "POST", form: [["title", "Heal the dive"], ["scope", both[0]], ["scope", both[1]], ["target_pct", "70"]] });
+  assert.equal(r.status, 303, r.text);
+  const id = r.location.split("/").pop();
+  assert.deepEqual(db.prepare("SELECT ref_id FROM item_scope WHERE goal_id = ? ORDER BY position").all(id).map((x) => x.ref_id), both);
+  // The old columns keep the first pick, for a revert.
+  assert.deepEqual({ ...db.prepare("SELECT scope_kind, scope_ref FROM goals WHERE id = ?").get(id) }, { scope_kind: "hero", scope_ref: both[0] });
+  const plan = async (hero) => (await req(`/plan?h=${hero}`)).text;
+  for (const hero of [...both, ]) assert.match(await plan(hero), /Heal the dive/, "a pick fits");
+  assert.doesNotMatch(await plan(heroId("Mercy")), /Heal the dive/, "another hero doesn't");
+  assert.match((await req(`/goals/${id}`)).text, /Kiriko or Ana|Ana or Kiriko/);
+  // A hero and a group together, then edit to one pick.
+  r = await req(`/goals/${id}/edit`, { method: "POST", form: [["title", "Heal the dive"], ["scope", both[0]], ["scope", roleGroupId("Damage")], ["target_pct", "70"]] });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM item_scope WHERE goal_id = ?").get(id).n, 2);
+  await req(`/goals/${id}/edit`, { method: "POST", form: [["title", "Heal the dive"], ["scope", both[1]], ["target_pct", "70"]] });
+  assert.deepEqual(db.prepare("SELECT ref_id FROM item_scope WHERE goal_id = ?").all(id).map((x) => x.ref_id), [both[1]]);
+  assert.equal((await req("/goals/new", { method: "POST", form: [["title", "Bad"], ["scope", "nobody"], ["target_pct", "70"]] })).status, 400);
 });
 
 test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reorder", async () => {
@@ -3023,16 +3047,16 @@ test("goal library: Move to library frees the scope, Add to plan queues or takes
   const { req, db } = s;
   const Z = "01JZERO0000000000000000000";
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  const ins = db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES (?, ?, ?, 'all', NULL, ?, 80, ?, ?)");
-  ins.run("01JLIB0000000000000000000A", Z, gid, "First goal", "active", null);
-  ins.run("01JLIB0000000000000000000B", Z, gid, "Second goal", "queued", 1);
-  const status = (id) => db.prepare("SELECT status, queue_pos, pinned_at FROM goals WHERE id = ?").get(id);
-  // Taking the active goal out of the plan hands its scope to the next in line.
+  const ins = db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, position) VALUES (?, ?, ?, 'all', NULL, ?, 80, 'active', ?)");
+  ins.run("01JLIB0000000000000000000A", Z, gid, "First goal", 1);
+  ins.run("01JLIB0000000000000000000B", Z, gid, "Second goal", 2);
+  const status = (id) => db.prepare("SELECT status, position, pinned_at FROM goals WHERE id = ?").get(id);
+  // Taking a goal out of the plan leaves the order; the other goals keep theirs.
   let r = await req("/goals/01JLIB0000000000000000000A/library", { method: "POST" });
   assert.equal(r.status, 303);
   assert.equal(status("01JLIB0000000000000000000A").status, "library");
-  assert.equal(status("01JLIB0000000000000000000A").queue_pos, null);
-  assert.equal(status("01JLIB0000000000000000000B").status, "active", "the next goal takes over");
+  assert.equal(status("01JLIB0000000000000000000A").position, null);
+  assert.equal(status("01JLIB0000000000000000000B").position, 2);
   // It shows in the Library and nowhere in the plan's goals, and a review can't pick it.
   let t = (await req("/plan?h=all")).text;
   assert.match(t, /<h2>Library <span class="count">1</);
@@ -3040,21 +3064,13 @@ test("goal library: Move to library frees the scope, Add to plan queues or takes
   const { goalsForPicking, listGoals } = await import("../src/data/goals.js");
   assert.deepEqual((await goalsForPicking(s.env.DB, Z, gid)).map((g) => g.id), ["01JLIB0000000000000000000B"]);
   assert.deepEqual((await listGoals(s.env.DB, Z, gid)).map((g) => g.id), ["01JLIB0000000000000000000B"]);
-  // Adding it back: its scope is taken, so it queues behind the active goal.
+  // Adding it back puts it where its scope calls for: behind goals as wide.
   await req("/plan/goal", { method: "POST", form: { g: "01JLIB0000000000000000000A", do: "add", h: "all" } });
-  assert.deepEqual({ ...status("01JLIB0000000000000000000A") }, { status: "queued", queue_pos: 2, pinned_at: null });
-  // With the scope free it takes it.
-  await req("/goals/01JLIB0000000000000000000B/library", { method: "POST" });
-  assert.equal(status("01JLIB0000000000000000000A").status, "active");
-  await req("/goals/01JLIB0000000000000000000A/library", { method: "POST" });
-  await req("/goals/01JLIB0000000000000000000A/plan", { method: "POST" });
-  assert.equal(status("01JLIB0000000000000000000A").status, "active", "free scope: Add to plan makes it active");
+  assert.deepEqual({ ...status("01JLIB0000000000000000000A") }, { status: "active", position: 3, pinned_at: null });
   // A coach's goal can't be put away by the player.
   db.prepare("INSERT INTO item_provenance (goal_id, kind, from_user_id) VALUES ('01JLIB0000000000000000000A', 'coach', ?)").run(Z);
   await req("/goals/01JLIB0000000000000000000A/library", { method: "POST" });
   assert.equal(status("01JLIB0000000000000000000A").status, "active");
-  // The database refuses a second active goal in a scope.
-  assert.throws(() => db.prepare("UPDATE goals SET status = 'active' WHERE id = '01JLIB0000000000000000000B'").run(), /UNIQUE/);
 });
 
 // Hero, group and map pickers are one component (form-bits.js scopePicker /
@@ -3515,7 +3531,7 @@ test("sources: goals, cues and notes hang off a linked resource, tags link back,
   await req(`/sources/${sid}/adopt`, { method: "POST", form: { kind: "goal", item: gid } });
   await req(`/sources/${sid}/adopt`, { method: "POST", form: { kind: "goal", item: gid } });
   const copies = db.prepare("SELECT g.status, p.source_id, g.author_id FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = '01JANA00000000000000000000'").all().map((r) => ({ ...r }));
-  assert.deepEqual(copies, [{ status: "queued", source_id: sid, author_id: "01JZERO0000000000000000000" }], "copied once, to the queue, still tagged, still by the original author");
+  assert.deepEqual(copies, [{ status: "active", source_id: sid, author_id: "01JZERO0000000000000000000" }], "copied once, still tagged, still by the original author");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE p.source_id = ?").get(sid).n, 3, "two of Zero's and Ana's copy");
   assert.equal((await req(`/sources/${sid}/delete`, { method: "POST", form: {} })).status, 404, "only the owner deletes");
 

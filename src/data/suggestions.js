@@ -4,9 +4,10 @@
 // a plan before then. Coach assignment (coaching.js) is separate.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { scopeJson, withScopes } from "./cue-scope.js";
+import { scopeJson, withScope } from "./cue-scope.js";
+import { goalScopeSql, withGoalScope } from "./goal-scope.js";
 import { hasTwinCue, newCue } from "./cues.js";
-import { newGoal } from "./goals.js";
+import { hasGoal, newGoal } from "./goals.js";
 import { originOf } from "./provenance.js";
 import { notifySuggested } from "./notifications.js";
 
@@ -60,20 +61,23 @@ export async function createSuggestion(db, { fromId, toId, gameId, goalId = null
 // sender has since archived is not offered any more.
 const LIVE = `SELECT s.id, s.game_id, s.from_id, s.note, s.created_at, u.username AS from_name,
     CASE WHEN s.goal_id IS NOT NULL THEN 'goal' ELSE 'cue' END AS kind,
-    g.scope_kind, g.scope_ref, g.title, g.success_text, g.failure_text, g.target_pct,
+    ${goalScopeSql("g")}, g.scope_kind, g.scope_ref, g.title, g.success_text, g.failure_text, g.target_pct,
     g.id AS goal_id, c.id AS cue_id, c.if_text, c.then_text, c.part_id, ${scopeJson("c")}
   FROM suggestions s JOIN users u ON u.id = s.from_id
   LEFT JOIN goals g ON g.id = s.goal_id LEFT JOIN cues c ON c.id = s.cue_id
   WHERE s.to_id = ? AND s.status = 'pending' AND COALESCE(g.archived_at, c.archived_at) IS NULL`;
 
+// A goal's scope is a list of ids, a cue's four lists: each key is read by kind.
+const scoped = (r) => (r.goal_id ? withGoalScope(r) : withScope(r));
+
 export async function pendingFor(db, userId, gameId) {
   const { results } = await db.prepare(`${LIVE} AND s.game_id = ? ORDER BY s.created_at DESC, s.id DESC`).bind(userId, gameId).all();
-  return withScopes(results);
+  return results.map(scoped);
 }
 
 async function mine(db, userId, id) {
   const row = await db.prepare(`${LIVE} AND s.id = ?`).bind(userId, id).first();
-  return row && withScopes([row])[0];
+  return row && scoped(row);
 }
 
 // A goal joins the back of the queue (never ahead of the active goal in its
@@ -90,13 +94,9 @@ export async function acceptSuggestion(db, userId, id, now = nowIso()) {
   const origin = await originOf(db, s.kind, s.kind === "goal" ? s.goal_id : s.cue_id, s.from_id);
   const prov = { kind: "player", from: s.from_id, ...origin.source };
   if (s.kind === "goal") {
-    const has = await db
-      .prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND scope_kind = ? AND scope_ref IS ? AND lower(title) = lower(?)")
-      .bind(userId, s.game_id, s.scope_kind, s.scope_ref, s.title)
-      .first();
-    if (has) result = "duplicate";
+    if (await hasGoal(db, userId, s.game_id, s)) result = "duplicate";
     else {
-      const { stmts } = await newGoal(db, { userId, gameId: s.game_id, scope_kind: s.scope_kind, scope_ref: s.scope_ref, title: s.title, success_text: s.success_text, failure_text: s.failure_text, target_pct: s.target_pct, authorId: origin.authorId, prov });
+      const { stmts } = await newGoal(db, { userId, gameId: s.game_id, scope: s.scope, title: s.title, success_text: s.success_text, failure_text: s.failure_text, target_pct: s.target_pct, authorId: origin.authorId, prov });
       await db.batch(stmts);
     }
   } else {

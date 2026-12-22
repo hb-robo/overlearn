@@ -613,3 +613,32 @@ test("0067 copies cue and goal scopes into item_scope, and keeps goals in step a
   db.exec("DELETE FROM cues WHERE id = 'c'");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM item_scope WHERE cue_id = 'c'").get().n, 0);
 });
+
+test("0068 numbers live goals the way compareGoals orders them, and drops the one-active-per-scope index", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0068")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const kiriko = heroId("Kiriko");
+  const support = db.prepare("SELECT id FROM ow_roles WHERE slug = 'support'").get().id;
+  db.exec(`
+    INSERT INTO users (id, display_name) VALUES ('u', 'U'), ('coach', 'C');
+    INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos, rank_pos, pinned_at, created_at) VALUES
+      ('hero',    'u', '${ow}', 'hero',  '${kiriko}', 'hero',    80, 'active', NULL, NULL, NULL, '2026-12-01T00:00:00Z'),
+      ('hero2',   'u', '${ow}', 'hero',  '${kiriko}', 'hero2',   80, 'queued', 1,    NULL, NULL, '2026-12-02T00:00:00Z'),
+      ('group',   'u', '${ow}', 'group', '${support}', 'group',  80, 'active', NULL, NULL, NULL, '2026-12-03T00:00:00Z'),
+      ('any',     'u', '${ow}', 'all',   NULL,         'any',    80, 'active', NULL, NULL, NULL, '2026-12-04T00:00:00Z'),
+      ('pinned',  'u', '${ow}', 'hero',  '${kiriko}', 'pinned',  80, 'queued', 2,    NULL, '2026-12-05T00:00:00Z', '2026-12-05T00:00:00Z'),
+      ('manual',  'u', '${ow}', 'hero',  '${kiriko}', 'manual',  80, 'queued', 3,    1,    NULL, '2026-12-06T00:00:00Z'),
+      ('coach',   'u', '${ow}', 'all',   NULL,         'coach',  80, 'queued', 4,    NULL, NULL, '2026-12-07T00:00:00Z'),
+      ('done',    'u', '${ow}', 'all',   NULL,         'done',   80, 'done',   NULL, NULL, NULL, '2026-12-08T00:00:00Z'),
+      ('library', 'u', '${ow}', 'all',   NULL,         'library', 80, 'library', NULL, NULL, NULL, '2026-12-09T00:00:00Z');
+    INSERT INTO item_provenance (goal_id, kind, from_user_id) VALUES ('coach', 'coach', 'coach');
+  `);
+  db.exec(readFileSync(new URL("0068_goal_position.sql", dir), "utf8"));
+  const order = db.prepare("SELECT id FROM goals WHERE position IS NOT NULL ORDER BY position").all().map((r) => r.id);
+  // coach, then pinned, then the manual order, then widest first (any, group, hero), active before queued.
+  assert.deepEqual(order, ["coach", "pinned", "manual", "any", "group", "hero", "hero2"]);
+  assert.deepEqual(db.prepare("SELECT id FROM goals WHERE position IS NULL ORDER BY id").all().map((r) => r.id), ["done", "library"]);
+  // Two active goals in one scope are allowed now.
+  db.exec(`INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status) VALUES ('twin', 'u', '${ow}', 'hero', '${kiriko}', 'twin', 80, 'active')`);
+});

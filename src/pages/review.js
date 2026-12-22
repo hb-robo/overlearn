@@ -164,7 +164,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   const enemies = m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id);
   // Allies and enemies as faces, named on hover.
   const faces = (ids) => html`<span class="faces">${ids.map((id) => html`<span title="${ref.name(id)}" role="img" aria-label="${ref.name(id)}">${portrait(ref, id, "sm")}</span>`)}</span>`;
-  const goalOpts = [{ value: "", label: "No goal" }, ...goals.filter((g) => !g.archived_at).map((g) => ({ value: g.id, label: g.status === "active" ? g.title : `${g.title} (${g.status})` }))];
+  const goalOpts = [{ value: "", label: "No goal" }, ...goals.filter((g) => !g.archived_at).map((g) => ({ value: g.id, label: g.status === "active" || g.status === "queued" ? g.title : `${g.title} (${g.status})` }))];
 
   // A. goals
   // One card per hero: who and which goal on top, then the goal's two
@@ -454,7 +454,7 @@ export async function save(ctx) {
       // it's a goal. It queues behind the goal that already covers it.
       const me = sc.scope.me[0];
       const isGroup = ref.groups.some((g) => g.id === me);
-      const current = isGroup ? goalsList.find((g) => g.status === "active" && !g.archived_at && g.scope_kind === "group" && g.scope_ref === me) : pickGoal(goalsList, ref, me, m.played_at);
+      const current = isGroup ? goalsList.find((g) => (g.status === "active" || g.status === "queued") && !g.archived_at && g.scope_kind === "group" && g.scope_ref === me) : pickGoal(goalsList, ref, me, m.played_at);
       lesson = { kind: "goal", goal: { scope_kind: isGroup ? "group" : "hero", scope_ref: me, title: then.charAt(0).toUpperCase() + then.slice(1), queue: Boolean(current) } };
     } else {
       lesson = { kind: "new", cue: { if_text: scopePhrase(ref, sc), then_text: lc(then), ...sc } };
