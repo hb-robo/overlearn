@@ -34,9 +34,12 @@ export function checkNames(rows, what) {
 // rows: [{ id, name, slug, role_id }] existing; added: [{ name, role_id }].
 export async function saveHeroes(db, gameId, rows, added) {
   const stmts = [];
+  // A hero's role is its latest ow_hero_roles row. Moving it to another role
+  // clears the sub-role (it belonged to the old role); the same role keeps it.
   const role = (heroId, roleId) => [
-    db.prepare("DELETE FROM hero_group_members WHERE hero_id = ? AND group_id IN (SELECT id FROM hero_groups WHERE kind = 'role' AND game_id = ?)").bind(heroId, gameId),
-    db.prepare("INSERT INTO hero_group_members (group_id, hero_id) VALUES (?, ?)").bind(roleId, heroId),
+    db.prepare(`UPDATE ow_hero_roles SET subrole_id = CASE WHEN role_id = ?2 THEN subrole_id END, role_id = ?2
+      WHERE hero_id = ?1 AND valid_from = (SELECT MAX(valid_from) FROM ow_hero_roles WHERE hero_id = ?1)`).bind(heroId, roleId),
+    db.prepare("INSERT INTO ow_hero_roles (hero_id, role_id) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM ow_hero_roles WHERE hero_id = ?1)").bind(heroId, roleId),
   ];
   for (const r of rows) {
     stmts.push(db.prepare("UPDATE ow_heroes SET name = ?, slug = ?, aliases = ?, art_key = ? WHERE id = ? AND game_id = ?").bind(r.name, r.slug, r.aliases, r.art_key, r.id, gameId));

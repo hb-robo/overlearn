@@ -216,7 +216,7 @@ export function lessonSummary(ref, l) {
 
 // A "hero or group" select's options, grouped: roles, then curated and
 // your own hero groups, then every hero. "" is the any/none option.
-export const GROUP_KINDS = [["role", "Roles"], ["curated", "Hero groups"], ["custom", "Your groups"]];
+export const GROUP_KINDS = [["role", "Roles"], ["subrole", "Sub-roles"], ["curated", "Hero groups"], ["custom", "Your groups"]];
 export function scopeSelectOptions(ref, anyLabel, selected) {
   const opt = (value, label) => html`<option value="${value}"${String(value) === String(selected ?? "") ? raw(" selected") : ""}>${label}</option>`;
   return html`${opt("", anyLabel)}${GROUP_KINDS.map(([kind, label]) => {

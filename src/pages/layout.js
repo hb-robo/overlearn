@@ -4,6 +4,7 @@ import { assetUrl } from "../assets.js";
 import { ROLE_ICONS, STACK_ICONS, STATUS_ICONS } from "../icons.js";
 import { SITE } from "../site.js";
 import { fmtPlayed } from "../lib/time.js";
+import { memberAt } from "../lib/member-at.js";
 import { fallbackUsername } from "../lib/textcheck.js";
 import { MARK_SVG, OG_IMAGES, SITE_DESCRIPTION } from "../brand.js";
 import { BRAND_V } from "../brand-version.js";
@@ -179,7 +180,7 @@ const isHero = (ref, id) => (ref.heroIds ??= new Set(ref.heroes.map((h) => h.id)
 // pickers and chips, where the picture sits inside a label or is cloned.
 const ROLE_ORDER = ["tank", "damage", "support"];
 export function groupMembers(ref, groupId, at = new Date().toISOString()) {
-  const ms = ref.members.filter((m) => m.group_id === groupId && m.valid_from <= at && isHero(ref, m.hero_id));
+  const ms = ref.members.filter((m) => m.group_id === groupId && memberAt(m, at) && isHero(ref, m.hero_id));
   const byName = (a, b) => (ref.name(a.hero_id) ?? "").localeCompare(ref.name(b.hero_id) ?? "");
   return { full: ms.filter((m) => !m.only_when).sort(byName), partial: ms.filter((m) => m.only_when).sort(byName) };
 }
