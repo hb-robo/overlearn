@@ -219,6 +219,7 @@ details > summary::-webkit-details-marker { display: none; }
 /* Game page cue list: one line per cue, the grade mark in a fixed
    column on the left. Lessons share the list, marked in cue blue. */
 .cue-list { list-style: none; margin: 0; padding: 0; }
+.cl-body > :first-child { margin-top: 6px; } .cl-body img { max-width: 100%; height: auto; } .cl-body pre, .cl-body code { font-family: var(--mono, monospace); } .cl-body pre { overflow-x: auto; }
 .cl-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--line); }
 .panel-h + .cue-list > .cl-row:first-child { border-top: 0; }
 .cl-mark { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }

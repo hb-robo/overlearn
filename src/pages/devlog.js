@@ -4,8 +4,8 @@
 // the ISO text we already store), required fields are well defined, and
 // content can be declared as HTML.
 //
-// Note body format: plain text. Blank line = new paragraph; a paragraph whose
-// lines all start with "- " is a bullet list; https links become links.
+// Note body format: Markdown (see renderBody).
+import MarkdownIt from "markdown-it";
 import { esc, html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
@@ -15,21 +15,33 @@ import { errorBox, page } from "./layout.js";
 const TITLE_MAX = 120;
 const BODY_MAX = 8000;
 
-const inline = (s) =>
-  esc(s).replace(/https:\/\/[^\s<]+/g, (u) => {
-    const [, url, tail] = /^(.*?)([.,;:!?)]*)$/.exec(u);
-    return `<a href="${url}" rel="noopener">${url}</a>${tail}`;
-  });
+// Markdown with raw HTML switched off, so the only tags that can appear are
+// the ones the parser itself emits. Links and images must be https: or a path
+// on this site; anything else (javascript:, data:, http:) is dropped to text.
+// Headings shift down two levels because the entry title is the page's h2.
+const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
+md.disable(["table", "html_block", "html_inline"]);
+const okUrl = (u) => /^https:\/\//i.test(u) || /^\/(?!\/)/.test(u);
+md.core.ruler.push("overlearn_safe", (state) => {
+  const base = state.env.base ?? "";
+  for (const t of state.tokens) {
+    if (t.type === "heading_open") t.tag = `h${Math.min(6, Number(t.tag[1]) + 2)}`;
+    if (t.type === "heading_close") t.tag = `h${Math.min(6, Number(t.tag[1]) + 2)}`;
+    for (const c of t.children ?? []) {
+      const attr = c.type === "link_open" ? "href" : c.type === "image" ? "src" : null;
+      if (!attr) continue;
+      const u = c.attrGet(attr) ?? "";
+      if (!okUrl(u)) { c.attrSet(attr, "#"); continue; }
+      if (u.startsWith("/")) c.attrSet(attr, base + u);
+      if (c.type === "link_open") c.attrSet("rel", "noopener");
+    }
+  }
+});
 
-// Note text -> safe HTML string (everything is escaped first).
-export function renderBody(text) {
-  return raw(
-    text.replace(/\r\n?/g, "\n").trim().split(/\n{2,}/).map((block) => {
-      const lines = block.split("\n");
-      if (lines.every((l) => /^- /.test(l))) return `<ul style="margin:6px 0">${lines.map((l) => `<li>${inline(l.slice(2))}</li>`).join("")}</ul>`;
-      return `<p style="margin:6px 0">${lines.map(inline).join("<br>")}</p>`;
-    }).join("\n"),
-  );
+// Note text -> safe HTML string. Pass the site origin for the Atom feed so
+// relative links and images resolve inside feed readers.
+export function renderBody(text, { base = "" } = {}) {
+  return raw(`<div class="cl-body">${md.render(text.replace(/\r\n?/g, "\n").trim(), { base })}</div>`);
 }
 
 const origin = (ctx) => ctx.env.APP_ORIGIN || ctx.url.origin;
@@ -67,7 +79,7 @@ export async function feed(ctx) {
 <link rel="alternate" type="text/html" href="${o}/devlog/${e.id}"/>
 <published>${e.published_at}</published>
 <updated>${e.updated_at}</updated>
-<content type="html">${esc(String(renderBody(e.body)))}</content>
+<content type="html">${esc(String(renderBody(e.body, { base: o })))}</content>
 </entry>`).join("\n");
   const xml = `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
@@ -94,7 +106,7 @@ export async function manage(ctx, { errors = [], draft = null, status = 200 } = 
   const tz = ctx.user.tz;
   const body = html`
 ${errorBox(errors)}
-<p class="sub" style="margin:0">Notes are public once published, and so is the <a href="/devlog/feed.xml">Atom feed</a>. Plain text: a blank line starts a paragraph, lines starting with "- " make a list, https links are linked.</p>
+<p class="sub" style="margin:0">Notes are public once published, and so is the <a href="/devlog/feed.xml">Atom feed</a>. Markdown: **bold**, *italic*, [text](https://…), - lists, ## headings, ![alt](https://…) images, and code in backticks. Raw HTML is not allowed.</p>
 <section class="panel">
   <div class="panel-h"><h2>${isNew ? "New note" : "Edit note"}</h2></div>
   <form method="post" action="${isNew ? "/admin/devlog" : `/admin/devlog/${editing.id}`}" class="stack">
