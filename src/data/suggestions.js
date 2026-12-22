@@ -7,6 +7,7 @@ import { ulid } from "../lib/ulid.js";
 import { scopeJson, withScopes } from "./cue-scope.js";
 import { hasTwinCue, newCue } from "./cues.js";
 import { newGoal } from "./goals.js";
+import { originOf } from "./provenance.js";
 import { notifySuggested } from "./notifications.js";
 
 export const SUGGEST_MODES = ["following", "mutual", "any", "nobody"];
@@ -60,7 +61,7 @@ export async function createSuggestion(db, { fromId, toId, gameId, goalId = null
 const LIVE = `SELECT s.id, s.game_id, s.from_id, s.note, s.created_at, u.username AS from_name,
     CASE WHEN s.goal_id IS NOT NULL THEN 'goal' ELSE 'cue' END AS kind,
     g.scope_kind, g.scope_ref, g.title, g.success_text, g.failure_text, g.target_pct,
-    c.id AS cue_id, c.if_text, c.then_text, c.part_id, ${scopeJson("c")}
+    g.id AS goal_id, c.id AS cue_id, c.if_text, c.then_text, c.part_id, ${scopeJson("c")}
   FROM suggestions s JOIN users u ON u.id = s.from_id
   LEFT JOIN goals g ON g.id = s.goal_id LEFT JOIN cues c ON c.id = s.cue_id
   WHERE s.to_id = ? AND s.status = 'pending' AND COALESCE(g.archived_at, c.archived_at) IS NULL`;
@@ -84,6 +85,10 @@ export async function acceptSuggestion(db, userId, id, now = nowIso()) {
   const s = await mine(db, userId, id);
   if (!s) return null;
   let result = s.kind;
+  // The copy keeps the sender's author and source (a credit becomes the
+  // recipient's own); the tag says it came from the sender.
+  const origin = await originOf(db, s.kind, s.kind === "goal" ? s.goal_id : s.cue_id, s.from_id);
+  const prov = { kind: "player", from: s.from_id, ...origin.source };
   if (s.kind === "goal") {
     const has = await db
       .prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND scope_kind = ? AND scope_ref IS ? AND lower(title) = lower(?)")
@@ -91,13 +96,13 @@ export async function acceptSuggestion(db, userId, id, now = nowIso()) {
       .first();
     if (has) result = "duplicate";
     else {
-      const { stmts } = await newGoal(db, { userId, gameId: s.game_id, scope_kind: s.scope_kind, scope_ref: s.scope_ref, title: s.title, success_text: s.success_text, failure_text: s.failure_text, target_pct: s.target_pct, suggested_by: s.from_id });
+      const { stmts } = await newGoal(db, { userId, gameId: s.game_id, scope_kind: s.scope_kind, scope_ref: s.scope_ref, title: s.title, success_text: s.success_text, failure_text: s.failure_text, target_pct: s.target_pct, authorId: origin.authorId, prov });
       await db.batch(stmts);
     }
   } else {
     if (await hasTwinCue(db, userId, s.game_id, s)) result = "duplicate";
     else {
-      const made = newCue(db, { userId, gameId: s.game_id, if_text: s.if_text, then_text: s.then_text, part_id: s.part_id, scope: s.scope, state: "library", suggested_by: s.from_id });
+      const made = newCue(db, { userId, gameId: s.game_id, if_text: s.if_text, then_text: s.then_text, part_id: s.part_id, scope: s.scope, state: "library", authorId: origin.authorId, prov });
       await db.batch(made.stmts);
     }
   }

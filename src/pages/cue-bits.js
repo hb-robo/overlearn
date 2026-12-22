@@ -179,7 +179,7 @@ export function cueSentence(c) {
 }
 
 const SOURCE = { owdb: "imported", app: "self" };
-export const cueSource = (c) => (c.author_id && c.author_id !== c.user_id ? "coach" : SOURCE[c.source] ?? "self");
+export const cueSource = (c) => (c.origin === "coach" ? "coach" : SOURCE[c.source] ?? "self");
 
 const GRADE_TAG = { missed: "bad", late: "late", applied: "", automatic: "good", not_seen: "" };
 const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic", not_seen: "Didn't come up" };

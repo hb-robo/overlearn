@@ -5,7 +5,8 @@ import { HttpError, readForm, redirect } from "../lib/http.js";
 import { activateGoal, addToPlan, getGoal, goalCheckHistory, goalResults, listGoals, markDone, moveToLibrary, saveGoal, addStarterGoals } from "../data/goals.js";
 import { GOAL_WINDOW, goalPace } from "../data/progress.js";
 import { fmtDate } from "../lib/time.js";
-import { originTag } from "./origin-bits.js";
+import { originLine, originTag } from "./origin-bits.js";
+import { creditEditable, creditOf } from "../data/provenance.js";
 import { linkedSource } from "./sources.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
@@ -44,6 +45,7 @@ export async function show(ctx) {
   const body = html`
 ${notice}
 <p class="sub">${goalScopeCell(ref, g)} · target ${g.target_pct}% · <span class="tag">${g.status}</span>${g.archived_at ? html` <span class="tag">archived</span>` : ""} ${originTag(g)}</p>
+${originLine(g)}
 ${stands}
 <div class="grid2">
   <section class="panel"><dl class="kv">
@@ -93,7 +95,7 @@ ${errorBox(errors)}
     <label class="fpick"><span class="fpick-k">Correct when</span><textarea class="field" name="success_text" placeholder="On high ground before the first shot">${v.success_text}</textarea></label>
     <label class="fpick"><span class="fpick-k">A miss when</span><textarea class="field" name="failure_text" placeholder="Took the fight from the low ground">${v.failure_text}</textarea></label>
   </div>`)}
-  ${suggest ? "" : creditRow(v)}
+  ${suggest || v.credit_editable === false ? "" : creditRow(v)}
   ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow(editing ? "State" : "Queue", null, html`<div class="row" style="gap:10px 20px">
     ${editing ? html`<span class="tag">${v.status}</span>` : html`<label class="check small"><input type="checkbox" name="make_active" value="1"${v.make_active ? raw(" checked") : ""}>Make this the active goal now</label>`}
     ${editing && html`<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label>`}</div>
@@ -108,7 +110,7 @@ export async function form(ctx) {
   const ref = await ctx.ref();
   if (ctx.params.id) {
     const g = await load(ctx);
-    const v = { ...g, scope: g.scope_ref ?? "", success_text: g.success_text ?? "", failure_text: g.failure_text ?? "", archived: !!g.archived_at, credit_text: g.credit_text ?? "", credit_url: g.credit_url ?? "" };
+    const v = { ...g, scope: g.scope_ref ?? "", success_text: g.success_text ?? "", failure_text: g.failure_text ?? "", archived: !!g.archived_at, ...creditOf(g), credit_editable: creditEditable(g) };
     return goalForm(ctx, { ref, v, action: `/goals/${g.id}/edit`, title: "Edit goal" });
   }
   // ?scope= prefills "For" (the pre-queue panel links here for a hero

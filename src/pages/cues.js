@@ -1,5 +1,6 @@
 import { logEvent } from "../data/sources.js";
-import { originTag } from "./origin-bits.js";
+import { originLine, originTag } from "./origin-bits.js";
+import { creditEditable, creditOf } from "../data/provenance.js";
 import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime } from "../lib/time.js";
@@ -102,6 +103,7 @@ export async function show(ctx) {
 ${ctx.signedIn && !c.archived_at && olderIf(ref, c) && html`<div class="notice" role="status">This cue's If was typed before the pickers. <a href="/cues/${c.id}/edit">Move it into the Then</a></div>`}
 ${owed > 0 && html`<div class="notice" role="status">The wider scope fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} this cue a grade, listed below.</div>`}
 <p class="sub">${cueScope(ref, c)} · ${stateTag(c.state)}${c.archived_at ? html` <span class="tag">archived</span>` : ""}${c.source === "owdb" ? html` <span class="tag">imported</span>` : ""} ${originTag(c)}</p>
+${originLine(c)}
 <div class="grid2">
   <section class="panel box"><dl class="kv cue"><dt>If</dt><dd>${ifParts(ref, c).art ?? ifParts(ref, c).scope}${ifParts(ref, c).extra ? html`<span class="if-extra">${ifParts(ref, c).extra}</span>` : ""}</dd><dt>Then</dt><dd>${c.then_text}</dd></dl></section>
   <section class="panel box"><dl class="kv">
@@ -163,7 +165,7 @@ ${errorBox(errors)}
 `, { cue: true })}
   ${formRow(html`<label for="c-then">Then</label>`, "what to do when it comes up", html`<textarea class="field" id="c-then" name="then_text" required placeholder="hold sleep until he commits bubble when he jumps the backline">${v.then_text}</textarea>
   <p class="cue-reads" data-cue-preview>${art ? html`${art}, ${then || "…"}.` : "Pick a map, ally or enemy above."}</p>`, { cue: true })}
-  ${suggest ? "" : creditRow(v)}
+  ${suggest || v.credit_editable === false ? "" : creditRow(v)}
   ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow("State", "grades set this", html`<div class="row" style="gap:10px 20px">${seg("state", STATES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })), v.state, { label: "State" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
   <span class="tiny faint">State changes from grades on the next review; set it here only to correct it.</span>`)}
 </div>
@@ -184,8 +186,8 @@ export async function form(ctx) {
     const v = Object.fromEntries(FIELDS.map((k) => [k, c[k] ?? ""]));
     Object.assign(v, scopeToFields(c.scope));
     v.archived = !!c.archived_at;
-    v.credit_text = c.credit_text ?? "";
-    v.credit_url = c.credit_url ?? "";
+    Object.assign(v, creditOf(c));
+    v.credit_editable = creditEditable(c);
     // Guided cleanup: an older If opens already moved, into the picks
     // when it only names one, otherwise into the Then. Saving clears it.
     const older = olderIf(ref, c);

@@ -1,32 +1,39 @@
 // Sources (Hayden, 2026-12-20): an outside resource a player learned from,
-// with the goals, cues and notes taken from it. Goals and cues point at their
-// source (source_id); notes belong to it. Notes are context only. Anyone who
-// may open the owner's profile may open the source, and may copy a goal or
-// cue from it into their own plan (the copy keeps the tag).
+// with the goals, cues and notes taken from it. A goal or cue points at its
+// source through item_provenance (kind 'source'); notes belong to it. Notes
+// are context only. Anyone who may open the owner's profile may open the
+// source, and may copy a goal or cue from it into their own plan (the copy
+// keeps the tag). A source with listed = 0 is a credit: it has a title and a
+// link for the tag, but no page and no place in any feed.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { scopeJson, withScope, withScopes } from "./cue-scope.js";
 import { newCue } from "./cues.js";
 import { newGoal } from "./goals.js";
+import { provenanceStmts, pruneCredits } from "./provenance.js";
+
+// Counts of what hangs off source s (the owner's own items; copies other
+// players made keep the tag but are theirs).
+const COUNTS = `(SELECT COUNT(*) FROM item_provenance p JOIN goals g ON g.id = p.goal_id WHERE p.source_id = s.id AND g.user_id = s.user_id AND g.archived_at IS NULL) AS goals,
+      (SELECT COUNT(*) FROM item_provenance p JOIN cues c ON c.id = p.cue_id WHERE p.source_id = s.id AND c.user_id = s.user_id AND c.archived_at IS NULL) AS cues,
+      (SELECT COUNT(*) FROM source_notes n WHERE n.source_id = s.id) AS notes`;
 
 export const ownedSource = (db, userId, id) =>
-  db.prepare("SELECT * FROM sources WHERE id = ? AND user_id = ?").bind(id, userId).first();
+  db.prepare("SELECT * FROM sources WHERE id = ? AND user_id = ? AND listed = 1").bind(id, userId).first();
 
 // A source plus its owner, visible to the viewer: the owner, or anyone when
 // the profile is public, or the owner's active coach (same rule as profiles).
 export const viewableSource = (db, viewerId, id) =>
   db.prepare(`SELECT s.*, u.username, u.display_name FROM sources s JOIN users u ON u.id = s.user_id
-    WHERE s.id = ?1 AND u.username IS NOT NULL AND (s.user_id = ?2 OR u.profile_public = 1
+    WHERE s.id = ?1 AND s.listed = 1 AND u.username IS NOT NULL AND (s.user_id = ?2 OR u.profile_public = 1
       OR EXISTS (SELECT 1 FROM coach_students cs WHERE cs.coach_id = ?2 AND cs.student_id = u.id AND cs.game_id = s.game_id AND cs.status = 'active'))`)
     .bind(id, viewerId).first();
 
 // Sources of a player, newest first, with how much hangs off each.
 export async function listSources(db, userId, gameId) {
   const { results } = await db.prepare(`SELECT s.*,
-      (SELECT COUNT(*) FROM goals g WHERE g.source_id = s.id AND g.archived_at IS NULL) AS goals,
-      (SELECT COUNT(*) FROM cues c WHERE c.source_id = s.id AND c.archived_at IS NULL) AS cues,
-      (SELECT COUNT(*) FROM source_notes n WHERE n.source_id = s.id) AS notes
-    FROM sources s WHERE s.user_id = ? AND s.game_id = ? ORDER BY s.created_at DESC`).bind(userId, gameId).all();
+      ${COUNTS}
+    FROM sources s WHERE s.user_id = ? AND s.game_id = ? AND s.listed = 1 ORDER BY s.created_at DESC`).bind(userId, gameId).all();
   return results;
 }
 
@@ -43,7 +50,7 @@ const GROUP_MS = 6 * 3600_000;
 export async function sourceFeed(db, userId, gameId) {
   const { results } = await db.prepare(`SELECT e.kind, e.item_kind, e.item_id, e.label, e.created_at AS at,
       s.id, s.title, s.url, s.preview_checked_at, s.preview_image, s.preview_title, s.preview_desc
-    FROM source_events e JOIN sources s ON s.id = e.source_id WHERE s.user_id = ? AND s.game_id = ? AND e.kind IN ('created', 'added', 'removed')
+    FROM source_events e JOIN sources s ON s.id = e.source_id WHERE s.user_id = ? AND s.game_id = ? AND s.listed = 1 AND e.kind IN ('created', 'added', 'removed')
     ORDER BY e.source_id, e.created_at, e.id`).bind(userId, gameId).all();
   const out = [];
   let cur = null;
@@ -70,10 +77,11 @@ export async function backfillPreviews(db, fetchImpl, feed, fetchPreview, limit 
   return todo.length;
 }
 
+// The owner's own items from a source, for its page.
 export async function sourceItems(db, sourceId) {
   const [goals, cues, notes] = await Promise.all([
-    db.prepare("SELECT * FROM goals WHERE source_id = ? AND archived_at IS NULL ORDER BY created_at").bind(sourceId).all(),
-    db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE source_id = ? AND archived_at IS NULL ORDER BY created_at`).bind(sourceId).all(),
+    db.prepare("SELECT g.* FROM goals g JOIN item_provenance p ON p.goal_id = g.id JOIN sources s ON s.id = p.source_id WHERE p.source_id = ? AND g.user_id = s.user_id AND g.archived_at IS NULL ORDER BY g.created_at").bind(sourceId).all(),
+    db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c JOIN item_provenance p ON p.cue_id = c.id JOIN sources s ON s.id = p.source_id WHERE p.source_id = ? AND c.user_id = s.user_id AND c.archived_at IS NULL ORDER BY c.created_at`).bind(sourceId).all(),
     db.prepare("SELECT * FROM source_notes WHERE source_id = ? ORDER BY created_at").bind(sourceId).all(),
   ]);
   return { goals: goals.results, cues: withScopes(cues.results), notes: notes.results };
@@ -98,13 +106,38 @@ export async function saveSource(db, { userId, gameId, id, title, url, preview }
   return newId;
 }
 
-// Deleting unlinks goals and cues (ON DELETE SET NULL needs foreign_keys on,
-// so do it explicitly) and removes the notes.
+// Other players who copied an item from a source keep a tag: each gets a
+// credit-style source of their own with the same title and link, so it
+// outlives the original. Returns the statements; run them before the source
+// goes (ON DELETE CASCADE would drop those players' whole tag).
+export async function handOffCopies(db, src) {
+  const { results: holders } = await db.prepare(`SELECT DISTINCT i.user_id, i.game_id FROM item_provenance p
+      JOIN goals i ON i.id = p.goal_id WHERE p.source_id = ?1 AND i.user_id <> ?2
+    UNION SELECT DISTINCT i.user_id, i.game_id FROM item_provenance p
+      JOIN cues i ON i.id = p.cue_id WHERE p.source_id = ?1 AND i.user_id <> ?2`).bind(src.id, src.user_id).all();
+  const stmts = [];
+  for (const h of holders) {
+    const copy = ulid();
+    const now = nowIso();
+    stmts.push(
+      db.prepare("INSERT INTO sources (id, user_id, game_id, title, url, created_at, updated_at, listed) VALUES (?, ?, ?, ?, ?, ?, ?, 0)").bind(copy, h.user_id, h.game_id, src.title, src.url, now, now),
+      db.prepare(`UPDATE item_provenance SET source_id = ?1 WHERE source_id = ?2
+        AND (goal_id IN (SELECT id FROM goals WHERE user_id = ?3 AND game_id = ?4) OR cue_id IN (SELECT id FROM cues WHERE user_id = ?3 AND game_id = ?4))`).bind(copy, src.id, h.user_id, h.game_id),
+    );
+  }
+  return stmts;
+}
+
+// Deleting a source removes the tag from the owner's goals and cues (they are
+// never deleted; an item someone handed them keeps its own tag) and removes
+// the notes. Done by hand, not by ON DELETE CASCADE, so copies are handed off first.
 export async function deleteSource(db, userId, id) {
-  if (!(await ownedSource(db, userId, id))) return false;
+  const src = await ownedSource(db, userId, id);
+  if (!src) return false;
   await db.batch([
-    db.prepare("UPDATE goals SET source_id = NULL WHERE source_id = ? AND user_id = ?").bind(id, userId),
-    db.prepare("UPDATE cues SET source_id = NULL WHERE source_id = ? AND user_id = ?").bind(id, userId),
+    ...(await handOffCopies(db, src)),
+    db.prepare("UPDATE item_provenance SET source_id = NULL WHERE source_id = ? AND kind <> 'source'").bind(id),
+    db.prepare("DELETE FROM item_provenance WHERE source_id = ?").bind(id),
     db.prepare("DELETE FROM source_notes WHERE source_id = ?").bind(id),
     db.prepare("DELETE FROM source_events WHERE source_id = ?").bind(id),
     db.prepare("DELETE FROM sources WHERE id = ? AND user_id = ?").bind(id, userId),
@@ -126,22 +159,30 @@ export async function deleteNote(db, sourceId, noteId) {
 }
 
 // Link or unlink one of the owner's own goals/cues. sourceId null unlinks.
+// Whoever handed the item over keeps their tag; only the source changes.
 export async function linkItem(db, userId, kind, itemId, sourceId) {
   const table = kind === "cue" ? "cues" : "goals";
-  const item = await db.prepare(`SELECT source_id, ${kind === "cue" ? "then_text" : "title"} AS label FROM ${table} WHERE id = ? AND user_id = ?`).bind(itemId, userId).first();
-  const r = await db.prepare(`UPDATE ${table} SET source_id = ? WHERE id = ? AND user_id = ?`).bind(sourceId, itemId, userId).run();
-  if (item && item.source_id !== sourceId) {
-    if (item.source_id) await logEvent(db, item.source_id, "removed", kind, itemId, item.label);
-    if (sourceId) await logEvent(db, sourceId, "added", kind, itemId, item.label);
-  }
-  return r.meta?.changes > 0;
+  const col = kind === "cue" ? "cue_id" : "goal_id";
+  const item = await db.prepare(`SELECT i.game_id, ${kind === "cue" ? "i.then_text" : "i.title"} AS label, p.kind, p.source_id
+    FROM ${table} i LEFT JOIN item_provenance p ON p.${col} = i.id WHERE i.id = ? AND i.user_id = ?`).bind(itemId, userId).first();
+  if (!item) return false;
+  if ((item.source_id ?? null) === sourceId) return true;
+  const set = !item.kind
+    ? provenanceStmts(db, { itemKind: kind, itemId, userId, gameId: item.game_id, prov: { kind: "source", sourceId } })
+    : item.kind === "source" && !sourceId
+      ? [db.prepare(`DELETE FROM item_provenance WHERE ${col} = ?`).bind(itemId)]
+      : [db.prepare(`UPDATE item_provenance SET source_id = ? WHERE ${col} = ?`).bind(sourceId, itemId)];
+  await db.batch([...set, pruneCredits(db, userId)]);
+  if (item.source_id) await logEvent(db, item.source_id, "removed", kind, itemId, item.label);
+  if (sourceId) await logEvent(db, sourceId, "added", kind, itemId, item.label);
+  return true;
 }
 
-// Own goals/cues not tied to any source, to offer under "Link existing".
+// Own goals/cues not tied to a source, to offer under "Link existing".
 export async function unlinkedItems(db, userId, gameId) {
   const [goals, cues] = await Promise.all([
-    db.prepare("SELECT id, title FROM goals WHERE user_id = ? AND game_id = ? AND source_id IS NULL AND archived_at IS NULL AND status != 'done' ORDER BY created_at DESC LIMIT 100").bind(userId, gameId).all(),
-    db.prepare("SELECT id, if_text, then_text FROM cues WHERE user_id = ? AND game_id = ? AND source_id IS NULL AND archived_at IS NULL ORDER BY created_at DESC LIMIT 100").bind(userId, gameId).all(),
+    db.prepare("SELECT id, title FROM goals g WHERE user_id = ? AND game_id = ? AND NOT EXISTS (SELECT 1 FROM item_provenance p WHERE p.goal_id = g.id AND p.source_id IS NOT NULL) AND archived_at IS NULL AND status != 'done' ORDER BY created_at DESC LIMIT 100").bind(userId, gameId).all(),
+    db.prepare("SELECT id, if_text, then_text FROM cues c WHERE user_id = ? AND game_id = ? AND NOT EXISTS (SELECT 1 FROM item_provenance p WHERE p.cue_id = c.id AND p.source_id IS NOT NULL) AND archived_at IS NULL ORDER BY created_at DESC LIMIT 100").bind(userId, gameId).all(),
   ]);
   return { goals: goals.results, cues: cues.results };
 }
@@ -150,10 +191,8 @@ export async function unlinkedItems(db, userId, gameId) {
 // follow feed. Same visibility as the games feed.
 export async function followedSources(db, viewerId, gameId, limit = 5) {
   const { results } = await db.prepare(`SELECT s.id, s.title, s.url, s.created_at, u.username, u.display_name,
-      (SELECT COUNT(*) FROM goals g WHERE g.source_id = s.id AND g.archived_at IS NULL) AS goals,
-      (SELECT COUNT(*) FROM cues c WHERE c.source_id = s.id AND c.archived_at IS NULL) AS cues,
-      (SELECT COUNT(*) FROM source_notes n WHERE n.source_id = s.id) AS notes
-    FROM follows f JOIN users u ON u.id = f.followee_id JOIN sources s ON s.user_id = u.id AND s.game_id = ?2
+      ${COUNTS}
+    FROM follows f JOIN users u ON u.id = f.followee_id JOIN sources s ON s.user_id = u.id AND s.game_id = ?2 AND s.listed = 1
     WHERE f.follower_id = ?1 AND u.username IS NOT NULL AND u.setup_at IS NOT NULL
       AND (u.profile_public = 1 OR EXISTS (SELECT 1 FROM coach_students cs WHERE cs.coach_id = ?1 AND cs.student_id = u.id AND cs.game_id = ?2 AND cs.status = 'active'))
     ORDER BY s.created_at DESC LIMIT ?3`).bind(viewerId, gameId, limit * 3).all();
@@ -161,20 +200,22 @@ export async function followedSources(db, viewerId, gameId, limit = 5) {
 }
 
 // Copy a goal or cue from a viewable source into the viewer's own plan. The
-// copy keeps source_id, so the tag still points at where it came from. A goal
+// copy is tagged with the same source and keeps the original author. A goal
 // joins the back of the queue; a cue goes to the library (state library).
 export async function adoptItem(db, viewerId, gameId, source, kind, itemId) {
+  const prov = { kind: "source", sourceId: source.id };
+  const own = "AND i.user_id = ?3 AND i.archived_at IS NULL";
   if (kind === "cue") {
-    const c = withScope(await db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE id = ? AND source_id = ? AND archived_at IS NULL`).bind(itemId, source.id).first());
+    const c = withScope(await db.prepare(`SELECT i.*, ${scopeJson("i")} FROM cues i JOIN item_provenance p ON p.cue_id = i.id WHERE i.id = ?1 AND p.source_id = ?2 ${own}`).bind(itemId, source.id, source.user_id).first());
     if (!c) return null;
-    const made = newCue(db, { userId: viewerId, gameId, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope, state: "library", source_id: source.id });
+    const made = newCue(db, { userId: viewerId, gameId, authorId: c.author_id ?? source.user_id, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope, state: "library", prov });
     await db.batch(made.stmts);
     return made.id;
   }
-  const g = await db.prepare("SELECT * FROM goals WHERE id = ? AND source_id = ? AND archived_at IS NULL").bind(itemId, source.id).first();
+  const g = await db.prepare(`SELECT i.* FROM goals i JOIN item_provenance p ON p.goal_id = i.id WHERE i.id = ?1 AND p.source_id = ?2 ${own}`).bind(itemId, source.id, source.user_id).first();
   if (!g) return null;
-  if (await db.prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND source_id = ? AND title = ? AND archived_at IS NULL").bind(viewerId, gameId, source.id, g.title).first()) return null;
-  const { id, stmts } = await newGoal(db, { userId: viewerId, gameId, scope_kind: g.scope_kind, scope_ref: g.scope_ref, title: g.title, success_text: g.success_text, failure_text: g.failure_text, target_pct: g.target_pct, source_id: source.id }, { queue: true });
+  if (await db.prepare("SELECT 1 AS y FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = ? AND g.game_id = ? AND p.source_id = ? AND g.title = ? AND g.archived_at IS NULL").bind(viewerId, gameId, source.id, g.title).first()) return null;
+  const { id, stmts } = await newGoal(db, { userId: viewerId, gameId, authorId: g.author_id ?? source.user_id, scope_kind: g.scope_kind, scope_ref: g.scope_ref, title: g.title, success_text: g.success_text, failure_text: g.failure_text, target_pct: g.target_pct, prov }, { queue: true });
   await db.batch(stmts);
   return id;
 }

@@ -221,7 +221,8 @@ async function gradedCueIds(db, matchId) {
 // and archived cues never surface.
 export async function surfacedCues(db, ref, m) {
   let { results } = await db
-    .prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'library' ORDER BY created_at`)
+    .prepare(`SELECT c.*, ${scopeJson("c")}, p.kind AS origin FROM cues c LEFT JOIN item_provenance p ON p.cue_id = c.id
+      WHERE c.user_id = ? AND c.game_id = ? AND c.archived_at IS NULL AND c.state != 'library' ORDER BY c.created_at`)
     .bind(m.user_id, m.game_id)
     .all();
   results = withScopes(results);
@@ -638,7 +639,7 @@ export function onePerScope(goals, { more = false } = {}) {
 // supports) isn't in the group for a whole game, so a group goal never fits it.
 const KIND_RANK = { all: 0, group: 1, hero: 2 };
 const byManual = (a, b) => (a.rank_pos != null && b.rank_pos != null ? a.rank_pos - b.rank_pos : a.rank_pos != null ? -1 : b.rank_pos != null ? 1 : 0);
-export const goalTier = (g) => (g.assigned_by ? 0 : g.pinned_at ? 1 : 2);
+export const goalTier = (g) => (g.origin === "coach" ? 0 : g.pinned_at ? 1 : 2);
 export function compareGoals(a, b) {
   const ta = goalTier(a), tb = goalTier(b);
   if (ta !== tb) return ta - tb;

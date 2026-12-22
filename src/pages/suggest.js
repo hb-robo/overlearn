@@ -81,7 +81,7 @@ export async function send(ctx) {
   // (not in their plan); the suggestion points at it.
   const own = { userId: ctx.user.id, gameId: ctx.game.id };
   if (kind === "goal") {
-    const made = await newGoal(ctx.db, { ...own, ...item, source_id: null, credit_text: null, credit_url: null }, { library: true });
+    const made = await newGoal(ctx.db, { ...own, ...item }, { library: true });
     await ctx.db.batch(made.stmts);
     return finish(ctx, to, { goalId: made.id }, note);
   }
