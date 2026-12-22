@@ -8,8 +8,8 @@
 // coach_profiles row is what makes an account a coach.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { scopeKey } from "../lib/refs.js";
-import { scopeJson, scopeStmts, withScopes } from "./cue-scope.js";
+import { scopeJson, withScopes } from "./cue-scope.js";
+import { hasTwinCue, newCue } from "./cues.js";
 
 export const INVITE_DAYS = 7;
 // No 0/O, 1/I/L: codes get read aloud and typed from screenshots.
@@ -287,22 +287,12 @@ export async function assignCues(db, { coachId, studentId, gameId, cues }) {
   let added = 0;
   let skipped = 0;
   for (const c of cues) {
-    const { results: twins } = await db
-      .prepare(`SELECT c.part_id, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND lower(then_text) = lower(?)`)
-      .bind(studentId, gameId, c.then_text)
-      .all();
-    if (withScopes(twins).some((t) => t.part_id === (c.part_id ?? null) && scopeKey(t.scope) === scopeKey(c.scope))) {
+    if (await hasTwinCue(db, studentId, gameId, c)) {
       skipped++;
       continue;
     }
-    const id = ulid();
-    await db.batch([
-      db
-        .prepare(`INSERT INTO cues (id, user_id, author_id, origin, game_id, if_text, then_text, part_id, state)
-          VALUES (?, ?, ?, 'coach', ?, ?, ?, ?, 'learning')`)
-        .bind(id, studentId, coachId, gameId, c.if_text, c.then_text, c.part_id ?? null),
-      ...scopeStmts(db, id, c.scope),
-    ]);
+    const made = newCue(db, { userId: studentId, gameId, authorId: coachId, origin: "coach", if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope });
+    await db.batch(made.stmts);
     added++;
   }
   return { added, skipped };

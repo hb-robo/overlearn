@@ -4,8 +4,8 @@
 // a plan before then. Coach assignment (coaching.js) is separate.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { scopeKey } from "../lib/refs.js";
-import { scopeJson, scopeStmts, withScopes } from "./cue-scope.js";
+import { scopeJson, withScopes } from "./cue-scope.js";
+import { hasTwinCue, newCue } from "./cues.js";
 import { newGoal } from "./goals.js";
 import { notifySuggested } from "./notifications.js";
 
@@ -95,20 +95,10 @@ export async function acceptSuggestion(db, userId, id, now = nowIso()) {
       await db.batch(stmts);
     }
   } else {
-    const { results: twins } = await db
-      .prepare(`SELECT c.part_id, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND lower(then_text) = lower(?)`)
-      .bind(userId, s.game_id, s.then_text)
-      .all();
-    if (withScopes(twins).some((t) => t.part_id === (s.part_id ?? null) && scopeKey(t.scope) === scopeKey(s.scope))) result = "duplicate";
+    if (await hasTwinCue(db, userId, s.game_id, s)) result = "duplicate";
     else {
-      const cueId = ulid();
-      await db.batch([
-        db
-          .prepare(`INSERT INTO cues (id, user_id, author_id, suggested_by, game_id, if_text, then_text, part_id, state)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'library')`)
-          .bind(cueId, userId, userId, s.from_id, s.game_id, s.if_text, s.then_text, s.part_id),
-        ...scopeStmts(db, cueId, s.scope),
-      ]);
+      const made = newCue(db, { userId, gameId: s.game_id, if_text: s.if_text, then_text: s.then_text, part_id: s.part_id, scope: s.scope, state: "library", suggested_by: s.from_id });
+      await db.batch(made.stmts);
     }
   }
   await db.prepare("UPDATE suggestions SET status = 'accepted', resolved_at = ? WHERE id = ?").bind(now, id).run();

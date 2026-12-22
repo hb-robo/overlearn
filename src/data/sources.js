@@ -5,7 +5,8 @@
 // cue from it into their own plan (the copy keeps the tag).
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { scopeJson, withScopes } from "./cue-scope.js";
+import { scopeJson, withScope, withScopes } from "./cue-scope.js";
+import { newCue } from "./cues.js";
 import { newGoal } from "./goals.js";
 
 export const ownedSource = (db, userId, id) =>
@@ -164,15 +165,11 @@ export async function followedSources(db, viewerId, gameId, limit = 5) {
 // joins the back of the queue; a cue goes to the library (state library).
 export async function adoptItem(db, viewerId, gameId, source, kind, itemId) {
   if (kind === "cue") {
-    const c = await db.prepare("SELECT * FROM cues WHERE id = ? AND source_id = ? AND archived_at IS NULL").bind(itemId, source.id).first();
+    const c = withScope(await db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE id = ? AND source_id = ? AND archived_at IS NULL`).bind(itemId, source.id).first());
     if (!c) return null;
-    const id = ulid();
-    await db.batch([
-      db.prepare(`INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, part_id, state, source_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'library', ?)`).bind(id, viewerId, viewerId, gameId, c.if_text, c.then_text, c.part_id, source.id),
-      db.prepare("INSERT INTO cue_scope (cue_id, slot, ref_id, position) SELECT ?, slot, ref_id, position FROM cue_scope WHERE cue_id = ?").bind(id, c.id),
-    ]);
-    return id;
+    const made = newCue(db, { userId: viewerId, gameId, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope, state: "library", source_id: source.id });
+    await db.batch(made.stmts);
+    return made.id;
   }
   const g = await db.prepare("SELECT * FROM goals WHERE id = ? AND source_id = ? AND archived_at IS NULL").bind(itemId, source.id).first();
   if (!g) return null;

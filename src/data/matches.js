@@ -5,6 +5,7 @@ import { mapMatches, partialMembers, refMatches } from "./ref.js";
 import { cueMap } from "../lib/refs.js";
 import { scopeJson, scopeStmts, withScopes } from "./cue-scope.js";
 import { replaySchedule } from "./schedule.js";
+import { newCue } from "./cues.js";
 import { newGoal, rescheduleGoals } from "./goals.js";
 
 export const PAGE = 50;
@@ -447,21 +448,12 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   }
   let lessonCueId = null;
   if (lesson?.kind === "new") {
-    lessonCueId = ulid();
     const c = lesson.cue;
+    const made = newCue(db, { userId: m.user_id, gameId: m.game_id, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope });
+    lessonCueId = made.id;
     stmts.push(
-      db
-        .prepare(
-          `INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, part_id, state)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'learning')`,
-        )
-        .bind(lessonCueId, m.user_id, m.user_id, m.game_id, c.if_text, c.then_text, c.part_id),
-      ...scopeStmts(db, lessonCueId, c.scope),
-      db
-        .prepare(
-          "INSERT INTO lessons (id, match_id, cue_id, kind) VALUES (?, ?, ?, 'new')",
-        )
-        .bind(ulid(), m.id, lessonCueId),
+      ...made.stmts,
+      db.prepare("INSERT INTO lessons (id, match_id, cue_id, kind) VALUES (?, ?, ?, 'new')").bind(ulid(), m.id, lessonCueId),
     );
   } else if (lesson?.kind === "sharpen") {
     // Keep the old wording on the lesson, then rewrite the cue. A cue that
