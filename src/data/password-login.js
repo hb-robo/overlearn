@@ -1,7 +1,7 @@
 // Sign-up and sign-in with a handle and password (accounts with no email).
 // Attempts are throttled through auth_attempts (migration 0040).
 import { updateSettings } from "./user-settings.js";
-import { hashPassword, noEmail, verifyPassword } from "../lib/password.js";
+import { hashPassword, verifyPassword } from "../lib/password.js";
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { PILOT_NOTE } from "./login-codes.js";
@@ -22,7 +22,7 @@ export async function signupBlocked(db, ip) {
 export async function createPasswordUser(db, { username, password, ip, pilot }) {
   const id = ulid();
   const stmts = [
-    db.prepare("INSERT INTO users (id, email, display_name, username, password_hash) VALUES (?, ?, ?, ?, ?)").bind(id, noEmail(id), username, username, await hashPassword(password)),
+    db.prepare("INSERT INTO users (id, display_name, username, password_hash) VALUES (?, ?, ?, ?)").bind(id, username, username, await hashPassword(password)),
     updateSettings(db, id, { notify_email: 0 }), // no email to send to
     db.prepare("INSERT INTO auth_attempts (id, kind, key, ip) VALUES (?, 'signup', ?, ?)").bind(ulid(), username, ip ?? null),
   ];

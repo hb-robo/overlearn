@@ -2123,7 +2123,8 @@ test("migration 0028 backfills an empty Coming in from the check-in before each 
   db.prepare("INSERT INTO checkins (id, user_id, match_id, game_id, phase, valence, arousal, created_at) VALUES ('x', '01JZERO0000000000000000000', ?, ?, 'coming_in', 0, 0, '2026-12-04T02:20:00Z')").run(had, game);
   db.prepare("INSERT INTO checkins (id, user_id, game_id, phase, valence, arousal, created_at) VALUES ('c1', '01JZERO0000000000000000000', ?, 'now', -1, 1, '2026-12-04T02:00:00Z')").run(game);
   const sql = readFileSync(new URL("../migrations/0028_coming_in_backfill.sql", import.meta.url), "utf8");
-  db.exec(sql.slice(sql.indexOf("INSERT INTO checkins")));
+  // 0028 reads users.track_checkins, which moved to user_settings in 0065/0066.
+  db.exec(sql.slice(sql.indexOf("INSERT INTO checkins")).replace("JOIN users u ON u.id = m.user_id", "JOIN user_settings u ON u.user_id = m.user_id"));
   const rows = (id) => db.prepare("SELECT valence, arousal, created_at FROM checkins WHERE match_id = ? AND phase = 'coming_in'").all(id).map((r) => ({ ...r }));
   assert.deepEqual(rows(near), [{ valence: -1, arousal: 1, created_at: "2026-12-04T02:15:00Z" }]);
   assert.deepEqual(rows(far), [], "nothing within 30 minutes");
@@ -3131,7 +3132,7 @@ test("no-email sign-up: handle + password, no mail, login, throttle, settings", 
   assert.equal(r.status, 303);
   assert.match(r.location, /^\/welcome/);
   const u = db.prepare("SELECT * FROM users WHERE username = 'quiet_one'").get();
-  assert.match(u.email, /@no-email\.invalid$/);
+  assert.equal(u.email, null);
   assert.match(u.password_hash, /^pbkdf2\$100000\$/);
   assert.equal(db.prepare("SELECT badge FROM user_badges WHERE user_id = ?").get(u.id).badge, "pilot");
   assert.deepEqual({ ...db.prepare("SELECT notify_email, track_checkins, log_hints_left FROM user_settings WHERE user_id = ?").get(u.id) }, { notify_email: 0, track_checkins: 1, log_hints_left: 3 }, "a new user gets a settings row with defaults; no email to send to");
@@ -3307,7 +3308,7 @@ test("link sign-in methods: password onto an email account, email onto a passwor
   assert.equal((await req(`/settings/email/code?c=${id}`)).status, 200);
   const wrong = codeIn(box.sent.at(-1)) === "000000" ? "111111" : "000000";
   assert.equal((await req("/settings/email/code", { method: "POST", form: { c: id, code: wrong } })).status, 400);
-  assert.match(db.prepare("SELECT email FROM users WHERE id = ?").get(q.id).email, /@no-email\.invalid$/);
+  assert.equal(db.prepare("SELECT email FROM users WHERE id = ?").get(q.id).email, null);
   assert.match((await req("/settings/email/code", { method: "POST", form: { c: id, code: codeIn(box.sent.at(-1)) } })).location, /saved=email_added/);
   const after = db.prepare("SELECT u.email, s.notify_email FROM users u JOIN user_settings s ON s.user_id = u.id WHERE u.id = ?").get(q.id);
   assert.equal(after.email, "quiet.three@example.com");
@@ -3606,6 +3607,7 @@ test("grading cues in the log: panel follows the typed game, grades save with it
   r = await req("/settings/tracking", { method: "POST", form: { track_checkins: "1", cue_grading: "review" } });
   assert.equal(r.status, 303, r.text);
   assert.doesNotMatch((await req("/log")).text, /data-log-cues/);
+  assert.match((await req("/settings/log")).text, /name="cue_grading" value="review" checked/, "the settings page shows the saved choice");
   r = await req("/log", { method: "POST", form: { ...logForm({ enemies: "kiri" }), [`g_${cueId}`]: "applied" } });
   const g2 = r.location.split("saved=")[1];
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cue_grades WHERE match_id = ?").get(g2).n, 0);

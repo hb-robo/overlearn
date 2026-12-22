@@ -427,6 +427,121 @@ test("0065 moves settings and one-time flags out of users and gives every user a
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });
 
+// 0066 rebuilds users. Dropping it cascades into every table that points at it
+// and on down the chain, so the migration stashes them all. The test seeds a row
+// in many of them, compares every table before and after, and fails if a table
+// that can be reached from users is missing from the migration's stash list.
+function seedBefore0066() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0066")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const kiriko = heroId("Kiriko");
+  db.exec(`
+    INSERT INTO users (id, email, display_name, username, password_hash, is_admin, tz, banner_goal, twitch, profile_public, setup_at)
+      VALUES ('u', 'u@example.com', 'U', 'uu', NULL, 1, 'America/Chicago', 'b', 't', 0, '2026-12-01T00:00:00Z'),
+             ('pw', 'pwid@no-email.invalid', 'PW', 'pwuser', 'hash', 0, 'UTC', NULL, NULL, 1, NULL),
+             ('coach', 'c@example.com', 'C', NULL, NULL, 0, 'UTC', NULL, NULL, 1, NULL);
+    UPDATE user_settings SET track_results = 1, notify_email = 0, queue_break_reviews = 9 WHERE user_id = 'pw';
+    INSERT INTO user_flags (user_id, key, at) VALUES ('u', 'first_loop', '2026-12-02T00:00:00Z');
+    INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES ('se', 'u', 'h', '2027-01-01T00:00:00Z');
+    INSERT INTO follows (follower_id, followee_id) VALUES ('u', 'coach'), ('coach', 'u');
+    INSERT INTO notifications (id, user_id, kind, actor_id) VALUES ('n', 'u', 'assigned', 'coach');
+    INSERT INTO user_badges (user_id, badge, granted_by) VALUES ('u', 'pilot', 'coach');
+    INSERT INTO suggestion_mutes (user_id, muted_id) VALUES ('u', 'coach');
+    INSERT INTO coach_profiles (id, user_id) VALUES ('cp', 'coach');
+    INSERT INTO coach_students (id, coach_id, student_id, game_id, status) VALUES ('cs', 'coach', 'u', '${ow}', 'active');
+    INSERT INTO game_accounts (id, user_id, game_id, handle) VALUES ('ga', 'u', '${ow}', 'Name#1234');
+    INSERT INTO rank_snapshots (id, user_id, game_id, rank_tier, source, taken_at) VALUES ('rs', 'u', '${ow}', 'gold', 'manual', '2026-12-01T00:00:00Z');
+    INSERT INTO custom_hero_groups (id, owner_id, game_id, kind, name) VALUES ('chg', 'u', '${ow}', 'custom', 'Mine');
+    INSERT INTO sources (id, user_id, game_id, title, url, created_at, updated_at) VALUES ('s1', 'u', '${ow}', 'A guide', 'https://example.com/g', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z');
+    INSERT INTO source_notes (id, source_id, body, created_at) VALUES ('sn', 's1', 'note', '2026-12-01T00:00:00Z');
+    INSERT INTO goals (id, user_id, author_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos)
+      VALUES ('g1', 'u', 'coach', '${ow}', 'all', NULL, 'Coach goal', 80, 'active', NULL), ('g2', 'pw', 'pw', '${ow}', 'all', NULL, 'Mine', 80, 'active', NULL);
+    INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text) VALUES ('c1', 'u', 'coach', '${ow}', 'if', 'then');
+    INSERT INTO cue_scope (cue_id, slot, ref_id, position) VALUES ('c1', 'me', '${kiriko}', 0);
+    INSERT INTO item_provenance (goal_id, kind, from_user_id) VALUES ('g1', 'coach', 'coach');
+    INSERT INTO item_provenance (cue_id, kind, from_user_id, source_id) VALUES ('c1', 'source', NULL, 's1');
+    INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('x', 'u', '${ow}', '2026-12-01T00:00:00Z', '${lijiang}', '${modeId("control")}');
+    INSERT INTO match_heroes (id, match_id, hero_id, goal_id) VALUES ('mh', 'x', '${kiriko}', 'g1');
+    INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('gr', 'mh', 'g1', 3, 4);
+    INSERT INTO goal_checks (id, match_id, goal_id, correct, total) VALUES ('gc', 'x', 'g1', 2, 2);
+    INSERT INTO cue_grades (id, cue_id, match_id, grade, graded_at) VALUES ('cg', 'c1', 'x', 'applied', '2026-12-01T01:00:00Z');
+    INSERT INTO lessons (id, match_id, goal_id, kind) VALUES ('l', 'x', 'g1', 'goal');
+    INSERT INTO suggestions (id, game_id, from_id, to_id, goal_id) VALUES ('sg', '${ow}', 'u', 'coach', 'g1');
+    INSERT INTO checkins (id, user_id, match_id, game_id, phase, valence, arousal) VALUES ('ck', 'u', 'x', '${ow}', 'now', 1, 1);
+  `);
+  return db;
+}
+
+const tablesOf = (db) => db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name").all().map((r) => r.name);
+const dumpAll = (db, skip) => Object.fromEntries(tablesOf(db).filter((t) => !skip.includes(t)).map((t) => [t, JSON.stringify(db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all())]));
+
+// Tables a delete of a user reaches: CASCADE or SET NULL, then on down.
+function reachedFromUsers(db) {
+  const tables = tablesOf(db);
+  const reached = new Set();
+  const queue = ["users"];
+  while (queue.length) {
+    const parent = queue.pop();
+    for (const t of tables) {
+      const hit = db.prepare(`PRAGMA foreign_key_list(${t})`).all().some((f) => f.table === parent && ["CASCADE", "SET NULL"].includes(f.on_delete));
+      if (hit && !reached.has(t)) {
+        reached.add(t);
+        queue.push(t);
+      }
+    }
+  }
+  return [...reached].sort();
+}
+
+for (const wrapped of [false, true]) {
+  test(`0066 rebuilds users, loses no row anywhere, and turns placeholder emails into NULL (${wrapped ? "in a transaction" : "on its own"})`, () => {
+    const db = seedBefore0066();
+    const before = dumpAll(db, ["users"]);
+    const userCols = (u) => ({ id: u.id, display_name: u.display_name, tz: u.tz, username: u.username, banner_goal: u.banner_goal, twitch: u.twitch, is_admin: u.is_admin, setup_at: u.setup_at, profile_public: u.profile_public, password_hash: u.password_hash });
+    const usersBefore = db.prepare("SELECT * FROM users ORDER BY id").all().map(userCols);
+    const sql = readFileSync(new URL("0066_rebuild_users.sql", dir), "utf8");
+    db.exec(wrapped ? `BEGIN;\n${sql}\nCOMMIT;` : sql);
+    assert.deepEqual(dumpAll(db, ["users"]), before, "every other table is intact");
+    assert.deepEqual(db.prepare("SELECT * FROM users ORDER BY id").all().map(userCols), usersBefore, "identity columns are intact");
+    assert.deepEqual(db.prepare("SELECT id, email FROM users ORDER BY id").all().map((u) => ({ ...u })), [
+      { id: "coach", email: "c@example.com" },
+      { id: "pw", email: null },
+      { id: "u", email: "u@example.com" },
+    ]);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE '\\_stash\\_%' ESCAPE '\\'").get().n, 0, "the stash is gone");
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+    assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    const cols = db.prepare("SELECT name FROM pragma_table_info('users')").all().map((c) => c.name);
+    assert.deepEqual(cols, ["id", "email", "display_name", "tz", "username", "banner_goal", "twitch", "is_admin", "setup_at", "profile_public", "password_hash", "created_at", "updated_at"]);
+    // Email is optional but still unique when present; the handle index is back.
+    db.exec("INSERT INTO users (id, display_name) VALUES ('n1', 'N1'), ('n2', 'N2')");
+    assert.throws(() => db.exec("INSERT INTO users (id, email, display_name) VALUES ('dup', 'u@example.com', 'D')"), /UNIQUE/);
+    assert.throws(() => db.exec("INSERT INTO users (id, display_name, username) VALUES ('d2', 'D', 'UU')"), /UNIQUE/);
+    // The triggers came back: a new user still gets a settings row, and a goal still checks its game.
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM user_settings WHERE user_id = 'n1'").get().n, 1);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM user_settings").get().n, 5, "one settings row per user, none doubled");
+    addOtherGame(db);
+    assert.throws(() => db.exec(`INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct) VALUES ('g', 'u', 'g2', 'hero', '${heroId("Ana")}', 'T', 80)`), /game of the goal/);
+    // Deleting a user still cascades, and SET NULL still works.
+    db.exec("DELETE FROM users WHERE id = 'coach'");
+    assert.equal(db.prepare("SELECT author_id FROM goals WHERE id = 'g1'").get().author_id, null);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM coach_profiles").get().n, 0);
+    db.exec("DELETE FROM users WHERE id = 'u'");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM matches").get().n, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cue_grades").get().n, 0);
+  });
+}
+
+test("0066 stashes every table that a user delete can reach (add new tables to its list)", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0066")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const sql = readFileSync(new URL("0066_rebuild_users.sql", dir), "utf8");
+  const stashed = [...sql.matchAll(/^CREATE TABLE _stash_(\w+) AS/gm)].map((m) => m[1]).filter((t) => t !== "users").sort();
+  assert.deepEqual(stashed, reachedFromUsers(db));
+});
+
 test("every hero has a role and sub-role; the hero_groups views derive role and sub-role groups from them", () => {
   const db = migrated();
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM heroes WHERE id NOT IN (SELECT hero_id FROM ow_hero_current_roles WHERE subrole_id IS NOT NULL)").get().n, 0);

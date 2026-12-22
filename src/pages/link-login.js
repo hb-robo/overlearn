@@ -44,7 +44,7 @@ function codePage(ctx, { id, email, error, status = 200 }) {
 // Sends a code to the typed address. Whether it's already on another
 // account is only said after the code proves the address is theirs.
 export async function sendEmailCode(ctx) {
-  if (ctx.user.email && !ctx.user.email.endsWith("@no-email.invalid")) return redirect("/settings#account");
+  if (ctx.user.email) return redirect("/settings#account");
   const f = await readForm(ctx.request);
   const email = normalEmail(f.get("email"));
   const back = (e) => redirect(`/settings?email_error=${encodeURIComponent(e)}#account`);
@@ -89,7 +89,7 @@ export async function codeSubmit(ctx) {
   if (taken) return redirect(`/settings?email_error=${encodeURIComponent("That email is already on another account. Sign in with it to use that account.")}#account`);
   try {
     await ctx.db.batch([
-      ctx.db.prepare("UPDATE users SET email = ?, updated_at = ? WHERE id = ? AND email LIKE '%@no-email.invalid'").bind(r.email, nowIso(), ctx.user.id),
+      ctx.db.prepare("UPDATE users SET email = ?, updated_at = ? WHERE id = ? AND email IS NULL").bind(r.email, nowIso(), ctx.user.id),
       updateSettings(ctx.db, ctx.user.id, { notify_email: 1 }),
     ]);
   } catch {

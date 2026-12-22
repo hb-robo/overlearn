@@ -190,7 +190,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
   <label class="opt"><input type="checkbox" name="track_results" value="1"${s.track_results ? raw(" checked") : ""}><span><b>Win/loss</b><span class="small muted">Adds a result field to the log. Results never show in game lists.</span></span></label>
   <fieldset class="fields"><legend><b>Grading cues</b></legend>
     <span class="small muted">When you grade the cues that came up. Right after the game it's fresh and needs no replay; in the review you can watch the VOD first.</span>
-    ${[["log", "In the log", "Cues that fit appear in the log form."], ["review", "In the review", "Only on the review page."], ["both", "Either", "Grade in the log if you like, and change it in the review."]].map(([v, t, d]) => html`<label class="opt"><input type="radio" name="cue_grading" value="${v}"${(u.cue_grading ?? "both") === v ? raw(" checked") : ""}><span><b>${t}</b><span class="small muted">${d}</span></span></label>`)}
+    ${[["log", "In the log", "Cues that fit appear in the log form."], ["review", "In the review", "Only on the review page."], ["both", "Either", "Grade in the log if you like, and change it in the review."]].map(([v, t, d]) => html`<label class="opt"><input type="radio" name="cue_grading" value="${v}"${(s.cue_grading ?? "both") === v ? raw(" checked") : ""}><span><b>${t}</b><span class="small muted">${d}</span></span></label>`)}
   </fieldset>
   <div><button class="primary">Save changes</button></div>
 </form>
