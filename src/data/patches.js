@@ -101,22 +101,22 @@ export async function savePatch(db, gameId, p, id = null) {
   const vals = FIELDS.map((k) => p[k] ?? null);
   const stmt = id
     ? db
-        .prepare(`UPDATE game_patches SET ${FIELDS.map((k, i) => `${k} = ?${i + 1}`).join(", ")} WHERE id = ?${FIELDS.length + 1} AND game_id = ?${FIELDS.length + 2}`)
+        .prepare(`UPDATE ow_game_patches SET ${FIELDS.map((k, i) => `${k} = ?${i + 1}`).join(", ")} WHERE id = ?${FIELDS.length + 1} AND game_id = ?${FIELDS.length + 2}`)
         .bind(...vals, id, gameId)
     : db
-        .prepare(`INSERT INTO game_patches (id, game_id, ${FIELDS.join(", ")}) VALUES (?, ?, ${FIELDS.map(() => "?").join(", ")})`)
+        .prepare(`INSERT INTO ow_game_patches (id, game_id, ${FIELDS.join(", ")}) VALUES (?, ?, ${FIELDS.map(() => "?").join(", ")})`)
         .bind(ulid(Date.parse(p.released_at) || Date.now()), gameId, ...vals);
   await db.batch([stmt, repoint(db, gameId)]);
 }
 
 export async function confirmPatch(db, gameId, id) {
-  await db.prepare("UPDATE game_patches SET confirmed = 1 WHERE id = ? AND game_id = ?").bind(id, gameId).run();
+  await db.prepare("UPDATE ow_game_patches SET confirmed = 1 WHERE id = ? AND game_id = ?").bind(id, gameId).run();
 }
 
 export async function deletePatch(db, gameId, id) {
   await db.batch([
     db.prepare("UPDATE matches SET patch_id = NULL WHERE patch_id = ? AND game_id = ?").bind(id, gameId),
-    db.prepare("DELETE FROM game_patches WHERE id = ? AND game_id = ?").bind(id, gameId),
+    db.prepare("DELETE FROM ow_game_patches WHERE id = ? AND game_id = ?").bind(id, gameId),
     repoint(db, gameId),
   ]);
 }

@@ -52,10 +52,10 @@ function withMatch() {
 function addOtherGame(db) {
   db.exec(`
     INSERT INTO games (id, slug, name) VALUES ('g2', 'other', 'Other');
-    INSERT INTO game_modes (id, game_id, slug, name) VALUES ('g2mode', 'g2', 'standard', 'Standard');
-    INSERT INTO heroes (id, game_id, slug, name) VALUES ('g2hero', 'g2', 'h', 'H');
-    INSERT INTO maps (id, game_id, slug, name, mode_id) VALUES ('g2map', 'g2', 'm', 'M', 'g2mode');
-    INSERT INTO map_parts (id, map_id, slug, label) VALUES ('g2laning', 'g2map', 'laning', 'Laning');
+    INSERT INTO ow_game_modes (id, game_id, slug, name) VALUES ('g2mode', 'g2', 'standard', 'Standard');
+    INSERT INTO ow_heroes (id, game_id, slug, name) VALUES ('g2hero', 'g2', 'h', 'H');
+    INSERT INTO ow_maps (id, game_id, slug, name, mode_id) VALUES ('g2map', 'g2', 'm', 'M', 'g2mode');
+    INSERT INTO ow_map_parts (id, map_id, slug, label) VALUES ('g2laning', 'g2map', 'laning', 'Laning');
   `);
 }
 

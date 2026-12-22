@@ -209,7 +209,7 @@ async function saveEmblems(db, gameId, ranks, at) {
   const stmts = Object.values(ranks)
     .filter((r) => r.icon && r.division)
     .map((r) =>
-      db.prepare("INSERT INTO rank_emblems (game_id, division, tier, icon_url, seen_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (game_id, division, tier) DO UPDATE SET icon_url = excluded.icon_url, seen_at = excluded.seen_at")
+      db.prepare("INSERT INTO ow_rank_emblems (game_id, division, tier, icon_url, seen_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (game_id, division, tier) DO UPDATE SET icon_url = excluded.icon_url, seen_at = excluded.seen_at")
         .bind(gameId, r.division, r.tier ?? 0, r.icon, at),
     );
   if (stmts.length) await db.batch(stmts);
