@@ -1,5 +1,5 @@
 // ULIDs for new rows: 48-bit ms time + 80 random bits, Crockford base32.
-// Same format as scripts/lib/ulid.mjs, but WebCrypto only (no node:crypto).
+// Same format as scripts/lib/ulid.mts, but WebCrypto only (no node:crypto).
 const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 export function ulid(ms = Date.now()) {

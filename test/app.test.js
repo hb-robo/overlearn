@@ -18,7 +18,7 @@ const ORIGIN = "https://overlearn.test";
 // an empty patch list.
 function clearPatches(db) {
   db.prepare("UPDATE matches SET patch_id = NULL").run();
-  db.prepare("DELETE FROM game_patches").run();
+  db.prepare("DELETE FROM ow_game_patches").run();
 }
 function setup(extraEnv = {}) {
   const db = migratedDb();
@@ -397,12 +397,12 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   clearPatches(db);
   r = await req(`/games/${gameId}`);
   assert.doesNotMatch(r.text, /class="rp-warn/, "a replay with no wipe ahead needs no warning");
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) SELECT 'P9', game_id, '2099-01-05T19:00:00Z', '2099-01-05', 'Season 99', 1, 0 FROM matches WHERE id = ?").run(gameId);
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) SELECT 'P9', game_id, '2099-01-05T19:00:00Z', '2099-01-05', 'Season 99', 1, 0 FROM matches WHERE id = ?").run(gameId);
   r = await req(`/games/${gameId}`);
   // The game page keeps it short (reviewed, so it's not a to-do); the full
   // sentence is the tooltip.
   assert.match(r.text, /<span class="rp-warn muted" title="Review by [^"]*5 Jan[^"]*, when Season 99 is expected to wipe replays\.">.*?Wipes 5 Jan[^<(]*<\/span>/);
-  db.prepare("UPDATE game_patches SET released_at = '2026-12-04T19:00:00Z', version = '2026-12-04', confirmed = 1 WHERE id = 'P9'").run();
+  db.prepare("UPDATE ow_game_patches SET released_at = '2026-12-04T19:00:00Z', version = '2026-12-04', confirmed = 1 WHERE id = 'P9'").run();
   r = await req(`/games/${gameId}`);
   assert.match(r.text, /<span class="rp-warn bad" title="Wiped by Season 99 on 4 Dec( 2026)?\.">.*?Wiped 4 Dec( 2026)?<\/span>/);
   r = await req("/plan?h=*");
@@ -532,7 +532,7 @@ test("review hints: repeated note mentions, narrow cues; widening a cue reopens 
   db.prepare("UPDATE matches SET replay_code = 'LIVE01' WHERE id = ?").run(kiriGame);
   db.prepare("UPDATE matches SET replay_code = 'DEAD01' WHERE id = ?").run(deadGame);
   clearPatches(db);
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, wipes_replays) SELECT 'P1', game_id, '2026-12-05T05:00:00Z', 'x', 1 FROM matches WHERE id = ?").run(deadGame);
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, wipes_replays) SELECT 'P1', game_id, '2026-12-05T05:00:00Z', 'x', 1 FROM matches WHERE id = ?").run(deadGame);
   db.prepare("UPDATE matches SET played_at = '2026-12-05T06:00:00Z' WHERE id = ?").run(kiriGame);
   r = await req(`/cues/${anaCue}/edit`, {
     method: "POST",
@@ -636,7 +636,8 @@ test("D.Va is spelled right, dva still resolves, and old wording is migrated", a
   // Re-running the rename migration on old wording fixes the text.
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('C1', '01JZERO0000000000000000000', ?, 'I''m Dva on Busan', 'boost to high ground')").run(game);
-  db.exec(readFileSync(new URL("../migrations/0014_dva_name.sql", import.meta.url), "utf8"));
+  // 0014 predates the ow_* rename (0056): its hero UPDATE now has to hit the table.
+  db.exec(readFileSync(new URL("../migrations/0014_dva_name.sql", import.meta.url), "utf8").replace("UPDATE heroes", "UPDATE ow_heroes"));
   assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = 'C1'").get().if_text, "I'm D.Va on Busan");
 });
 
@@ -1093,8 +1094,8 @@ test("the watcher records new patches, updates expected ones and leaves confirme
   const { db, env } = setup();
   clearPatches(db);
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PEXPECT', ?, '2026-11-16T18:00:00Z', '2026-11-16', 'Season 6', 1, 0)").run(game);
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed, replay_note) VALUES ('PKEEP', ?, '2026-11-10T19:00:00Z', '2026-11-10', 'Bug fix', 0, 1, 'hand-checked')").run(game);
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PEXPECT', ?, '2026-11-16T18:00:00Z', '2026-11-16', 'Season 6', 1, 0)").run(game);
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed, replay_note) VALUES ('PKEEP', ?, '2026-11-10T19:00:00Z', '2026-11-10', 'Bug fix', 0, 1, 'hand-checked')").run(game);
   const urls = [];
   env.FETCH = async (url) => {
     urls.push(url);
@@ -1166,9 +1167,9 @@ test("a coming wipe shows over the review queue and on games to review", async (
   r = await req("/log", { method: "POST", form: logForm({ played_at: "2026-12-04T20:00" }) });
   const fresh = r.location.split("saved=")[1];
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PPAST', ?, '2026-12-03T19:00:00Z', '2026-12-03', 'Bug fix update', 1, 1)").run(game);
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PPAST', ?, '2026-12-03T19:00:00Z', '2026-12-03', 'Bug fix update', 1, 1)").run(game);
   const soon = new Date(Date.now() + 2 * 86400000).toISOString().replace(/\.\d+Z$/, "Z");
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PSOON', ?, ?, ?, 'Season 6', 1, 0)").run(game, soon, soon.slice(0, 10));
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PSOON', ?, ?, ?, 'Season 6', 1, 0)").run(game, soon, soon.slice(0, 10));
   r = await req("/log");
   assert.match(r.text, /<div class="notice due" role="status">Season 6 \(expected\) wipes replays [^<]+\. 1 game to review is still watchable until then\.<\/div>/);
   assert.match(r.text, /replay wiped/);
@@ -1921,7 +1922,7 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   assert.equal(new Set(rows.map((x) => x.queue_pos)).size, 4);
   assert.equal(rows[0].assigned_by, "01JZERO0000000000000000000");
   const cue = s.db.prepare("SELECT * FROM cues WHERE user_id = '01JOTHER000000000000000000'").get();
-  assert.deepEqual([cue.origin, cue.author_id, cue.source_cue_id, cue.state, cue.then_text], ["coach", "01JZERO0000000000000000000", myCue, "learning", "hold sleep for the dive"]);
+  assert.deepEqual([cue.origin, cue.author_id, cue.state, cue.then_text], ["coach", "01JZERO0000000000000000000", "learning", "hold sleep for the dive"]);
   // Again: nothing doubled.
   for (const pick of [`g:${myGoal}`, `c:${myCue}`]) assert.equal((await s.req(`${L}/pick`, { method: "POST", form: { pick } })).location, "/coach?saved=already");
   // Or write a new goal right there: assigned, not added to the coach's own list.
@@ -2141,7 +2142,7 @@ test("Optional review leaves out Quick Play games whose replay has been wiped", 
   const fresh = (await req("/log", { method: "POST", form: logForm({ queue: "quickplay", played_at: "2026-12-06T20:15" }) })).location.split("saved=")[1];
   const game = db.prepare("SELECT game_id FROM matches WHERE id = ?").get(old).game_id;
   assert.match((await req("/games?f=optional")).text, new RegExp(`/games/${old}`), "before a wipe both are listed");
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, wipes_replays, confirmed) VALUES ('PW', ?, '2026-12-05T05:00:00Z', 'x', 1, 1)").run(game);
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, wipes_replays, confirmed) VALUES ('PW', ?, '2026-12-05T05:00:00Z', 'x', 1, 1)").run(game);
   const list = (await req("/games?f=optional")).text;
   assert.doesNotMatch(list, new RegExp(`/games/${old}`), "the wiped game can't be reviewed any more");
   assert.match(list, new RegExp(`/games/${fresh}`));

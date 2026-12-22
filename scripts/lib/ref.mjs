@@ -1,7 +1,7 @@
 // Ids for shared reference rows (games, lookups, heroes, maps, role groups).
 // They are stable ULIDs derived from the slug, so the seed migration and the
 // player-zero import agree on every id without reading the database.
-import { stableUlid } from "./ulid.mjs";
+import { stableUlid } from "./ulid.mts";
 
 export const GAME_SLUG = "ow2";
 

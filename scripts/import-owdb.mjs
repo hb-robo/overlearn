@@ -19,7 +19,7 @@
 // over (only before you've used the imported goals and cues in Overlearn).
 import { parseArgs } from "node:util";
 import { DatabaseSync } from "node:sqlite";
-import { stableUlid } from "./lib/ulid.mjs";
+import { stableUlid } from "./lib/ulid.mts";
 import { formatId, gameId, heroId, mapId, modeId, roleGroupId, slugify } from "./lib/ref.mjs";
 import { guessLessons } from "./lib/guess-lessons.mjs";
 import { isoUtc, localDate, zonedToUtc } from "./lib/time.mjs";

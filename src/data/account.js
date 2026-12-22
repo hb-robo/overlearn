@@ -3,8 +3,8 @@
 // DELETE removes them; sign-in codes are keyed by email, not user id.
 import { nowIso } from "../lib/time.js";
 
-// Tables with the owner's id in a column, and what to select. Sessions,
-// upload tokens and sign-in codes are secrets (hashes), so they stay out.
+// Tables with the owner's id in a column, and what to select. Sessions
+// and sign-in codes are secrets (hashes), so they stay out.
 const OWN = [
   ["matches", "SELECT * FROM matches WHERE user_id = ?1 ORDER BY played_at"],
   ["match_heroes", "SELECT mh.* FROM match_heroes mh JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ?1"],
@@ -23,11 +23,8 @@ const OWN = [
   ["hero_group_members", "SELECT gm.* FROM hero_group_members gm JOIN hero_groups g ON g.id = gm.group_id WHERE g.owner_id = ?1"],
   ["game_accounts", "SELECT * FROM game_accounts WHERE user_id = ?1"],
   ["rank_snapshots", "SELECT * FROM rank_snapshots WHERE user_id = ?1 ORDER BY taken_at"],
-  ["linked_accounts", "SELECT * FROM linked_accounts WHERE user_id = ?1"],
   ["coach_profiles", "SELECT * FROM coach_profiles WHERE user_id = ?1"],
   ["coach_students", "SELECT * FROM coach_students WHERE coach_id = ?1 OR student_id = ?1"],
-  ["aim_runs", "SELECT * FROM aim_runs WHERE user_id = ?1"],
-  ["entitlements", "SELECT * FROM entitlements WHERE user_id = ?1"],
   ["notifications", "SELECT * FROM notifications WHERE user_id = ?1 ORDER BY created_at"],
   ["user_badges", "SELECT * FROM user_badges WHERE user_id = ?1"],
 ];

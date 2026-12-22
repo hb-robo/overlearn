@@ -39,12 +39,12 @@ export async function saveHeroes(db, gameId, rows, added) {
     db.prepare("INSERT INTO hero_group_members (group_id, hero_id) VALUES (?, ?)").bind(roleId, heroId),
   ];
   for (const r of rows) {
-    stmts.push(db.prepare("UPDATE heroes SET name = ?, slug = ?, aliases = ?, art_key = ? WHERE id = ? AND game_id = ?").bind(r.name, r.slug, r.aliases, r.art_key, r.id, gameId));
+    stmts.push(db.prepare("UPDATE ow_heroes SET name = ?, slug = ?, aliases = ?, art_key = ? WHERE id = ? AND game_id = ?").bind(r.name, r.slug, r.aliases, r.art_key, r.id, gameId));
     stmts.push(...role(r.id, r.role_id));
   }
   for (const a of added) {
     const id = ulid();
-    stmts.push(db.prepare("INSERT INTO heroes (id, game_id, slug, name) VALUES (?, ?, ?, ?)").bind(id, gameId, a.slug, a.name));
+    stmts.push(db.prepare("INSERT INTO ow_heroes (id, game_id, slug, name) VALUES (?, ?, ?, ?)").bind(id, gameId, a.slug, a.name));
     stmts.push(...role(id, a.role_id));
   }
   await db.batch(stmts);
@@ -60,20 +60,20 @@ export async function saveMaps(db, gameId, rows, added) {
       let slug = slugify(label) || "part";
       while (taken.has(slug)) slug += "-2";
       taken.add(slug);
-      stmts.push(db.prepare("INSERT INTO map_parts (id, map_id, slug, label, ordinal) VALUES (?, ?, ?, ?, ?)").bind(ulid(), mapId, slug, label, ordinal++));
+      stmts.push(db.prepare("INSERT INTO ow_map_parts (id, map_id, slug, label, ordinal) VALUES (?, ?, ?, ?, ?)").bind(ulid(), mapId, slug, label, ordinal++));
     }
   };
   for (const r of rows) {
-    stmts.push(db.prepare("UPDATE maps SET name = ?, slug = ?, mode_id = ?, aliases = ?, art_key = ? WHERE id = ? AND game_id = ?").bind(r.name, r.slug, r.mode_id, r.aliases, r.art_key, r.id, gameId));
+    stmts.push(db.prepare("UPDATE ow_maps SET name = ?, slug = ?, mode_id = ?, aliases = ?, art_key = ? WHERE id = ? AND game_id = ?").bind(r.name, r.slug, r.mode_id, r.aliases, r.art_key, r.id, gameId));
     for (const p of r.parts) {
-      stmts.push(p.remove ? db.prepare("DELETE FROM map_parts WHERE id = ? AND map_id = ?").bind(p.id, r.id)
-        : db.prepare("UPDATE map_parts SET label = ? WHERE id = ? AND map_id = ?").bind(p.label, p.id, r.id));
+      stmts.push(p.remove ? db.prepare("DELETE FROM ow_map_parts WHERE id = ? AND map_id = ?").bind(p.id, r.id)
+        : db.prepare("UPDATE ow_map_parts SET label = ? WHERE id = ? AND map_id = ?").bind(p.label, p.id, r.id));
     }
     addParts(r.id, r.newParts, r.nextOrdinal, new Set(r.partSlugs));
   }
   for (const a of added) {
     const id = ulid();
-    stmts.push(db.prepare("INSERT INTO maps (id, game_id, slug, name, mode_id) VALUES (?, ?, ?, ?, ?)").bind(id, gameId, a.slug, a.name, a.mode_id));
+    stmts.push(db.prepare("INSERT INTO ow_maps (id, game_id, slug, name, mode_id) VALUES (?, ?, ?, ?, ?)").bind(id, gameId, a.slug, a.name, a.mode_id));
     addParts(id, a.newParts, 0, new Set());
   }
   await db.batch(stmts);
@@ -87,10 +87,10 @@ export const cleanArtKey = (s) => { const v = String(s ?? "").trim().toLowerCase
 // modes, formats: [{ id, name, art_key }]; newModes, newFormats: [{ name, slug }].
 export async function saveModes(db, gameId, modes, formats, newModes, newFormats) {
   const stmts = [
-    ...modes.map((m) => db.prepare("UPDATE game_modes SET name = ?, art_key = ? WHERE id = ? AND game_id = ?").bind(m.name, m.art_key ?? null, m.id, gameId)),
-    ...formats.map((f) => db.prepare("UPDATE game_formats SET name = ? WHERE id = ? AND game_id = ?").bind(f.name, f.id, gameId)),
-    ...newModes.map((m) => db.prepare("INSERT INTO game_modes (id, game_id, slug, name) VALUES (?, ?, ?, ?)").bind(ulid(), gameId, m.slug, m.name)),
-    ...newFormats.map((f) => db.prepare("INSERT INTO game_formats (id, game_id, slug, name) VALUES (?, ?, ?, ?)").bind(ulid(), gameId, f.slug, f.name)),
+    ...modes.map((m) => db.prepare("UPDATE ow_game_modes SET name = ?, art_key = ? WHERE id = ? AND game_id = ?").bind(m.name, m.art_key ?? null, m.id, gameId)),
+    ...formats.map((f) => db.prepare("UPDATE ow_game_formats SET name = ? WHERE id = ? AND game_id = ?").bind(f.name, f.id, gameId)),
+    ...newModes.map((m) => db.prepare("INSERT INTO ow_game_modes (id, game_id, slug, name) VALUES (?, ?, ?, ?)").bind(ulid(), gameId, m.slug, m.name)),
+    ...newFormats.map((f) => db.prepare("INSERT INTO ow_game_formats (id, game_id, slug, name) VALUES (?, ?, ?, ?)").bind(ulid(), gameId, f.slug, f.name)),
   ];
   await db.batch(stmts);
 }

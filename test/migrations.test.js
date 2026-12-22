@@ -52,10 +52,10 @@ function withMatch() {
 function addOtherGame(db) {
   db.exec(`
     INSERT INTO games (id, slug, name) VALUES ('g2', 'other', 'Other');
-    INSERT INTO game_modes (id, game_id, slug, name) VALUES ('g2mode', 'g2', 'standard', 'Standard');
-    INSERT INTO heroes (id, game_id, slug, name) VALUES ('g2hero', 'g2', 'h', 'H');
-    INSERT INTO maps (id, game_id, slug, name, mode_id) VALUES ('g2map', 'g2', 'm', 'M', 'g2mode');
-    INSERT INTO map_parts (id, map_id, slug, label) VALUES ('g2laning', 'g2map', 'laning', 'Laning');
+    INSERT INTO ow_game_modes (id, game_id, slug, name) VALUES ('g2mode', 'g2', 'standard', 'Standard');
+    INSERT INTO ow_heroes (id, game_id, slug, name) VALUES ('g2hero', 'g2', 'h', 'H');
+    INSERT INTO ow_maps (id, game_id, slug, name, mode_id) VALUES ('g2map', 'g2', 'm', 'M', 'g2mode');
+    INSERT INTO ow_map_parts (id, map_id, slug, label) VALUES ('g2laning', 'g2map', 'laning', 'Laning');
   `);
 }
 
@@ -81,13 +81,6 @@ test("rows can't point at another game's heroes, maps or parts", () => {
   // Same-game scopes still work, including "any" (all refs NULL).
   cue(", me_ref, enemy_ref", `, '${heroId("Kiriko")}', '${heroId("Orisa")}'`);
   db.exec(`INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c2', 'u', 'g2', 'if', 'then')`);
-});
-
-test("matches.ext must be a JSON object", () => {
-  const db = withMatch();
-  db.exec(`UPDATE matches SET ext = '{"souls": 41000}' WHERE id = 'x'`);
-  assert.throws(() => db.exec(`UPDATE matches SET ext = '[1]' WHERE id = 'x'`));
-  assert.throws(() => db.exec(`UPDATE matches SET ext = 'not json' WHERE id = 'x'`));
 });
 
 test("0024 renames Antarctic Peninsula's Labs and Sublevel and keeps links", () => {
