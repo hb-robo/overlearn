@@ -161,7 +161,7 @@ export async function followedSources(db, viewerId, gameId, limit = 5) {
 
 // Copy a goal or cue from a viewable source into the viewer's own plan. The
 // copy keeps source_id, so the tag still points at where it came from. A goal
-// joins the back of the queue; a cue goes to the Backlog (state suggested).
+// joins the back of the queue; a cue goes to the library (state library).
 export async function adoptItem(db, viewerId, gameId, source, kind, itemId) {
   if (kind === "cue") {
     const c = await db.prepare("SELECT * FROM cues WHERE id = ? AND source_id = ? AND archived_at IS NULL").bind(itemId, source.id).first();
@@ -169,7 +169,7 @@ export async function adoptItem(db, viewerId, gameId, source, kind, itemId) {
     const id = ulid();
     await db.batch([
       db.prepare(`INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, part_id, state, source_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'suggested', ?)`).bind(id, viewerId, viewerId, gameId, c.if_text, c.then_text, c.part_id, source.id),
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'library', ?)`).bind(id, viewerId, viewerId, gameId, c.if_text, c.then_text, c.part_id, source.id),
       db.prepare("INSERT INTO cue_scope (cue_id, slot, ref_id, position) SELECT ?, slot, ref_id, position FROM cue_scope WHERE cue_id = ?").bind(id, c.id),
     ]);
     return id;

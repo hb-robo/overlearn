@@ -220,7 +220,7 @@ async function gradedCueIds(db, matchId) {
 // and archived cues never surface.
 export async function surfacedCues(db, ref, m) {
   let { results } = await db
-    .prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'suggested' ORDER BY created_at`)
+    .prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'library' ORDER BY created_at`)
     .bind(m.user_id, m.game_id)
     .all();
   results = withScopes(results);

@@ -1,6 +1,6 @@
 // Player-to-player suggestions (Hayden, 2026-12-10). A suggestion is a pending
 // row until the recipient accepts (a goal at the back of their queue, or a cue
-// in their Backlog, tagged "From @name") or dismisses it. Nothing here touches
+// in their library, tagged "From @name") or dismisses it. Nothing here touches
 // a plan before then. Coach assignment (coaching.js) is separate.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
@@ -77,7 +77,7 @@ async function mine(db, userId, id) {
 
 // A goal joins the back of the queue (never ahead of the active goal in its
 // scope; if the scope is free it becomes that scope's goal). A cue goes to the
-// Backlog as 'suggested'; Start there makes it live. Duplicates of something
+// Library as 'library'; Start there makes it live. Duplicates of something
 // the player already has are skipped. Returns "goal" | "cue" | null (gone) |
 // "duplicate".
 export async function acceptSuggestion(db, userId, id, now = nowIso()) {
@@ -105,7 +105,7 @@ export async function acceptSuggestion(db, userId, id, now = nowIso()) {
       await db.batch([
         db
           .prepare(`INSERT INTO cues (id, user_id, author_id, suggested_by, game_id, if_text, then_text, part_id, state)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'suggested')`)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'library')`)
           .bind(cueId, userId, userId, s.from_id, s.game_id, s.if_text, s.then_text, s.part_id),
         ...scopeStmts(db, cueId, s.scope),
       ]);

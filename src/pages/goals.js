@@ -2,7 +2,7 @@ import { logEvent } from "../data/sources.js";
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { activateGoal, getGoal, goalCheckHistory, goalResults, listGoals, markDone, saveGoal, addStarterGoals } from "../data/goals.js";
+import { activateGoal, addToPlan, getGoal, goalCheckHistory, goalResults, listGoals, markDone, moveToLibrary, saveGoal, addStarterGoals } from "../data/goals.js";
 import { GOAL_WINDOW, goalPace } from "../data/progress.js";
 import { fmtDate } from "../lib/time.js";
 import { originTag } from "./origin-bits.js";
@@ -72,7 +72,7 @@ ${checks.map((r) => {
   <td class="gcount">${r.total ? html`${met ? html`<span class="met-k" title="Held the ${g.target_pct}% target">${raw(GRADE_ICONS.applied)}<span class="vh">Held</span></span>` : ""}${meter(r.correct, r.total, g.target_pct)}` : html`<span class="faint">didn't come up</span>`}</td>
 </tr>`;
 })}</tbody></table>` : ""}`;
-  return page(ctx, { title: g.title, heading: g.title, crumb: [["/plan", "Plan"]], actions: ctx.signedIn && html`${g.status === "queued" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/activate" class="inline-form"><button class="btn">Make active</button></form>`}<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
+  return page(ctx, { title: g.title, heading: g.title, crumb: [["/plan", "Plan"]], actions: ctx.signedIn && html`${g.status === "queued" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/activate" class="inline-form"><button class="btn">Make active</button></form>`}${g.status === "library" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/plan" class="inline-form"><button class="btn solid">Add to plan</button></form>`}${["active", "queued"].includes(g.status) && !g.archived_at && !g.assigned_by && html`<form method="post" action="/goals/${g.id}/library" class="inline-form"><button class="btn">Move to library</button></form>`}<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
 }
 
 // New and edit goal: the same one-panel layout as /log. "For" shows the
@@ -163,6 +163,19 @@ export async function activate(ctx) {
   const g = await load(ctx);
   const ok = await activateGoal(ctx.db, ctx.user.id, ctx.game.id, g.id);
   return redirect(ctx.url.searchParams.get("back") === "plan" ? `/plan${ctx.url.searchParams.get("h") ? `?h=${encodeURIComponent(ctx.url.searchParams.get("h"))}` : ""}` : `/goals/${g.id}${ok ? "" : "?notice=coach"}`);
+}
+
+// Library: keep a goal without practicing it, or put it in the plan.
+export async function toLibrary(ctx) {
+  const g = await load(ctx);
+  await moveToLibrary(ctx.db, ctx.user.id, ctx.game.id, g.id);
+  return redirect(`/goals/${g.id}`);
+}
+
+export async function toPlan(ctx) {
+  const g = await load(ctx);
+  await addToPlan(ctx.db, ctx.user.id, ctx.game.id, g.id);
+  return redirect(`/goals/${g.id}`);
 }
 
 // One click from the goal page or the Progress tab.

@@ -2349,7 +2349,7 @@ test("goal order: soonest first, no projection, completed, then uncounted", asyn
 test("cue order: closest to learned first, then learned, then never seen", async () => {
   const { sortByProgress } = await import("../src/pages/cues.js");
   const c = (n, state, seen, streak = 0, automatic = 0) => ({ n, state, seen, automatic_streak: streak, automatic });
-  const out = sortByProgress([c("new", "learning", 0), c("done", "learned", 9, 3, 6), c("far", "learning", 4, 0, 0), c("sugg", "suggested", 0), c("near", "learning", 6, 2, 3)]).map((x) => x.n);
+  const out = sortByProgress([c("new", "learning", 0), c("done", "learned", 9, 3, 6), c("far", "learning", 4, 0, 0), c("sugg", "library", 0), c("near", "learning", 6, 2, 3)]).map((x) => x.n);
   assert.deepEqual(out, ["near", "far", "done", "new", "sugg"]);
 });
 
@@ -2379,12 +2379,12 @@ test("Cues tab: Suggested and Needs review tabs show only when something is in t
   const { req, db } = await signedIn();
   await req("/cues/new", { method: "POST", form: { then_text: "hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
   let t = (await req("/plan?h=*")).text;
-  assert.doesNotMatch(t, /Needs review <span/); assert.match(t, /<h2>Backlog <span class="count">0</);
+  assert.doesNotMatch(t, /Needs review <span/); assert.match(t, /<h2>Library <span class="count">0</);
   const id = db.prepare("SELECT id FROM cues").get().id;
   // Hero-only cues come from imports; the form refuses them.
-  db.prepare("UPDATE cues SET state = 'suggested' WHERE id = ?").run(id);
+  db.prepare("UPDATE cues SET state = 'library' WHERE id = ?").run(id);
   t = (await req("/plan?h=*")).text;
-  assert.match(t, /<h2>Backlog <span class="count">1</, "suggested cues wait in the Backlog");
+  assert.match(t, /<h2>Library <span class="count">1</, "library cues wait in the Library");
   db.prepare("UPDATE cues SET state = 'learning' WHERE id = ?").run(id);
   db.prepare("DELETE FROM cue_scope WHERE cue_id = ? AND slot = 'enemy'").run(id);
   t = (await req("/plan?h=*")).text;
@@ -2702,7 +2702,7 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
     ins.run(id, uid, gid, `then number ${String(i).padStart(2, "0")}`, "learning");
     putScope(db, id, "me", heroId("Kiriko"));
   }
-  ins.run("01JCUESUG0000000000000000A", uid, gid, "suggested one", "suggested");
+  ins.run("01JCUESUG0000000000000000A", uid, gid, "suggested one", "library");
   putScope(db, "01JCUESUG0000000000000000A", "me", heroId("Kiriko"));
   r = await req(`/plan?h=${heroId("Kiriko")}`);
   assert.match(r.text, /Showing 1–10 of 13/);
@@ -2712,7 +2712,7 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   r = await req(`/plan?h=${heroId("Kiriko")}&cp=2`);
   assert.match(r.text, /Showing 11–13 of 13/);
   assert.match(r.text, /then number 13/);
-  // Backlog: Start makes it live.
+  // Library: Add to plan makes it live.
   await req("/plan/cue", { method: "POST", form: { c: "01JCUESUG0000000000000000A", do: "start", h: heroId("Kiriko") } });
   assert.equal(db.prepare("SELECT state FROM cues WHERE id = '01JCUESUG0000000000000000A'").get().state, "learning");
   // The Any hero tab shows only Any hero goals.
@@ -2959,16 +2959,18 @@ test("Player suggestions: who may send, accept lands in plan tagged, dismiss and
   assert.equal((await other("/u/zero/suggest/cue", { method: "POST", form: { map_id: mapId, then_text: "check high ground" } })).location, "/u/zero?suggested=1");
   const [g, c] = db.prepare("SELECT id FROM suggestions ORDER BY created_at, id").all().map((x) => x.id);
   // The suggestion holds no copy: it points at the sender's own goal and cue.
-  assert.deepEqual(db.prepare("SELECT g.user_id AS goal_owner, c.user_id AS cue_owner, c.state FROM suggestions s LEFT JOIN goals g ON g.id = s.goal_id LEFT JOIN cues c ON c.id = s.cue_id ORDER BY s.created_at, s.id").all().map((x) => ({ ...x })), [{ goal_owner: O, cue_owner: null, state: null }, { goal_owner: null, cue_owner: O, state: "suggested" }]);
+  assert.deepEqual(db.prepare("SELECT g.user_id AS goal_owner, c.user_id AS cue_owner, c.state FROM suggestions s LEFT JOIN goals g ON g.id = s.goal_id LEFT JOIN cues c ON c.id = s.cue_id ORDER BY s.created_at, s.id").all().map((x) => ({ ...x })), [{ goal_owner: O, cue_owner: null, state: null }, { goal_owner: null, cue_owner: O, state: "library" }]);
+  // Written for a suggestion, it sits in the sender's library, not in their plan.
+  assert.equal(db.prepare("SELECT g.status, g.queue_pos FROM goals g JOIN suggestions s ON s.goal_id = g.id ORDER BY s.created_at LIMIT 1").get().status, "library");
   // The recipient sees the live version: an edit by the sender shows up before accepting.
   db.prepare("UPDATE goals SET title = 'Call ult economy early' WHERE id = (SELECT goal_id FROM suggestions WHERE id = ?)").run(g);
   assert.match((await req("/plan")).text, /Call ult economy early/);
-  // Accept the goal: a tagged goal in the queue; accept the cue: Backlog, not live.
+  // Accept the goal: a tagged goal in the queue; accept the cue: Library, not live.
   assert.equal((await req(`/suggestions/${g}/accept`, { method: "POST" })).location, "/plan");
   const goal = db.prepare("SELECT status, suggested_by, assigned_by, origin FROM goals WHERE user_id = ?").get(Z);
   assert.deepEqual({ ...goal }, { status: "active", suggested_by: O, assigned_by: null, origin: null }, "free scope: it is that scope's goal; never a coach goal");
   await req(`/suggestions/${c}/accept`, { method: "POST" });
-  assert.equal(db.prepare("SELECT state FROM cues WHERE user_id = ?").get(Z).state, "suggested");
+  assert.equal(db.prepare("SELECT state FROM cues WHERE user_id = ?").get(Z).state, "library");
   t = (await req("/plan")).text;
   assert.match(t, /From @oth_er/);
   assert.doesNotMatch(t, /id="suggestions"/, "answered suggestions leave the list");
@@ -3008,6 +3010,45 @@ test("Player suggestions: who may send, accept lands in plan tagged, dismiss and
   assert.match((await req("/plan")).text, /Peel for the tank/);
   db.prepare("UPDATE goals SET archived_at = '2026-12-01T00:00:00Z' WHERE id = '01JPICK00000000000000000A1'").run();
   assert.doesNotMatch((await req("/plan")).text, /Peel for the tank/);
+});
+
+test("goal library: Move to library frees the scope, Add to plan queues or takes it, library goals never count", async () => {
+  const s = await signedIn();
+  const { req, db } = s;
+  const Z = "01JZERO0000000000000000000";
+  const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const ins = db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES (?, ?, ?, 'all', NULL, ?, 80, ?, ?)");
+  ins.run("01JLIB0000000000000000000A", Z, gid, "First goal", "active", null);
+  ins.run("01JLIB0000000000000000000B", Z, gid, "Second goal", "queued", 1);
+  const status = (id) => db.prepare("SELECT status, queue_pos, pinned_at FROM goals WHERE id = ?").get(id);
+  // Taking the active goal out of the plan hands its scope to the next in line.
+  let r = await req("/goals/01JLIB0000000000000000000A/library", { method: "POST" });
+  assert.equal(r.status, 303);
+  assert.equal(status("01JLIB0000000000000000000A").status, "library");
+  assert.equal(status("01JLIB0000000000000000000A").queue_pos, null);
+  assert.equal(status("01JLIB0000000000000000000B").status, "active", "the next goal takes over");
+  // It shows in the Library and nowhere in the plan's goals, and a review can't pick it.
+  let t = (await req("/plan?h=all")).text;
+  assert.match(t, /<h2>Library <span class="count">1</);
+  assert.match(t, /First goal/);
+  const { goalsForPicking, listGoals } = await import("../src/data/goals.js");
+  assert.deepEqual((await goalsForPicking(s.env.DB, Z, gid)).map((g) => g.id), ["01JLIB0000000000000000000B"]);
+  assert.deepEqual((await listGoals(s.env.DB, Z, gid)).map((g) => g.id), ["01JLIB0000000000000000000B"]);
+  // Adding it back: its scope is taken, so it queues behind the active goal.
+  await req("/plan/goal", { method: "POST", form: { g: "01JLIB0000000000000000000A", do: "add", h: "all" } });
+  assert.deepEqual({ ...status("01JLIB0000000000000000000A") }, { status: "queued", queue_pos: 2, pinned_at: null });
+  // With the scope free it takes it.
+  await req("/goals/01JLIB0000000000000000000B/library", { method: "POST" });
+  assert.equal(status("01JLIB0000000000000000000A").status, "active");
+  await req("/goals/01JLIB0000000000000000000A/library", { method: "POST" });
+  await req("/goals/01JLIB0000000000000000000A/plan", { method: "POST" });
+  assert.equal(status("01JLIB0000000000000000000A").status, "active", "free scope: Add to plan makes it active");
+  // A coach's goal can't be put away by the player.
+  db.prepare("UPDATE goals SET assigned_by = ? WHERE id = '01JLIB0000000000000000000A'").run(Z);
+  await req("/goals/01JLIB0000000000000000000A/library", { method: "POST" });
+  assert.equal(status("01JLIB0000000000000000000A").status, "active");
+  // The database refuses a second active goal in a scope.
+  assert.throws(() => db.prepare("UPDATE goals SET status = 'active' WHERE id = '01JLIB0000000000000000000B'").run(), /UNIQUE/);
 });
 
 // Hero, group and map pickers are one component (form-bits.js scopePicker /

@@ -9,7 +9,7 @@ export const GRADES = [
   { value: "automatic", label: "Automatic" },
   { value: "not_seen", label: "Didn't come up" },
 ];
-export const STATES = ["suggested", "learning", "learned"];
+export const STATES = ["library", "learning", "learned"];
 
 export async function listCues(db, userId, gameId, { state = null, archived = false } = {}) {
   const { results } = await db
@@ -24,7 +24,7 @@ export async function listCues(db, userId, gameId, { state = null, archived = fa
             AND NOT EXISTS (SELECT 1 FROM cue_grades g WHERE g.cue_id = x.cue_id AND g.match_id = x.match_id)) AS open_gaps
        FROM cues c
        WHERE c.user_id = ?1 AND c.game_id = ?2 AND (c.archived_at IS NULL) = ?3 AND (?4 IS NULL OR c.state = ?4)
-       ORDER BY CASE c.state WHEN 'suggested' THEN 0 WHEN 'learning' THEN 1 ELSE 2 END, c.due_at, c.created_at`,
+       ORDER BY CASE c.state WHEN 'library' THEN 0 WHEN 'learning' THEN 1 ELSE 2 END, c.due_at, c.created_at`,
     )
     .bind(userId, gameId, archived ? 0 : 1, state)
     .all();
@@ -94,14 +94,14 @@ export async function saveCue(db, { userId, gameId, id, cue }) {
   return newId;
 }
 
-// Backlog actions on the Practice plan: a suggested cue starts (learning, so
+// Library actions on the Practice plan: a library cue starts (learning, so
 // reviews grade it) or is removed (archived, like the cue edit form does).
 export async function startCue(db, userId, id, now = nowIso()) {
-  const r = await db.prepare("UPDATE cues SET state = 'learning', updated_at = ? WHERE id = ? AND user_id = ? AND state = 'suggested' AND archived_at IS NULL").bind(now, id, userId).run();
+  const r = await db.prepare("UPDATE cues SET state = 'learning', updated_at = ? WHERE id = ? AND user_id = ? AND state = 'library' AND archived_at IS NULL").bind(now, id, userId).run();
   return r.meta?.changes > 0;
 }
 export async function removeCue(db, userId, id, now = nowIso()) {
-  const r = await db.prepare("UPDATE cues SET archived_at = ?1, updated_at = ?1 WHERE id = ?2 AND user_id = ?3 AND state = 'suggested' AND archived_at IS NULL").bind(now, id, userId).run();
+  const r = await db.prepare("UPDATE cues SET archived_at = ?1, updated_at = ?1 WHERE id = ?2 AND user_id = ?3 AND state = 'library' AND archived_at IS NULL").bind(now, id, userId).run();
   return r.meta?.changes > 0;
 }
 
