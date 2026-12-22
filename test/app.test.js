@@ -1922,7 +1922,7 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
     r = await s.req(`${L}/pick`, { method: "POST", form: { pick } });
     assert.equal(r.location, pick === "s:all:0" ? "/coach?saved=already" : "/coach?saved=assigned");
   }
-  const rows = s.db.prepare("SELECT title, status, origin, assigned_by, queue_pos FROM goals WHERE user_id = '01JOTHER000000000000000000' ORDER BY queue_pos").all();
+  const rows = s.db.prepare("SELECT g.title, g.status, p.kind AS origin, p.from_user_id, g.author_id, g.queue_pos FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = '01JOTHER000000000000000000' ORDER BY g.queue_pos").all();
   // "Team check..." is the student's already (skipped). The coach's first goal
   // is active, the second queues behind it, ahead of the student's own.
   assert.deepEqual(rows.map((x) => [x.title, x.status, x.origin]), [
@@ -1932,9 +1932,9 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
     ["Team check before every engagement", "queued", null],
   ]);
   assert.equal(new Set(rows.map((x) => x.queue_pos)).size, 4);
-  assert.equal(rows[0].assigned_by, "01JZERO0000000000000000000");
-  const cue = s.db.prepare("SELECT * FROM cues WHERE user_id = '01JOTHER000000000000000000'").get();
-  assert.deepEqual([cue.origin, cue.author_id, cue.state, cue.then_text], ["coach", "01JZERO0000000000000000000", "learning", "hold sleep for the dive"]);
+  assert.deepEqual([rows[0].from_user_id, rows[0].author_id], ["01JZERO0000000000000000000", "01JZERO0000000000000000000"]);
+  const cue = s.db.prepare("SELECT c.*, p.kind AS origin, p.from_user_id FROM cues c JOIN item_provenance p ON p.cue_id = c.id WHERE c.user_id = '01JOTHER000000000000000000'").get();
+  assert.deepEqual([cue.origin, cue.from_user_id, cue.author_id, cue.state, cue.then_text], ["coach", "01JZERO0000000000000000000", "01JZERO0000000000000000000", "learning", "hold sleep for the dive"]);
   // Again: nothing doubled.
   for (const pick of [`g:${myGoal}`, `c:${myCue}`]) assert.equal((await s.req(`${L}/pick`, { method: "POST", form: { pick } })).location, "/coach?saved=already");
   // Or write a new goal right there: assigned, not added to the coach's own list.
@@ -2483,7 +2483,7 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   await s.req("/goals/new", { method: "POST", form: { title: "Mine", scope: "", target_pct: "80", status: "active" } });
   r = await s.req("/goals/library", { method: "POST", form: [["g", "all:0"], ["g", "Support:0"], ["g", "Support:1"]] });
   assert.match(r.location, /^\/goals\/library\?added=/);
-  const rows = s.db.prepare("SELECT title, scope_kind, status, origin FROM goals ORDER BY created_at, queue_pos").all();
+  const rows = s.db.prepare("SELECT g.title, g.scope_kind, g.status, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id ORDER BY g.created_at, g.queue_pos").all();
   assert.equal(rows.length, 4);
   const by = Object.fromEntries(rows.map((x) => [x.title, x]));
   assert.equal(by["Team check before every engagement"].origin, "starter");
@@ -2498,16 +2498,16 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   // The tag shows in the Goals tab and on the goal page, not on the hand-made one.
   r = await s.req("/plan?h=*");
   assert.equal((r.text.match(/class="tag origin"/g) ?? []).length, 3);
-  const id = s.db.prepare("SELECT id FROM goals WHERE origin = 'starter' LIMIT 1").get().id;
+  const id = s.db.prepare("SELECT goal_id AS id FROM item_provenance WHERE kind = 'starter' LIMIT 1").get().id;
   assert.match((await s.req(`/goals/${id}`)).text, /Starter pack/);
   // A coach-assigned goal names the coach.
   s.db.prepare("INSERT INTO users (id, email, display_name, username, tz) VALUES ('01JCOACH0000000000000000000', 'c@e.com', 'C', 'tale', 'UTC')").run();
-  s.db.prepare("UPDATE goals SET origin = 'coach', assigned_by = '01JCOACH0000000000000000000' WHERE id = ?").run(id);
+  s.db.prepare("UPDATE item_provenance SET kind = 'coach', from_user_id = '01JCOACH0000000000000000000' WHERE goal_id = ?").run(id);
   assert.match((await s.req(`/goals/${id}`)).text, /From coach @tale/);
   // And a cue does too.
   await s.req("/cues/new", { method: "POST", form: { then_text: "hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Genji"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
   const cid = s.db.prepare("SELECT id FROM cues LIMIT 1").get().id;
-  s.db.prepare("UPDATE cues SET origin = 'coach', author_id = '01JCOACH0000000000000000000' WHERE id = ?").run(cid);
+  s.db.prepare("INSERT INTO item_provenance (cue_id, kind, from_user_id) VALUES (?, 'coach', '01JCOACH0000000000000000000')").run(cid);
   assert.match((await s.req(`/cues/${cid}`)).text, /From coach @tale/);
   assert.match((await s.req("/plan?h=*")).text, /From coach @tale/);
 });
@@ -2729,11 +2729,14 @@ test("Practice plan for a student: the coach edits it, the student can't move co
   await s.req("/admin/users/coach", { method: "POST", form: { user_id: "01JZERO0000000000000000000", on: "1" } });
   const gid = s.db.prepare("SELECT id FROM games LIMIT 1").get().id;
   s.db.prepare("INSERT INTO coach_students (id, coach_id, student_id, game_id, status, started_at) VALUES ('01JLINK0000000000000000001', '01JZERO0000000000000000000', '01JOTHER000000000000000000', ?, 'active', '2026-12-01T00:00:00Z')").run(gid);
-  const ins = s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos, assigned_by) VALUES (?, '01JOTHER000000000000000000', ?, 'all', NULL, ?, 80, ?, ?, ?)");
-  ins.run("01JGOAL0000000000000000001", gid, "Coach active", "active", 1, "01JZERO0000000000000000000");
-  ins.run("01JGOAL0000000000000000002", gid, "Coach next", "queued", 2, "01JZERO0000000000000000000");
-  ins.run("01JGOAL0000000000000000003", gid, "Own queued", "queued", 3, null);
-  ins.run("01JGOAL0000000000000000004", gid, "Own queued two", "queued", 4, null);
+  const ins = s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES (?, '01JOTHER000000000000000000', ?, 'all', NULL, ?, 80, ?, ?)");
+  const byCoach = s.db.prepare("INSERT INTO item_provenance (goal_id, kind, from_user_id) VALUES (?, 'coach', ?)");
+  ins.run("01JGOAL0000000000000000001", gid, "Coach active", "active", 1);
+  ins.run("01JGOAL0000000000000000002", gid, "Coach next", "queued", 2);
+  byCoach.run("01JGOAL0000000000000000001", "01JZERO0000000000000000000");
+  byCoach.run("01JGOAL0000000000000000002", "01JZERO0000000000000000000");
+  ins.run("01JGOAL0000000000000000003", gid, "Own queued", "queued", 3);
+  ins.run("01JGOAL0000000000000000004", gid, "Own queued two", "queued", 4);
   const C = (n) => `01JGOAL000000000000000000${n}`;
   const order = async (get, q = "/plan?h=all&all=1") => {
     const t = (await get(q)).text;
@@ -2967,8 +2970,8 @@ test("Player suggestions: who may send, accept lands in plan tagged, dismiss and
   assert.match((await req("/plan")).text, /Call ult economy early/);
   // Accept the goal: a tagged goal in the queue; accept the cue: Library, not live.
   assert.equal((await req(`/suggestions/${g}/accept`, { method: "POST" })).location, "/plan");
-  const goal = db.prepare("SELECT status, suggested_by, assigned_by, origin FROM goals WHERE user_id = ?").get(Z);
-  assert.deepEqual({ ...goal }, { status: "active", suggested_by: O, assigned_by: null, origin: null }, "free scope: it is that scope's goal; never a coach goal");
+  const goal = db.prepare("SELECT g.status, p.from_user_id, p.kind, g.author_id FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = ?").get(Z);
+  assert.deepEqual({ ...goal }, { status: "active", from_user_id: O, kind: "player", author_id: O }, "free scope: it is that scope's goal, from a player; never a coach goal");
   await req(`/suggestions/${c}/accept`, { method: "POST" });
   assert.equal(db.prepare("SELECT state FROM cues WHERE user_id = ?").get(Z).state, "library");
   t = (await req("/plan")).text;
@@ -3044,7 +3047,7 @@ test("goal library: Move to library frees the scope, Add to plan queues or takes
   await req("/goals/01JLIB0000000000000000000A/plan", { method: "POST" });
   assert.equal(status("01JLIB0000000000000000000A").status, "active", "free scope: Add to plan makes it active");
   // A coach's goal can't be put away by the player.
-  db.prepare("UPDATE goals SET assigned_by = ? WHERE id = '01JLIB0000000000000000000A'").run(Z);
+  db.prepare("INSERT INTO item_provenance (goal_id, kind, from_user_id) VALUES ('01JLIB0000000000000000000A', 'coach', ?)").run(Z);
   await req("/goals/01JLIB0000000000000000000A/library", { method: "POST" });
   assert.equal(status("01JLIB0000000000000000000A").status, "active");
   // The database refuses a second active goal in a scope.
@@ -3159,7 +3162,7 @@ test("no-email login: right password signs in, wrong ones don't and get throttle
 });
 
 test("credit for someone with no account shows as a tag, with a safe link", async () => {
-  const { req } = await signedIn();
+  const { req, db } = await signedIn();
   const url = "https://publish.obsidian.md/oncetoldtale/notes";
   const base = { title: "Avoid doubling up", scope: "", target_pct: "70" };
   let r = await req("/goals/new", { method: "POST", form: { ...base, credit_text: "From Tale's VOD review", credit_url: url } });
@@ -3177,6 +3180,20 @@ test("credit for someone with no account shows as a tag, with a safe link", asyn
   r = await req("/cues/new", { method: "POST", form: { then_text: "Overclock", me_ref: heroId("Wuyang"), enemy_ref: heroId("Orisa"), map_id: "", ally_ref: "", part_id: "", state: "learning", credit_text: "From Tale's VOD review" } });
   assert.equal(r.status, 303, r.text);
   assert.match((await req(r.location)).text, /From Tale&#39;s VOD review/);
+  // A credit is a source with no page: one shared by both items, listed nowhere, never a feed event.
+  const credits = db.prepare("SELECT id, listed FROM sources WHERE title = 'From Tale''s VOD review'").all();
+  assert.equal(credits.length, 2, "one per distinct text + link: the first has a link, the cue does not");
+  assert.deepEqual(credits.map((c) => c.listed), [0, 0]);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM source_events").get().n, 0);
+  assert.equal((await req(`/sources/${credits[0].id}`)).status, 404, "a credit has no page");
+  assert.doesNotMatch((await req("/games")).text, /From Tale/, "and no row in the History feed");
+  // Retyping the credit on one item swaps its source; the unused one is pruned.
+  const gid = db.prepare("SELECT goal_id AS id FROM item_provenance p JOIN sources s ON s.id = p.source_id WHERE s.url IS NOT NULL").get().id;
+  await req(`/goals/${gid}/edit`, { method: "POST", form: { ...base, credit_text: "From a stream review" } });
+  assert.deepEqual(db.prepare("SELECT title FROM sources WHERE listed = 0 ORDER BY title").all().map((r) => r.title), ["From Tale's VOD review", "From a stream review"].sort());
+  await req(`/goals/${gid}/edit`, { method: "POST", form: { ...base } });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM item_provenance WHERE goal_id = ?").get(gid).n, 0, "clearing the credit clears the tag");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sources WHERE title = 'From a stream review'").get().n, 0, "nobody uses it, so it is removed");
 });
 
 test("queue break: review banner at the limit (default 5, adjustable, 0 off); tilt-drift break banner for 30 minutes", async () => {
@@ -3473,10 +3490,10 @@ test("sources: goals, cues and notes hang off a linked resource, tags link back,
   // Link an existing goal, add and remove a note.
   const loose = db.prepare("SELECT id FROM goals WHERE title = 'Not linked'").get().id;
   await req(`/sources/${sid}/link`, { method: "POST", form: { pick: `goal:${loose}` } });
-  assert.equal(db.prepare("SELECT source_id FROM goals WHERE id = ?").get(loose).source_id, sid);
+  assert.equal(db.prepare("SELECT source_id FROM item_provenance WHERE goal_id = ?").get(loose).source_id, sid);
   await req(`/sources/${sid}/note`, { method: "POST", form: { body: "High ground was the real issue" } });
   assert.match((await req(`/sources/${sid}`)).text, /High ground was the real issue/);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JZERO0000000000000000000' AND source_id IS NOT NULL").get().n, 2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = '01JZERO0000000000000000000' AND p.source_id IS NOT NULL").get().n, 2);
 
   // Ana follows zero: the feed shows the source, and she can copy a goal.
   db.prepare("INSERT INTO follows (follower_id, followee_id, source) VALUES ('01JANA00000000000000000000', '01JZERO0000000000000000000', 'self')").run();
@@ -3488,8 +3505,9 @@ test("sources: goals, cues and notes hang off a linked resource, tags link back,
   const gid = db.prepare("SELECT id FROM goals WHERE title = 'Dodge roll towards cover'").get().id;
   await req(`/sources/${sid}/adopt`, { method: "POST", form: { kind: "goal", item: gid } });
   await req(`/sources/${sid}/adopt`, { method: "POST", form: { kind: "goal", item: gid } });
-  const copies = db.prepare("SELECT status, source_id FROM goals WHERE user_id = '01JANA00000000000000000000'").all().map((r) => ({ ...r }));
-  assert.deepEqual(copies, [{ status: "queued", source_id: sid }], "copied once, to the queue, still tagged");
+  const copies = db.prepare("SELECT g.status, p.source_id, g.author_id FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = '01JANA00000000000000000000'").all().map((r) => ({ ...r }));
+  assert.deepEqual(copies, [{ status: "queued", source_id: sid, author_id: "01JZERO0000000000000000000" }], "copied once, to the queue, still tagged, still by the original author");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE p.source_id = ?").get(sid).n, 3, "two of Zero's and Ana's copy");
   assert.equal((await req(`/sources/${sid}/delete`, { method: "POST", form: {} })).status, 404, "only the owner deletes");
 
   // Hidden profile: not visible to others. Owner delete keeps the goals.
@@ -3499,8 +3517,11 @@ test("sources: goals, cues and notes hang off a linked resource, tags link back,
   assert.equal((await req(`/sources/${sid}`)).status, 404);
   await signIn("01JZERO0000000000000000000");
   await req(`/sources/${sid}/delete`, { method: "POST", form: {} });
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JZERO0000000000000000000' AND source_id IS NOT NULL").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = '01JZERO0000000000000000000'").get().n, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JZERO0000000000000000000'").get().n, 2);
+  // Ana's copy keeps a tag: a source of her own with the same title and no page.
+  const kept = db.prepare("SELECT s.title, s.listed, s.user_id FROM item_provenance p JOIN goals g ON g.id = p.goal_id JOIN sources s ON s.id = p.source_id WHERE g.user_id = '01JANA00000000000000000000'").get();
+  assert.deepEqual({ ...kept }, { title: "Tale's VOD review", listed: 0, user_id: "01JANA00000000000000000000" });
 });
 
 test("cues take several heroes and maps at once, and map groups (each game mode is one)", async () => {

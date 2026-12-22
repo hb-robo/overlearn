@@ -280,6 +280,96 @@ test("0062 drops the frozen columns and keeps every row; it stops if a hero row 
   assert.throws(() => dirty.exec(sql), /NOT NULL/);
 });
 
+// 0063 replaces five provenance columns on goals and cues with one
+// item_provenance row, makes credits unlisted sources, and drops the columns.
+function seedBefore0063() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0063")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const kiriko = heroId("Kiriko");
+  db.exec(`
+    INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U'), ('coach', 'c@example.com', 'C'), ('other', 'o@example.com', 'O');
+    INSERT INTO sources (id, user_id, game_id, title, url, created_at, updated_at) VALUES ('s1', 'other', '${ow}', 'A guide', 'https://example.com/g', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z');
+    INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos, assigned_by, origin, suggested_by, source_id, credit_text, credit_url) VALUES
+      ('g_coach', 'u', '${ow}', 'all', NULL, 'Coach', 80, 'active', NULL, 'coach', 'coach', NULL, NULL, NULL, NULL),
+      ('g_coach_credit', 'u', '${ow}', 'all', NULL, 'Coach + credit', 80, 'queued', 1, 'coach', 'coach', NULL, NULL, 'Tale review', 'https://example.com/t'),
+      ('g_src', 'u', '${ow}', 'all', NULL, 'Source + credit', 80, 'queued', 2, NULL, NULL, NULL, 's1', 'ignored', NULL),
+      ('g_credit1', 'u', '${ow}', 'all', NULL, 'Credit one', 80, 'queued', 3, NULL, NULL, NULL, NULL, '  Tale review ', 'https://example.com/t'),
+      ('g_credit2', 'u', '${ow}', 'all', NULL, 'Credit two', 80, 'queued', 4, NULL, NULL, NULL, NULL, 'Tale review', 'https://example.com/t'),
+      ('g_player', 'u', '${ow}', 'all', NULL, 'Player', 80, 'queued', 5, NULL, NULL, 'other', NULL, NULL, NULL),
+      ('g_starter', 'u', '${ow}', 'all', NULL, 'Starter', 80, 'queued', 6, NULL, 'starter', NULL, NULL, NULL, NULL),
+      ('g_plain', 'u', '${ow}', 'all', NULL, 'Plain', 80, 'queued', 7, NULL, NULL, NULL, NULL, NULL, NULL),
+      ('g_copy', 'coach', '${ow}', 'all', NULL, 'Copy of a source goal', 80, 'active', NULL, NULL, NULL, NULL, 's1', NULL, NULL);
+    INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, origin, suggested_by, source_id, credit_text, credit_url) VALUES
+      ('c_coach', 'u', 'coach', '${ow}', 'if', 'coach cue', 'coach', NULL, NULL, NULL, NULL),
+      ('c_player', 'u', 'u', '${ow}', 'if', 'player cue', NULL, 'other', NULL, NULL, NULL),
+      ('c_credit', 'u', 'u', '${ow}', 'if', 'credit cue', NULL, NULL, NULL, 'Tale review', 'https://example.com/t'),
+      ('c_credit2', 'u', 'u', '${ow}', 'if', 'credit cue 2', NULL, NULL, NULL, 'Another', NULL),
+      ('c_plain', 'u', 'u', '${ow}', 'if', 'plain cue', NULL, NULL, NULL, NULL, NULL);
+    INSERT INTO cue_scope (cue_id, slot, ref_id, position) VALUES ('c_plain', 'me', '${kiriko}', 0);
+    INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('x', 'u', '${ow}', '2026-12-01T00:00:00Z', '${lijiang}', '${modeId("control")}');
+    INSERT INTO match_heroes (id, match_id, hero_id, goal_id) VALUES ('mh', 'x', '${kiriko}', 'g_plain');
+    INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total) VALUES ('gr', 'mh', 'g_plain', 3, 4);
+    INSERT INTO cue_grades (id, cue_id, match_id, grade, graded_at) VALUES ('cg', 'c_plain', 'x', 'applied', '2026-12-01T01:00:00Z');
+    INSERT INTO suggestions (id, game_id, from_id, to_id, goal_id) VALUES ('sg', '${ow}', 'u', 'coach', 'g_plain');
+  `);
+  return db;
+}
+
+for (const wrapped of [false, true]) {
+  test(`0063 moves provenance into item_provenance and loses nothing (${wrapped ? "in a transaction" : "on its own"})`, () => {
+    const db = seedBefore0063();
+    const kids = () => JSON.stringify(["goal_results", "cue_grades", "cue_scope", "suggestions", "match_heroes"].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1`).all()));
+    const before = kids();
+    const sql = readFileSync(new URL("0063_item_provenance.sql", dir), "utf8");
+    db.exec(wrapped ? `BEGIN;\n${sql}\nCOMMIT;` : sql);
+    assert.equal(kids(), before, "rows that point at goals and cues are intact");
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+    assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    const tag = (col, id) => {
+      const r = db.prepare(`SELECT p.kind, p.from_user_id AS "from", s.title, s.url, s.listed, s.user_id AS owner FROM item_provenance p LEFT JOIN sources s ON s.id = p.source_id WHERE p.${col} = ?`).get(id);
+      return r && { ...r };
+    };
+    // Coach wins over a credit; a source with a page wins over a credit.
+    assert.deepEqual(tag("goal_id", "g_coach"), { kind: "coach", from: "coach", title: null, url: null, listed: null, owner: null });
+    assert.equal(tag("goal_id", "g_coach_credit").kind, "coach");
+    assert.deepEqual(tag("goal_id", "g_src"), { kind: "source", from: null, title: "A guide", url: "https://example.com/g", listed: 1, owner: "other" });
+    assert.deepEqual(tag("goal_id", "g_copy").title, "A guide", "a copy keeps pointing at the source");
+    // Credits become sources with no page, one per person and credit.
+    const one = tag("goal_id", "g_credit1");
+    assert.deepEqual(one, { kind: "source", from: null, title: "Tale review", url: "https://example.com/t", listed: 0, owner: "u" });
+    assert.deepEqual(tag("goal_id", "g_credit2"), one);
+    assert.deepEqual(tag("cue_id", "c_credit"), one);
+    assert.deepEqual(tag("cue_id", "c_credit2"), { kind: "source", from: null, title: "Another", url: null, listed: 0, owner: "u" });
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sources WHERE listed = 0").get().n, 2);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM source_events").get().n, 0, "nothing in any feed");
+    assert.deepEqual([tag("goal_id", "g_player").kind, tag("goal_id", "g_player").from], ["player", "other"]);
+    assert.equal(tag("goal_id", "g_starter").kind, "starter");
+    assert.deepEqual([tag("cue_id", "c_coach").kind, tag("cue_id", "c_coach").from], ["coach", "coach"]);
+    assert.deepEqual([tag("cue_id", "c_player").kind, tag("cue_id", "c_player").from], ["player", "other"]);
+    assert.equal(tag("goal_id", "g_plain"), undefined, "self-made items have no row");
+    assert.equal(tag("cue_id", "c_plain"), undefined);
+    // Authors: who wrote it, not who gave it.
+    const authors = (t) => Object.fromEntries(db.prepare(`SELECT id, author_id FROM ${t}`).all().map((r) => [r.id, r.author_id]));
+    assert.deepEqual(authors("goals"), { g_coach: "coach", g_coach_credit: "coach", g_src: "u", g_credit1: "u", g_credit2: "u", g_player: "other", g_starter: "u", g_plain: "u", g_copy: "coach" });
+    assert.deepEqual(authors("cues"), { c_coach: "coach", c_player: "other", c_credit: "u", c_credit2: "u", c_plain: "u" });
+    // The old columns are gone and no goals or cues were lost.
+    const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+    for (const c of ["assigned_by", "suggested_by", "origin", "credit_text", "credit_url", "source_id"]) { assert.ok(!cols("goals").includes(c), `goals.${c}`); }
+    for (const c of ["suggested_by", "origin", "credit_text", "credit_url", "source_id"]) assert.ok(!cols("cues").includes(c), `cues.${c}`);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals").get().n, 9);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cues").get().n, 5);
+    // The rules: at most one row per item, one of goal or cue, source only for kind source.
+    assert.throws(() => db.exec("INSERT INTO item_provenance (goal_id, kind) VALUES ('g_coach', 'starter')"), /UNIQUE/);
+    assert.throws(() => db.exec("INSERT INTO item_provenance (goal_id, cue_id, kind) VALUES ('g_plain', 'c_plain', 'starter')"), /CHECK/);
+    assert.throws(() => db.exec("INSERT INTO item_provenance (goal_id, kind) VALUES ('g_plain', 'source')"), /CHECK/);
+    assert.throws(() => db.exec("INSERT INTO item_provenance (goal_id, kind, from_user_id) VALUES ('g_plain', 'starter', 'coach')"), /CHECK/);
+    // Deleting an item or a user removes its row.
+    db.exec("DELETE FROM users WHERE id = 'u'");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM item_provenance WHERE goal_id IN ('g_coach', 'g_credit1')").get().n, 0);
+  });
+}
+
 test("every hero has a role and sub-role; the hero_groups views derive role and sub-role groups from them", () => {
   const db = migrated();
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM heroes WHERE id NOT IN (SELECT hero_id FROM ow_hero_current_roles WHERE subrole_id IS NOT NULL)").get().n, 0);

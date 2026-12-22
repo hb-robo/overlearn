@@ -60,7 +60,7 @@ export async function createSuggestion(db, { fromId, toId, gameId, goalId = null
 const LIVE = `SELECT s.id, s.game_id, s.from_id, s.note, s.created_at, u.username AS from_name,
     CASE WHEN s.goal_id IS NOT NULL THEN 'goal' ELSE 'cue' END AS kind,
     g.scope_kind, g.scope_ref, g.title, g.success_text, g.failure_text, g.target_pct,
-    c.id AS cue_id, c.if_text, c.then_text, c.part_id, ${scopeJson("c")}
+    COALESCE(g.author_id, c.author_id) AS author_id, c.id AS cue_id, c.if_text, c.then_text, c.part_id, ${scopeJson("c")}
   FROM suggestions s JOIN users u ON u.id = s.from_id
   LEFT JOIN goals g ON g.id = s.goal_id LEFT JOIN cues c ON c.id = s.cue_id
   WHERE s.to_id = ? AND s.status = 'pending' AND COALESCE(g.archived_at, c.archived_at) IS NULL`;
@@ -91,13 +91,13 @@ export async function acceptSuggestion(db, userId, id, now = nowIso()) {
       .first();
     if (has) result = "duplicate";
     else {
-      const { stmts } = await newGoal(db, { userId, gameId: s.game_id, scope_kind: s.scope_kind, scope_ref: s.scope_ref, title: s.title, success_text: s.success_text, failure_text: s.failure_text, target_pct: s.target_pct, suggested_by: s.from_id });
+      const { stmts } = await newGoal(db, { userId, gameId: s.game_id, scope_kind: s.scope_kind, scope_ref: s.scope_ref, title: s.title, success_text: s.success_text, failure_text: s.failure_text, target_pct: s.target_pct, authorId: s.author_id, prov: { kind: "player", from: s.from_id } });
       await db.batch(stmts);
     }
   } else {
     if (await hasTwinCue(db, userId, s.game_id, s)) result = "duplicate";
     else {
-      const made = newCue(db, { userId, gameId: s.game_id, if_text: s.if_text, then_text: s.then_text, part_id: s.part_id, scope: s.scope, state: "library", suggested_by: s.from_id });
+      const made = newCue(db, { userId, gameId: s.game_id, if_text: s.if_text, then_text: s.then_text, part_id: s.part_id, scope: s.scope, state: "library", authorId: s.author_id, prov: { kind: "player", from: s.from_id } });
       await db.batch(made.stmts);
     }
   }

@@ -1,5 +1,6 @@
 import { logEvent } from "../data/sources.js";
 import { originTag } from "./origin-bits.js";
+import { creditEditable, creditOf } from "../data/provenance.js";
 import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime } from "../lib/time.js";
@@ -163,7 +164,7 @@ ${errorBox(errors)}
 `, { cue: true })}
   ${formRow(html`<label for="c-then">Then</label>`, "what to do when it comes up", html`<textarea class="field" id="c-then" name="then_text" required placeholder="hold sleep until he commits bubble when he jumps the backline">${v.then_text}</textarea>
   <p class="cue-reads" data-cue-preview>${art ? html`${art}, ${then || "…"}.` : "Pick a map, ally or enemy above."}</p>`, { cue: true })}
-  ${suggest ? "" : creditRow(v)}
+  ${suggest || v.credit_editable === false ? "" : creditRow(v)}
   ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow("State", "grades set this", html`<div class="row" style="gap:10px 20px">${seg("state", STATES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })), v.state, { label: "State" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
   <span class="tiny faint">State changes from grades on the next review; set it here only to correct it.</span>`)}
 </div>
@@ -184,8 +185,8 @@ export async function form(ctx) {
     const v = Object.fromEntries(FIELDS.map((k) => [k, c[k] ?? ""]));
     Object.assign(v, scopeToFields(c.scope));
     v.archived = !!c.archived_at;
-    v.credit_text = c.credit_text ?? "";
-    v.credit_url = c.credit_url ?? "";
+    Object.assign(v, creditOf(c));
+    v.credit_editable = creditEditable(c);
     // Guided cleanup: an older If opens already moved, into the picks
     // when it only names one, otherwise into the Then. Saving clears it.
     const older = olderIf(ref, c);
