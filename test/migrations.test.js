@@ -111,17 +111,29 @@ test("0024 renames Antarctic Peninsula's Labs and Sublevel and keeps links", () 
   assert.deepEqual({ ...cue }, { if_text: "On Antarctic Peninsula (Anomaly)", label: "Anomaly" });
 });
 
-test("every hero has one role and sub-role, and the role and sub-role groups agree with them", () => {
+test("every hero has a role and sub-role; the hero_groups views derive role and sub-role groups from them", () => {
   const db = migrated();
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM heroes WHERE id NOT IN (SELECT hero_id FROM ow_hero_current_roles WHERE subrole_id IS NOT NULL)").get().n, 0);
-  // The role hero groups stay in step with ow_hero_roles until they derive from it.
-  const roleGroups = db.prepare("SELECT m.group_id AS g, m.hero_id AS h FROM hero_group_members m JOIN hero_groups g ON g.id = m.group_id WHERE g.kind = 'role' ORDER BY 1, 2").all();
-  const roles = db.prepare("SELECT role_id AS g, hero_id AS h FROM ow_hero_current_roles ORDER BY 1, 2").all();
-  assert.deepEqual(roleGroups, roles);
-  // Each sub-role is a hero group with its own id and exactly its heroes.
-  const subGroups = db.prepare("SELECT m.group_id AS g, m.hero_id AS h FROM hero_group_members m WHERE m.group_id IN (SELECT id FROM ow_subroles) ORDER BY 1, 2").all();
-  const subs = db.prepare("SELECT subrole_id AS g, hero_id AS h FROM ow_hero_current_roles ORDER BY 1, 2").all();
-  assert.deepEqual(subGroups, subs);
+  // Nothing about roles is stored in the custom tables.
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM custom_hero_groups WHERE kind NOT IN ('curated', 'custom')").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM custom_hero_group_members WHERE group_id IN (SELECT id FROM ow_roles UNION SELECT id FROM ow_subroles)").get().n, 0);
+  // The views show them anyway, as groups of kind role and subrole.
+  const kinds = Object.fromEntries(db.prepare("SELECT kind, COUNT(*) AS n FROM hero_groups GROUP BY kind").all().map((r) => [r.kind, r.n]));
+  assert.equal(kinds.role, 3);
+  assert.equal(kinds.subrole, 10);
+  const inRole = db.prepare("SELECT COUNT(*) AS n FROM hero_group_members WHERE group_id IN (SELECT id FROM ow_roles) AND valid_until IS NULL").get().n;
+  assert.equal(inRole, db.prepare("SELECT COUNT(*) AS n FROM heroes").get().n);
+});
+
+test("moving a hero to another role ends the old membership and starts the new one", () => {
+  const db = migrated();
+  const ana = heroId("Ana");
+  const support = db.prepare("SELECT role_id AS id FROM ow_hero_roles WHERE hero_id = ?").get(ana).id;
+  const damage = db.prepare("SELECT id FROM ow_roles WHERE slug = 'damage'").get().id;
+  const flanker = db.prepare("SELECT id FROM ow_subroles WHERE slug = 'flanker'").get().id;
+  db.prepare("INSERT INTO ow_hero_roles (hero_id, role_id, subrole_id, valid_from) VALUES (?, ?, ?, '2030-01-01T00:00:00Z')").run(ana, damage, flanker);
+  const rows = db.prepare("SELECT group_id, valid_from, valid_until FROM hero_group_members WHERE hero_id = ? AND group_id IN (?, ?) ORDER BY valid_from").all(ana, support, damage);
+  assert.deepEqual(rows.map((r) => [r.group_id, r.valid_until]), [[support, "2030-01-01T00:00:00Z"], [damage, null]]);
 });
 
 test("a sub-role must belong to the hero's role", () => {

@@ -1338,7 +1338,7 @@ test("only admins edit the patch list; custom hero groups stay with their owner"
   assert.equal((await other("/reference/patches", { method: "POST", form: { version: "2030-01-01", title: "x" } })).status, 404);
   assert.doesNotMatch((await other("/reference/patches")).text, /action="\/reference\/patches"/);
   const gameId = s.db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  s.db.prepare("INSERT INTO hero_groups (id, owner_id, game_id, kind, name) VALUES (?, ?, ?, 'custom', ?)").run("01JGROUP000000000000000000", "01JZERO0000000000000000000", gameId, "Zero's dive picks");
+  s.db.prepare("INSERT INTO custom_hero_groups (id, owner_id, game_id, kind, name) VALUES (?, ?, ?, 'custom', ?)").run("01JGROUP000000000000000000", "01JZERO0000000000000000000", gameId, "Zero's dive picks");
   assert.match((await s.req("/goals/new")).text, /Zero&#39;s dive picks/);
   assert.doesNotMatch((await other("/goals/new")).text, /Zero&#39;s dive picks/);
 });
