@@ -18,7 +18,7 @@ test("migrations apply cleanly in order", () => {
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
     .all()
     .map((r) => r.name);
-  for (const t of ["users", "matches", "match_heroes", "goals", "cues", "cue_grades", "lessons", "checkins"]) {
+  for (const t of ["users", "matches", "match_heroes", "goals", "cues", "cue_grades", "cue_revisions", "checkins"]) {
     assert.ok(tables.includes(t), `missing table ${t}`);
   }
 });
@@ -965,4 +965,41 @@ test("0071 stashes every table that points at goals (add new tables to its list)
   const reached = tablesOf(db).filter((t) => !["goal_results", "goal_checks"].includes(t)
     && db.prepare(`PRAGMA foreign_key_list(${t})`).all().some((f) => f.table === "goals"));
   assert.deepEqual(stashed, reached.map((t) => (t === "match_heroes" ? "match_hero_goals" : t)).sort());
+});
+
+// 0072 turns the lessons link table into columns on cues and goals plus
+// cue_revisions, and keeps every row's meaning.
+test("0072 moves lessons onto cues, goals and cue_revisions", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  for (const f of files.filter((f) => f < "0072")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  db.exec(`
+    INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
+    INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id)
+      VALUES ('m', 'u', '${ow}', '2026-12-01T00:00:00Z', '${lijiang}', '${modeId("control")}');
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('made', 'u', '${ow}', 'if', 'new'), ('rewritten', 'u', '${ow}', 'if', 'now'), ('plain', 'u', '${ow}', 'if', 'x');
+    INSERT INTO goals (id, user_id, game_id, title, target_pct) VALUES ('g', 'u', '${ow}', 'Goal', 80);
+    INSERT INTO lessons (id, match_id, cue_id, kind) VALUES ('l1', 'm', 'made', 'new');
+    INSERT INTO lessons (id, match_id, cue_id, kind, before_if, before_then) VALUES ('l2', 'm', 'rewritten', 'sharpen', 'old if', 'old then');
+    INSERT INTO lessons (id, match_id, goal_id, kind) VALUES ('l3', 'm', 'g', 'goal');
+  `);
+  db.exec(readFileSync(new URL("0072_drop_lessons.sql", dir), "utf8"));
+  const made = (t) => db.prepare(`SELECT id FROM ${t} WHERE made_in_match_id = 'm'`).all().map((r) => r.id);
+  assert.deepEqual(made("cues"), ["made"]);
+  assert.deepEqual(made("goals"), ["g"]);
+  assert.deepEqual({ ...db.prepare("SELECT cue_id, match_id, before_if, before_then FROM cue_revisions").get() }, { cue_id: "rewritten", match_id: "m", before_if: "old if", before_then: "old then" });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'lessons'").get().n, 0);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  // An edit outside a review has no game; it is history, never a lesson.
+  db.exec("INSERT INTO cue_revisions (id, cue_id, before_if, before_then) VALUES ('e1', 'plain', 'a', 'b'), ('e2', 'plain', 'b', 'c')");
+  // A rewrite is recorded once per game and cue, and the made-in game must be the cue's game.
+  assert.throws(() => db.exec("INSERT INTO cue_revisions (id, cue_id, match_id) VALUES ('r2', 'rewritten', 'm')"), /UNIQUE/);
+  db.exec("INSERT INTO games (id, slug, name) VALUES ('g3', 'third', 'Third')");
+  assert.throws(() => db.exec("UPDATE cues SET game_id = 'g3' WHERE id = 'plain'; UPDATE cues SET made_in_match_id = 'm' WHERE id = 'plain'"), /another game|cannot change/);
+  // Deleting the game clears the marks and the revisions; the cue and goal stay.
+  db.exec("DELETE FROM matches WHERE id = 'm'");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cues WHERE made_in_match_id IS NOT NULL").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cue_revisions").get().n, 2, "only the edits made outside a review remain");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cues").get().n, 3);
 });

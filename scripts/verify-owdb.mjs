@@ -51,7 +51,7 @@ export function verifyImport(oldDb, newDb, userId, tz = LEGACY_TZ) {
     ON r.cue_id = g.cue_id AND r.match_id = g.match_id WHERE g.match_id IN (${myMatches})`));
   // Reviewed only where Overlearn's rules hold: a lesson, and counts for the goal.
   check("reviewed legacy matches are complete", 0, one(newDb, `SELECT COUNT(*) FROM matches m WHERE m.user_id = '${userId}' AND m.source = '${SOURCE}'
-    AND m.reviewed_at IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM lessons l WHERE l.match_id = m.id)
+    AND m.reviewed_at IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM cues c WHERE c.made_in_match_id = m.id)
       OR EXISTS (SELECT 1 FROM match_heroes mh LEFT JOIN goal_counts r ON r.match_hero_id = mh.id AND r.kind = 'focus'
         WHERE mh.match_id = m.id AND mh.goal_id IS NOT NULL AND COALESCE(r.total, 0) <= 0))`));
   check("foreign keys", 0, newDb.prepare("PRAGMA foreign_key_check").all().length);
