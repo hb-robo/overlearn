@@ -26,6 +26,7 @@ jobs:
       app: ${{ steps.f.outputs.app }}
       sql: ${{ steps.f.outputs.sql }}
       deps: ${{ steps.f.outputs.deps }}
+      e2e: ${{ steps.f.outputs.e2e }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -35,7 +36,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ -z "$BASE" ]; then
-            echo "app=true" >> "$GITHUB_OUTPUT"; echo "sql=true" >> "$GITHUB_OUTPUT"; echo "deps=true" >> "$GITHUB_OUTPUT"
+            echo "app=true" >> "$GITHUB_OUTPUT"; echo "sql=true" >> "$GITHUB_OUTPUT"; echo "deps=true" >> "$GITHUB_OUTPUT"; echo "e2e=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(git diff --name-only "$BASE"...HEAD)
@@ -45,6 +46,8 @@ jobs:
           echo "app=$(check '^(src|test|public|scripts|migrations)/|^(package\.json|package-lock\.json|wrangler\.toml|eslint\.config\.js|tsconfig\.json|\.github/workflows/ci\.yml)$')" >> "$GITHUB_OUTPUT"
           echo "sql=$(check '^migrations/|^\.sqlfluff$|^\.github/workflows/ci\.yml$')" >> "$GITHUB_OUTPUT"
           echo "deps=$(check '^(package\.json|package-lock\.json|\.github/workflows/ci\.yml)$')" >> "$GITHUB_OUTPUT"
+          # Browser smoke test: only the browser script, what it reads, and the pages it drives.
+          echo "e2e=$(check '^(src/client\.js|src/client/|src/lib/match\.js|src/icons\.js|src/pages/(log|review|form-bits|reminder-bits)\.js|test/e2e/|test/helpers/|package\.json|package-lock\.json|\.github/workflows/ci\.yml)')" >> "$GITHUB_OUTPUT"
 
   test:
     needs: changes
@@ -66,6 +69,22 @@ jobs:
         run: |
           npx wrangler deploy --dry-run --env staging --outdir dist/staging
           npx wrangler deploy --dry-run --env prod --outdir dist/prod
+
+  # Drives the Worker's HTML in a real browser: the log and review forms run
+  # src/client.js. One Chromium, no traces; skipped unless those files changed.
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
 
   # Lint the D1 migrations (SQLite dialect). Config in .sqlfluff.
   sql:
