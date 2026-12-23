@@ -13,7 +13,7 @@ Dec 3, 2026 · Hayden
 - A hero stint logs the map parts it covered (sides, Control sub-maps, Stadium rounds) through a link table. Allies and enemies are not tagged by part.
 - Cues are never promoted to goals: their conditions (map, ally, enemy) are outside the player's control. Several cues may share one scope.
 - Check-ins are their own table, not columns on a match context row.
-- One game-generic schema: each game's heroes, maps, modes and parts are lookup rows. No second game is added until the pilot shows it is worth it.
+- One game-generic schema: each game's heroes, maps, modes and parts are lookup rows. No second game is added until the pilot shows it is worth it. *(Updated 23 Dec 2026: per-game facts now live in per-game tables such as `ow_heroes`, shared with a generic `entities` registry; see `docs/data-model/multi-game-direction.md`. A second game, possibly Deadlock in Q1 2027, is not a commitment.)*
 
 ## 1. Is there a need?
 

@@ -13,6 +13,7 @@ goals and run VOD reviews.
 ```
 docs/plans/     planning docs, snapshots of the live Claude docs (links inside)
 docs/design/    game log + review sketch (Design canvas source)
+docs/data-model/ live schema (DBML) and the multi-game direction
 src/            Cloudflare Worker (server-rendered)
 migrations/     D1 migrations, from docs/plans/04-data-plan.md
 scripts/        player-zero import from the old ow-db
