@@ -3906,3 +3906,13 @@ test("muted text colors keep 4.5:1 on every surface", async () => {
   const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
   for (const fg of ["muted", "faint"]) for (const bg of ["bg", "panel", "raise"]) assert.ok(ratio(tok(fg), tok(bg)) >= 4.5, `${fg} on ${bg}`);
 });
+
+test("a rejected log marks the field that caused it, and only that one", async () => {
+  const { req } = await signedIn();
+  const res = await req("/log", { method: "POST", form: { queue: "competitive", stack_size: "1", map: "zzzz", hero: "Wuyang", enemies: "Orisa" } });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /id="map"[^>]*aria-invalid="true"/);
+  assert.ok(!/name="hero_0"[^>]*aria-invalid/.test(res.text), "the good hero is not flagged");
+  const heroes = await req("/log", { method: "POST", form: { queue: "competitive", stack_size: "1", map: "Busan", hero_0: "Nobody" } });
+  assert.match(heroes.text, /name="hero_0"[^>]*aria-invalid="true"/);
+});

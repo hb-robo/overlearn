@@ -212,3 +212,53 @@ test("log form: side toggles follow the map from the server, keep ticks, and a f
   const saved = app.db.prepare("SELECT COUNT(*) AS n FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id = ?").get(rows.at(-1).id).n;
   assert.ok(saved >= 2, `Busan's parts saved (${saved})`);
 });
+
+test("a failed save keeps the log form as typed, and Save works once the server is back", async () => {
+  const ctx = await browser.newContext();
+  const p = await ctx.newPage();
+  const before = app.db.prepare("SELECT COUNT(*) AS n FROM matches").get().n;
+  await p.goto(app.origin + "/log");
+  await p.locator("#map").fill("bus");
+  await p.getByRole("option", { name: /Busan/ }).click();
+  await p.locator("input[name=hero_0]").fill("wu");
+  await p.getByRole("option", { name: /Wuyang/ }).first().click();
+
+  // The server errors: the form stays put with a message, nothing is saved.
+  await p.route(app.origin + "/log", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 500, body: "boom" }) : r.continue()));
+  await p.getByRole("button", { name: "Save, review later" }).click();
+  await p.locator("[data-save-fail]").waitFor();
+  assert.match(await p.locator("[data-save-fail]").innerText(), /still here/);
+  assert.equal(await p.locator("#map").inputValue(), "Busan");
+  assert.match(await p.locator("input[name=hero_0]").inputValue(), /Wuyang/);
+  assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM matches").get().n, before);
+
+  // Offline gives the same.
+  await p.unroute(app.origin + "/log");
+  await ctx.setOffline(true);
+  await p.getByRole("button", { name: "Save, review later" }).click();
+  await p.locator("[data-save-fail]").waitFor();
+  assert.equal(await p.locator("#map").inputValue(), "Busan");
+
+  // Back online, the same click saves.
+  await ctx.setOffline(false);
+  await p.getByRole("button", { name: "Save, review later" }).click();
+  await p.waitForURL((u) => u.searchParams.has("saved"));
+  assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM matches").get().n, before + 1);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("a failed review save keeps the review as entered", async () => {
+  const ctx = await browser.newContext();
+  const p = await ctx.newPage();
+  app.db.prepare("UPDATE matches SET reviewed_at = NULL").run();
+  const id = app.db.prepare("SELECT id FROM matches ORDER BY rowid DESC LIMIT 1").get().id;
+  await p.goto(`${app.origin}/games/${id}/review`);
+  await p.locator("[data-goal-row]").first().locator("[data-tally=hit]").click();
+  await p.locator("[data-no-lesson]").check();
+  await p.route(`${app.origin}/games/${id}/review`, (r) => (r.request().method() === "POST" ? r.abort() : r.continue()));
+  await p.locator("[data-finish]").click();
+  await p.locator("[data-save-fail]").waitFor();
+  assert.equal(await p.locator("[data-no-lesson]").isChecked(), true, "the ticked box is still ticked");
+  await ctx.close();
+});
