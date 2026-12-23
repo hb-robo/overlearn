@@ -42,8 +42,6 @@ function me(ctx) {
 
 const under = (path, href) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
 
-const FONTS = "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=IBM+Plex+Sans:wght@600&family=Barlow+Semi+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap";
-
 // The page shell from the sketch: a slim top bar, then the eyebrow + big
 // uppercase title header, then the body.
 // `share` sets the link preview: { title, description, image } where image
@@ -62,12 +60,12 @@ export function page(ctx, { title, eyebrow, crumb, heading, headingInBody = fals
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title ? `${title} · Overlearn` : "Overlearn"}</title>
 ${headTags(ctx, title, share, status)}
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="${FONTS}">
+<link rel="preload" href="/fonts/barlow-latin-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${assetUrl("/app.css")}">
 <script src="${assetUrl("/app.js")}"></script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <div class="wrap">
 <div class="topbar">
   <a class="brand" href="/" aria-label="Overlearn">${raw(MARK_SVG)}<span aria-hidden="true">ver<b>learn</b></span></a>
@@ -75,6 +73,7 @@ ${headTags(ctx, title, share, status)}
   ${owner ? accountNav(ctx, path) : html`<a href="/profile"${PROFILE_PATHS.some((h) => under(path, h)) ? html` class="on" aria-current="page"` : ""}>Profile</a>
   <a href="/login?next=${encodeURIComponent(path + ctx.url.search)}">Log in</a>`}</nav>`}
 </div>
+<main id="main" tabindex="-1">
 ${heading && html`<header class="head">
   <div>${crumb
     ? html`<nav class="crumb" aria-label="Back to">${crumb.map(([href, label], i) => html`${i ? " / " : ""}<a href="${href}">${label}</a>`)}</nav>`
@@ -82,6 +81,7 @@ ${heading && html`<header class="head">
   ${actions && html`<div class="row">${actions}</div>`}
 </header>`}
 ${body}
+</main>
 ${footer()}
 </div>
 </body>
@@ -139,7 +139,7 @@ function footer() {
 }
 
 export const errorBox = (errors) =>
-  errors?.length ? html`<div class="error" role="alert">${errors.length === 1 ? errors[0] : html`<ul>${errors.map((e) => html`<li>${e}</li>`)}</ul>`}</div>` : "";
+  errors?.length ? html`<div class="error" role="alert" tabindex="-1" data-error>${errors.length === 1 ? errors[0] : html`<ul>${errors.map((e) => html`<li>${e}</li>`)}</ul>`}</div>` : "";
 
 export function pct(correct, total) {
   return total ? Math.round((100 * correct) / total) : null;

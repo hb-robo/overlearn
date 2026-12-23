@@ -245,6 +245,12 @@ function match(method, pathname) {
   return { pathMatched };
 }
 
+// A real page for a missing path, so nobody lands on bare text with no way back.
+function notFound(url) {
+  const body = html`<section class="notfound"><p class="lead">That page doesn't exist, or it moved.</p><p><a class="btn" href="/">Back to Overlearn</a></p></section>`;
+  return page({ url, signedIn: false }, { title: "Not found", heading: "Page not found", body, status: 404, bare: true });
+}
+
 export default {
   // Cron (wrangler.toml [triggers]): read the patch notes for new patches
   // and replay wipes.
@@ -275,7 +281,7 @@ export default {
     if (url.pathname === "/games/new") return redirect("/log");
 
     const { route, params, pathMatched } = match(request.method, url.pathname.replace(/\/+$/, "") || "/");
-    if (!route) return new Response(pathMatched ? "Method not allowed" : "Not found", { status: pathMatched ? 405 : 404 });
+    if (!route) return pathMatched ? new Response("Method not allowed", { status: 405 }) : notFound(url);
     if (request.method === "POST" && !sameOrigin(request)) return new Response("Cross-site form posts are refused.", { status: 403 });
 
     const signed = await currentUser(request, env);
@@ -288,7 +294,7 @@ export default {
         if (request.method !== "GET") return new Response("Log in first.", { status: 401 });
         return redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
       }
-      if (route.access === "admin" && !signed.is_admin) return new Response("Not found", { status: 404 });
+      if (route.access === "admin" && !signed.is_admin) return notFound(url);
       // A new account finishes sign-up (picks a handle) before anything else.
       if (signed && !signed.setup_at && route.access !== "public" && !url.pathname.startsWith("/welcome")) {
         if (request.method !== "GET") return new Response("Finish signing up first.", { status: 403 });
