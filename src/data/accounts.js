@@ -57,8 +57,8 @@ async function searchByName(get, name) {
 // The player says which searched profile is theirs.
 export async function pickProfile(db, userId, account, blizzardId) {
   if (!account.candidates.some((c) => c.blizzard_id === blizzardId)) return false;
-  await db.prepare("UPDATE game_accounts SET blizzard_id = ?, candidates_json = NULL, updated_at = ? WHERE id = ? AND user_id = ?").bind(blizzardId, nowIso(), account.id, userId).run();
-  return true;
+  const r = await db.prepare("UPDATE game_accounts SET blizzard_id = ?, candidates_json = NULL, updated_at = ? WHERE id = ? AND user_id = ?").bind(blizzardId, nowIso(), account.id, userId).run();
+  return r.meta.changes > 0;
 }
 
 function withProfile(row) {

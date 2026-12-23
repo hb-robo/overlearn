@@ -24,12 +24,12 @@ test("a wrong user can't pick, show or remove another player's account", async (
   const { raw, db, game } = setup();
   raw.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown, candidates_json) VALUES ('ACC', ?, ?, 'x#1', 0, ?)").run(A, game, JSON.stringify([{ blizzard_id: "p" }]));
   const account = { id: "ACC", candidates: [{ blizzard_id: "p" }] };
-  await pickProfile(db, B, account, "p");
+  assert.equal(await pickProfile(db, B, account, "p"), false);
   assert.equal(raw.prepare("SELECT blizzard_id FROM game_accounts WHERE id = 'ACC'").get().blizzard_id, null);
   assert.equal(await showAccount(db, B, "ACC"), false);
   assert.equal(await removeAccount(db, B, "ACC"), false);
   assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM game_accounts").get().n, 1);
-  await pickProfile(db, A, account, "p");
+  assert.equal(await pickProfile(db, A, account, "p"), true);
   assert.equal(raw.prepare("SELECT blizzard_id FROM game_accounts WHERE id = 'ACC'").get().blizzard_id, "p");
 });
 
