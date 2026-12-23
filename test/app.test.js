@@ -570,12 +570,13 @@ test("review hints: repeated note mentions, narrow cues; widening a cue reopens 
   assert.match(r.text, /owed: scope widened/);
 });
 
-test("the browser script parses and carries the matcher", async () => {
+test("the browser script parses, is strict and carries the matcher", async () => {
   const { req } = setup();
   const r = await req("/app.js");
   assert.equal(r.status, 200);
   assert.doesNotThrow(() => new Function(r.text));
-  assert.match(r.text, /const matchNames = function matchNames/);
+  assert.match(r.text, /^"use strict";/);
+  assert.match(r.text, /classList\.add\("js"\)/, "the entry point ran its setup");
 });
 
 test("pages link the stylesheet and script by content hash, so a deploy never mixes versions", async () => {

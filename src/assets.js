@@ -1,7 +1,7 @@
 // The stylesheet and browser script, with a content hash in their URLs.
 // Pages link /app.css?v=<hash>, so a deploy that changes either file
 // changes the URL and no browser keeps the old copy next to new markup.
-import { CLIENT_JS } from "./client.js";
+import { CLIENT_JS } from "./client-bundle.js"; // generated: npm run build:client
 import { CSS } from "./style.js";
 
 // FNV-1a, 32-bit: enough to tell two versions of a file apart.

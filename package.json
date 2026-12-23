@@ -15,13 +15,20 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "lint:sql": "sqlfluff lint migrations",
-    "audit": "npm audit --audit-level=high"
+    "audit": "npm audit --audit-level=high",
+    "build:client": "node scripts/build-client.mjs",
+    "predev": "npm run build:client",
+    "pretest": "npm run build:client",
+    "pree2e": "npm run build:client",
+    "prelint": "npm run build:client",
+    "pretypecheck": "npm run build:client"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@cloudflare/workers-types": "^5.20261217.1",
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "eslint-plugin-security": "^4.2.1",
     "globals": "^17.15.0",

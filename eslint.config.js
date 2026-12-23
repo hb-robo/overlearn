@@ -13,7 +13,7 @@ export default [
       "security/detect-object-injection": "off",
     },
   },
-  { files: ["src/client.js", "scripts/build-brand.mjs"], languageOptions: { globals: globals.browser } },
+  { files: ["src/client/**/*.js", "scripts/build-brand.mjs"], languageOptions: { globals: globals.browser } },
   {
     // Build scripts and tests read fixed paths and build regexes from fixtures.
     files: ["scripts/**", "test/**"],
