@@ -1,0 +1,28 @@
+# Multi-game data model: direction
+
+Approved by Hayden 2026-12-23. **Planned, mostly not built.** `overlearn.dbml` in this folder describes the schema that exists today (migrations through 0072) and changes only with each migration. This file describes where the model is going. A second game (Deadlock has been mentioned for Q1 2027) is not a commitment; the work is to make adding one cheap.
+
+## Goals
+1. The core knows no game words. Goals, cues, five-grade grading, the spaced schedule, reviews, provenance, coaching, follows, sources and notifications are shared and do not change when a game is added.
+2. Per-game fact tables stay per game (`ow_*`, later `dl_*` and so on), because games cannot be assumed similar. Their ids are shared with a generic `entities` registry (id, game_id, kind, slug, name). `kind` is a word the game defines (hero, map, part, lane, phase, character, opening).
+3. Generic tables get one real FK column to `entities`, not one typed column per game. Composite (id, game_id) FKs reject cross-game picks. This replaces the 0070 consequence "each new game adds a column per fact table plus a rebuild".
+4. Slots (OW: me, ally, enemy, map) are rows in `game_slots`, not CHECKs. Exactly one slot per game is the focus subject, which generalises "focus goal per hero".
+5. `matches` becomes a neutral occasion (user, game, played_at, replay_code, reviewed_at). Map, mode, format, patch, competitive and stack size move to `ow_matches`. Contents become `match_picks(match_id, slot, entity_id, ordinal)`, replacing `match_heroes`, `match_others` and `match_hero_parts`. `goal_counts` points at a pick.
+6. `custom_hero_groups` and `map_groups` merge into generic `entity_groups`. Roles and sub-roles stay versioned per-game facts, exposed as groups through a view.
+7. Per-game behaviour (slots, kinds, rank format, replay policy, profile import, focus rule) lives in `src/games/<slug>.js`, with no per-game CHECKs in the schema.
+8. Additive steps first; rebuilds are the risky ones. One step per PR, each applied locally on workerd with a D1 Time Travel bookmark before merging.
+9. Stop rule: no new typed column in a generic table for a game concept.
+
+## Order
+1. `entities`, `entity_parent`, `game_slots` with backfill and sync triggers (additive, migration 0073, in progress).
+2. Retarget generic FKs to `entities` (`item_scope`, match picks, `goal_counts.hero_id`, `cues.part_id`, `coach_profile_picks`).
+3. Merge groups into `entity_groups`.
+4. Split `matches` / `ow_matches`; fold the three match tables into `match_picks`.
+
+Target: before a second game, possibly Q1 2027.
+
+## What this changes in older docs
+- `plans/04-data-plan.md` and `plans/02-feasibility.md` describe the 4-5 Dec "lookup rows in shared tables" model; they carry a note pointing here.
+- The typed `item_scope` columns (0070) are transitional.
+- "Focus is per hero" becomes "focus is per focus-slot pick".
+- The hand TypeScript conversion waits until the base model is settled; files that name `hero_id`, `match_heroes` or `map_id` are rewritten by steps 2 and 4.
