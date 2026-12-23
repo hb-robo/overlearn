@@ -72,18 +72,18 @@ test("rows can't point at another game's heroes, maps or parts", () => {
   const cue = (cols, vals) =>
     db.exec(`INSERT INTO cues (id, user_id, game_id, if_text, then_text${cols}) VALUES ('c', 'u', '${ow}', 'if', 'then'${vals})`);
   cue("", "");
-  assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, hero_id, position) VALUES ('c', 'enemy', 'g2hero', 0)"), /game/);
-  assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, map_id, position) VALUES ('c', 'map', 'g2map', 0)"), /game/);
+  assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, entity_id, position) VALUES ('c', 'enemy', 'g2hero', 0)"), /game/);
+  assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, entity_id, position) VALUES ('c', 'map', 'g2map', 0)"), /game/);
   db.exec("DELETE FROM cues WHERE id = 'c'");
   assert.throws(() => cue(", part_id", ", 'g2laning'"), /another game/);
   assert.throws(() => db.exec("INSERT INTO match_others (id, match_id, side, hero_id) VALUES ('o', 'x', 'enemy', 'g2hero')"), /another game/);
   assert.throws(() => db.exec("UPDATE matches SET map_id = 'g2map' WHERE id = 'x'"), /another game/);
-  assert.throws(() => db.exec("INSERT INTO item_scope (goal_id, slot, hero_id, position) VALUES ('goal', 'me', 'g2hero', 0)"), /game/);
+  assert.throws(() => db.exec("INSERT INTO item_scope (goal_id, slot, entity_id, position) VALUES ('goal', 'me', 'g2hero', 0)"), /game/);
   assert.throws(() => db.exec("UPDATE goals SET game_id = 'g2' WHERE id = 'goal'"), /cannot change/);
   // Same-game scopes still work, including "any" (no rows).
   cue("", "");
-  db.exec(`INSERT INTO item_scope (cue_id, slot, hero_id, position) VALUES ('c', 'me', '${heroId("Kiriko")}', 0), ('c', 'enemy', '${heroId("Orisa")}', 0)`);
-  db.exec(`INSERT INTO item_scope (goal_id, slot, hero_id, position) VALUES ('goal', 'me', '${heroId("Kiriko")}', 0)`);
+  db.exec(`INSERT INTO item_scope (cue_id, slot, entity_id, position) VALUES ('c', 'me', '${heroId("Kiriko")}', 0), ('c', 'enemy', '${heroId("Orisa")}', 0)`);
+  db.exec(`INSERT INTO item_scope (goal_id, slot, entity_id, position) VALUES ('goal', 'me', '${heroId("Kiriko")}', 0)`);
   db.exec(`INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c2', 'u', 'g2', 'if', 'then')`);
 });
 
@@ -1053,4 +1053,83 @@ test("game_slots has one focus subject per game, seeded for Overwatch", () => {
   const slots = db.prepare("SELECT slot, is_focus_subject AS f FROM game_slots WHERE game_id = ? ORDER BY slot").all(ow).map((r) => `${r.slot}:${r.f}`);
   assert.deepEqual(slots, ["ally:0", "enemy:0", "map:0", "me:1"]);
   assert.throws(() => db.exec(`INSERT INTO game_slots (game_id, slot, is_focus_subject) VALUES ('${ow}', 'extra', 1)`));
+});
+
+// ---- 0074: item_scope and coach_profile_picks point at entities ----
+
+function seedBefore0074() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0074")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const kiriko = heroId("Kiriko");
+  const support = roleGroupId("Support");
+  const curated = db.prepare("SELECT id FROM custom_hero_groups WHERE kind = 'curated' LIMIT 1").get().id;
+  const modeGroup = db.prepare("SELECT id FROM map_groups LIMIT 1").get().id;
+  db.exec(`
+    INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U'), ('coach', 'c@example.com', 'C');
+    INSERT INTO goals (id, user_id, game_id, title, target_pct) VALUES ('g1', 'u', '${ow}', 'Group goal', 80);
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c1', 'u', '${ow}', 'if', 'then');
+    INSERT INTO item_scope (goal_id, slot, position, role_id) VALUES ('g1', 'me', 0, '${support}');
+    INSERT INTO item_scope (cue_id, slot, position, hero_id, group_id, map_id, map_group_id) VALUES
+      ('c1', 'me', 0, '${kiriko}', NULL, NULL, NULL), ('c1', 'ally', 0, NULL, '${curated}', NULL, NULL),
+      ('c1', 'enemy', 0, '${heroId("Orisa")}', NULL, NULL, NULL), ('c1', 'map', 0, NULL, NULL, '${mapId("Lijiang Tower")}', NULL),
+      ('c1', 'map', 1, NULL, NULL, NULL, '${modeGroup}');
+    INSERT INTO coach_profiles (id, user_id) VALUES ('cp', 'coach');
+    INSERT INTO coach_profile_picks (user_id, role_id, hero_id, position) VALUES ('coach', '${support}', NULL, 0), ('coach', NULL, '${kiriko}', 1);
+  `);
+  return { db, kiriko, support, curated, modeGroup };
+}
+
+for (const wrapped of [false, true]) {
+  test(`0074 moves picks to entity_id and loses none (${wrapped ? "in a transaction" : "on its own"})`, () => {
+    const { db, kiriko, support, curated, modeGroup } = seedBefore0074();
+    const picks = () => db.prepare("SELECT goal_id, cue_id, slot, position, ref_id FROM item_scope ORDER BY goal_id, cue_id, slot, position").all().map((r) => ({ ...r }));
+    const before = picks();
+    const sql = readFileSync(new URL("0074_entity_picks.sql", dir), "utf8");
+    db.exec(wrapped ? `BEGIN;\n${sql}\nCOMMIT;` : sql);
+    assert.deepEqual(picks(), before, "every pick keeps its ref_id, slot and order");
+    const cols = db.prepare("PRAGMA table_info(item_scope)").all().map((c) => c.name);
+    for (const gone of ["hero_id", "role_id", "subrole_id", "map_id"]) assert.ok(!cols.includes(gone), `${gone} is gone`);
+    const kinds = db.prepare("SELECT s.slot, COALESCE(e.kind, CASE WHEN s.group_id IS NOT NULL THEN 'hero_group' ELSE 'map_group' END) AS k FROM item_scope s LEFT JOIN entities e ON e.id = s.entity_id WHERE s.cue_id = 'c1' ORDER BY s.slot, s.position").all().map((r) => `${r.slot}:${r.k}`);
+    assert.deepEqual(kinds, ["ally:hero_group", "enemy:hero", "map:map", "map:map_group", "me:hero"]);
+    assert.equal(db.prepare("SELECT e.kind FROM item_scope s JOIN entities e ON e.id = s.entity_id WHERE s.goal_id = 'g1'").get().kind, "role");
+    assert.deepEqual(db.prepare("SELECT entity_id FROM coach_profile_picks ORDER BY position").all().map((r) => r.entity_id), [support, kiriko]);
+    assert.ok(curated && modeGroup);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE '\\_stash\\_%' ESCAPE '\\'").get().n, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM game_slot_kinds WHERE game_id = ?").get(ow).n, 14);
+  });
+}
+
+test("0074: a slot only takes the kinds game_slot_kinds lists, from the item's own game", () => {
+  const { db, kiriko, support } = seedBefore0074();
+  db.exec(readFileSync(new URL("0074_entity_picks.sql", dir), "utf8"));
+  addOtherGame(db);
+  const ins = (owner, id, slot, ref) => db.prepare(`INSERT INTO item_scope (${owner}, slot, position, entity_id) VALUES (?, ?, 9, ?)`).run(id, slot, ref);
+  ins("cue_id", "c1", "ally", heroId("Ana"));
+  assert.throws(() => ins("cue_id", "c1", "me", mapId("Busan")), /kind is not allowed/, "a map can't go in a hero slot");
+  assert.throws(() => ins("cue_id", "c1", "map", heroId("Ana")), /kind is not allowed/, "a hero can't go in the map slot");
+  assert.throws(() => ins("cue_id", "c1", "lane", heroId("Ana")), /kind is not allowed/, "a slot the game doesn't have");
+  assert.throws(() => ins("cue_id", "c1", "enemy", "g2hero"), /game/, "another game's hero");
+  assert.throws(() => ins("goal_id", "g1", "enemy", kiriko), /focus-subject/, "a goal only takes the focus slot");
+  assert.throws(() => db.exec(`INSERT INTO item_scope (cue_id, slot, position) VALUES ('c1', 'me', 9)`), /CHECK|kind is not allowed/, "a pick must be set");
+  const coach = (id) => db.prepare("INSERT INTO coach_profile_picks (user_id, entity_id, position) VALUES ('coach', ?, 9)").run(id);
+  assert.throws(() => coach(mapId("Busan")), /can be/, "a coach can't pick a map");
+  assert.throws(() => coach(kiriko), /UNIQUE/);
+  assert.throws(() => coach("nobody"), /can be/, "not an entity at all");
+  // A game adds slots and kinds as rows: no CHECK, no rebuild.
+  db.exec(`
+    INSERT INTO game_slots (game_id, slot, is_focus_subject) VALUES ('g2', 'me', 1), ('g2', 'lane', 0);
+    INSERT INTO game_slot_kinds (game_id, slot, kind) VALUES ('g2', 'me', 'hero'), ('g2', 'lane', 'part');
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c2', 'u', 'g2', 'if', 'then');
+  `);
+  ins("cue_id", "c2", "me", "g2hero");
+  ins("cue_id", "c2", "lane", "g2laning");
+  assert.throws(() => ins("cue_id", "c2", "lane", "g2hero"), /kind is not allowed/);
+  assert.ok(support);
+});
+
+test("0074: an entity in use can't be deleted", () => {
+  const { db, kiriko } = seedBefore0074();
+  db.exec(readFileSync(new URL("0074_entity_picks.sql", dir), "utf8"));
+  assert.throws(() => db.prepare("DELETE FROM ow_heroes WHERE id = ?").run(kiriko), /FOREIGN KEY/);
 });

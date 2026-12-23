@@ -194,7 +194,7 @@ Table entities {
     (game_id, kind, slug) [unique]
     (id, game_id) [unique, note: 'lets child tables use a composite FK that rejects another game']
   }
-  Note: 'Additive since 0073: nothing reads it yet. Kept in step with the ow_* tables by triggers. Step 2 repoints generic tables (item_scope, match picks, goal_counts) at it.'
+  Note: 'Since 0073, kept in step with the ow_* tables by triggers. item_scope and coach_profile_picks point at it (0074); step 4 repoints the match tables and goal_counts.'
 }
 
 Table entity_parent {
@@ -208,6 +208,14 @@ Table game_slots {
   slot text [not null, note: 'OW: me | ally | enemy | map. Other games define their own']
   is_focus_subject integer [not null, default: 0, note: 'Exactly one per game at most: the pick a goal count hangs off']
   indexes { (game_id, slot) [pk] }
+
+Table game_slot_kinds {
+  game_id text [not null]
+  slot text [not null]
+  kind text [not null, note: 'An entity kind, or hero_group / map_group for the two group columns until step 3']
+  indexes { (game_id, slot, kind) [pk] }
+  Note: 'Which kinds of pick a slot takes (0074). Overwatch: me/ally/enemy take hero, role, subrole, hero_group; map takes map, map_group.'
+}
 }
 
 // ───────────── Accounts, login and settings ─────────────
@@ -406,21 +414,18 @@ Table item_provenance {
 Table item_scope {
   goal_id text [ref: > goals.id, note: 'ON DELETE CASCADE. Exactly one of goal_id / cue_id is set']
   cue_id text [ref: > cues.id, note: 'ON DELETE CASCADE']
-  slot text [not null, note: 'me | ally | enemy | map; goals only me. map takes map_id/map_group_id, the rest take the four hero-side columns']
+  slot text [not null, note: 'A slot of the item\'s game (game_slots). A goal only takes the focus-subject slot. Which kinds a slot accepts: game_slot_kinds']
   position integer [not null, default: 0]
-  hero_id text [ref: > ow_heroes.id, note: 'Typed pick (0070): exactly one of the six columns is set']
-  role_id text [ref: > ow_roles.id]
-  subrole_id text [ref: > ow_subroles.id]
-  group_id text [ref: > custom_hero_groups.id]
-  map_id text [ref: > ow_maps.id]
-  map_group_id text [ref: > map_groups.id]
-  ref_id text [note: 'GENERATED: whichever typed column is set. Read it, never write it; writers use src/data/scope-write.js. A trigger checks the pick is from the item''s game']
+  entity_id text [ref: > entities.id, note: 'Typed pick (0074): hero, role, subrole, map ... Exactly one of the three columns is set']
+  group_id text [ref: > custom_hero_groups.id, note: 'Until step 3 merges groups']
+  map_group_id text [ref: > map_groups.id, note: 'Until step 3 merges groups']
+  ref_id text [note: 'GENERATED: whichever column is set. Read it, never write it; writers use src/data/scope-write.js. A trigger checks the pick is of the item\'s game and a kind the slot accepts']
   indexes {
     (goal_id, ref_id) [unique, note: 'partial: goal rows']
     (cue_id, slot, ref_id) [unique, note: 'partial: cue rows']
     ref_id
   }
-  Note: 'A goal or cue''s scope picks (0067), typed since 0070. A new game adds a column per fact table it owns and a rebuild of this table.'
+  Note: 'A goal or cue\'s scope picks (0067), one entity column since 0074. A new game adds rows to game_slots / game_slot_kinds, not a column or a rebuild.'
 }
 
 // ───────────── Game logging and review ─────────────
@@ -610,10 +615,10 @@ Table coach_profiles {
 
 Table coach_profile_picks {
   user_id text [not null, ref: > coach_profiles.user_id]
-  hero_id text [ref: > ow_heroes.id, note: 'Exactly one of hero_id / role_id (0070)']
-  role_id text [ref: > ow_roles.id]
+  entity_id text [not null, ref: > entities.id, note: 'A hero or role (an entity kind the game\'s focus slot accepts), 0074']
   position integer [not null]
-  indexes { (user_id, hero_id, role_id) [unique, note: 'unique per user and pick'] }
+  indexes { (user_id, entity_id) [unique, note: 'unique per user and pick'] }
+}
 }
 
 Table suggestions {
@@ -734,6 +739,7 @@ TableGroup Game_agnostic_registry [color: #8E6BBF] {
   entities
   entity_parent
   game_slots
+  game_slot_kinds
   Note: 'Game-agnostic nouns and slots (0073); the base for generic scope and match picks'
 }
 
