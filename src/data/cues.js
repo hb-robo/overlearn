@@ -67,7 +67,7 @@ export async function cueHistory(db, cueId) {
   return { grades: grades.results, gaps: gaps.results, lessons: lessons.results };
 }
 
-const COLS = ["if_text", "then_text", "part_id", "state"];
+const COLS = ["if_text", "then_text", "state"];
 
 // cue: { if_text, then_text, part_id, state, scope: { me, ally, enemy, map }, ... }
 export async function saveCue(db, { userId, gameId, id, cue }) {
@@ -86,7 +86,7 @@ export async function saveCue(db, { userId, gameId, id, cue }) {
          WHERE id = ? AND user_id = ?`,
         )
         .bind(...COLS.map((k) => cue[k]), archived, archived, now, id, userId),
-      ...scopeStmts(db, id, cue.scope),
+      ...scopeStmts(db, id, cue.scope, cue.part_id),
     ]);
     if (cue.credit_text !== undefined) await setCredit(db, { itemKind: "cue", itemId: id, userId, gameId, credit: { text: cue.credit_text, url: cue.credit_url } });
     return id;
@@ -112,11 +112,11 @@ export function newCue(db, c) {
     stmts: [
       db
         .prepare(
-          `INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, part_id, state, archived_at, made_in_match_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, state, archived_at, made_in_match_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(id, c.userId, c.authorId ?? c.userId, c.gameId, c.if_text, c.then_text, c.part_id ?? null, c.state ?? "learning", c.archived_at ?? null, c.madeInMatchId ?? null),
-      ...scopeStmts(db, id, c.scope),
+        .bind(id, c.userId, c.authorId ?? c.userId, c.gameId, c.if_text, c.then_text, c.state ?? "learning", c.archived_at ?? null, c.madeInMatchId ?? null),
+      ...scopeStmts(db, id, c.scope, c.part_id),
       ...provenanceStmts(db, { itemKind: "cue", itemId: id, userId: c.userId, gameId: c.gameId, prov: c.prov }),
     ],
   };
@@ -126,7 +126,7 @@ export function newCue(db, c) {
 // Coach assignments and accepted suggestions skip these.
 export async function hasTwinCue(db, userId, gameId, c) {
   const { results } = await db
-    .prepare(`SELECT c.part_id, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND lower(then_text) = lower(?)`)
+    .prepare(`SELECT ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND lower(then_text) = lower(?)`)
     .bind(userId, gameId, c.then_text)
     .all();
   return withScopes(results).some((t) => t.part_id === (c.part_id ?? null) && scopeKey(t.scope) === scopeKey(c.scope));

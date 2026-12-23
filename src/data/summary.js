@@ -155,7 +155,7 @@ export async function lastGames(db, userId, gameId, filter, n = 10, { now = nowI
        WHERE mh.match_id IN (${marks}) ORDER BY mh.ordinal`,
     ).bind(...ids).all(),
     db.prepare(
-      `SELECT l.match_id, l.kind, c.id AS cue_id, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id
+      `SELECT l.match_id, l.kind, c.id AS cue_id, c.if_text, c.then_text, ${scopeJson("c")}
        FROM (${lessonRows(marks)}) l JOIN cues c ON c.id = l.cue_id WHERE l.kind IN ('new', 'sharpen') ORDER BY l.created_at`,
     ).bind(...ids, ...ids, ...ids).all(),
   ]);

@@ -78,7 +78,7 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
     // cues that came up, and how many lessons of each kind it saved.
     const ids = rows.map((r) => r.id);
     const [{ results: grades }, { results: lessons }] = await Promise.all([
-      db.prepare(`SELECT cg.match_id, cg.grade, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
+      db.prepare(`SELECT cg.match_id, cg.grade, c.if_text, c.then_text, ${scopeJson("c")} FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
            WHERE cg.match_id IN (${marks}) AND cg.grade <> 'not_seen' ORDER BY cg.graded_at`).bind(...ids).all(),
       db.prepare(`SELECT match_id, kind, COUNT(*) AS n FROM (${lessonRows(marks)}) GROUP BY match_id, kind`).bind(...ids, ...ids, ...ids).all(),
     ]);
@@ -125,20 +125,20 @@ export async function getMatches(db, userId, ids) {
     db.prepare(`SELECT * FROM match_others WHERE match_id IN (${ownMarks}) ORDER BY side, created_at`).bind(...own),
     db
       .prepare(
-        `SELECT cg.*, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
+        `SELECT cg.*, c.if_text, c.then_text, ${scopeJson("c")} FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
          WHERE cg.match_id IN (${ownMarks}) ORDER BY cg.graded_at`,
       )
       .bind(...own),
     db
       .prepare(
-        `SELECT g.*, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id,
+        `SELECT g.*, c.if_text, c.then_text, ${scopeJson("c")},
            EXISTS (SELECT 1 FROM cue_grades x WHERE x.cue_id = g.cue_id AND x.match_id = g.match_id) AS closed
          FROM cue_grade_gaps g JOIN cues c ON c.id = g.cue_id WHERE g.match_id IN (${ownMarks})`,
       )
       .bind(...own),
     db
       .prepare(
-        `SELECT l.*, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id, g.title AS goal_title, ${goalScopeText("g")} AS goal_hero, g.status AS goal_status
+        `SELECT l.*, c.if_text, c.then_text, ${scopeJson("c")}, g.title AS goal_title, ${goalScopeText("g")} AS goal_hero, g.status AS goal_status
          FROM (${lessonRows(ownMarks)}) l LEFT JOIN cues c ON c.id = l.cue_id LEFT JOIN goals g ON g.id = l.goal_id
          ORDER BY l.created_at, l.row_id`,
       )
@@ -519,9 +519,9 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
     if (sc) {
       stmts.push(
         db
-          .prepare("UPDATE cues SET if_text = ?, part_id = ? WHERE id = ? AND user_id = ?")
-          .bind(sc.if_text, sc.part_id, lesson.cue_id, m.user_id),
-        ...scopeStmts(db, lesson.cue_id, sc.scope),
+          .prepare("UPDATE cues SET if_text = ? WHERE id = ? AND user_id = ?")
+          .bind(sc.if_text, lesson.cue_id, m.user_id),
+        ...scopeStmts(db, lesson.cue_id, sc.scope, sc.part_id),
       );
     }
   } else if (lesson?.kind === "goal") {

@@ -76,7 +76,7 @@ test("rows can't point at another game's heroes, maps or parts", () => {
   assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, entity_id, position) VALUES ('c', 'enemy', 'g2hero', 0)"), /game/);
   assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, entity_id, position) VALUES ('c', 'map', 'g2map', 0)"), /game/);
   db.exec("DELETE FROM cues WHERE id = 'c'");
-  assert.throws(() => cue(", part_id", ", 'g2laning'"), /another game/);
+  assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, entity_id, position) VALUES ('c', 'part', 'g2laning', 0)"), /game/);
   assert.throws(() => db.exec("INSERT INTO match_picks (id, match_id, slot, entity_id) VALUES ('o', 'x', 'enemy', 'g2hero')"), /another game/);
   assert.throws(() => db.exec("UPDATE match_picks SET entity_id = 'g2map' WHERE id = 'map-x'"), /another game/);
   assert.throws(() => db.exec("INSERT INTO item_scope (goal_id, slot, entity_id, position) VALUES ('goal', 'me', 'g2hero', 0)"), /game/);
@@ -112,7 +112,7 @@ test("0024 renames Antarctic Peninsula's Labs and Sublevel and keeps links", () 
   assert.deepEqual(labels, ["Icebreaker", "Drilling Rig", "Anomaly"]);
   const played = db.prepare("SELECT p.label FROM match_hero_parts hp JOIN map_parts p ON p.id = hp.part_id WHERE hp.match_hero_id = 'mh'").get();
   assert.equal(played.label, "Drilling Rig");
-  const cue = db.prepare("SELECT c.if_text, p.label FROM cues c JOIN map_parts p ON p.id = c.part_id WHERE c.id = 'c'").get();
+  const cue = db.prepare("SELECT c.if_text, p.label FROM cues c JOIN item_scope s ON s.cue_id = c.id AND s.slot = 'part' JOIN map_parts p ON p.id = s.ref_id WHERE c.id = 'c'").get();
   assert.deepEqual({ ...cue }, { if_text: "On Antarctic Peninsula (Anomaly)", label: "Anomaly" });
 });
 
@@ -1052,7 +1052,7 @@ test("entities follow inserts, renames and deletes on the ow_* tables", () => {
 test("game_slots has one focus subject per game, seeded for Overwatch", () => {
   const db = migrated();
   const slots = db.prepare("SELECT slot, is_focus_subject AS f FROM game_slots WHERE game_id = ? ORDER BY slot").all(ow).map((r) => `${r.slot}:${r.f}`);
-  assert.deepEqual(slots, ["ally:0", "enemy:0", "map:0", "me:1"]);
+  assert.deepEqual(slots, ["ally:0", "enemy:0", "map:0", "me:1", "part:0"]);
   assert.throws(() => db.exec(`INSERT INTO game_slots (game_id, slot, is_focus_subject) VALUES ('${ow}', 'extra', 1)`));
 });
 
@@ -1430,4 +1430,71 @@ test("0077 stops before changing anything when a hero row has a position", () =>
   // Nothing changed: the old tables are still tables.
   assert.equal(db.prepare("SELECT type FROM sqlite_master WHERE name = 'match_heroes'").get().type, "table");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM match_heroes").get().n, 3);
+});
+
+// ---- 0078: cues.part_id becomes a 'part' pick in item_scope ----
+
+function seedBefore0078() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0078")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const busan = mapId("Busan");
+  const parts = db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? ORDER BY ordinal").all(busan).map((r) => r.id);
+  db.exec(`
+    INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
+    INSERT INTO matches (id, user_id, game_id, played_at) VALUES ('m', 'u', '${ow}', '2026-12-03T00:00:00Z');
+    INSERT INTO ow_matches (match_id, mode_id) VALUES ('m', '${modeId("control")}');
+    INSERT INTO match_picks (id, match_id, slot, entity_id) VALUES ('map-m', 'm', 'map', '${busan}');
+    -- c1: a map and a part; c2: no part; c3: a part with no map pick (older data).
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text, part_id, state) VALUES
+      ('c1', 'u', '${ow}', 'if1', 'then1', '${parts[0]}', 'learning'),
+      ('c2', 'u', '${ow}', 'if2', 'then2', NULL, 'learned'),
+      ('c3', 'u', '${ow}', 'if3', 'then3', '${parts[1]}', 'learning');
+    INSERT INTO item_scope (cue_id, slot, position, entity_id) VALUES ('c1', 'map', 0, '${busan}'), ('c2', 'enemy', 0, '${heroId("Orisa")}');
+    INSERT INTO cue_grades (id, cue_id, match_id, grade, graded_at) VALUES ('cg1', 'c1', 'm', 'applied', '2026-12-03T01:00:00Z'), ('cg2', 'c3', 'm', 'missed', '2026-12-03T01:00:00Z');
+    INSERT INTO cue_revisions (id, cue_id, match_id, before_if, before_then) VALUES ('r1', 'c1', 'm', 'old', 'old');
+  `);
+  return { db, busan, parts };
+}
+
+for (const wrapped of [false, true]) {
+  test(`0078 moves each cue's part into a part pick and loses nothing (${wrapped ? "in a transaction" : "on its own"})`, () => {
+    const { db, parts } = seedBefore0078();
+    const q = (sql) => db.prepare(sql).all().map((r) => ({ ...r }));
+    const cueCols = "id, user_id, game_id, if_text, then_text, due_at, interval_days, ease, automatic_streak, state, archived_at, created_at, updated_at, source, made_in_match_id";
+    const cuesBefore = q(`SELECT ${cueCols} FROM cues ORDER BY id`);
+    const kids = () => JSON.stringify(["cue_grades", "cue_revisions"].map((t) => q(`SELECT * FROM ${t} ORDER BY 1`)).concat([q("SELECT * FROM item_scope WHERE slot != 'part' ORDER BY cue_id, slot, position")]));
+    const kidsBefore = kids();
+    const sql = readFileSync(new URL("0078_cue_part_pick.sql", dir), "utf8");
+    db.exec(wrapped ? `BEGIN;\n${sql}\nCOMMIT;` : sql);
+
+    assert.deepEqual(q(`SELECT ${cueCols} FROM cues ORDER BY id`), cuesBefore, "every cue column but part_id is unchanged");
+    assert.ok(!db.prepare("PRAGMA table_info(cues)").all().some((c) => c.name === "part_id"));
+    assert.deepEqual(
+      q("SELECT cue_id, ref_id, position FROM item_scope WHERE slot = 'part' ORDER BY cue_id"),
+      [{ cue_id: "c1", ref_id: parts[0], position: 0 }, { cue_id: "c3", ref_id: parts[1], position: 0 }],
+    );
+    const kidsAfter = kids();
+    assert.equal(kidsAfter, kidsBefore, "grades, revisions and the other picks are untouched");
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+    assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+
+    // Rules: a part pick is of the cue's game, kind 'part', on cues only.
+    addOtherGame(db);
+    assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, entity_id, position) VALUES ('c2', 'part', 'g2laning', 0)"), /game/);
+    assert.throws(() => db.exec(`INSERT INTO item_scope (cue_id, slot, entity_id, position) VALUES ('c2', 'part', '${heroId("Kiriko")}', 0)`), /kind/);
+    assert.throws(() => db.exec(`INSERT INTO item_scope (cue_id, slot, entity_id, position) VALUES ('c2', 'map', '${parts[0]}', 0)`), /kind/);
+    db.exec("INSERT INTO goals (id, user_id, game_id, title, target_pct) VALUES ('g', 'u', '" + ow + "', 'G', 80)");
+    assert.throws(() => db.exec(`INSERT INTO item_scope (goal_id, slot, entity_id, position) VALUES ('g', 'part', '${parts[0]}', 0)`), /focus-subject/);
+    db.exec(`INSERT INTO item_scope (cue_id, slot, entity_id, position) VALUES ('c2', 'part', '${parts[0]}', 0)`);
+    // Deleting a cue takes its part pick.
+    db.exec("DELETE FROM cues WHERE id = 'c1'");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM item_scope WHERE cue_id = 'c1'").get().n, 0);
+  });
+}
+
+test("0078 stops before dropping the column when a part has no entity", () => {
+  const { db } = seedBefore0078();
+  db.exec("PRAGMA foreign_keys = OFF; DELETE FROM entities WHERE id = (SELECT part_id FROM cues WHERE id = 'c3'); PRAGMA foreign_keys = ON");
+  assert.throws(() => db.exec(readFileSync(new URL("0078_cue_part_pick.sql", dir), "utf8")), /NOT NULL/);
 });
