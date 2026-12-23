@@ -182,6 +182,34 @@ Table ow_hero_roles {
   Note: 'Role and sub-role per hero over time. View ow_hero_current_roles = latest row per hero.'
 }
 
+// ───────────── Game-agnostic registry (0073) ─────────────
+
+Table entities {
+  id text [pk, note: 'Same id as the row in the game\'s own fact table (ow_heroes.id ...)']
+  game_id text [not null, ref: > games.id]
+  kind text [not null, note: 'Game-defined word: hero | map | part | role | subrole now; lane, phase, character, opening later']
+  slug text [not null, note: 'Map parts are "<map slug>/<part slug>"']
+  name text [not null]
+  indexes {
+    (game_id, kind, slug) [unique]
+    (id, game_id) [unique, note: 'lets child tables use a composite FK that rejects another game']
+  }
+  Note: 'Additive since 0073: nothing reads it yet. Kept in step with the ow_* tables by triggers. Step 2 repoints generic tables (item_scope, match picks, goal_counts) at it.'
+}
+
+Table entity_parent {
+  entity_id text [pk, ref: - entities.id, note: 'ON DELETE CASCADE']
+  parent_id text [not null, ref: > entities.id, note: 'ON DELETE CASCADE']
+  Note: 'Containment: an Overwatch map part belongs to its map.'
+}
+
+Table game_slots {
+  game_id text [not null, ref: > games.id]
+  slot text [not null, note: 'OW: me | ally | enemy | map. Other games define their own']
+  is_focus_subject integer [not null, default: 0, note: 'Exactly one per game at most: the pick a goal count hangs off']
+  indexes { (game_id, slot) [pk] }
+}
+
 // ───────────── Accounts, login and settings ─────────────
 
 Table users {
@@ -700,6 +728,13 @@ TableGroup Blizzard_facts [color: #E8590C] {
   ow_subroles
   ow_hero_roles
   Note: 'Facts Blizzard controls (ow_* tables). Old names (heroes, maps, ...) remain as read-only views; write to ow_*. Future API-sourced.'
+}
+
+TableGroup Game_agnostic_registry [color: #8E6BBF] {
+  entities
+  entity_parent
+  game_slots
+  Note: 'Game-agnostic nouns and slots (0073); the base for generic scope and match picks'
 }
 
 TableGroup Accounts_and_auth [color: #B85450] {
