@@ -1,9 +1,9 @@
 // The log form's search-and-pick boxes: pic() draws a hero portrait or map
 // tile, combo() adds a suggestion list to an input, chips() turns an input
-// into a row of removable picks. All three are DOM glue over matchNames
-// (lib/match.js, unit tested); test/e2e/log-review.e2e.js drives them.
-import { matchNames } from "../lib/match.js";
+// into a row of removable picks. All three are DOM glue over pick-logic.js
+// (unit tested); test/e2e/log-review.e2e.js drives them.
 import { ROLE_ICONS } from "../icons.js";
+import { addName, finishTyped, splitNames, step, suggest } from "./pick-logic.js";
 
 // Small pictures from /media: a hero portrait (initial underneath, from
 // data-i) or a map tile. Both are decoration; the name sits beside them.
@@ -78,8 +78,7 @@ export function combo(input, list, onPick, onEnterEmpty) {
     if (it) onPick(it.name, it);
   }
   input.addEventListener("input", () => {
-    items = matchNames(input.value, list);
-    if (items.length === 1 && items[0].name === input.value) items = [];
+    items = suggest(input.value, list);
     hi = 0;
     render();
   });
@@ -91,8 +90,8 @@ export function combo(input, list, onPick, onEnterEmpty) {
       }
       return;
     }
-    if (e.key === "ArrowDown") { e.preventDefault(); hi = (hi + 1) % items.length; render(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); hi = (hi - 1 + items.length) % items.length; render(); }
+    if (e.key === "ArrowDown") { e.preventDefault(); hi = step(hi, items.length, 1); render(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); hi = step(hi, items.length, -1); render(); }
     else if (e.key === "Enter") { e.preventDefault(); choose(hi); }
     else if (e.key === "Tab" && !e.shiftKey) choose(hi);
     else if (e.key === "Escape") close();
@@ -109,7 +108,7 @@ export function chips(block, list) {
   hidden.name = input.name;
   input.removeAttribute("name");
   block.append(hidden);
-  let names = input.value.split(",").map((s) => s.trim()).filter(Boolean);
+  let names = splitNames(input.value);
   input.value = "";
   const base = label.textContent;
   function sync() {
@@ -138,20 +137,18 @@ export function chips(block, list) {
     }
   }
   function add(name) {
-    if (name && !names.includes(name)) names.push(name);
+    names = addName(names, name);
     input.value = "";
     sync();
   }
   combo(input, list, add, () => {
-    const best = matchNames(input.value, list)[0];
-    if (best) add(best.name);
+    const name = finishTyped(input.value, list, { keepUnmatched: false });
+    if (name) add(name);
   });
   // Anything typed but not picked when the form is sent still counts.
   input.form.addEventListener("submit", () => {
-    if (input.value.trim()) {
-      const best = matchNames(input.value, list)[0];
-      add(best ? best.name : input.value.trim());
-    }
+    const name = finishTyped(input.value, list, { keepUnmatched: true });
+    if (name) add(name);
   });
   sync();
 }
