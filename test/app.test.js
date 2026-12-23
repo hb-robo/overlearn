@@ -797,7 +797,7 @@ test("header: Play, History, Plan, Quick log and the account chip (Methods in it
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><img src="\/media\/accounts\/01JACC00000000000000000000\/avatar\?v=[^"]+" alt=""><\/span><span class="me-name">ROBO<\/span>/);
   assert.match(r.text, /<b>ROBO#11428<\/b><span>@zero<\/span>/);
   r = await req("/games");
-  assert.match(r.text, /<h1>History<\/h1>/, "History: no banner, one page picker (Games / Analysis), no profile tab strip");
+  assert.match(r.text, /<h1>History<\/h1>/, "History: no banner, no page picker, no profile tab strip");
   assert.doesNotMatch(r.text, /class="ident"|class="ptabs"|class="badge"/);
   assert.doesNotMatch(r.text, /<nav class="topnav">[^]*?href="\/methods"[^]*?<a class="notif-link/, "Methods is in the account menu, not the bar");
   await req("/log", { method: "POST", form: logForm({ played_at: "" }) });
@@ -2564,7 +2564,7 @@ test("other players' profiles: public by default, opt out, search, coach link, n
   const games = await req("/u/anaplays/games");
   assert.match(games.text, /href="\/u\/anaplays\/games\?f=/, "her games filters stay on her page");
   assert.doesNotMatch(games.text, /href="\/games\/[0-9A-Z]{26}/, "no links to her individual games");
-  for (const path of ["/u/zero", "/u/anaplays", "/u/anaplays/games", "/games", "/games?view=analysis", "/games?t=study", "/plan"]) {
+  for (const path of ["/u/zero", "/u/anaplays", "/u/anaplays/games", "/games", "/games?t=study", "/plan"]) {
     assert.doesNotMatch((await req(path)).text, /\s(?:href|action|formaction)="\/profile/, `${path} has no /profile link`);
   }
 

@@ -27,27 +27,27 @@ export async function users(ctx, { errors = [], v = {}, status = 200 } = {}) {
   const body = html`
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 ${errorBox(errors)}
-<p class="sub" style="margin:0">Coach is a status: it turns on coaching for the account (the Students page and the coaching line on their profile). Badges show under the @handle. Deleting an account removes everything it owns and can't be undone.</p>
+<p class="sub u-m0">Coach is a status: it turns on coaching for the account (the Students page and the coaching line on their profile). Badges show under the @handle. Deleting an account removes everything it owns and can't be undone.</p>
 <section class="panel">
   <div class="panel-h"><h2>Give a badge</h2></div>
-  <form method="post" action="/admin/users/badge" class="row" style="flex-wrap:wrap">
+  <form method="post" action="/admin/users/badge" class="row u-wrap">
     <input class="inp mono" name="username" value="${v.username ?? ""}" placeholder="username" aria-label="Username" required autocomplete="off" spellcheck="false">
     <select class="inp" name="badge" aria-label="Badge">${GRANTABLE.map((k) => html`<option value="${k}"${v.badge === k ? raw(" selected") : ""}>${BADGES[k].label}</option>`)}</select>
     <input class="inp grow" name="note" value="${v.note ?? ""}" maxlength="${NOTE_MAX}" placeholder="Note for admins (optional)" aria-label="Note">
     <button class="btn accent">Give badge</button>
   </form>
-  <ul class="small muted" style="margin:10px 0 0;padding-left:18px">${GRANTABLE.map((k) => html`<li><b>${BADGES[k].label}</b>: ${BADGES[k].about}</li>`)}</ul>
+  <ul class="small muted u-list-indent">${GRANTABLE.map((k) => html`<li><b>${BADGES[k].label}</b>: ${BADGES[k].about}</li>`)}</ul>
 </section>
-<section class="panel" style="overflow-x:auto"><table>
+<section class="panel u-scroll-x"><table>
 <thead><tr><th>Player</th><th>Status</th><th>Badges</th><th>Joined</th><th></th></tr></thead>
 <tbody>${rows.map((u) => html`<tr>
   <td>@${handle(u)} <span class="faint">${u.display_name}</span><div class="small faint">${hasEmail(u) ? u.email : "no email (password)"}</div></td>
   <td class="small">${[u.is_admin ? "Admin" : "", u.is_coach ? "Coach" : ""].filter(Boolean).join(", ") || html`<span class="faint">Player</span>`}
-    <form method="post" action="/admin/users/coach" style="margin-top:4px"><input type="hidden" name="user_id" value="${u.id}"><input type="hidden" name="on" value="${u.is_coach ? "0" : "1"}"><button class="btn sm" style="white-space:nowrap">${u.is_coach ? "End coach status" : "Make coach"}</button></form></td>
-  <td>${u.badges.map((b) => html`<form method="post" action="/admin/users/revoke" class="row" style="gap:4px;margin-bottom:4px" title="${b.note ?? ""}"><span class="bdg bdg-${BADGES[b.badge].tone}">${raw(BADGE_ICONS[BADGES[b.badge].icon])}<span>${BADGES[b.badge].label}</span></span><input type="hidden" name="user_id" value="${u.id}"><input type="hidden" name="badge" value="${b.badge}"><button class="btn sm">Remove</button>${b.note ? html`<span class="small muted">${b.note}${b.granted_by_name ? html` <span class="faint">(by @${b.granted_by_name})</span>` : ""}</span>` : ""}</form>`)}</td>
+    <form method="post" action="/admin/users/coach" class="u-mt4"><input type="hidden" name="user_id" value="${u.id}"><input type="hidden" name="on" value="${u.is_coach ? "0" : "1"}"><button class="btn sm u-nowrap">${u.is_coach ? "End coach status" : "Make coach"}</button></form></td>
+  <td>${u.badges.map((b) => html`<form method="post" action="/admin/users/revoke" class="row u-gap4-mb4" title="${b.note ?? ""}"><span class="bdg bdg-${BADGES[b.badge].tone}">${raw(BADGE_ICONS[BADGES[b.badge].icon])}<span>${BADGES[b.badge].label}</span></span><input type="hidden" name="user_id" value="${u.id}"><input type="hidden" name="badge" value="${b.badge}"><button class="btn sm">Remove</button>${b.note ? html`<span class="small muted">${b.note}${b.granted_by_name ? html` <span class="faint">(by @${b.granted_by_name})</span>` : ""}</span>` : ""}</form>`)}</td>
   <td class="num">${u.created_at ? fmtDate(u.created_at, ctx.user.tz) : ""}</td>
   <td class="r">${u.id === ctx.user.id || u.is_admin ? html`<span class="small faint">${u.id === ctx.user.id ? "You" : "Admin"}</span>` : html`<details><summary class="btn sm">Delete</summary>
-    <form method="post" action="/admin/users/delete" class="stack" style="margin-top:6px">
+    <form method="post" action="/admin/users/delete" class="stack u-mt6">
       <input type="hidden" name="user_id" value="${u.id}">
       <label class="small muted">Type <b>${handle(u)}</b> to delete this account and all its data</label>
       <input class="inp mono" name="confirm" autocomplete="off" spellcheck="false" aria-label="Type the handle to confirm">

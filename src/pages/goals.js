@@ -89,13 +89,13 @@ ${errorBox(errors)}
 <div class="lp">
   ${formRow(html`<label for="g-title">Goal</label>`, "one thing to do every game", html`<input class="field" id="g-title" name="title" value="${v.title}" required maxlength="200" placeholder="Path to high ground before each fight">`)}
   ${formRow("For", null, html`<div class="row">${scopePicker(ref, { name: "scope", value: v.scope, label: "Heroes or groups", multi: true })}</div>`)}
-  ${formRow(html`<label for="g-target">Target</label>`, "share of chances done right", html`<div class="row" style="gap:10px"><span class="pct-in"><input class="field mono" id="g-target" type="number" name="target_pct" min="1" max="100" value="${v.target_pct}" required><span aria-hidden="true">%</span></span></div>`)}
+  ${formRow(html`<label for="g-target">Target</label>`, "share of chances done right", html`<div class="row u-gap10"><span class="pct-in"><input class="field mono" id="g-target" type="number" name="target_pct" min="1" max="100" value="${v.target_pct}" required><span aria-hidden="true">%</span></span></div>`)}
   ${formRow("Counts", "optional", html`<div class="pair">
     <label class="fpick"><span class="fpick-k">Correct when</span><textarea class="field" name="success_text" placeholder="On high ground before the first shot">${v.success_text}</textarea></label>
     <label class="fpick"><span class="fpick-k">A miss when</span><textarea class="field" name="failure_text" placeholder="Took the fight from the low ground">${v.failure_text}</textarea></label>
   </div>`)}
   ${suggest || v.credit_editable === false ? "" : creditRow(v)}
-  ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow(editing ? "State" : "Order", null, html`<div class="row" style="gap:10px 20px">
+  ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow(editing ? "State" : "Order", null, html`<div class="row u-gap-10-20">
     ${editing ? "" : html`<label class="check small"><input type="checkbox" name="make_active" value="1"${v.make_active ? raw(" checked") : ""}>Put this first</label>`}
     ${editing && html`<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label>`}</div>
   ${editing ? "" : html`<span class="tiny faint">A new goal goes in your order by how wide it is: goals for any hero first, then groups, then single heroes. Tick this to put it first of your own goals. You can rearrange goals on your plan.</span>`}`)}

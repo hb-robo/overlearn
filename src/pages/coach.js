@@ -19,7 +19,7 @@ export function who(r) {
   const [name, number] = r.battletag ? r.battletag.split("#") : [r.display_name, null];
   return { name, number, handle: r.username ?? fallbackUsername(r) };
 }
-const nameLine = (p) => html`${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}`;
+const nameLine = (p) => html`${p.name}${p.number ? html`<span class="faint mono u-fw4">#${p.number}</span>` : ""}`;
 export const initialPic = (name, cls = "pic sm") => html`<div class="${cls}"><span>${(name || "?").slice(0, 1).toUpperCase()}</span></div>`;
 
 const inviteUrl = (ctx, code) => `${ctx.env.APP_ORIGIN || ctx.url.origin}/join/${code}`;

@@ -287,9 +287,9 @@ export async function show(ctx) {
   <div class="panel-h"><span class="num-tag">A</span><h2>Goals</h2></div>
   ${m.heroes.map((h) => html`<div class="goal-row">
     <div class="what"><span class="small muted hero-line">${heroFace(ref, h.hero_id)}${partTags(ref, h.parts)}</span>
-      ${h.goal_id ? html`<a href="/goals/${h.goal_id}" style="font-size:16px;font-weight:600;color:var(--text)">${h.goal_title}</a>` : html`<span class="faint">no goal</span>`}
+      ${h.goal_id ? html`<a href="/goals/${h.goal_id}" class="u-lead">${h.goal_title}</a>` : html`<span class="faint">no goal</span>`}
       ${h.note && html`<span class="note small">${h.note}</span>`}</div>
-    <div style="min-width:140px">${h.goal_id ? meter(h.correct ?? 0, h.total ?? 0, h.target_pct) : ""}</div>
+    <div class="u-minw140">${h.goal_id ? meter(h.correct ?? 0, h.total ?? 0, h.target_pct) : ""}</div>
   </div>`)}
 </section>
 <section class="panel">

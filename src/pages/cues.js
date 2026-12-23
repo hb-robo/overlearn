@@ -21,13 +21,13 @@ import { creditRow, faceTemplate, formActions, formRow, mapPicker, noteRow, read
 // it comes up next. Scope, state and full history are on the cue's page.
 // Also used by the example profile, whose rows have no href.
 export const cuesTable = (cues) => html`<table class="cues">
-<thead><tr><th>If</th><th>Then</th><th>Status</th><th>Automatic days</th><th style="width:150px">Grades</th><th class="r">Seen</th></tr></thead>
+<thead><tr><th>If</th><th>Then</th><th>Status</th><th>Automatic days</th><th class="u-w150">Grades</th><th class="r">Seen</th></tr></thead>
 <tbody>${cues.map((c) => html`<tr${c.href ? raw(' class="rowlink"') : ""}>
   <td>${c.href ? html`<a class="stretch" href="${c.href}">${c.if.icons ?? c.if.scope}</a>` : c.if.icons ?? c.if.scope}${c.if.extra ? html`<span class="if-extra">${c.if.extra}</span>` : ""}</td>
   <td class="then">${c.then_text}</td>
   <td>${stateTag(c.state)} ${originTag(c)}${c.needs_review ? html` <span class="tag late" title="Only names a hero: nothing in the game triggers it. Add a map, ally or enemy, or make it a goal.">needs review</span>` : ""}${c.older_if ? html` <span class="tag late" title="Its If was typed before the pickers. Open it to move that text into the Then.">older If</span>` : ""}</td>
   <td>${streakDots(Math.min(LEARNED_STREAK, c.automatic_streak))}<span class="vh">${c.automatic_streak} of ${LEARNED_STREAK} days</span></td>
-  <td>${gradeBar(c, { icons: true, count: false })}${c.open_gaps > 0 ? html`<span class="tag bad" style="margin-top:6px">owes ${c.open_gaps}</span>` : ""}</td>
+  <td>${gradeBar(c, { icons: true, count: false })}${c.open_gaps > 0 ? html`<span class="tag bad u-mt6">owes ${c.open_gaps}</span>` : ""}</td>
   <td class="r num muted">${["missed", "late", "applied", "automatic"].reduce((n, k) => n + (c[k] ?? 0), 0) || ""}</td>
 </tr>`)}</tbody></table>`;
 
@@ -114,7 +114,7 @@ ${originLine(c)}
 </div>
 <section class="panel"><div class="panel-h"><h2>When it came up</h2><span class="aside">${counts.not_seen ? `${counts.not_seen} more game${counts.not_seen === 1 ? "" : "s"} in scope where it didn't come up.` : ""}</span></div>
   ${gradeBar(counts, { legend: true })}
-  ${recent.length ? html`<div class="row small muted" style="gap:8px">Last ${recent.length}, oldest first <span class="gstrip">${recent.map((g) => html`<i class="g-${g.grade}" title="${fmtDateTime(g.played_at, tz)} · ${ref.name(g.map_id)} · ${g.grade}"></i>`)}</span></div>` : ""}
+  ${recent.length ? html`<div class="row small muted u-gap8">Last ${recent.length}, oldest first <span class="gstrip">${recent.map((g) => html`<i class="g-${g.grade}" title="${fmtDateTime(g.played_at, tz)} · ${ref.name(g.map_id)} · ${g.grade}"></i>`)}</span></div>` : ""}
 </section>
 ${h.gaps.length ? html`<h2>Owed grades</h2><table><tbody>${h.gaps.map((g) => html`<tr>
   ${whenCell(g.played_at, tz, `/games/${g.match_id}/review`)}<td>${ref.name(g.map_id)}</td>
@@ -166,7 +166,7 @@ ${errorBox(errors)}
   ${formRow(html`<label for="c-then">Then</label>`, "what to do when it comes up", html`<textarea class="field" id="c-then" name="then_text" required placeholder="hold sleep until he commits bubble when he jumps the backline">${v.then_text}</textarea>
   <p class="cue-reads" data-cue-preview>${art ? html`${art}, ${then || "…"}.` : "Pick a map, ally or enemy above."}</p>`, { cue: true })}
   ${suggest || v.credit_editable === false ? "" : creditRow(v)}
-  ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow("State", "grades set this", html`<div class="row" style="gap:10px 20px">${seg("state", STATES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })), v.state, { label: "State" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
+  ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow("State", "grades set this", html`<div class="row u-gap-10-20">${seg("state", STATES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })), v.state, { label: "State" })}<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label></div>
   <span class="tiny faint">State changes from grades on the next review; set it here only to correct it.</span>`)}
 </div>
 ${formActions(suggest ? suggest.submit : editing ? "Save changes" : "Save cue", suggest ? suggest.back : editing ? `/cues/${ctx.params.id}` : "/plan")}

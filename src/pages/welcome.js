@@ -33,7 +33,7 @@ function render(ctx, { v, errors = [], status = 200 }) {
   <input type="hidden" name="tz" value="${v.tz}" data-tz>
   ${named ? html`<input type="hidden" name="username" value="${v.username}">` : html`<label class="lbl">Handle<span class="row"><span class="mono muted">@</span><input class="field mono" name="username" value="${v.username}" maxlength="20" autocomplete="username" spellcheck="false" required autofocus></span>
     <span class="small faint">3 to 20 lowercase letters, numbers or _.</span></label>`}
-  <label class="lbl"><span>BattleTag <span class="faint" style="font-weight:400">optional, unverified</span></span><input class="field" name="handle" value="${v.handle}" placeholder="Name#1234" autocomplete="off" spellcheck="false">
+  <label class="lbl"><span>BattleTag <span class="faint u-fw4">optional, unverified</span></span><input class="field" name="handle" value="${v.handle}" placeholder="Name#1234" autocomplete="off" spellcheck="false">
     <span class="small faint">Fills your banner, icon and ranks if your career profile is public.</span></label>
   <button class="btn big">${named ? "Continue" : "Create account"}</button>
 </form></div>
