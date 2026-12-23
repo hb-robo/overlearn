@@ -93,24 +93,6 @@ ${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "o
   }</p>` : ""}`;
 }
 
-// Links inside the shared section renderers point at the signed-out
-// example (/profile/...). For your own pages they go to the real ones.
-function ownLinks(markup, base = "/profile") {
-  return raw(String(markup).replace(/(href|action)="\/profile(\/?[a-z]*)(?=[/?#"])/g, (_, attr, sub) =>
-    `${attr}="${["/goals", "/cues"].includes(sub) ? "/plan" : sub ? `${base}${sub}` : "/games"}`));
-}
-
-// Someone else's pages: the same links pointed at /u/<name>, and links to
-// a single game, goal or cue (owner-only pages) dropped.
-export function retarget(markup, base) {
-  return raw(
-    String(markup)
-      .replace(/(href|action)="\/profile(?=\?)/g, `$1="${base}/games`)
-      .replace(/(href|action)="\/profile/g, `$1="${base}`)
-      .replace(/ href="\/(?:games|goals|cues)\/[0-9A-Z]{26}[^"]*"/g, ""),
-  );
-}
-
 // Practicing now, recent games, a way to the rest: one body for your own
 // profile and everyone else's. vctx runs the section renderers as the
 // player (nobody signed in for others, so no edit buttons).
@@ -147,8 +129,7 @@ export async function overview(vctx, base, mine) {
     modeRows(db, uid, game.id, f),
     lastGames(db, uid, game.id, f),
   ]);
-  const fix = (m) => (mine ? m : retarget(m, base));
-  return overviewBody({ ref, base, mine, tz: vctx.user.tz, f, range: vctx.url.searchParams.get("range"), nowRow: now, counts, ranges, last30, modes, last, fix, allGames: mine ? "/games" : `${base}/games`, planHref: mine ? "/plan" : null });
+  return overviewBody({ ref, base, mine, tz: vctx.user.tz, f, range: vctx.url.searchParams.get("range"), nowRow: now, counts, ranges, last30, modes, last, allGames: mine ? "/games" : `${base}/games`, planHref: mine ? "/plan" : null });
 }
 
 // /profile is only the signed-out example now: signed in, your profile is
@@ -180,7 +161,7 @@ export const gamesPage = async (ctx) => {
   const analysis = ctx.url.searchParams.get("view") === "analysis";
   if (ctx.url.searchParams.get("view") === "games") return redirect("/games?t=games");
   const view = analysis ? "analysis" : "all";
-  const inner = analysis ? await analysisView(ctx) : ownLinks((await games.section(ctx, { strip: true, sources: true })).body);
+  const inner = analysis ? await analysisView(ctx) : (await games.section(ctx, { strip: true, sources: true })).body;
   return page(ctx, { title: HISTORY_NAME, heading: HISTORY_NAME, actions: html`<a class="btn" href="/sources/new">+ Add source</a><a class="btn solid" href="/log">+ Log a game</a>`, body: html`${historyViews(view)}${inner}` });
 };
 // /goals and /cues were lists of what the Practice plan now shows (Hayden,
@@ -234,8 +215,7 @@ ${tab === "home" ? "" : links}
 ${profileNotice(ctx, account)}
 ${main}`;
   const name = account?.name ?? ctx.user.display_name;
-  const mine = raw(String(body).replace(/(href|action)="\/profile(?=[/?#"])/g, `$1="${base}`));
-  return page(ctx, { title: tab === "home" ? name : `${name} · ${tab === "coaching" ? "Coaching" : "Check-ins"}`, body: mine });
+  return page(ctx, { title: tab === "home" ? name : `${name} · ${tab === "coaching" ? "Coaching" : "Check-ins"}`, body });
 }
 
 async function profileCheckinCount(ctx) {

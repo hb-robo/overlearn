@@ -148,7 +148,8 @@ export function gameRows(ctx, ref, patches, rows) {
   const tz = ctx.user.tz;
   const gone = (m) => !reviewExpected(m) && replayState(ctx.game, patches, m)?.state === "wiped";
   return rows.map((m) => ({
-    href: `/games/${m.id}`,
+    // Other players' pages (signedIn is false there) have no game page to open.
+    href: ctx.signedIn ? `/games/${m.id}` : undefined,
     played: fmtPlayed(m.played_at, tz),
     map: ref.name(m.map_id),
     mapImg: mapImage(ref, m.map_id),
@@ -178,7 +179,7 @@ export async function recent(ctx, n = 5) {
 // strip: the filters as a header strip flush with the table (History page).
 // sources: also list the player's sources among the games, by date (only on
 // the unfiltered list). base: where the filter and paging links point.
-export async function section(ctx, { strip = false, sources = false, base = "/profile" } = {}) {
+export async function section(ctx, { strip = false, sources = false, base = "/games" } = {}) {
   const sep = base.includes("?") ? "&" : "?";
   const filter = FILTERS[ctx.url.searchParams.get("f")] ? ctx.url.searchParams.get("f") : "all";
   const before = ctx.url.searchParams.get("before");
@@ -198,7 +199,7 @@ export async function section(ctx, { strip = false, sources = false, base = "/pr
   const doneId = ctx.url.searchParams.get("reviewed");
   const done = doneId && (await ctx.db.prepare("SELECT map_id FROM matches WHERE id = ? AND user_id = ?").bind(doneId, ctx.user.id).first());
   let items = gameRows(ctx, ref, patches, rows);
-  const feedStrip = html`<div class="filt">${[["all", "Everything"], ["games", "Games"], ["study", "Study"]].map(([k, l]) => html`<a href="/profile?t=${k}"${k === type ? raw(' class="on"') : ""}>${l}</a>`)}${type === "games" ? html`<span class="filt-sep"></span>${Object.entries(FILTER_LABELS).map(([k, l]) => html`<a href="/profile?t=games&f=${k}"${k === filter ? raw(' class="on"') : ""}>${l}</a>`)}` : ""}</div>`;
+  const feedStrip = html`<div class="filt">${[["all", "Everything"], ["games", "Games"], ["study", "Study"]].map(([k, l]) => html`<a href="${base}${sep}t=${k}"${k === type ? raw(' class="on"') : ""}>${l}</a>`)}${type === "games" ? html`<span class="filt-sep"></span>${Object.entries(FILTER_LABELS).map(([k, l]) => html`<a href="${base}${sep}t=games&f=${k}"${k === filter ? raw(' class="on"') : ""}>${l}</a>`)}` : ""}</div>`;
   if (sources && type !== "games" && filter === "all") {
     // This page covers games from the cursor down to the last game shown;
     // sources dated inside that window go in with them.
@@ -218,7 +219,7 @@ ${done && html`<div class="notice ok" role="status">Review saved for ${ref.name(
 ${type === "study" ? "" : wipeNotice(next, live, tz)}
 ${sources ? feedStrip : strip ? html`<div class="filt">${filterLinks}</div>` : html`<div class="bar"><div class="tabs">${filterLinks}</div></div>`}
 ${items.length ? gamesTable(items, { head: !sources }) : html`<div class="empty">${type === "study" ? "No sources yet. Add one from the button above." : "No games here."}</div>`}
-${more && html`<a class="small" href="${sources ? `/profile?t=${type}&` : `${base}${sep}`}f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
+${more && html`<a class="small" href="${base}${sep}${sources ? `t=${type}&` : ""}f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
   return { body, stat: "newest first" };
 }
 
