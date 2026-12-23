@@ -24,7 +24,7 @@ export async function followedGames(db, viewerId, gameId, limit = 6) {
       (SELECT a.handle FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ?2 AND a.shown = 1) AS battletag
     FROM follows f
     JOIN users u ON u.id = f.followee_id
-    JOIN matches m ON m.user_id = u.id AND m.game_id = ?2
+    JOIN ow_match_log m ON m.user_id = u.id AND m.game_id = ?2
     WHERE f.follower_id = ?1 AND u.username IS NOT NULL AND u.setup_at IS NOT NULL
       AND (u.profile_public = 1 OR EXISTS (SELECT 1 FROM coach_students cs WHERE cs.coach_id = ?1 AND cs.student_id = u.id AND cs.game_id = ?2 AND cs.status = 'active'))
     ORDER BY m.played_at DESC LIMIT ?3`).bind(viewerId, gameId, limit).all();

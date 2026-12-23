@@ -56,7 +56,23 @@ export function migratedDb() {
   db.exec("PRAGMA foreign_keys = ON");
   const dir = new URL("../../migrations/", import.meta.url);
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  asOneTable(db);
   return db;
+}
+
+// Tests seed a game with one INSERT into ow_match_log (the old matches shape);
+// this test-only trigger splits it over matches and ow_matches like the app does.
+export function asOneTable(db) {
+  db.exec(`
+    CREATE TEMP TRIGGER test_ow_match_log_ins INSTEAD OF INSERT ON ow_match_log
+    BEGIN
+      INSERT INTO matches (id, user_id, game_id, played_at, result, replay_code, reviewed_at, coming_in_skipped, no_lesson, legacy_note, source, created_at)
+      VALUES (NEW.id, NEW.user_id, NEW.game_id, NEW.played_at, NEW.result, NEW.replay_code, NEW.reviewed_at, COALESCE(NEW.coming_in_skipped, 0),
+        COALESCE(NEW.no_lesson, 0), NEW.legacy_note, COALESCE(NEW.source, 'app'), COALESCE(NEW.created_at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')));
+      INSERT INTO ow_matches (match_id, map_id, mode_id, format_id, patch_id, competitive, stack_size)
+      VALUES (NEW.id, NEW.map_id, NEW.mode_id, NEW.format_id, NEW.patch_id, NEW.competitive, NEW.stack_size);
+    END;
+  `);
 }
 
 // Mark a test user as past the first-run steps: the flags it has answered

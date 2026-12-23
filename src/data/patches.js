@@ -64,7 +64,7 @@ export async function liveToReviewCount(db, game, userId, patches, toReviewSql, 
   if (game.replay_policy === "none") return 0;
   const since = replaySince(game, patches, nowMs);
   const row = await db
-    .prepare(`SELECT COUNT(*) AS n FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND ${toReviewSql}`)
+    .prepare(`SELECT COUNT(*) AS n FROM ow_match_log m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND ${toReviewSql}`)
     .bind(userId, game.id, since)
     .first();
   return row?.n ?? 0;
@@ -86,10 +86,11 @@ export async function newerGames(db, m) {
 function repoint(db, gameId) {
   return db
     .prepare(
-      `UPDATE matches SET patch_id = (
-         SELECT p.id FROM game_patches p WHERE p.game_id = matches.game_id AND p.released_at <= matches.played_at
+      `UPDATE ow_matches SET patch_id = (
+         SELECT p.id FROM game_patches p JOIN matches m ON m.id = ow_matches.match_id
+         WHERE p.game_id = m.game_id AND p.released_at <= m.played_at
          ORDER BY p.released_at DESC LIMIT 1)
-       WHERE game_id = ?`,
+       WHERE match_id IN (SELECT id FROM matches WHERE game_id = ?)`,
     )
     .bind(gameId);
 }
@@ -115,7 +116,7 @@ export async function confirmPatch(db, gameId, id) {
 
 export async function deletePatch(db, gameId, id) {
   await db.batch([
-    db.prepare("UPDATE matches SET patch_id = NULL WHERE patch_id = ? AND game_id = ?").bind(id, gameId),
+    db.prepare("UPDATE ow_matches SET patch_id = NULL WHERE patch_id = ? AND match_id IN (SELECT id FROM matches WHERE game_id = ?)").bind(id, gameId),
     db.prepare("DELETE FROM ow_game_patches WHERE id = ? AND game_id = ?").bind(id, gameId),
     repoint(db, gameId),
   ]);

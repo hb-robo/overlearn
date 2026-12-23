@@ -72,7 +72,7 @@ export async function goalCounts(db, userId, gameId, { archived = false, filter 
   const { results } = await db
     .prepare(
       `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM ${GOAL_GAMES} r
-       JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
+       JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN ow_match_log m ON m.id = mh.match_id
        WHERE g.user_id = ? AND g.game_id = ? AND (g.archived_at IS NULL) = ? AND r.total > 0${w.sql}
        ORDER BY m.played_at`,
     )
@@ -96,7 +96,7 @@ export async function goalResults(db, goalId, limit = 100) {
   const { results } = await db
     .prepare(
       `SELECT r.correct, r.total, r.note, m.id AS match_id, m.played_at, m.map_id, mh.hero_id
-       FROM ${GOAL_GAMES} r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
+       FROM ${GOAL_GAMES} r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN ow_match_log m ON m.id = mh.match_id
        WHERE r.goal_id = ? ORDER BY m.played_at DESC LIMIT ?`,
     )
     .bind(goalId, limit)
@@ -416,7 +416,7 @@ export async function checksFor(db, ref, m) {
 export async function goalCheckHistory(db, goalId) {
   const { results } = await db
     .prepare(
-      `SELECT k.correct, k.total, k.hero_id, m.id AS match_id, m.played_at, m.map_id FROM goal_counts k JOIN matches m ON m.id = k.match_id
+      `SELECT k.correct, k.total, k.hero_id, m.id AS match_id, m.played_at, m.map_id FROM goal_counts k JOIN ow_match_log m ON m.id = k.match_id
        WHERE k.kind = 'check' AND k.goal_id = ? ORDER BY m.played_at DESC`,
     )
     .bind(goalId)

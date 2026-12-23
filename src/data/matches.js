@@ -53,7 +53,7 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
   const sql = `SELECT m.id, m.played_at, m.reviewed_at, m.source, m.map_id, m.mode_id, m.format_id,
       m.competitive, m.stack_size, m.replay_code, ${OPEN_GAPS} AS open_gaps,
       (SELECT COUNT(*) FROM cues WHERE made_in_match_id = m.id) + (SELECT COUNT(*) FROM goals WHERE made_in_match_id = m.id) + (SELECT COUNT(*) FROM cue_revisions WHERE match_id = m.id) AS has_lesson
-    FROM matches m
+    FROM ow_match_log m
     WHERE m.user_id = ? AND m.game_id = ? AND ${where} ${before ? "AND m.played_at < ?" : ""}
     ORDER BY m.played_at DESC LIMIT ${PAGE + 1}`;
   const args = [userId, gameId, ...(filter === "optional" && liveSince ? [liveSince] : []), ...(before ? [before] : [])];
@@ -101,7 +101,7 @@ export async function getMatch(db, userId, id) {
 export async function getMatches(db, userId, ids) {
   if (!ids.length) return [];
   const marks = ids.map(() => "?").join(",");
-  const { results: ms } = await db.prepare(`SELECT * FROM matches WHERE user_id = ? AND id IN (${marks})`).bind(userId, ...ids).all();
+  const { results: ms } = await db.prepare(`SELECT * FROM ow_match_log WHERE user_id = ? AND id IN (${marks})`).bind(userId, ...ids).all();
   if (!ms.length) return [];
   const own = ms.map((m) => m.id);
   const ownMarks = own.map(() => "?").join(",");
@@ -167,17 +167,18 @@ const PATCH_AT = "(SELECT id FROM game_patches WHERE game_id = ?1 AND released_a
 export async function saveMatch(db, { userId, gameId, id = null, match, heroes, others, checkins = [] }) {
   const stmts = [];
   const matchId = id ?? ulid(Date.parse(match.played_at));
-  const cols = [match.played_at, match.map_id, match.mode_id, match.format_id, match.competitive, match.stack_size, match.replay_code, match.result];
   if (id) {
     stmts.push(
       db
+        .prepare("UPDATE matches SET played_at = ?2, replay_code = ?3, result = ?4, updated_at = ?5 WHERE id = ?1 AND user_id = ?6")
+        .bind(id, match.played_at, match.replay_code, match.result, nowIso(), userId),
+      db
         .prepare(
-          `UPDATE matches SET played_at = ?2, map_id = ?3, mode_id = ?4, format_id = ?5, competitive = ?6,
-             stack_size = ?7, replay_code = ?8, result = ?9, updated_at = ?10,
-             patch_id = (SELECT id FROM game_patches WHERE game_id = ?11 AND released_at <= ?2 ORDER BY released_at DESC LIMIT 1)
-           WHERE id = ?1 AND user_id = ?12`,
+          `UPDATE ow_matches SET map_id = ?2, mode_id = ?3, format_id = ?4, competitive = ?5, stack_size = ?6,
+             patch_id = (SELECT id FROM game_patches WHERE game_id = ?7 AND released_at <= ?8 ORDER BY released_at DESC LIMIT 1)
+           WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?9)`,
         )
-        .bind(id, ...cols, nowIso(), gameId, userId),
+        .bind(id, match.map_id, match.mode_id, match.format_id, match.competitive, match.stack_size, gameId, match.played_at, userId),
       db.prepare("DELETE FROM match_heroes WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)").bind(id, userId),
       db.prepare("DELETE FROM match_others WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)").bind(id, userId),
       // A game's check-ins sit at its Played time, so editing it moves them.
@@ -186,11 +187,14 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
   } else {
     stmts.push(
       db
+        .prepare("INSERT INTO matches (game_id, played_at, id, user_id, replay_code, result, coming_in_skipped) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")
+        .bind(gameId, match.played_at, matchId, userId, match.replay_code, match.result, match.coming_in_skipped ? 1 : 0),
+      db
         .prepare(
-          `INSERT INTO matches (game_id, played_at, id, user_id, map_id, mode_id, format_id, competitive, stack_size, replay_code, result, coming_in_skipped, patch_id)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ${PATCH_AT})`,
+          `INSERT INTO ow_matches (match_id, map_id, mode_id, format_id, competitive, stack_size, patch_id)
+           VALUES (?3, ?5, ?6, ?7, ?8, ?9, ${PATCH_AT})`,
         )
-        .bind(gameId, match.played_at, matchId, userId, ...cols.slice(1), match.coming_in_skipped ? 1 : 0),
+        .bind(gameId, match.played_at, matchId, userId, match.map_id, match.mode_id, match.format_id, match.competitive, match.stack_size),
     );
   }
   heroes.forEach((h, i) => {
@@ -314,7 +318,7 @@ async function liveReplayMatches(db, game, userId) {
         ? "AND NOT EXISTS (SELECT 1 FROM game_patches p WHERE p.game_id = m.game_id AND p.wipes_replays = 1 AND p.released_at > m.played_at AND p.released_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))"
         : "AND 0";
   const { results: ms } = await db
-    .prepare(`SELECT m.id, m.user_id, m.game_id, m.map_id, m.played_at, m.competitive FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.replay_code IS NOT NULL ${live}`)
+    .prepare(`SELECT m.id, m.user_id, m.game_id, m.map_id, m.played_at, m.competitive FROM ow_match_log m WHERE m.user_id = ? AND m.game_id = ? AND m.replay_code IS NOT NULL ${live}`)
     .bind(userId, game.id)
     .all();
   return withScopeBits(db, ms);
@@ -392,7 +396,7 @@ export async function cueRates(db, cueIds, matchId, { ref = null, cues = [] } = 
   if (!touchy.length) return out;
   const { results: unseen } = await db
     .prepare(
-      `SELECT g.cue_id, m.id, m.map_id, m.played_at FROM cue_grades g JOIN matches m ON m.id = g.match_id
+      `SELECT g.cue_id, m.id, m.map_id, m.played_at FROM cue_grades g JOIN ow_match_log m ON m.id = g.match_id
        WHERE g.grade = 'not_seen' AND g.cue_id IN (${touchy.map(() => "?").join(",")}) AND g.match_id != ?`,
     )
     .bind(...touchy.map((c) => c.id), matchId)
@@ -564,7 +568,7 @@ async function reschedule(db, userId, cueIds) {
 // Recent games for the check-in form's "which game" select.
 export async function recentMatches(db, userId, gameId, limit = 20) {
   const { results } = await db
-    .prepare("SELECT id, played_at, map_id FROM matches WHERE user_id = ? AND game_id = ? ORDER BY played_at DESC LIMIT ?")
+    .prepare("SELECT id, played_at, map_id FROM ow_match_log WHERE user_id = ? AND game_id = ? ORDER BY played_at DESC LIMIT ?")
     .bind(userId, gameId, limit)
     .all();
   return results;
@@ -613,7 +617,7 @@ export async function fillComingIn(db, userId, gameId, matchId) {
 // Queue and format of the last logged game, kept for the next one.
 export async function lastLogged(db, userId, gameId) {
   return db
-    .prepare("SELECT competitive, format_id, mode_id, stack_size FROM matches WHERE user_id = ? AND game_id = ? AND source = 'app' ORDER BY created_at DESC LIMIT 1")
+    .prepare("SELECT competitive, format_id, mode_id, stack_size FROM ow_match_log WHERE user_id = ? AND game_id = ? AND source = 'app' ORDER BY created_at DESC LIMIT 1")
     .bind(userId, gameId)
     .first();
 }
@@ -623,7 +627,7 @@ export async function lastLogged(db, userId, gameId) {
 export async function reviewQueue(db, ref, userId, gameId, limit = 12) {
   // COUNT(*) OVER () is computed before LIMIT, so each row carries the full total.
   const { results } = await db
-    .prepare(`SELECT m.id, COUNT(*) OVER () AS total FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review} ORDER BY m.played_at DESC LIMIT ?`)
+    .prepare(`SELECT m.id, COUNT(*) OVER () AS total FROM ow_match_log m WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review} ORDER BY m.played_at DESC LIMIT ?`)
     .bind(userId, gameId, limit)
     .all();
   if (!results.length) return { items: [], total: 0 };
@@ -645,7 +649,7 @@ export async function reviewQueue(db, ref, userId, gameId, limit = 12) {
 
 // The oldest game still owing a review: where the review banner sends you.
 export async function oldestToReviewId(db, userId, gameId) {
-  const row = await db.prepare(`SELECT m.id FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review} ORDER BY m.played_at ASC LIMIT 1`).bind(userId, gameId).first();
+  const row = await db.prepare(`SELECT m.id FROM ow_match_log m WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review} ORDER BY m.played_at ASC LIMIT 1`).bind(userId, gameId).first();
   return row?.id ?? null;
 }
 
