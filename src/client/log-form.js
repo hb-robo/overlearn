@@ -4,8 +4,9 @@
 // test/e2e/log-review.e2e.js drives the rest.
 import { matchNames } from "../lib/match.js";
 import { chips, combo, pic } from "./combo.js";
-import { isFiveVFive, localInputValue, partsFor, partsKey, renumber } from "./log-logic.js";
+import { isFiveVFive, localInputValue, renumber } from "./log-logic.js";
 import { moodName, parseMood, tiltSpike } from "./mood-logic.js";
+import { swapper } from "./swap.js";
 
 export function setupLog(form, ref) {
   // Cues that fit what's typed so far, to grade while the game is fresh.
@@ -13,30 +14,27 @@ export function setupLog(form, ref) {
   const cueBox = form.querySelector("[data-log-cues]");
   if (cueBox) {
     const hint = form.querySelector("[data-log-cues-hint]");
-    let timer = 0;
-    let seq = 0;
-    const refresh = () => {
-      clearTimeout(timer);
-      timer = setTimeout(async () => {
-        const mine = ++seq;
-        const keep = {};
-        for (const r of cueBox.querySelectorAll("input[type=radio]:checked")) keep[r.name] = r.value;
+    const swap = swapper({
+      delay: 350,
+      send() {
         const fd = new FormData(form);
         for (const k of [...fd.keys()]) if (/^g_/.test(k)) fd.delete(k);
-        try {
-          const res = await fetch(cueBox.dataset.url, { method: "POST", body: new URLSearchParams(fd) });
-          if (!res.ok || mine !== seq) return;
-          cueBox.innerHTML = await res.text();
-          for (const [name, value] of Object.entries(keep)) {
-            const r = cueBox.querySelector('input[name="' + name + '"][value="' + value + '"]');
-            if (r) r.checked = true;
-          }
-          cueBox.hidden = hint.hidden = !cueBox.firstElementChild;
-          const row = cueBox.closest(".lp-row");
-          if (row) row.hidden = cueBox.hidden;
-        } catch (err) { void err; }
-      }, 350);
-    };
+        return fetch(cueBox.dataset.url, { method: "POST", body: new URLSearchParams(fd) });
+      },
+      apply(text) {
+        const keep = {};
+        for (const r of cueBox.querySelectorAll("input[type=radio]:checked")) keep[r.name] = r.value;
+        cueBox.innerHTML = text;
+        for (const [name, value] of Object.entries(keep)) {
+          const r = cueBox.querySelector('input[name="' + name + '"][value="' + value + '"]');
+          if (r) r.checked = true;
+        }
+        cueBox.hidden = hint.hidden = !cueBox.firstElementChild;
+        const row = cueBox.closest(".lp-row");
+        if (row) row.hidden = cueBox.hidden;
+      },
+    });
+    const refresh = swap.refresh;
     const row = cueBox.closest(".lp-row");
     if (row) row.hidden = true;
     form.addEventListener("input", (e) => { if (!/^g_/.test(e.target.name || "")) refresh(); });
@@ -81,49 +79,58 @@ export function setupLog(form, ref) {
     syncParts();
   });
 
-  // Sides, sub-maps or Stadium rounds per hero, rebuilt when the map or
-  // queue changes. A row keeps its picks while the choices stay the same;
-  // otherwise every chip starts on.
-  let partKey = null;
-  function syncParts() {
-    const stadium = (form.querySelector("input[name=queue]:checked") || {}).value === "stadium";
-    const m = findMap(mapInput ? mapInput.value.trim() : "");
-    const list = partsFor({ stadium, map: m, rounds: ref.rounds });
-    const key = partsKey(list);
-    if (key === partKey) return;
-    const first = partKey === null;
-    partKey = key;
-    rows().forEach((row, i) => {
-      const slot = row.querySelector("[data-parts-slot]");
-      if (!slot) return;
-      const existing = slot.querySelector("[data-parts]");
-      const shownKey = existing ? [...existing.querySelectorAll("input[type=checkbox]")].map((c) => c.value).join(",") : "";
-      if (first && shownKey === key) return; // server already rendered these
-      slot.textContent = "";
-      if (!list.length) return;
-      const group = document.createElement("div");
-      group.className = "seg sub-seg";
-      group.setAttribute("role", "group");
-      group.setAttribute("aria-label", "Sides or rounds played on this hero");
-      group.dataset.parts = "";
-      const pv = document.createElement("input");
-      pv.type = "hidden";
-      pv.name = `pv_${i}`;
-      pv.value = "1";
-      group.append(pv);
-      for (const p of list) {
-        const label = document.createElement("label");
-        const box = document.createElement("input");
-        box.type = "checkbox";
-        box.name = `parts_${i}`;
-        box.value = p.slug;
-        box.checked = true;
-        label.append(box, p.label);
-        group.append(label);
+  // Sides, sub-maps or Stadium rounds per hero. The server decides what the
+  // choices are (POST /log/parts) and draws the checkboxes for every hero row;
+  // a row keeps its ticks while the choices stay the same, otherwise every
+  // box starts on. Nothing is asked until the map or queue changes, since
+  // the server drew the first set with the page.
+  const rowsBox = form.querySelector("[data-hero-rows]");
+  let partKey = rowsBox ? rowsBox.dataset.partsKey : "";
+  const partsSwap = swapper({
+    send() {
+      return fetch("/log/parts", {
+        method: "POST",
+        signal: AbortSignal.timeout(8000),
+        body: new URLSearchParams({ queue: (form.querySelector("input[name=queue]:checked") || {}).value || "", map: mapInput ? mapInput.value : "", rows: String(rows().length) }),
+      });
+    },
+    apply(text) {
+      const tpl = document.createElement("template");
+      tpl.innerHTML = text;
+      const root = tpl.content.firstElementChild;
+      if (!root || root.dataset.partsKey === partKey) return;
+      partKey = root.dataset.partsKey;
+      rows().forEach((row, i) => {
+        const slot = row.querySelector("[data-parts-slot]");
+        const fresh = root.querySelector(`[data-row-parts="${i}"]`);
+        if (slot && fresh) slot.replaceChildren(...fresh.childNodes);
+      });
+    },
+  });
+  const syncParts = partsSwap.refresh;
+  // A save right after changing the map must not carry boxes drawn for the
+  // old map, which the server would read as "no sides ticked". So a save
+  // waits for the newest answer; if it can't be had, the form says "all
+  // sides" and the server fills them in.
+  let forced = false;
+  form.addEventListener("submit", (e) => {
+    if (forced || partsSwap.inSync()) return;
+    e.preventDefault();
+    const by = e.submitter;
+    partsSwap.refresh();
+    partsSwap.settled().then((ok) => {
+      if (!ok) {
+        forced = true;
+        const all = document.createElement("input");
+        all.type = "hidden";
+        all.name = "parts_all";
+        all.value = "1";
+        form.append(all);
       }
-      slot.append(group);
+      form.requestSubmit(by);
     });
-  }
+  }, { capture: true });
+
   // Rows can be removed and re-added in any order; number them in the
   // order they show before sending.
   form.addEventListener("submit", () => {

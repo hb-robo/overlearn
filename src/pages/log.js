@@ -46,21 +46,17 @@ async function carriedAt(ctx, atMs) {
 function refData(ref) {
   const json = JSON.stringify({
     heroes: ref.heroEntries.map(({ id, name, tag, aliases }) => ({ name, tag, aliases, pic: "heroes", slug: ref.byId.get(id)?.slug })),
-    maps: ref.mapEntries.map(({ id, name, tag, aliases }) => ({ name, tag, aliases, pic: "maps", slug: ref.byId.get(id)?.slug, parts: ref.partsFor(id, false).map(chipPart) })),
-    rounds: roundsOf(ref).map(chipPart),
+    maps: ref.mapEntries.map(({ id, name, tag, aliases }) => ({ name, tag, aliases, pic: "maps", slug: ref.byId.get(id)?.slug })),
   }).replace(/</g, "\\u003c");
   return html`<script type="application/json" id="ref-data">${raw(json)}</script>`;
 }
 
-const chipPart = (p) => ({ slug: p.slug, label: partTag(p.label) });
-// Stadium rounds are the same on every map; take them from the first map.
-const roundsOf = (ref) => (ref.maps.length ? ref.partsFor(ref.maps[0].id, true) : []);
 
 // Sides, sub-maps or rounds a hero was played on, as toggles. All start on;
 // pv_<i> marks that the toggles were shown, so none ticked means none.
 function partChips(i, available, picked) {
   if (!available.length) return "";
-  const on = (p) => (picked == null ? true : picked.includes(p.slug));
+  const on = (p) => (picked == null || picked === ALL_PARTS ? true : picked.includes(p.slug));
   return html`<div class="seg sub-seg" role="group" aria-label="Sides or rounds played on this hero" data-parts><input type="hidden" name="pv_${i}" value="1">${available.map(
     (p) => html`<label><input type="checkbox" name="parts_${i}" value="${p.slug}"${on(p) ? raw(" checked") : ""}>${partTag(p.label)}</label>`,
   )}</div>`;
@@ -143,7 +139,7 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
     <summary class="row" style="gap:10px"><span class="mono">${v.played_at ? "" : "now, when you save"}</span><span class="btn sm">Change</span></summary>
     <input class="field sm" type="datetime-local" name="played_at" data-tz="${tz}" value="${v.played_at}" max="${toLocalInput(nowIso(), tz)}" aria-label="When this game was played">
   </details>`));
-  sections.push(panel("Played", null, html`<div style="display:flex;flex-direction:column;gap:10px" data-hero-rows>
+  sections.push(panel("Played", null, html`<div style="display:flex;flex-direction:column;gap:10px" data-hero-rows data-parts-key="${available.map((p) => p.slug).join(",")}">
   ${heroes.map((h, i) => heroRow(ref, i, h, available, { first: i === 0 }))}
   ${Array.from({ length: spares }, (_, k) => heroRow(ref, heroes.length + k, { text: "", parts: null }, available, { spare: true }))}
   <button type="button" class="btn dashed jsonly" style="align-self:flex-start" data-add-row>+ Swapped hero</button>
@@ -256,6 +252,20 @@ export async function cueRows(ctx) {
   return new Response(String(body.length ? html`<div class="rv-rows">${body}</div>` : ""), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
+// POST /log/parts: the sides, sub-maps or rounds toggles for each hero row,
+// as an HTML fragment, for the map and queue picked. The form swaps it in when
+// the choices change. Every box starts on; rows=N is how many hero rows the
+// form has. Nothing is saved.
+export async function partsRows(ctx) {
+  const ref = await ctx.ref();
+  const f = await readForm(ctx.request);
+  const map = f.get("map") ? ref.findMap(f.get("map")) : null;
+  const available = map ? ref.partsFor(map.id, f.get("queue") === "stadium") : [];
+  const n = Math.min(Math.max(Math.trunc(Number(f.get("rows"))) || 1, 1), 8);
+  const body = html`<div data-parts-key="${available.map((p) => p.slug).join(",")}">${Array.from({ length: n }, (_, i) => html`<div data-row-parts="${i}">${partChips(i, available, null)}</div>`)}</div>`;
+  return new Response(String(body), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+}
+
 // Grades sent with the log save, kept for the cues that fit the saved game.
 async function saveLogGrades(ctx, ref, f, gameId) {
   const given = {};
@@ -273,13 +283,15 @@ async function saveLogGrades(ctx, ref, f, gameId) {
 
 // Hero rows arrive as hero_<i> with their parts_<i>; a plain repeated
 // "hero" field (no parts) is accepted too.
+const ALL_PARTS = Symbol("all parts");
 function readHeroes(f) {
+  const all = f.get("parts_all") === "1"; // the browser couldn't refresh the toggles: every side counts
   const rows = [];
   for (const k of f.keys()) {
     const i = /^hero_(\d+)$/.exec(k)?.[1];
     const text = i == null ? "" : f.get(k);
     if (!text) continue;
-    rows.push({ i: Number(i), text, parts: f.has(`pv_${i}`) ? f.getAll(`parts_${i}`) : null });
+    rows.push({ i: Number(i), text, parts: all ? ALL_PARTS : f.has(`pv_${i}`) ? f.getAll(`parts_${i}`) : null });
   }
   rows.sort((a, b) => a.i - b.i);
   for (const text of f.getAll("hero")) if (text.trim()) rows.push({ text: text.trim(), parts: null });
@@ -304,7 +316,7 @@ function resolveAll(ref, v, errors) {
   for (const row of v.heroes) {
     const h = ref.findHero(row.text);
     if (!h) errors.push(`No hero matches "${row.text}".`);
-    else heroes.push({ ...h, parts: available.filter((p) => (row.parts ?? []).includes(p.slug)).map((p) => p.id) });
+    else heroes.push({ ...h, parts: available.filter((p) => row.parts === ALL_PARTS || (row.parts ?? []).includes(p.slug)).map((p) => p.id) });
   }
   if (!v.heroes.length) errors.push("Add at least one hero.");
   const others = [];

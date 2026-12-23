@@ -1,18 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isFiveVFive, localInputValue, partsFor, partsKey, renumber } from "../src/client/log-logic.js";
+import { isFiveVFive, localInputValue, renumber } from "../src/client/log-logic.js";
 import { ARO, VAL, moodName, parseMood, tiltSpike } from "../src/client/mood-logic.js";
-
-test("hero rows offer the picked map's sides, or Stadium's rounds once a map is in", () => {
-  const attackDefense = [{ slug: "attack", label: "Attack" }, { slug: "defense", label: "Defense" }];
-  const rounds = [{ slug: "r1", label: "Round 1" }];
-  assert.deepEqual(partsFor({ stadium: false, map: { parts: attackDefense }, rounds }), attackDefense);
-  assert.deepEqual(partsFor({ stadium: false, map: null, rounds }), [], "no map, nothing to pick");
-  assert.deepEqual(partsFor({ stadium: true, map: { parts: attackDefense }, rounds }), rounds);
-  assert.deepEqual(partsFor({ stadium: true, map: null, rounds }), []);
-  assert.equal(partsKey(attackDefense), "attack,defense");
-  assert.equal(partsKey([]), "");
-});
 
 test("rows are renumbered in the order they show", () => {
   assert.equal(renumber("hero_3", 1), "hero_1");
