@@ -7,11 +7,10 @@ import { handOffCopies } from "./sources.js";
 // Tables with the owner's id in a column, and what to select. Sessions
 // and sign-in codes are secrets (hashes), so they stay out.
 const OWN = [
-  // The download keeps matches as one table: the neutral core and the Overwatch columns.
-  ["matches", "SELECT m.*, o.map_id, o.mode_id, o.format_id, o.patch_id, o.competitive, o.stack_size FROM matches m LEFT JOIN ow_matches o ON o.match_id = m.id WHERE m.user_id = ?1 ORDER BY m.played_at"],
-  ["match_heroes", "SELECT mh.* FROM match_heroes mh JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ?1"],
-  ["match_hero_parts", "SELECT p.* FROM match_hero_parts p JOIN match_heroes mh ON mh.id = p.match_hero_id JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ?1"],
-  ["match_others", "SELECT o.* FROM match_others o JOIN matches m ON m.id = o.match_id WHERE m.user_id = ?1"],
+  // The download keeps matches as one table: the neutral core and the Overwatch columns (the map is a match_picks row, slot 'map').
+  ["matches", "SELECT m.*, o.mode_id, o.format_id, o.patch_id, o.competitive, o.stack_size FROM matches m LEFT JOIN ow_matches o ON o.match_id = m.id WHERE m.user_id = ?1 ORDER BY m.played_at"],
+  ["match_picks", "SELECT p.* FROM match_picks p JOIN matches m ON m.id = p.match_id WHERE m.user_id = ?1 ORDER BY p.match_id, p.slot, p.ordinal"],
+  ["ow_pick_parts", "SELECT pp.* FROM ow_pick_parts pp JOIN match_picks p ON p.id = pp.pick_id JOIN matches m ON m.id = p.match_id WHERE m.user_id = ?1"],
   ["user_settings", "SELECT * FROM user_settings WHERE user_id = ?1"],
   ["user_flags", "SELECT * FROM user_flags WHERE user_id = ?1 ORDER BY key"],
   ["goals", "SELECT * FROM goals WHERE user_id = ?1 ORDER BY created_at"],

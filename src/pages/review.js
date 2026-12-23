@@ -397,7 +397,7 @@ export async function save(ctx) {
     if (Number.isNaN(correct) || Number.isNaN(total)) errors.push(`${h.hero_name}: counts are whole numbers.`);
     else if ((correct ?? 0) > (total ?? 0)) errors.push(`${h.hero_name}: correct can't be more than total.`);
     if (!total) { correct = null; total = null; }
-    goals.push({ match_hero_id: h.id, goal_id, correct: correct ?? 0, total, note });
+    goals.push({ pick_id: h.id, goal_id, correct: correct ?? 0, total, note });
     h.goal_id = goal_id;
     h.total = total;
   }

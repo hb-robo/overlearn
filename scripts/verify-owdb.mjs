@@ -25,13 +25,14 @@ export function verifyImport(oldDb, newDb, userId, tz = LEGACY_TZ) {
 
   check("matches", one(oldDb, "SELECT COUNT(*) FROM matches"), one(newDb, `SELECT COUNT(*) FROM matches WHERE ${mine}`));
   check("ow_matches", one(oldDb, "SELECT COUNT(*) FROM matches"), one(newDb, `SELECT COUNT(*) FROM ow_matches WHERE match_id IN (${myMatches})`));
-  check("match_heroes", one(oldDb, "SELECT COUNT(*) FROM matches"), one(newDb, `SELECT COUNT(*) FROM match_heroes WHERE match_id IN (${myMatches})`));
+  check("match_picks (me)", one(oldDb, "SELECT COUNT(*) FROM matches"), one(newDb, `SELECT COUNT(*) FROM match_picks WHERE slot = 'me' AND match_id IN (${myMatches})`));
+  check("match_picks (map)", one(oldDb, "SELECT COUNT(*) FROM matches"), one(newDb, `SELECT COUNT(*) FROM match_picks WHERE slot = 'map' AND match_id IN (${myMatches})`));
   check("goals", one(oldDb, "SELECT COUNT(*) FROM practice_items"), one(newDb, `SELECT COUNT(*) FROM goals WHERE ${mine}`));
   check("cues from cards", one(oldDb, "SELECT COUNT(*) FROM cards"), one(newDb, `SELECT COUNT(*) FROM cues WHERE ${mine} AND state != 'library'`));
   check("cue_grades", one(oldDb, "SELECT COUNT(*) FROM card_reviews"), one(newDb, `SELECT COUNT(*) FROM cue_grades WHERE match_id IN (${myMatches})`));
-  check("match_others", one(oldDb, "SELECT COUNT(*) FROM match_opponents"), one(newDb, `SELECT COUNT(*) FROM match_others WHERE match_id IN (${myMatches})`));
+  check("match_picks (enemy)", one(oldDb, "SELECT COUNT(*) FROM match_opponents"), one(newDb, `SELECT COUNT(*) FROM match_picks WHERE slot = 'enemy' AND match_id IN (${myMatches})`));
   check("goal_counts", one(oldDb, "SELECT COUNT(*) FROM matches WHERE focus_total IS NOT NULL"),
-    one(newDb, `SELECT COUNT(*) FROM goal_counts r JOIN match_heroes h ON h.id = r.match_hero_id WHERE r.kind = 'focus' AND h.match_id IN (${myMatches})`));
+    one(newDb, `SELECT COUNT(*) FROM goal_counts r JOIN match_picks h ON h.id = r.pick_id WHERE r.kind = 'focus' AND h.match_id IN (${myMatches})`));
 
   // Per-goal totals, matched by title (titles are unique in ow-db).
   const oldTotals = oldDb.prepare(`SELECT p.title, SUM(m.focus_correct) AS correct, SUM(m.focus_total) AS total
@@ -53,8 +54,8 @@ export function verifyImport(oldDb, newDb, userId, tz = LEGACY_TZ) {
   // Reviewed only where Overlearn's rules hold: a lesson, and counts for the goal.
   check("reviewed legacy matches are complete", 0, one(newDb, `SELECT COUNT(*) FROM matches m WHERE m.user_id = '${userId}' AND m.source = '${SOURCE}'
     AND m.reviewed_at IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM cues c WHERE c.made_in_match_id = m.id)
-      OR EXISTS (SELECT 1 FROM match_heroes mh LEFT JOIN goal_counts r ON r.match_hero_id = mh.id AND r.kind = 'focus'
-        WHERE mh.match_id = m.id AND mh.goal_id IS NOT NULL AND COALESCE(r.total, 0) <= 0))`));
+      OR EXISTS (SELECT 1 FROM match_picks mh LEFT JOIN goal_counts r ON r.pick_id = mh.id AND r.kind = 'focus'
+        WHERE mh.slot = 'me' AND mh.match_id = m.id AND mh.goal_id IS NOT NULL AND COALESCE(r.total, 0) <= 0))`));
   check("foreign keys", 0, newDb.prepare("PRAGMA foreign_key_check").all().length);
   return checks;
 }

@@ -49,7 +49,7 @@ export async function loadProgress(db, userId, gameId) {
     db
       .prepare(
         `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM ${GOAL_GAMES} r
-         JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
+         JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.pick_id JOIN matches m ON m.id = mh.match_id
          WHERE g.user_id = ? AND g.game_id = ? AND g.archived_at IS NULL AND g.status = 'live' AND r.total > 0
          ORDER BY m.played_at`,
       )

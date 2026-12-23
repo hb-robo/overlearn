@@ -68,7 +68,7 @@ test("import applies, verifies, and is idempotent", () => {
   const failed = verifyImport(old, db, userId).filter((c) => !c.ok);
   assert.deepEqual(failed, []);
 
-  const tables = ["users", "goals", "cues", "matches", "ow_matches", "match_heroes", "goal_counts", "match_others", "cue_grades", "cue_grade_gaps"];
+  const tables = ["users", "goals", "cues", "matches", "ow_matches", "match_picks", "goal_counts", "cue_grades", "cue_grade_gaps"];
   const counts = () => Object.fromEntries(tables.map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n]));
   const before = counts();
   db.exec(sql);
@@ -156,7 +156,7 @@ test("complete imported games count as reviewed", () => {
   // Migration 0022 does the same for games imported before the importer did.
   // (0022 was written against goal_results; point it at where the counts live now.)
   const backfill = readFileSync(new URL("../migrations/0022_reviewed_imports.sql", import.meta.url), "utf8")
-    .replace("LEFT JOIN goal_results r ON r.match_hero_id = mh.id", "LEFT JOIN goal_counts r ON r.match_hero_id = mh.id AND r.kind = 'focus'")
+    .replace("LEFT JOIN goal_results r ON r.match_hero_id = mh.id", "LEFT JOIN goal_counts r ON r.pick_id = mh.id AND r.kind = 'focus'")
     // ...and the lesson is the cue the game made.
     .replace(/COALESCE\(c\.created_at, g\.created_at, l\.created_at\) FROM lessons l[\s\S]*?WHERE l\.match_id = matches\.id/, "MIN(c.created_at) FROM cues c WHERE c.made_in_match_id = matches.id")
     .replace("EXISTS (SELECT 1 FROM lessons l WHERE l.match_id = matches.id)", "EXISTS (SELECT 1 FROM cues c WHERE c.made_in_match_id = matches.id)");
