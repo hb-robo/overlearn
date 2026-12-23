@@ -13,7 +13,7 @@ import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.m
 
 // A focus count for a hero row, the way a review saves it.
 const addCount = (db, id, mh, goal, correct, total) =>
-  db.prepare("INSERT INTO goal_counts (id, match_id, match_hero_id, goal_id, kind, correct, total) SELECT ?, match_id, id, ?, 'focus', ?, ? FROM match_heroes WHERE id = ?").run(id, goal, correct, total, mh);
+  db.prepare("INSERT INTO goal_counts (id, match_id, pick_id, goal_id, kind, correct, total) SELECT ?, match_id, id, ?, 'focus', ?, ? FROM match_picks WHERE id = ?").run(id, goal, correct, total, mh);
 
 
 const ORIGIN = "https://overlearn.test";
@@ -2335,7 +2335,7 @@ test("marking a goal done takes it out of the order, and reviews spot-check it u
   assert.match((await req(r.location)).text, /Still needed: the spot check/);
   r = await req(`/games/${g1}/review`, { method: "POST", form: { ...base, ...goalCounts, [`ck_c_${ck}`]: "5", [`ck_t_${ck}`]: "6" } });
   assert.match(r.location, /reviewed=/);
-  assert.deepEqual(db.prepare("SELECT kind, hero_id, match_hero_id, correct, total FROM goal_counts WHERE goal_id = ?").all(cover).map((x) => ({ ...x })), [{ kind: "check", hero_id: played, match_hero_id: null, correct: 5, total: 6 }]);
+  assert.deepEqual(db.prepare("SELECT kind, entity_id AS hero_id, pick_id AS match_hero_id, correct, total FROM goal_counts WHERE goal_id = ?").all(cover).map((x) => ({ ...x })), [{ kind: "check", hero_id: played, match_hero_id: null, correct: 5, total: 6 }]);
   let g = db.prepare("SELECT status, check_interval_days, check_due_at FROM goals WHERE id = ?").get(cover);
   assert.deepEqual({ ...g }, { status: "done", check_interval_days: 7.5, check_due_at: "2026-11-28T14:15:00Z" });
 
@@ -2397,7 +2397,7 @@ test("a spot check is asked once for each fitting hero, each can be skipped, and
   const form = { ...base, [`ck_c_${any}_${ana}`]: "2", [`ck_t_${any}_${ana}`]: "4", [`ck_none_${any}_${kiri}`]: "1", [`ck_c_${any}_${kiri}`]: "0", [`ck_t_${any}_${kiri}`]: "0" };
   for (const h of heroes) Object.assign(form, { [`c_${h.id}`]: "1", [`t_${h.id}`]: "1" });
   await req(`/games/${both}/review`, { method: "POST", form });
-  const rows = () => db.prepare("SELECT hero_id, correct, total, match_hero_id FROM goal_counts WHERE kind = 'check' AND match_id = ? ORDER BY hero_id").all(both).map((r) => ({ ...r }));
+  const rows = () => db.prepare("SELECT entity_id AS hero_id, correct, total, pick_id AS match_hero_id FROM goal_counts WHERE kind = 'check' AND match_id = ? ORDER BY hero_id").all(both).map((r) => ({ ...r }));
   assert.deepEqual(rows(), [ana, kiri].sort().map((h) => ({ hero_id: h, correct: h === ana ? 2 : 0, total: h === ana ? 4 : 0, match_hero_id: null })));
   // Ana's count was below target, the skipped hero's wasn't counted: the goal lapses on Ana's alone.
   assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(any).status, "live");
