@@ -2,8 +2,8 @@
 // one panel with a label column, segmented radios, and pickers that show
 // the picked hero, group or map as a picture beside the select.
 import { html, raw } from "../lib/html.js";
-import { mapThumb, slotFace } from "./layout.js";
-import { ANY_HERO_FACE } from "./goal-bits.js";
+import { anyHeroFace, mapThumb, slotFace } from "./layout.js";
+
 import { GROUP_KINDS, mapFace, scopeSelectOptions } from "./cue-bits.js";
 import { splitRefs } from "../lib/refs.js";
 
@@ -43,7 +43,7 @@ export function seg(name, items, value, { sub = false, label } = {}) {
 // What a picker shows when nothing is picked: the goal's "Any hero" square,
 // or an empty dashed tile.
 const ANY = {
-  goal: ANY_HERO_FACE,
+  goal: anyHeroFace(),
   none: html`<span class="portrait empty" aria-hidden="true"></span>`,
   map: html`<span class="mapthumb lg empty" aria-hidden="true"></span>`,
 };
@@ -87,7 +87,7 @@ export function scopePicker(ref, { name, value = "", anyLabel = "Any hero", labe
   const sel = multi
     ? html`<select class="${cls}" name="${name}" multiple${label ? html` aria-label="${label}"` : ""}>${GROUP_KINDS.map(([kind, title]) => { const gs = ref.groups.filter((g) => g.kind === kind); return gs.length ? html`<optgroup label="${title}">${gs.map(opt)}</optgroup>` : ""; })}<optgroup label="Heroes">${ref.heroes.map(opt)}</optgroup></select>`
     : html`<select class="${cls}" name="${name}"${label ? html` aria-label="${label}"` : ""}${autosubmit ? raw(" data-autosubmit") : ""}>${scopeSelectOptions(ref, anyLabel, value)}</select>`;
-  const rows = html`${multi ? "" : row("", "", anyLabel, ANY_HERO_FACE)}${heroRows(ref)}`;
+  const rows = html`${multi ? "" : row("", "", anyLabel, anyHeroFace())}${heroRows(ref)}`;
   return pickWrap(sel, rows, { label: label ?? anyLabel, multi, any: anyLabel });
 }
 

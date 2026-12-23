@@ -3,6 +3,7 @@
 // for everyone (players.js uses the same body for other players). Your own
 // games and progress live at /games and /progress, your goals and cues in
 // /plan. Check-ins and Coaching are owner-only pages under /u/<you>.
+import { cap } from "../lib/text.js";
 import { html, raw } from "../lib/html.js";
 import { redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
@@ -14,7 +15,7 @@ import { BADGES, badgesFor } from "../data/badges.js";
 import * as checkins from "./checkins.js";
 import * as games from "./games.js";
 import { view as analysisView } from "./analysis.js";
-import { page } from "./layout.js";
+import { page, tabLink } from "./layout.js";
 import { example } from "./example.js";
 import { profileNotice } from "./private-bits.js";
 import { coachProfile } from "../data/coaching.js";
@@ -28,7 +29,7 @@ import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/
 import { listPatches } from "../data/patches.js";
 import { overviewBody, ownLinksBar } from "./profile-view.js";
 
-export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins", coaching: "/profile/coaching" };
+const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // Old list URLs (/games, /goals, /cues, /checkins) keep working.
@@ -38,7 +39,6 @@ const RANK_QUEUES = [
   ["Role queue", ["tank", "damage", "support"]],
   ["Open queue", ["open"]],
 ];
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
 // With an emblem and a tier, the division name can hide on phones (CSS
 // .rk-div): the emblem already says it.
 const rankText = (r) =>
@@ -51,7 +51,7 @@ const flexIcon = (src) => html`<span class="ri ri-open" style="--ri: url('${src}
 
 // Site badges under the @handle: icon + word, the description on hover and
 // for screen readers.
-export const badgeRow = (keys) =>
+const badgeRow = (keys) =>
   keys.length ? html`<ul class="badges" aria-label="Badges">${keys.map((k) => {
     const b = BADGES[k];
     return html`<li class="bdg bdg-${b.tone}" title="${b.about}">${raw(BADGE_ICONS[b.icon])}<span>${b.label}</span><span class="vh">: ${b.about}</span></li>`;
@@ -95,7 +95,7 @@ ${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "o
 
 // Links inside the shared section renderers point at the signed-out
 // example (/profile/...). For your own pages they go to the real ones.
-export function ownLinks(markup, base = "/profile") {
+function ownLinks(markup, base = "/profile") {
   return raw(String(markup).replace(/(href|action)="\/profile(\/?[a-z]*)(?=[/?#"])/g, (_, attr, sub) =>
     `${attr}="${["/goals", "/cues"].includes(sub) ? "/plan" : sub ? `${base}${sub}` : "/games"}`));
 }
@@ -173,8 +173,8 @@ function show(tab) {
 // Games and Analysis share one page (Hayden 2026-12-19): the list, and when
 // your cues and goals go best, as two views under one name. The page picker
 // is the boxed tabs; each page's filters are a strip attached to its table.
-export const HISTORY_NAME = "History";
-const historyViews = (view) => html`<div class="bar"><div class="tabs"><a href="/games"${view === "all" ? raw(' class="on" aria-current="true"') : ""}>Feed</a><a href="/games?view=analysis"${view === "analysis" ? raw(' class="on" aria-current="true"') : ""}>Analysis</a></div></div>`;
+const HISTORY_NAME = "History";
+const historyViews = (view) => html`<div class="bar"><div class="tabs">${tabLink("/games", "Feed", view === "all")}${tabLink("/games?view=analysis", "Analysis", view === "analysis")}</div></div>`;
 export const gamesPage = async (ctx) => {
   if (!ctx.signedIn) return redirect(PATHS.games);
   const analysis = ctx.url.searchParams.get("view") === "analysis";

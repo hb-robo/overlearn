@@ -8,7 +8,7 @@ import { replaySchedule } from "./schedule.js";
 import { newCue } from "./cues.js";
 import { newGoal, rescheduleGoals } from "./goals.js";
 
-export const PAGE = 50;
+const PAGE = 50;
 
 // Open gap = a game that owes a cue a grade and still has none (imported
 // before the cue was graded there, or reached by a widened cue scope).
@@ -18,7 +18,7 @@ const OPEN_GAPS = `(SELECT COUNT(*) FROM cue_grade_gaps g WHERE g.match_id = m.i
 // Reviews are expected of Competitive games (and Stadium, or a queue not
 // logged) but optional for Quick Play (Hayden): an unreviewed Quick Play
 // game never counts as owing a review, a cue grade or a replay deadline.
-export const REVIEW_EXPECTED = "COALESCE(m.competitive, 1) = 1";
+const REVIEW_EXPECTED = "COALESCE(m.competitive, 1) = 1";
 export const reviewExpected = (m) => m.competitive !== 0;
 
 export const FILTERS = {
@@ -239,7 +239,7 @@ const sides = (m) => ({
   ally: m.others.filter((o) => o.side === "ally").map((o) => o.hero_id),
   enemy: m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id),
 });
-export function scopeMatches(ref, c, m, opts = {}) {
+function scopeMatches(ref, c, m, opts = {}) {
   const s = sides(m);
   const parts = [...m.heroes.flatMap((h) => h.parts ?? []), ...m.others.map((o) => o.part_id).filter(Boolean)];
   return (
@@ -267,7 +267,7 @@ export function partialOnly(ref, c, m) {
 // replay-wiping patch has come out since (an expected one doesn't count
 // until its date passes) or the TTL hasn't run out,
 // with their heroes, parts and others loaded.
-export async function liveReplayMatches(db, game, userId) {
+async function liveReplayMatches(db, game, userId) {
   const live =
     game.replay_policy === "ttl_days"
       ? `AND m.played_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${Number(game.replay_ttl_days) || 0} days')`
@@ -496,7 +496,7 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   return lessonCueId;
 }
 
-export async function reschedule(db, cueIds) {
+async function reschedule(db, cueIds) {
   if (!cueIds.length) return;
   const stmts = [];
   for (const cueId of cueIds) {

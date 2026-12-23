@@ -29,7 +29,7 @@ export function nextWipe(patches, nowMs = Date.now()) {
 
 // The most recent wiping patch that is out, or null. Games played before it
 // can't be watched any more.
-export function lastWipe(patches, nowMs = Date.now()) {
+function lastWipe(patches, nowMs = Date.now()) {
   const now = nowIso(nowMs);
   return wipes(patches).filter((p) => p.released_at <= now).at(-1) ?? null;
 }

@@ -8,7 +8,7 @@
 // source_id, source_title, source_url and source_listed.
 import { html } from "../lib/html.js";
 
-export const originLabel = (x) =>
+const originLabel = (x) =>
   x?.origin === "starter" ? "Starter pack"
   : x?.origin === "coach" ? (x.coach_name ? `From coach @${x.coach_name}` : "From a coach")
   : x?.origin === "player" ? (x.coach_name ? `From @${x.coach_name}` : "From a player")

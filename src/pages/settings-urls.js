@@ -8,5 +8,5 @@ export const SETTINGS_TABS = [
   ["coaching", "/settings/coaching", "Coaching", "Your coaches, your coach profile"],
 ];
 const TAB_PATH = Object.fromEntries(SETTINGS_TABS.map(([k, path]) => [k, path]));
-export const SECTION_TAB = { accounts: "account", profile: "account", account: "account", tracking: "log", "queue-break": "log", visibility: "privacy", suggestions: "privacy", notifications: "privacy", coaching: "coaching", "coach-profile": "coaching" };
+const SECTION_TAB = { accounts: "account", profile: "account", account: "account", tracking: "log", "queue-break": "log", visibility: "privacy", suggestions: "privacy", notifications: "privacy", coaching: "coaching", "coach-profile": "coaching" };
 export const settingsUrl = (section, saved) => `${TAB_PATH[SECTION_TAB[section]]}${saved ? `?saved=${saved}` : ""}#${section}`;

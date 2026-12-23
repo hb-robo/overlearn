@@ -5,7 +5,7 @@
 import { nowIso } from "./time.js";
 import { ulid } from "./ulid.js";
 
-export const COOKIE = "__Host-overlearn-session";
+const COOKIE = "__Host-overlearn-session";
 const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");

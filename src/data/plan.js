@@ -16,8 +16,8 @@ export const PLAN_PAGE = 10;
 // with none logged is one segment), and the heroes who played a segment
 // split that segment's share evenly. A hero logged with no part played
 // every segment. A hero logged twice in a game counts once.
-export const SHARE_GAMES = 30;
-export const TAB_HEROES = 5;
+const SHARE_GAMES = 30;
+const TAB_HEROES = 5;
 
 // rows: { match_id, hero_id, part_id|null, mh_id } for those games.
 // Returns { games, credit: Map hero_id -> games of credit }.
@@ -46,7 +46,7 @@ export function heroCredit(rows) {
 
 // The heroes of the last SHARE_GAMES games, most played first, as
 // [{ id, share }] where share is a fraction of those games.
-export async function heroShares(db, userId, gameId, now = nowIso()) {
+async function heroShares(db, userId, gameId, now = nowIso()) {
   const { results } = await db
     .prepare(
       `SELECT m.id AS match_id, mh.id AS mh_id, mh.hero_id, p.part_id
@@ -59,19 +59,6 @@ export async function heroShares(db, userId, gameId, now = nowIso()) {
     .all();
   const { games, credit } = heroCredit(results);
   return [...credit].map(([id, c]) => ({ id, share: c / games })).sort((a, b) => b.share - a.share);
-}
-
-// Games each hero was played in over the last 7 days, most first
-// ([{ id, games }]), plus the player's games this week and all time.
-export async function heroWeek(db, userId, gameId, now = nowIso()) {
-  const since = new Date(Date.parse(now) - 7 * 86400000).toISOString();
-  const [{ results }, week, total] = await Promise.all([
-    db.prepare(`SELECT mh.hero_id AS id, COUNT(DISTINCT m.id) AS games FROM matches m JOIN match_heroes mh ON mh.match_id = m.id
-       WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND m.played_at <= ? GROUP BY mh.hero_id ORDER BY games DESC, MAX(m.played_at) DESC`).bind(userId, gameId, since, now).all(),
-    db.prepare("SELECT COUNT(*) AS n FROM matches WHERE user_id = ? AND game_id = ? AND played_at > ? AND played_at <= ?").bind(userId, gameId, since, now).first(),
-    db.prepare("SELECT COUNT(*) AS n FROM matches WHERE user_id = ? AND game_id = ? AND played_at <= ?").bind(userId, gameId, now).first(),
-  ]);
-  return { heroes: results, week: week.n, total: total.n };
 }
 
 // scope: a hero id, or "" for Any hero. Cue pages cp (live) and bp (backlog), 1-based.

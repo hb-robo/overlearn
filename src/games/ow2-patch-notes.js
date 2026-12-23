@@ -9,13 +9,13 @@
 // watcher had to infer, and an admin confirms it.
 import { fromLocalInput } from "../lib/time.js";
 
-export const PATCH_NOTES = "https://overwatch.blizzard.com/en-us/news/patch-notes/";
-export const monthUrl = (y, m) => `${PATCH_NOTES}live/${y}/${String(m).padStart(2, "0")}/`;
+const PATCH_NOTES = "https://overwatch.blizzard.com/en-us/news/patch-notes/";
+const monthUrl = (y, m) => `${PATCH_NOTES}live/${y}/${String(m).padStart(2, "0")}/`;
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”" };
 
-export function pageText(page) {
+function pageText(page) {
   return page
     .replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, " ")
     .replace(/<[^>]+>/g, "\n")

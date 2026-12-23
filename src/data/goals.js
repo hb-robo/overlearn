@@ -153,7 +153,7 @@ export async function slot(db, userId, gameId, { where, kind = "all", exclude = 
 
 // Does the scope the goal is being saved with (hero, group or any hero) fall
 // under "any" of the groups? Only the widest kind matters for ordering.
-export async function scopeKind(db, ids) {
+async function scopeKind(db, ids) {
   if (!ids.length) return "all";
   const { results } = await db.prepare(`SELECT kind FROM scope_refs WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
   return results.some((r) => r.kind === "group") ? "group" : "hero";
@@ -303,9 +303,9 @@ export async function goalsForPicking(db, userId, gameId) {
 // over the last few counted games, and the heroes played most recently
 // in the last RECENT_DAYS days for the "Playing" picker, most recent first,
 // at most PLAYING_HEROES of them (Hayden: more than that is too busy).
-export const PREQUEUE_GAMES = 5;
-export const RECENT_DAYS = 30;
-export const PLAYING_HEROES = 5;
+const PREQUEUE_GAMES = 5;
+const RECENT_DAYS = 30;
+const PLAYING_HEROES = 5;
 export async function preQueue(db, userId, gameId) {
   const [goals, heroes] = await db.batch([
     db
@@ -376,7 +376,7 @@ export async function rescheduleGoals(db, goalIds) {
 // Does a goal's scope fit a match? Any hero always; a hero if played; a
 // group if a hero played is a full member (partial members never count, as
 // with pickGoal).
-export function goalFits(ref, g, m) {
+function goalFits(ref, g, m) {
   if (g.scope_kind === "all" || !g.scope_ref) return true;
   return refMatches(ref, g.scope_ref, m.heroes.map((h) => h.hero_id), m.played_at, { full: true });
 }

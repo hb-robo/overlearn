@@ -3,7 +3,7 @@
 // (closable for good), the home banner, and the settings box with the steps.
 import { html } from "../lib/html.js";
 
-export const isPrivate = (a) => a?.fetch_status === "private";
+const isPrivate = (a) => a?.fetch_status === "private";
 
 const STEPS = "In Overwatch open Options, then Social, and set Career Profile Visibility to Public. It can take a few minutes to show up here.";
 

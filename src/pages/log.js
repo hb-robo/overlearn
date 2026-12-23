@@ -25,12 +25,12 @@ const QUEUES = [
   { value: "stadium", label: "Stadium" },
 ];
 // Group size: who you queued with, by party size. Max from the game module.
-export const STACK_NAMES = { 1: "Solo", 2: "Duo", 3: "Trio" };
+const STACK_NAMES = { 1: "Solo", 2: "Duo", 3: "Trio" };
 export const stackName = (n) => STACK_NAMES[n] ?? `${n}-stack`;
 const stacks = (max) => Array.from({ length: max }, (_, i) => ({ value: i + 1, label: stackName(i + 1) }));
 const shortFormat = (name) => name.replace(/ role queue$/i, " RQ").replace(/ open queue$/i, " OQ");
 // How a carried-over Coming in is described, relative to the game's time.
-export function carriedNote(carried, atMs = Date.now()) {
+function carriedNote(carried, atMs = Date.now()) {
   if (!carried) return "";
   const mins = Math.round((atMs - Date.parse(carried.created_at)) / 60000);
   const from = carried.phase === "now" ? "game" : "check-in";
@@ -43,7 +43,7 @@ async function carriedAt(ctx, atMs) {
 }
 
 // Hero and map lists for the browser's suggestions, in the page as JSON.
-export function refData(ref) {
+function refData(ref) {
   const json = JSON.stringify({
     heroes: ref.heroEntries.map(({ id, name, tag, aliases }) => ({ name, tag, aliases, pic: "heroes", slug: ref.byId.get(id)?.slug })),
     maps: ref.mapEntries.map(({ id, name, tag, aliases }) => ({ name, tag, aliases, pic: "maps", slug: ref.byId.get(id)?.slug, parts: ref.partsFor(id, false).map(chipPart) })),
@@ -226,7 +226,7 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 // ---------- cues at log time ----------
 
 // Does this player grade cues in the log (setting: log or both)?
-export const gradesAtLog = (s) => s.cue_grading === "log" || s.cue_grading === "both";
+const gradesAtLog = (s) => s.cue_grading === "log" || s.cue_grading === "both";
 
 // The game as typed so far, shaped like a saved one, so the same scope
 // matching decides which cues fit.

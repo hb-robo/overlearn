@@ -11,7 +11,7 @@ function hash(s) {
   return (h >>> 0).toString(36);
 }
 
-export const ASSETS = {
+const ASSETS = {
   "/app.css": { body: CSS, type: "text/css; charset=utf-8", v: hash(CSS) },
   "/app.js": { body: CLIENT_JS, type: "text/javascript; charset=utf-8", v: hash(CLIENT_JS) },
 };

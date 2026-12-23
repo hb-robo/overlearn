@@ -5,7 +5,7 @@ import { englishDataset, englishRecommendedTransformers, RegExpMatcher } from "o
 let matcher;
 // Catches common swears and slurs, including look-alike spellings (sh1t).
 // Built on first use so pages that never check text don't pay for it.
-export function isProfane(s) {
+function isProfane(s) {
   matcher ??= new RegExpMatcher({ ...englishDataset.build(), ...englishRecommendedTransformers });
   return matcher.hasMatch(s);
 }

@@ -46,5 +46,3 @@ export function goalScopeStmts(db, goalId, ids) {
   ];
 }
 
-// SQL for the goals columns kept for a revert: the first pick, and its kind.
-export const FIRST_PICK_KIND = "CASE WHEN ?1 IS NULL THEN 'all' ELSE (SELECT kind FROM scope_refs WHERE id = ?1) END";

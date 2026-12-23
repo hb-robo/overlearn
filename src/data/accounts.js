@@ -9,7 +9,7 @@
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 
-export const OVERFAST = "https://overfast-api.tekrop.fr";
+const OVERFAST = "https://overfast-api.tekrop.fr";
 const STALE_MS = 24 * 60 * 60 * 1000;
 
 // "Name#1234", the form Battle.net shows. Names are 3-12 characters and may
@@ -122,7 +122,7 @@ export async function removeAccount(db, userId, id) {
 
 // A private profile is re-checked soon (the player is probably fixing it);
 // the rest wait the full day.
-export const RECHECK_PRIVATE_MS = 15 * 60 * 1000;
+const RECHECK_PRIVATE_MS = 15 * 60 * 1000;
 export const needsRefresh = (a, nowMs = Date.now()) =>
   isStale(a, nowMs) || (a.fetch_status === "private" && nowMs - Date.parse(a.fetched_at) > RECHECK_PRIVATE_MS);
 
@@ -132,7 +132,7 @@ export const isStale = (a, nowMs = Date.now()) => !a.fetched_at || nowMs - Date.
 // per platform; PC wins when both have any. Role queue is tank, damage,
 // support; open queue is "open". Stadium has its own ladder and is left
 // out for now.
-export function summaryToProfile(s) {
+function summaryToProfile(s) {
   const title = typeof s?.title === "string" ? s.title : s?.title?.en_us ?? null;
   const pick = (p) => (p && ["tank", "damage", "support", "open"].some((q) => p[q]) ? p : null);
   const plat = pick(s?.competitive?.pc) ?? pick(s?.competitive?.console);
@@ -161,7 +161,7 @@ export function summaryToProfile(s) {
 
 // Fetches and stores the profile. Never throws: a failure is kept as
 // fetch_status so the page can say why the banner is plain.
-export const isBlizzardId = (s) => /^[0-9a-f]{8,64}%7C[0-9a-f]{8,64}$/i.test(String(s ?? ""));
+const isBlizzardId = (s) => /^[0-9a-f]{8,64}%7C[0-9a-f]{8,64}$/i.test(String(s ?? ""));
 
 export async function refreshAccount(db, account, { fetchImpl = fetch, base = OVERFAST, gameId } = {}) {
   let status = "error";

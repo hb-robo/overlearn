@@ -40,7 +40,7 @@ md.core.ruler.push("overlearn_safe", (state) => {
 
 // Note text -> safe HTML string. Pass the site origin for the Atom feed so
 // relative links and images resolve inside feed readers.
-export function renderBody(text, { base = "" } = {}) {
+function renderBody(text, { base = "" } = {}) {
   return raw(`<div class="cl-body">${md.render(text.replace(/\r\n?/g, "\n").trim(), { base })}</div>`);
 }
 
