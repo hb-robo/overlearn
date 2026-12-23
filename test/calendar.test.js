@@ -26,7 +26,7 @@ test("dayCounts buckets by the player's local day", async () => {
   const g = await db.prepare("SELECT id FROM games LIMIT 1").first();
   const m = await db.prepare("SELECT id, mode_id FROM maps LIMIT 1").first();
   await q("INSERT INTO users (id, email, display_name) VALUES ('U1', 'a@b.c', 'U')");
-  const ins = (id, at, rev) => q("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, reviewed_at) VALUES (?, 'U1', ?, ?, ?, ?, ?)", id, g.id, at, m.id, m.mode_id, rev);
+  const ins = (id, at, rev) => q("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id, reviewed_at) VALUES (?, 'U1', ?, ?, ?, ?, ?)", id, g.id, at, m.id, m.mode_id, rev);
   // 02:00Z on the 10th is still the 9th in New York.
   await ins("M1", "2026-12-10T02:00:00Z", "2026-12-10T03:00:00Z");
   await ins("M2", "2026-12-09T20:00:00Z", null);

@@ -12,7 +12,7 @@ export async function dayCounts(db, userId, gameId, tz, filter = null, now = now
   // Two days of slack either side; the local-day filter below does the exact cut.
   const since = new Date(Date.parse(now) - (CAL_LONG + 2) * 86400000).toISOString();
   const { results } = await db
-    .prepare(`SELECT m.played_at, m.reviewed_at IS NOT NULL AS rev FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND m.played_at <= ?${w.sql}`)
+    .prepare(`SELECT m.played_at, m.reviewed_at IS NOT NULL AS rev FROM ow_match_log m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND m.played_at <= ?${w.sql}`)
     .bind(userId, gameId, since, now, ...w.args)
     .all();
   const out = new Map();

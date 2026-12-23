@@ -9,7 +9,7 @@ export async function listCheckins(db, userId, gameId, limit = 100) {
   const { results } = await db
     .prepare(
       `SELECT c.id, c.match_id, c.phase, c.valence, c.arousal, c.in_control, c.tilt_flag, c.created_at, m.played_at, m.map_id
-       FROM checkins c LEFT JOIN matches m ON m.id = c.match_id
+       FROM checkins c LEFT JOIN ow_match_log m ON m.id = c.match_id
        WHERE c.user_id = ? AND c.game_id = ? ORDER BY c.created_at DESC LIMIT ?`,
     )
     .bind(userId, gameId, limit)

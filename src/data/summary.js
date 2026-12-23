@@ -56,7 +56,7 @@ const median = (xs) => {
 export async function rangeRows(db, userId, gameId, tz, filter, { now = nowIso(), seasonStart = null } = {}) {
   const w = where(filter);
   const { results } = await db
-    .prepare(`SELECT m.played_at FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at <= ?${w.sql} ORDER BY m.played_at`)
+    .prepare(`SELECT m.played_at FROM ow_match_log m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at <= ?${w.sql} ORDER BY m.played_at`)
     .bind(userId, gameId, now, ...w.args)
     .all();
   const today = localDay(now, tz);
@@ -89,7 +89,7 @@ export async function breakdowns(db, userId, gameId, ref, filter, { now = nowIso
   const w = where(filter);
   const { results: rows } = await db
     .prepare(
-      `SELECT m.id AS match_id, m.competitive, m.stack_size, mh.hero_id FROM matches m
+      `SELECT m.id AS match_id, m.competitive, m.stack_size, mh.hero_id FROM ow_match_log m
        JOIN match_heroes mh ON mh.match_id = m.id
        WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND m.played_at <= ?${w.sql}`,
     )
@@ -124,7 +124,7 @@ export async function modeRows(db, userId, gameId, filter = { f: "all", s: "all"
   const since = new Date(Date.parse(now) - 30 * 86400000).toISOString();
   const { results } = await db
     .prepare(
-      `SELECT m.competitive, f.slug AS fmt, mo.slug AS mode FROM matches m
+      `SELECT m.competitive, f.slug AS fmt, mo.slug AS mode FROM ow_match_log m
        LEFT JOIN game_formats f ON f.id = m.format_id LEFT JOIN game_modes mo ON mo.id = m.mode_id
        WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND m.played_at <= ?${w.sql}`,
     )
@@ -142,7 +142,7 @@ export async function modeRows(db, userId, gameId, filter = { f: "all", s: "all"
 export async function lastGames(db, userId, gameId, filter, n = 10, { now = nowIso() } = {}) {
   const w = where(filter);
   const { results: ms } = await db
-    .prepare(`SELECT m.id, m.played_at, m.map_id, m.mode_id, m.competitive, m.format_id, m.stack_size, m.legacy_note FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at <= ?${w.sql} ORDER BY m.played_at DESC LIMIT ${n}`)
+    .prepare(`SELECT m.id, m.played_at, m.map_id, m.mode_id, m.competitive, m.format_id, m.stack_size, m.legacy_note FROM ow_match_log m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at <= ?${w.sql} ORDER BY m.played_at DESC LIMIT ${n}`)
     .bind(userId, gameId, now, ...w.args)
     .all();
   if (!ms.length) return [];

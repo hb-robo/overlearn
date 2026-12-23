@@ -22,7 +22,7 @@ export async function listCues(db, userId, gameId, { state = null, archived = fa
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'missed') AS missed,
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'late') AS late,
          (SELECT COUNT(*) FROM cue_grades g WHERE g.cue_id = c.id AND g.grade = 'applied') AS applied,
-         (SELECT COUNT(*) FROM cue_grade_gaps x JOIN matches m ON m.id = x.match_id WHERE x.cue_id = c.id AND COALESCE(m.competitive, 1) = 1
+         (SELECT COUNT(*) FROM cue_grade_gaps x JOIN ow_match_log m ON m.id = x.match_id WHERE x.cue_id = c.id AND COALESCE(m.competitive, 1) = 1
             AND NOT EXISTS (SELECT 1 FROM cue_grades g WHERE g.cue_id = x.cue_id AND g.match_id = x.match_id)) AS open_gaps
        FROM cues c ${provJoin("cue", "c")}
        WHERE c.user_id = ?1 AND c.game_id = ?2 AND (c.archived_at IS NULL) = ?3 AND (?4 IS NULL OR c.state = ?4)
@@ -42,13 +42,13 @@ export async function cueHistory(db, cueId) {
     db
       .prepare(
         `SELECT g.grade, g.graded_at, m.id AS match_id, m.played_at, m.map_id FROM cue_grades g
-         JOIN matches m ON m.id = g.match_id WHERE g.cue_id = ? ORDER BY m.played_at DESC`,
+         JOIN ow_match_log m ON m.id = g.match_id WHERE g.cue_id = ? ORDER BY m.played_at DESC`,
       )
       .bind(cueId),
     db
       .prepare(
         `SELECT x.old_status, x.reason, m.id AS match_id, m.played_at, m.map_id FROM cue_grade_gaps x
-         JOIN matches m ON m.id = x.match_id WHERE x.cue_id = ?
+         JOIN ow_match_log m ON m.id = x.match_id WHERE x.cue_id = ?
            AND NOT EXISTS (SELECT 1 FROM cue_grades g WHERE g.cue_id = x.cue_id AND g.match_id = x.match_id)
          ORDER BY m.played_at DESC`,
       )

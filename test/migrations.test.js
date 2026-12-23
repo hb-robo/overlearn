@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { gameId, heroId, mapId, modeId, roleGroupId } from "../scripts/lib/ref.mjs";
+import { formatId, gameId, heroId, mapId, modeId, roleGroupId } from "../scripts/lib/ref.mjs";
 
 const dir = new URL("../migrations/", import.meta.url);
 
@@ -41,8 +41,8 @@ function withMatch() {
   db.exec(`
     INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
     INSERT INTO goals (id, user_id, game_id, title, target_pct) VALUES ('goal', 'u', '${ow}', 'T', 80);
-    INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id)
-      VALUES ('x', 'u', '${ow}', '2026-12-01T00:00:00Z', '${lijiang}', '${modeId("control")}');
+    INSERT INTO matches (id, user_id, game_id, played_at) VALUES ('x', 'u', '${ow}', '2026-12-01T00:00:00Z');
+    INSERT INTO ow_matches (match_id, map_id, mode_id) VALUES ('x', '${lijiang}', '${modeId("control")}');
     INSERT INTO match_heroes (id, match_id, hero_id, goal_id) VALUES ('mh', 'x', '${heroId("Kiriko")}', 'goal');
   `);
   return db;
@@ -77,7 +77,7 @@ test("rows can't point at another game's heroes, maps or parts", () => {
   db.exec("DELETE FROM cues WHERE id = 'c'");
   assert.throws(() => cue(", part_id", ", 'g2laning'"), /another game/);
   assert.throws(() => db.exec("INSERT INTO match_others (id, match_id, side, hero_id) VALUES ('o', 'x', 'enemy', 'g2hero')"), /another game/);
-  assert.throws(() => db.exec("UPDATE matches SET map_id = 'g2map' WHERE id = 'x'"), /another game/);
+  assert.throws(() => db.exec("UPDATE ow_matches SET map_id = 'g2map' WHERE match_id = 'x'"), /another game/);
   assert.throws(() => db.exec("INSERT INTO item_scope (goal_id, slot, entity_id, position) VALUES ('goal', 'me', 'g2hero', 0)"), /game/);
   assert.throws(() => db.exec("UPDATE goals SET game_id = 'g2' WHERE id = 'goal'"), /cannot change/);
   // Same-game scopes still work, including "any" (no rows).
@@ -884,7 +884,7 @@ const GOALS_KIDS = ["goal_counts", "lessons", "suggestions", "item_provenance", 
 for (const wrapped of [false, true]) {
   test(`0071 rebuilds goals without the old columns and loses no row (${wrapped ? "in a transaction" : "on its own"})`, () => {
     const { db, kiriko, ana, support } = seedBefore0071();
-    const kids = () => JSON.stringify(GOALS_KIDS.map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2, 3`).all()));
+    const kids = () => JSON.stringify(GOALS_KIDS.map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all()));
     const goalsBefore = db.prepare("SELECT id, user_id, game_id, title, success_text, failure_text, target_pct, position, pinned_at, archived_at, created_at, updated_at, author_id, source, done_at, check_interval_days, check_ease, check_due_at FROM goals ORDER BY id").all();
     const statusBefore = Object.fromEntries(db.prepare("SELECT id, status FROM goals").all().map((g) => [g.id, g.status]));
     const kidsBefore = kids();
@@ -1206,3 +1206,98 @@ test("0075: a group only holds entities of its own game and kind, and a pick's k
   `);
   scope("c2", "lane", "g2lanes");
 });
+
+// ---- 0076: matches split into a neutral core and ow_matches ----
+
+function seedBefore0076() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0076")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const kiriko = heroId("Kiriko");
+  const ana = heroId("Ana");
+  const part = db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? ORDER BY id LIMIT 1").get(lijiang).id;
+  const control = modeId("control");
+  db.exec(`
+    INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U'), ('v', 'v@example.com', 'V');
+    INSERT INTO ow_game_patches (id, game_id, released_at, version, wipes_replays, confirmed) VALUES ('p1', '${ow}', '2026-12-01T00:00:00Z', 'x', 1, 1);
+    INSERT INTO goals (id, user_id, game_id, title, target_pct) VALUES ('g1', 'u', '${ow}', 'Goal', 80), ('g2', 'u', '${ow}', 'Done goal', 80);
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c1', 'u', '${ow}', 'if', 'then'), ('c2', 'u', '${ow}', 'if2', 'then2');
+    -- Fully filled in, with a patch; the same map as the next game.
+    INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, format_id, competitive, stack_size, replay_code, result, patch_id, reviewed_at, coming_in_skipped, no_lesson, legacy_note, source)
+      VALUES ('m1', 'u', '${ow}', '2026-12-03T00:00:00Z', '${lijiang}', '${control}', '${formatId("5v5_role")}', 1, 3, 'AB12CD', 'win', 'p1', '2026-12-03T01:00:00Z', 1, 1, 'note', 'owdb');
+    -- Bare minimum: every optional column empty.
+    INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('m2', 'u', '${ow}', '2026-12-04T00:00:00Z', '${lijiang}', '${control}');
+    -- Another player's game, and a quick play game with no format.
+    INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, competitive) VALUES ('m3', 'v', '${ow}', '2026-12-05T00:00:00Z', '${mapId("Busan")}', '${control}', 0);
+    -- m1: two heroes, the second with a map segment and a focus count; allies and enemies, one with a part.
+    INSERT INTO match_heroes (id, match_id, hero_id, goal_id, ordinal) VALUES ('mh1', 'm1', '${kiriko}', NULL, 0), ('mh2', 'm1', '${ana}', 'g1', 1), ('mh3', 'm2', '${kiriko}', 'g1', 0);
+    INSERT INTO match_hero_parts (match_hero_id, part_id) VALUES ('mh2', '${part}');
+    INSERT INTO match_others (id, match_id, side, hero_id, part_id) VALUES ('o1', 'm1', 'ally', '${ana}', NULL), ('o2', 'm1', 'enemy', '${kiriko}', '${part}'), ('o3', 'm2', 'enemy', '${ana}', NULL);
+    INSERT INTO goal_counts (id, match_id, match_hero_id, goal_id, kind, correct, total, note) VALUES ('k1', 'm1', 'mh2', 'g1', 'focus', 3, 4, 'n'), ('k2', 'm2', 'mh3', 'g1', 'focus', 1, 2, NULL);
+    -- A spot check of a done goal, about a hero played in the game.
+    INSERT INTO goal_counts (id, match_id, hero_id, goal_id, kind, correct, total) VALUES ('k3', 'm1', '${kiriko}', 'g2', 'check', 2, 2);
+    INSERT INTO cue_grades (id, cue_id, match_id, grade, graded_at) VALUES ('cg1', 'c1', 'm1', 'applied', '2026-12-03T01:00:00Z'), ('cg2', 'c2', 'm1', 'missed', '2026-12-03T01:00:00Z'), ('cg3', 'c1', 'm2', 'late', '2026-12-04T01:00:00Z');
+    INSERT INTO cue_grade_gaps (cue_id, match_id, old_status) VALUES ('c2', 'm2', 'due');
+    INSERT INTO cue_revisions (id, cue_id, match_id, before_if, before_then) VALUES ('r1', 'c1', 'm1', 'old if', 'old then');
+    INSERT INTO checkins (id, user_id, match_id, game_id, phase, valence, arousal) VALUES ('ck1', 'u', 'm1', '${ow}', 'coming_in', 1, 0), ('ck2', 'u', NULL, '${ow}', 'now', 0, 0);
+    UPDATE cues SET made_in_match_id = 'm1' WHERE id = 'c2';
+    UPDATE goals SET made_in_match_id = 'm2' WHERE id = 'g1';
+  `);
+  return { db, kiriko, ana, part };
+}
+
+const MATCH_KIDS = ["match_heroes", "match_hero_parts", "match_others", "goal_counts", "checkins", "cue_grades", "cue_grade_gaps", "cue_revisions"];
+const OLD_MATCH_COLS = "id, user_id, game_id, played_at, map_id, mode_id, result, replay_code, patch_id, reviewed_at, created_at, updated_at, format_id, competitive, stack_size, legacy_note, source, coming_in_skipped, no_lesson";
+
+for (const wrapped of [false, true]) {
+  test(`0076 splits matches into matches + ow_matches and loses no row (${wrapped ? "in a transaction" : "on its own"})`, () => {
+    const { db, kiriko, part } = seedBefore0076();
+    const q = (sql) => db.prepare(sql).all().map((r) => ({ ...r }));
+    const kids = () => JSON.stringify(MATCH_KIDS.map((t) => q(`SELECT * FROM ${t} ORDER BY 1, 2`)));
+    const matchesBefore = q(`SELECT ${OLD_MATCH_COLS} FROM matches ORDER BY id`);
+    const madeInBefore = JSON.stringify([q("SELECT id, made_in_match_id FROM cues ORDER BY id"), q("SELECT id, made_in_match_id FROM goals ORDER BY id")]);
+    const kidsBefore = kids();
+    const sql = readFileSync(new URL("0076_ow_matches.sql", dir), "utf8");
+    db.exec(wrapped ? `BEGIN;\n${sql}\nCOMMIT;` : sql);
+
+    assert.deepEqual(q(`SELECT ${OLD_MATCH_COLS} FROM ow_match_log ORDER BY id`), matchesBefore, "the view reads exactly as matches did");
+    assert.equal(kids(), kidsBefore, "every child row is back, unchanged");
+    assert.equal(JSON.stringify([q("SELECT id, made_in_match_id FROM cues ORDER BY id"), q("SELECT id, made_in_match_id FROM goals ORDER BY id")]), madeInBefore);
+    const cols = db.prepare("PRAGMA table_info(matches)").all().map((c) => c.name);
+    for (const gone of ["map_id", "mode_id", "format_id", "patch_id", "competitive", "stack_size"]) assert.ok(!cols.includes(gone), `${gone} left matches`);
+    assert.equal(q("SELECT * FROM ow_matches").length, 3);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE '\\_stash\\_%' ESCAPE '\\' OR name IN ('matches_game_ins', 'matches_game_upd')").get().n, 0);
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+    assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+
+    // The rules moved with the columns.
+    addOtherGame(db);
+    const ins = (id, map, mode) => {
+      db.exec(`INSERT INTO matches (id, user_id, game_id, played_at) VALUES ('${id}', 'u', '${ow}', '2026-12-06T00:00:00Z')`);
+      db.exec(`INSERT INTO ow_matches (match_id, map_id, mode_id) VALUES ('${id}', '${map}', '${mode}')`);
+    };
+    assert.throws(() => ins("x1", "g2map", modeId("control")), /another game/);
+    db.exec("DELETE FROM matches WHERE id = 'x1'");
+    assert.throws(() => ins("x2", mapId("Busan"), "g2mode"), /another game/);
+    db.exec("DELETE FROM matches WHERE id = 'x2'");
+    assert.throws(() => db.exec("UPDATE ow_matches SET map_id = 'g2map' WHERE match_id = 'm1'"), /another game/);
+    assert.throws(() => db.exec("UPDATE ow_matches SET patch_id = 'nope' WHERE match_id = 'm1'"), /FOREIGN KEY|another game/);
+    assert.throws(() => db.exec("UPDATE matches SET game_id = 'g2' WHERE id = 'm1'"), /cannot change/);
+    // Game checks on the children are back, and read the map from ow_matches.
+    assert.throws(() => db.exec("INSERT INTO match_hero_parts (match_hero_id, part_id) VALUES ('mh3', 'g2laning')"), /not on the map/);
+    assert.throws(() => db.exec(`INSERT INTO match_others (id, match_id, side, hero_id, part_id) VALUES ('ox', 'm3', 'ally', '${kiriko}', '${part}')`), /another game|not on the map/);
+    assert.throws(() => db.exec("INSERT INTO match_others (id, match_id, side, hero_id) VALUES ('oy', 'm1', 'enemy', 'g2hero')"), /another game/);
+    db.exec("INSERT INTO games (id, slug, name) VALUES ('g3', 'third', 'Third')");
+    db.exec("INSERT INTO goals (id, user_id, game_id, title, target_pct) VALUES ('g3goal', 'u', 'g3', 'Other', 80)");
+    assert.throws(() => db.exec("INSERT INTO goal_counts (id, match_id, goal_id, kind, correct, total) VALUES ('x', 'm2', 'g3goal', 'check', 1, 1)"), /different games/);
+    assert.throws(() => db.exec("INSERT INTO checkins (id, user_id, match_id, game_id, phase, valence, arousal) VALUES ('cx', 'u', 'm1', 'g3', 'now', 0, 0)"), /another game/);
+    assert.throws(() => db.exec("UPDATE goals SET made_in_match_id = 'm1' WHERE id = 'g3goal'"), /another game/);
+
+    // Deleting a match still takes its children, its ow_matches row and its check-ins with it.
+    db.exec("DELETE FROM matches WHERE id = 'm1'");
+    for (const t of [...MATCH_KIDS.filter((k) => k !== "match_hero_parts"), "ow_matches"]) assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE match_id = 'm1'`).get().n, 0, t);
+    assert.equal(db.prepare("SELECT made_in_match_id FROM cues WHERE id = 'c2'").get().made_in_match_id, null, "a cue made in a deleted game stays");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM match_hero_parts").get().n, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM checkins WHERE id = 'ck2'").get().n, 1, "a check-in with no game stays");
+  });
+}

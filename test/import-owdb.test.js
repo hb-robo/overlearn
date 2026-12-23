@@ -68,7 +68,7 @@ test("import applies, verifies, and is idempotent", () => {
   const failed = verifyImport(old, db, userId).filter((c) => !c.ok);
   assert.deepEqual(failed, []);
 
-  const tables = ["users", "goals", "cues", "matches", "match_heroes", "goal_counts", "match_others", "cue_grades", "cue_grade_gaps"];
+  const tables = ["users", "goals", "cues", "matches", "ow_matches", "match_heroes", "goal_counts", "match_others", "cue_grades", "cue_grade_gaps"];
   const counts = () => Object.fromEntries(tables.map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n]));
   const before = counts();
   db.exec(sql);
@@ -94,7 +94,7 @@ test("field mapping", () => {
   ]);
 
   // played_at: sheet games at noon New York (EST = UTC-5), same-day logs keep their time.
-  const played = Object.fromEntries(all("SELECT legacy_note, played_at, result, f.slug AS format, competitive, stack_size FROM matches LEFT JOIN game_formats f ON f.id = format_id ORDER BY played_at").map((m) => [m.played_at, m]));
+  const played = Object.fromEntries(all("SELECT legacy_note, played_at, result, f.slug AS format, competitive, stack_size FROM ow_match_log LEFT JOIN game_formats f ON f.id = format_id ORDER BY played_at").map((m) => [m.played_at, m]));
   assert.ok(played["2026-11-10T17:00:00Z"], "noon EST");
   assert.ok(played["2026-10-31T16:00:00Z"], "noon EDT (UTC-4)");
   assert.ok(played["2026-11-26T02:30:00Z"], "logged the same evening");
