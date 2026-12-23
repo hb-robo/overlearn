@@ -28,6 +28,6 @@ Target: before a second game, possibly Q1 2027.
 - The hand TypeScript conversion waits until the base model is settled; files that name `hero_id`, `match_heroes` or `map_id` are rewritten by steps 2 and 4.
 
 ## Product requirements (Hayden, 2026-12-23; not designed yet)
-- Game order: Overwatch first, then Marvel Rivals, with Deadlock also early (its community is built around learning the game). Several games under one core is part of the appeal. Monetization gets a fresh brainstorm later; nothing here depends on pricing.
+- Game order: Overwatch first, then Marvel Rivals (a given once Overwatch works), with Deadlock also early and the better community to talk to first (it is built around learning the game). A later, extensive pass will make coaching more valuable. Several games under one core is part of the appeal. Monetization gets a fresh brainstorm later; nothing here depends on pricing.
 - One profile connects to several games at once.
 - The user can pick a combined all-games view or a single-game variant of the site (for example Deadlock only) with styling that fits that game. This implies a game scope that every page and query respects, and per-game theming; it is a product design task, separate from the data-model steps above.
