@@ -152,35 +152,7 @@ test("game of the sitting: games within 90 min chain, 5th and later pooled", () 
   assert.deepEqual([rows[0].atTarget, rows[0].goalGames, rows[1].atTarget], [1, 1, 0]);
 });
 
-test("analysis: conditions per role bucket by sitting, time, mode and group", async () => {
-  const { conditionsForRole, conditionsOf, sittingPlaces } = await import("../src/data/analysis.js");
-  const mk = (id, h, extra = {}) => ({ id, played_at: day(1, h), competitive: 1, stack_size: 1, ...extra });
-  const matches = [mk("a", 20), mk("b", 21, { stack_size: 3 }), mk("c", 23, { competitive: 0 }), mk("d", 2)];
-  const place = sittingPlaces(matches);
-  assert.deepEqual(["d", "a", "b", "c"].map((id) => place.get(id)), [1, 1, 2, 1]);
-  assert.equal(conditionsOf(matches[1], 2, "UTC").group, "stack");
-  assert.equal(conditionsOf(matches[2], 3, "UTC").mode, "qp");
-  const data = {
-    matches,
-    heroes: matches.map((m) => ({ match_id: m.id, hero_id: m.id === "d" ? "h2" : "h1" })),
-    grades: [{ match_id: "a", grade: "automatic" }, { match_id: "b", grade: "missed" }, { match_id: "d", grade: "applied" }],
-    goals: [{ id: "G", target_pct: 80 }],
-    results: [{ goal_id: "G", match_id: "a", hero_id: "h1", correct: 9, total: 10 }, { goal_id: "G", match_id: "b", hero_id: "h1", correct: 2, total: 10 }],
-  };
-  const roleOf = new Map([["h1", "Tank"], ["h2", "Support"]]);
-  const tank = conditionsForRole(data, roleOf, "Tank", "UTC");
-  assert.equal(tank.games, 3);
-  const sit = tank.conditions.find((c) => c.key === "sitting").rows;
-  assert.equal(sit[0].games, 2);
-  assert.equal(sit[0].good, 1);
-  assert.equal(sit[1].good, 0);
-  assert.equal(sit[0].atTarget, 1);
-  assert.equal(sit[1].atTarget, 0);
-  // The support game never counts toward Tank.
-  assert.equal(conditionsForRole(data, roleOf, "Support", "UTC").games, 1);
-});
-
-test("Analysis lives on History (/games?view=analysis); /analysis redirects there", async () => {
+test("/analysis and ?view=analysis land on History (Analysis was removed)", async () => {
   const db = migratedDb();
   const uid = "01JZERO0000000000000000000";
   db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at) VALUES (?, 'z@example.com', 'Zero', ?, '2026-01-01T00:00:00Z')").run(uid, TZ);
@@ -190,27 +162,10 @@ test("Analysis lives on History (/games?view=analysis); /analysis redirects ther
   const get = (path) => worker.fetch(new Request("https://overlearn.test" + path, { headers: { cookie }, redirect: "manual" }), env);
   const old = await get("/analysis?role=Tank");
   assert.equal(old.status, 303);
-  assert.equal(old.headers.get("location"), "/games?view=analysis&role=Tank");
-  const res = await get("/games?view=analysis");
-  assert.equal(res.status, 200);
-  const text = await res.text();
+  assert.equal(old.headers.get("location"), "/games");
+  const text = await (await get("/games?view=analysis")).text();
   assert.match(text, /<h1>History<\/h1>/);
-  assert.match(text, /href="\/games\?view=analysis"/);
-  assert.doesNotMatch(text, /href="\/analysis"/);
-});
-
-test("analysis banner: biggest gap first, ties named, equalish categories left out", async () => {
-  const { bestConditions } = await import("../src/data/analysis.js");
-  const row = (key, games, good) => ({ key, games, good, goalRate: null });
-  const cat = (key, rows) => ({ key, rows });
-  const c = [
-    cat("sitting", [row("1", 20, 0.82), row("2", 16, 0.79), row("3", 12, 0.49)]),
-    cat("time", [row("evening", 30, 0.7), row("night", 18, 0.52)]),
-    cat("mode", [row("comp", 30, 0.7), row("qp", 18, 0.68)]),
-    cat("group", [row("solo", 40, 0.7), row("stack", 3, 0.1)]), // stacked has under 5 games: ignored
-  ];
-  assert.equal(bestConditions(c, "Support").text, "Best conditions for Support: 1st or 2nd game of a sitting, in the evening.");
-  assert.equal(bestConditions([c[2], c[3]], "Support"), null);
+  assert.doesNotMatch(text, /Analysis/);
 });
 
 test("pace note states the rule, never a forecast of when a goal finishes", async () => {

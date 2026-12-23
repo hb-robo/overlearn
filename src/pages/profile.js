@@ -14,8 +14,7 @@ import { BADGE_ICONS, ROLE_ICONS } from "../icons.js";
 import { BADGES, badgesFor } from "../data/badges.js";
 import * as checkins from "./checkins.js";
 import * as games from "./games.js";
-import { view as analysisView } from "./analysis.js";
-import { page, tabLink } from "./layout.js";
+import { page } from "./layout.js";
 import { example } from "./example.js";
 import { profileNotice } from "./private-bits.js";
 import { coachProfile } from "../data/coaching.js";
@@ -151,18 +150,14 @@ function show(tab) {
   };
 }
 
-// Games and Analysis share one page (Hayden 2026-12-19): the list, and when
-// your cues and goals go best, as two views under one name. The page picker
-// is the boxed tabs; each page's filters are a strip attached to its table.
+// History is the feed of games and study; the filters are a strip attached to
+// its table. (Analysis was removed 2026-12-23 pending a rebuild.)
 const HISTORY_NAME = "History";
-const historyViews = (view) => html`<div class="bar"><div class="tabs">${tabLink("/games", "Feed", view === "all")}${tabLink("/games?view=analysis", "Analysis", view === "analysis")}</div></div>`;
 export const gamesPage = async (ctx) => {
   if (!ctx.signedIn) return redirect(PATHS.games);
-  const analysis = ctx.url.searchParams.get("view") === "analysis";
   if (ctx.url.searchParams.get("view") === "games") return redirect("/games?t=games");
-  const view = analysis ? "analysis" : "all";
-  const inner = analysis ? await analysisView(ctx) : (await games.section(ctx, { strip: true, sources: true })).body;
-  return page(ctx, { title: HISTORY_NAME, heading: HISTORY_NAME, actions: html`<a class="btn" href="/sources/new">+ Add source</a><a class="btn solid" href="/log">+ Log a game</a>`, body: html`${historyViews(view)}${inner}` });
+  const inner = (await games.section(ctx, { strip: true, sources: true })).body;
+  return page(ctx, { title: HISTORY_NAME, heading: HISTORY_NAME, actions: html`<a class="btn" href="/sources/new">+ Add source</a><a class="btn solid" href="/log">+ Log a game</a>`, body: inner });
 };
 // /goals and /cues were lists of what the Practice plan now shows (Hayden,
 // 2026-12-18): old links and bookmarks land on the Everything view, with the

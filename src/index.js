@@ -138,7 +138,7 @@ const ROUTES = [
   ["GET", "/profile/goals", profile.goalsTab, "public"],
   ["GET", "/profile/cues", profile.cuesTab, "public"],
   ["GET", "/profile/progress", profile.progressTab, "public"],
-  ["GET", "/analysis", (ctx) => redirect("/games?view=analysis" + (ctx.url.searchParams.get("role") ? "&role=" + encodeURIComponent(ctx.url.searchParams.get("role")) : "")), "user"],
+  ["GET", "/analysis", () => redirect("/games"), "user"],
   ["GET", "/plan", plan.show, "user"],
   ["POST", "/plan/move", plan.move, "user"],
   ["POST", "/plan/focus", plan.focus, "user"],
