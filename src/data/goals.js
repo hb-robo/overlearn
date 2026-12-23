@@ -269,11 +269,11 @@ export async function newGoal(db, g, { makeActive = false, queue = false, librar
     ...shift,
     db
       .prepare(
-        `INSERT INTO goals (id, user_id, game_id, title, success_text, failure_text, target_pct, status, position, archived_at, author_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
+        `INSERT INTO goals (id, user_id, game_id, title, success_text, failure_text, target_pct, status, position, archived_at, author_id, made_in_match_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
       )
       .bind(id, g.userId, g.gameId, g.title, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? 80, status, pos,
-        g.archived_at ?? null, g.authorId ?? g.userId),
+        g.archived_at ?? null, g.authorId ?? g.userId, g.madeInMatchId ?? null),
     ...goalScopeStmts(db, id, ids),
     ...provenanceStmts(db, { itemKind: "goal", itemId: id, userId: g.userId, gameId: g.gameId, prov: g.prov }),
   ];

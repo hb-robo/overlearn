@@ -5,6 +5,7 @@
 // private (the caller decides who may see them).
 import { localDay, nowIso } from "../lib/time.js";
 import { scopeJson, withScopes } from "./cue-scope.js";
+import { lessonRows } from "./matches.js";
 
 const RANGES = [["7 days", 7], ["14 days", 14], ["30 days", 30], ["90 days", 90]];
 export const QUEUES = { comp: "Competitive", qp: "Quick Play", stadium: "Stadium", all: "All modes" };
@@ -155,8 +156,8 @@ export async function lastGames(db, userId, gameId, filter, n = 10, { now = nowI
     ).bind(...ids).all(),
     db.prepare(
       `SELECT l.match_id, l.kind, c.id AS cue_id, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id
-       FROM lessons l JOIN cues c ON c.id = l.cue_id WHERE l.match_id IN (${marks}) AND l.kind IN ('new', 'sharpen') ORDER BY l.created_at`,
-    ).bind(...ids).all(),
+       FROM (${lessonRows(marks)}) l JOIN cues c ON c.id = l.cue_id WHERE l.kind IN ('new', 'sharpen') ORDER BY l.created_at`,
+    ).bind(...ids, ...ids, ...ids).all(),
   ]);
   return ms.map((m) => ({
     ...m,

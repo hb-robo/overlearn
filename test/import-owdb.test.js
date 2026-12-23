@@ -68,7 +68,7 @@ test("import applies, verifies, and is idempotent", () => {
   const failed = verifyImport(old, db, userId).filter((c) => !c.ok);
   assert.deepEqual(failed, []);
 
-  const tables = ["users", "goals", "cues", "matches", "match_heroes", "goal_counts", "match_others", "cue_grades", "cue_grade_gaps", "lessons"];
+  const tables = ["users", "goals", "cues", "matches", "match_heroes", "goal_counts", "match_others", "cue_grades", "cue_grade_gaps"];
   const counts = () => Object.fromEntries(tables.map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n]));
   const before = counts();
   db.exec(sql);
@@ -133,7 +133,7 @@ test("field mapping", () => {
   assert.deepEqual(all("SELECT grade FROM cue_grades ORDER BY graded_at").map((r) => r.grade), ["not_seen", "applied", "applied", "missed"]);
 
   // One lesson for match 3 (first map/matchup card); none for the general card's game.
-  assert.deepEqual(all("SELECT c.then_text FROM lessons l JOIN cues c ON c.id = l.cue_id").map((r) => r.then_text), ["Play the left flank"]);
+  assert.deepEqual(all("SELECT c.then_text FROM cues c WHERE c.made_in_match_id IS NOT NULL").map((r) => r.then_text), ["Play the left flank"]);
 
   // Unreviewed note -> suggested cues; the reviewed note (match 2) gets none.
   assert.deepEqual(all("SELECT if_text, then_text FROM cues WHERE state = 'library' ORDER BY if_text"), [
@@ -156,7 +156,10 @@ test("complete imported games count as reviewed", () => {
   // Migration 0022 does the same for games imported before the importer did.
   // (0022 was written against goal_results; point it at where the counts live now.)
   const backfill = readFileSync(new URL("../migrations/0022_reviewed_imports.sql", import.meta.url), "utf8")
-    .replace("LEFT JOIN goal_results r ON r.match_hero_id = mh.id", "LEFT JOIN goal_counts r ON r.match_hero_id = mh.id AND r.kind = 'focus'");
+    .replace("LEFT JOIN goal_results r ON r.match_hero_id = mh.id", "LEFT JOIN goal_counts r ON r.match_hero_id = mh.id AND r.kind = 'focus'")
+    // ...and the lesson is the cue the game made.
+    .replace(/COALESCE\(c\.created_at, g\.created_at, l\.created_at\) FROM lessons l[\s\S]*?WHERE l\.match_id = matches\.id/, "MIN(c.created_at) FROM cues c WHERE c.made_in_match_id = matches.id")
+    .replace("EXISTS (SELECT 1 FROM lessons l WHERE l.match_id = matches.id)", "EXISTS (SELECT 1 FROM cues c WHERE c.made_in_match_id = matches.id)");
   db.exec("UPDATE matches SET reviewed_at = NULL");
   db.exec(backfill);
   assert.deepEqual(reviewed(), [{ played_at: "2026-11-26T02:30:00Z", reviewed_at: "2026-11-26T02:31:00Z" }]);

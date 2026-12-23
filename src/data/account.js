@@ -22,7 +22,7 @@ const OWN = [
   ["item_scope", "SELECT s.* FROM item_scope s LEFT JOIN goals g ON g.id = s.goal_id LEFT JOIN cues c ON c.id = s.cue_id WHERE g.user_id = ?1 OR c.user_id = ?1"],
   ["cue_grades", "SELECT g.* FROM cue_grades g JOIN matches m ON m.id = g.match_id WHERE m.user_id = ?1"],
   ["cue_grade_gaps", "SELECT g.* FROM cue_grade_gaps g JOIN matches m ON m.id = g.match_id WHERE m.user_id = ?1"],
-  ["lessons", "SELECT l.* FROM lessons l JOIN matches m ON m.id = l.match_id WHERE m.user_id = ?1"],
+  ["cue_revisions", "SELECT r.* FROM cue_revisions r JOIN matches m ON m.id = r.match_id WHERE m.user_id = ?1"],
   ["checkins", "SELECT * FROM checkins WHERE user_id = ?1 ORDER BY created_at"],
   ["hero_groups", "SELECT * FROM hero_groups WHERE owner_id = ?1"],
   ["hero_group_members", "SELECT gm.* FROM hero_group_members gm JOIN hero_groups g ON g.id = gm.group_id WHERE g.owner_id = ?1"],
@@ -39,7 +39,7 @@ export async function exportAccount(db, userId) {
   const results = await db.batch(OWN.map(([, sql]) => db.prepare(sql).bind(userId)));
   const tables = Object.fromEntries(OWN.map(([name], i) => [name, results[i].results]));
   delete user.password_hash;
-  return { format: "overlearn-export", version: 4, exported_at: nowIso(), user, tables };
+  return { format: "overlearn-export", version: 5, exported_at: nowIso(), user, tables };
 }
 
 // The only admin can't delete themselves: the patch list would have no one.
