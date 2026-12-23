@@ -7,8 +7,9 @@ import { scopeJson, scopeStmts, withScopes } from "./cue-scope.js";
 import { replaySchedule } from "./schedule.js";
 import { newCue } from "./cues.js";
 import { newGoal, rescheduleGoals } from "./goals.js";
+import { goalScopeText } from "./goal-scope.js";
 
-export const PAGE = 50;
+const PAGE = 50;
 
 // Open gap = a game that owes a cue a grade and still has none (imported
 // before the cue was graded there, or reached by a widened cue scope).
@@ -18,7 +19,7 @@ const OPEN_GAPS = `(SELECT COUNT(*) FROM cue_grade_gaps g WHERE g.match_id = m.i
 // Reviews are expected of Competitive games (and Stadium, or a queue not
 // logged) but optional for Quick Play (Hayden): an unreviewed Quick Play
 // game never counts as owing a review, a cue grade or a replay deadline.
-export const REVIEW_EXPECTED = "COALESCE(m.competitive, 1) = 1";
+const REVIEW_EXPECTED = "COALESCE(m.competitive, 1) = 1";
 export const reviewExpected = (m) => m.competitive !== 0;
 
 export const FILTERS = {
@@ -53,7 +54,7 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
            (SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM match_hero_parts hp JOIN map_parts p ON p.id = hp.part_id
               WHERE hp.match_hero_id = mh.id ORDER BY p.ordinal)) AS parts
          FROM match_heroes mh
-         LEFT JOIN goal_results gr ON gr.match_hero_id = mh.id
+         LEFT JOIN goal_counts gr ON gr.match_hero_id = mh.id AND gr.kind = 'focus'
          LEFT JOIN goals g ON g.id = mh.goal_id
          WHERE mh.match_id IN (${marks}) ORDER BY mh.ordinal`,
       )
@@ -78,61 +79,77 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
 }
 
 export async function getMatch(db, userId, id) {
-  const m = await db.prepare("SELECT * FROM matches WHERE id = ? AND user_id = ?").bind(id, userId).first();
-  if (!m) return null;
-  const [heroes, parts, others, grades, gaps, lesson] = await db.batch([
+  return (await getMatches(db, userId, [id]))[0] ?? null;
+}
+
+// Several matches in one go: one lookup, then one batch of six queries over
+// every id (IN lists), grouped in JS. Same shape as getMatch; ids that aren't
+// the user's are left out. Keep ids under D1's 100 bound-parameter limit.
+export async function getMatches(db, userId, ids) {
+  if (!ids.length) return [];
+  const marks = ids.map(() => "?").join(",");
+  const { results: ms } = await db.prepare(`SELECT * FROM matches WHERE user_id = ? AND id IN (${marks})`).bind(userId, ...ids).all();
+  if (!ms.length) return [];
+  const own = ms.map((m) => m.id);
+  const ownMarks = own.map(() => "?").join(",");
+  const [heroes, parts, others, grades, gaps, lessons] = await db.batch([
     db
       .prepare(
         `SELECT mh.*, hz.name AS hero_name, gr.id AS result_id, gr.correct, gr.total, gr.note, g.title AS goal_title, g.target_pct
          FROM match_heroes mh JOIN heroes hz ON hz.id = mh.hero_id
-         LEFT JOIN goal_results gr ON gr.match_hero_id = mh.id
+         LEFT JOIN goal_counts gr ON gr.match_hero_id = mh.id AND gr.kind = 'focus'
          LEFT JOIN goals g ON g.id = mh.goal_id
-         WHERE mh.match_id = ? ORDER BY mh.ordinal`,
+         WHERE mh.match_id IN (${ownMarks}) ORDER BY mh.ordinal`,
       )
-      .bind(id),
+      .bind(...own),
     db
       .prepare(
         `SELECT hp.match_hero_id, hp.part_id FROM match_hero_parts hp
          JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN map_parts p ON p.id = hp.part_id
-         WHERE mh.match_id = ? ORDER BY p.ordinal, p.label`,
+         WHERE mh.match_id IN (${ownMarks}) ORDER BY p.ordinal, p.label`,
       )
-      .bind(id),
-    db.prepare("SELECT * FROM match_others WHERE match_id = ? ORDER BY side, created_at").bind(id),
+      .bind(...own),
+    db.prepare(`SELECT * FROM match_others WHERE match_id IN (${ownMarks}) ORDER BY side, created_at`).bind(...own),
     db
       .prepare(
         `SELECT cg.*, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
-         WHERE cg.match_id = ? ORDER BY cg.graded_at`,
+         WHERE cg.match_id IN (${ownMarks}) ORDER BY cg.graded_at`,
       )
-      .bind(id),
+      .bind(...own),
     db
       .prepare(
         `SELECT g.*, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id,
            EXISTS (SELECT 1 FROM cue_grades x WHERE x.cue_id = g.cue_id AND x.match_id = g.match_id) AS closed
-         FROM cue_grade_gaps g JOIN cues c ON c.id = g.cue_id WHERE g.match_id = ?`,
+         FROM cue_grade_gaps g JOIN cues c ON c.id = g.cue_id WHERE g.match_id IN (${ownMarks})`,
       )
-      .bind(id),
+      .bind(...own),
     db
       .prepare(
-        `SELECT l.*, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id, g.title AS goal_title, g.scope_ref AS goal_hero, g.status AS goal_status
-         FROM lessons l LEFT JOIN cues c ON c.id = l.cue_id LEFT JOIN goals g ON g.id = l.goal_id WHERE l.match_id = ?
+        `SELECT l.*, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id, g.title AS goal_title, ${goalScopeText("g")} AS goal_hero, g.status AS goal_status
+         FROM lessons l LEFT JOIN cues c ON c.id = l.cue_id LEFT JOIN goals g ON g.id = l.goal_id WHERE l.match_id IN (${ownMarks})
          ORDER BY l.created_at, l.id`,
       )
-      .bind(id),
+      .bind(...own),
   ]);
-  m.heroes = heroes.results;
-  for (const h of m.heroes) h.parts = parts.results.filter((p) => p.match_hero_id === h.id).map((p) => p.part_id);
-  m.others = others.results;
-  m.grades = withScopes(grades.results);
-  m.gaps = withScopes(gaps.results);
-  m.lessons = withScopes(lesson.results);
-  return m;
+  const byMatch = (rows, id) => rows.filter((r) => r.match_id === id);
+  const order = new Map(ids.map((id, i) => [id, i]));
+  ms.sort((x, y) => order.get(x.id) - order.get(y.id));
+  for (const m of ms) {
+    m.heroes = byMatch(heroes.results, m.id);
+    for (const h of m.heroes) h.parts = parts.results.filter((p) => p.match_hero_id === h.id).map((p) => p.part_id);
+    m.others = byMatch(others.results, m.id);
+    m.grades = withScopes(byMatch(grades.results, m.id));
+    m.gaps = withScopes(byMatch(gaps.results, m.id));
+    m.lessons = withScopes(byMatch(lessons.results, m.id));
+  }
+  return ms;
 }
 
 // Latest patch released at or before played_at (drives replay deadlines).
 const PATCH_AT = "(SELECT id FROM game_patches WHERE game_id = ?1 AND released_at <= ?2 ORDER BY released_at DESC LIMIT 1)";
 
 // Create or replace a match from a validated form. Heroes and allies/enemies
-// are rewritten whole: deleting match_heroes cascades their goal_results,
+// are rewritten whole: deleting match_heroes cascades their focus counts,
 // and the new rows are inserted in the same batch (one transaction).
 export async function saveMatch(db, { userId, gameId, id = null, match, heroes, others, checkins = [] }) {
   const stmts = [];
@@ -148,8 +165,8 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
            WHERE id = ?1 AND user_id = ?12`,
         )
         .bind(id, ...cols, nowIso(), gameId, userId),
-      db.prepare("DELETE FROM match_heroes WHERE match_id = ?").bind(id),
-      db.prepare("DELETE FROM match_others WHERE match_id = ?").bind(id),
+      db.prepare("DELETE FROM match_heroes WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)").bind(id, userId),
+      db.prepare("DELETE FROM match_others WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)").bind(id, userId),
       // A game's check-ins sit at its Played time, so editing it moves them.
       db.prepare("UPDATE checkins SET created_at = ?1, updated_at = ?2 WHERE match_id = ?3 AND user_id = ?4").bind(match.played_at, nowIso(), id, userId),
     );
@@ -176,8 +193,8 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
     if (h.goal_id && h.total != null) {
       stmts.push(
         db
-          .prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total, note) VALUES (?, ?, ?, ?, ?, ?)")
-          .bind(ulid(), mhId, h.goal_id, h.correct, h.total, h.note),
+          .prepare("INSERT INTO goal_counts (id, match_id, match_hero_id, goal_id, kind, correct, total, note) VALUES (?, ?, ?, ?, 'focus', ?, ?, ?)")
+          .bind(ulid(), matchId, mhId, h.goal_id, h.correct, h.total, h.note),
       );
     }
   });
@@ -204,9 +221,9 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
 export async function deleteMatch(db, userId, id) {
   // Cascades to heroes, results, grades, gaps, lesson; check-ins too.
   const cues = await gradedCueIds(db, id);
-  const { results: checked } = await db.prepare("SELECT goal_id FROM goal_checks WHERE match_id = ?").bind(id).all();
+  const { results: checked } = await db.prepare("SELECT goal_id FROM goal_counts WHERE kind = 'check' AND match_id = ?").bind(id).all();
   await db.prepare("DELETE FROM matches WHERE id = ? AND user_id = ?").bind(id, userId).run();
-  await reschedule(db, cues);
+  await reschedule(db, userId, cues);
   await rescheduleGoals(db, checked.map((k) => k.goal_id));
 }
 
@@ -220,15 +237,24 @@ async function gradedCueIds(db, matchId) {
 // the cue is learning or due by the time the game was played. Suggested
 // and archived cues never surface.
 export async function surfacedCues(db, ref, m) {
-  let { results } = await db
+  return surfaceFrom(ref, await cueCandidates(db, m.user_id, m.game_id), m);
+}
+
+// Every non-library cue a user has in a game: the pool surfacedCues filters.
+// reviewQueue loads it once and filters per match.
+async function cueCandidates(db, userId, gameId) {
+  const { results } = await db
     .prepare(`SELECT c.*, ${scopeJson("c")}, p.kind AS origin FROM cues c LEFT JOIN item_provenance p ON p.cue_id = c.id
       WHERE c.user_id = ? AND c.game_id = ? AND c.archived_at IS NULL AND c.state != 'library' ORDER BY c.created_at`)
-    .bind(m.user_id, m.game_id)
+    .bind(userId, gameId)
     .all();
-  results = withScopes(results);
+  return withScopes(results);
+}
+
+function surfaceFrom(ref, cues, m) {
   // A cue this game's review wrote isn't graded on the game it came from.
   const made = new Set((m.lessons ?? []).filter((l) => l.kind === "new").map((l) => l.cue_id));
-  return results.filter((c) => !made.has(c.id) && (c.state === "learning" || !c.due_at || c.due_at <= m.played_at) && scopeMatches(ref, c, m));
+  return cues.filter((c) => !made.has(c.id) && (c.state === "learning" || !c.due_at || c.due_at <= m.played_at) && scopeMatches(ref, c, m));
 }
 
 // Does a cue's scope (me / ally / enemy / map / part) fit a match? m needs
@@ -239,7 +265,7 @@ const sides = (m) => ({
   ally: m.others.filter((o) => o.side === "ally").map((o) => o.hero_id),
   enemy: m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id),
 });
-export function scopeMatches(ref, c, m, opts = {}) {
+function scopeMatches(ref, c, m, opts = {}) {
   const s = sides(m);
   const parts = [...m.heroes.flatMap((h) => h.parts ?? []), ...m.others.map((o) => o.part_id).filter(Boolean)];
   return (
@@ -267,7 +293,7 @@ export function partialOnly(ref, c, m) {
 // replay-wiping patch has come out since (an expected one doesn't count
 // until its date passes) or the TTL hasn't run out,
 // with their heroes, parts and others loaded.
-export async function liveReplayMatches(db, game, userId) {
+async function liveReplayMatches(db, game, userId) {
   const live =
     game.replay_policy === "ttl_days"
       ? `AND m.played_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${Number(game.replay_ttl_days) || 0} days')`
@@ -324,9 +350,9 @@ export async function owedAfterWidening(db, ref, game, before, after) {
 export async function recentGoalNotes(db, goalId, matchId, limit = 5) {
   const { results } = await db
     .prepare(
-      `SELECT gr.note, m.played_at, m.id AS match_id FROM goal_results gr
+      `SELECT gr.note, m.played_at, m.id AS match_id FROM goal_counts gr
        JOIN match_heroes mh ON mh.id = gr.match_hero_id JOIN matches m ON m.id = mh.match_id
-       WHERE gr.goal_id = ? AND m.id != ? ORDER BY m.played_at DESC LIMIT ?`,
+       WHERE gr.kind = 'focus' AND gr.goal_id = ? AND m.id != ? ORDER BY m.played_at DESC LIMIT ?`,
     )
     .bind(goalId, matchId, limit)
     .all();
@@ -389,7 +415,7 @@ export function reviewGaps(m, surfaced, grades, lesson, checks = []) {
 //   grades:  { cueId: grade | "" }
 //   lesson:  { kind: "new", cue: {...new cue fields} }
 //                 | { kind: "sharpen", cue_id, then_text, scope?: { if_text, part_id, scope: { me, ally, enemy, map } } }
-//                 | { kind: "goal", goal: { scope_kind?, scope_ref, title, status } }
+//                 | { kind: "goal", goal: { scope_ref, title, status } }
 //                 | { kind: "keep" }
 export async function saveReview(db, { m, replay_code, goals = [], grades = {}, lesson = { kind: "keep" }, reviewed, noLesson = false, checks = [] }) {
   const existing = new Map(m.grades.map((g) => [g.cue_id, g.grade]));
@@ -397,38 +423,35 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   const stmts = [];
   const touched = new Set();
   if (replay_code !== undefined) {
-    stmts.push(db.prepare("UPDATE matches SET replay_code = ? WHERE id = ?").bind(replay_code, m.id));
+    stmts.push(db.prepare("UPDATE matches SET replay_code = ? WHERE id = ? AND user_id = ?").bind(replay_code, m.id, m.user_id));
   }
   for (const g of goals) {
-    stmts.push(db.prepare("UPDATE match_heroes SET goal_id = ? WHERE id = ? AND match_id = ?").bind(g.goal_id, g.match_hero_id, m.id));
+    stmts.push(db.prepare("UPDATE match_heroes SET goal_id = ? WHERE id = ? AND match_id = ? AND match_id IN (SELECT id FROM matches WHERE user_id = ?)").bind(g.goal_id, g.match_hero_id, m.id, m.user_id));
     if (g.goal_id && g.total != null) {
       stmts.push(
         db
           .prepare(
-            `INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total, note) VALUES (?, ?, ?, ?, ?, ?)
-             ON CONFLICT (match_hero_id) DO UPDATE SET goal_id = excluded.goal_id, correct = excluded.correct,
+            `INSERT INTO goal_counts (id, match_id, match_hero_id, goal_id, kind, correct, total, note) VALUES (?, ?, ?, ?, 'focus', ?, ?, ?)
+             ON CONFLICT (match_hero_id) WHERE kind = 'focus' DO UPDATE SET goal_id = excluded.goal_id, correct = excluded.correct,
                total = excluded.total, note = excluded.note`,
           )
-          .bind(ulid(), g.match_hero_id, g.goal_id, g.correct, g.total, g.note),
+          .bind(ulid(), m.id, g.match_hero_id, g.goal_id, g.correct, g.total, g.note),
       );
     } else {
-      stmts.push(db.prepare("DELETE FROM goal_results WHERE match_hero_id = ?").bind(g.match_hero_id));
+      stmts.push(db.prepare("DELETE FROM goal_counts WHERE kind = 'focus' AND match_hero_id = ? AND match_id = ?").bind(g.match_hero_id, m.id));
     }
   }
-  // Spot checks on done goals: a count (total 0 = didn't come up), or
-  // nothing yet.
+  // Spot checks on done goals, one per hero it was asked about: a count
+  // (total 0 = didn't come up for that hero), or nothing yet. A check from
+  // before heroes were recorded has hero_id null.
   for (const k of checks) {
+    stmts.push(db.prepare("DELETE FROM goal_counts WHERE kind = 'check' AND match_id = ? AND goal_id = ? AND hero_id IS ?").bind(m.id, k.goal_id, k.hero_id ?? null));
     if (k.answered) {
       stmts.push(
         db
-          .prepare(
-            `INSERT INTO goal_checks (id, match_id, goal_id, correct, total) VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT (match_id, goal_id) DO UPDATE SET correct = excluded.correct, total = excluded.total`,
-          )
-          .bind(ulid(), m.id, k.goal_id, k.correct, k.total),
+          .prepare("INSERT INTO goal_counts (id, match_id, hero_id, goal_id, kind, correct, total) VALUES (?, ?, ?, ?, 'check', ?, ?)")
+          .bind(ulid(), m.id, k.hero_id ?? null, k.goal_id, k.correct, k.total),
       );
-    } else {
-      stmts.push(db.prepare("DELETE FROM goal_checks WHERE match_id = ? AND goal_id = ?").bind(m.id, k.goal_id));
     }
   }
   for (const [cueId, grade] of Object.entries(grades)) {
@@ -467,22 +490,22 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
            ON CONFLICT (match_id, cue_id) DO NOTHING`,
         )
         .bind(ulid(), m.id, lesson.cue_id),
-      db.prepare("UPDATE cues SET then_text = ?, updated_at = ? WHERE id = ?").bind(lesson.then_text, now, lesson.cue_id),
+      db.prepare("UPDATE cues SET then_text = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(lesson.then_text, now, lesson.cue_id, m.user_id),
     );
     // A sharpened If replaces the scope too (the old one stays on the lesson).
     const sc = lesson.scope;
     if (sc) {
       stmts.push(
         db
-          .prepare("UPDATE cues SET if_text = ?, part_id = ? WHERE id = ?")
-          .bind(sc.if_text, sc.part_id, lesson.cue_id),
+          .prepare("UPDATE cues SET if_text = ?, part_id = ? WHERE id = ? AND user_id = ?")
+          .bind(sc.if_text, sc.part_id, lesson.cue_id, m.user_id),
         ...scopeStmts(db, lesson.cue_id, sc.scope),
       );
     }
   } else if (lesson?.kind === "goal") {
     // A hero-only lesson becomes a hero goal at the back of the queue.
     const g = lesson.goal;
-    const made = await newGoal(db, { userId: m.user_id, gameId: m.game_id, scope_kind: g.scope_kind ?? "hero", scope_ref: g.scope_ref, title: g.title }, { queue: g.queue });
+    const made = await newGoal(db, { userId: m.user_id, gameId: m.game_id, scope: g.scope_ref, title: g.title }, { queue: g.queue });
     stmts.push(
       ...made.stmts,
       db.prepare("INSERT INTO lessons (id, match_id, goal_id, kind) VALUES (?, ?, ?, 'goal')").bind(ulid(), m.id, made.id),
@@ -490,27 +513,41 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   }
   stmts.push(
     db
-      .prepare("UPDATE matches SET reviewed_at = ?, no_lesson = ?, updated_at = ? WHERE id = ?")
-      .bind(reviewed ? (m.reviewed_at ?? now) : null, noLesson ? 1 : 0, now, m.id),
+      .prepare("UPDATE matches SET reviewed_at = ?, no_lesson = ?, updated_at = ? WHERE id = ? AND user_id = ?")
+      .bind(reviewed ? (m.reviewed_at ?? now) : null, noLesson ? 1 : 0, now, m.id, m.user_id),
   );
   await db.batch(stmts);
-  await reschedule(db, [...touched]);
+  await reschedule(db, m.user_id, [...touched]);
   await rescheduleGoals(db, checks.map((k) => k.goal_id));
   return lessonCueId;
 }
 
-export async function reschedule(db, cueIds) {
-  if (!cueIds.length) return;
+// Replays each cue's whole grade history. Two reads for all the cues (their
+// states, then their grades, as IN lists) and one batch of updates, however
+// many cues were graded. IN lists are chunked: D1 allows 100 bound parameters.
+async function reschedule(db, userId, cueIds) {
+  const ids = [...new Set(cueIds)];
+  if (!ids.length) return;
+  const states = new Map();
+  const grades = new Map();
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const marks = chunk.map(() => "?").join(",");
+    const [cues, graded] = await db.batch([
+      db.prepare(`SELECT id, state FROM cues WHERE id IN (${marks})`).bind(...chunk),
+      db.prepare(`SELECT cue_id, grade, graded_at FROM cue_grades WHERE cue_id IN (${marks})`).bind(...chunk),
+    ]);
+    for (const c of cues.results) states.set(c.id, c.state);
+    for (const g of graded.results) grades.set(g.cue_id, [...(grades.get(g.cue_id) ?? []), g]);
+  }
   const stmts = [];
-  for (const cueId of cueIds) {
-    const cue = await db.prepare("SELECT state FROM cues WHERE id = ?").bind(cueId).first();
-    if (!cue) continue;
-    const { results } = await db.prepare("SELECT grade, graded_at FROM cue_grades WHERE cue_id = ?").bind(cueId).all();
-    const s = replaySchedule(results, cue.state);
+  for (const cueId of ids) {
+    if (!states.has(cueId)) continue;
+    const s = replaySchedule(grades.get(cueId) ?? [], states.get(cueId));
     stmts.push(
       db
-        .prepare("UPDATE cues SET interval_days = ?, ease = ?, automatic_streak = ?, due_at = ?, state = ?, updated_at = ? WHERE id = ?")
-        .bind(s.interval_days, s.ease, s.automatic_streak, s.due_at, s.state, nowIso(), cueId),
+        .prepare("UPDATE cues SET interval_days = ?, ease = ?, automatic_streak = ?, due_at = ?, state = ?, updated_at = ? WHERE id = ? AND user_id = ?")
+        .bind(s.interval_days, s.ease, s.automatic_streak, s.due_at, s.state, nowIso(), cueId, userId),
     );
   }
   if (stmts.length) await db.batch(stmts);
@@ -576,27 +613,26 @@ export async function lastLogged(db, userId, gameId) {
 // Unreviewed games logged in the app, newest first, with what each review
 // still needs. Imported games stay out (they're reviewed in the games list).
 export async function reviewQueue(db, ref, userId, gameId, limit = 12) {
+  // COUNT(*) OVER () is computed before LIMIT, so each row carries the full total.
   const { results } = await db
-    .prepare(`SELECT m.id FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review} ORDER BY m.played_at DESC LIMIT ?`)
+    .prepare(`SELECT m.id, COUNT(*) OVER () AS total FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review} ORDER BY m.played_at DESC LIMIT ?`)
     .bind(userId, gameId, limit)
     .all();
-  const { results: count } = await db
-    .prepare(`SELECT COUNT(*) AS n FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review}`)
-    .bind(userId, gameId)
-    .all();
-  const items = [];
-  for (const { id } of results) {
-    const m = await getMatch(db, userId, id);
-    const surfaced = await surfacedCues(db, ref, m);
+  if (!results.length) return { items: [], total: 0 };
+  // Three round trips whatever the queue length: the games (one lookup + one
+  // batch), then the user's cues once, filtered per game in JS.
+  const [matches, cues] = await Promise.all([getMatches(db, userId, results.map((r) => r.id)), cueCandidates(db, userId, gameId)]);
+  const items = matches.map((m) => {
+    const surfaced = surfaceFrom(ref, cues, m);
     const graded = new Set(m.grades.map((g) => g.cue_id));
-    items.push({
+    return {
       m,
       goalsDone: m.heroes.every((h) => !h.goal_id || h.total > 0),
       cuesDone: surfaced.every((c) => graded.has(c.id)) && m.gaps.every((g) => g.closed),
       lessonDone: m.lessons.length > 0,
-    });
-  }
-  return { items, total: count[0]?.n ?? 0 };
+    };
+  });
+  return { items, total: results[0].total };
 }
 
 // The oldest game still owing a review: where the review banner sends you.
@@ -605,55 +641,34 @@ export async function oldestToReviewId(db, userId, gameId) {
   return row?.id ?? null;
 }
 
-// The goal a hero plays under: the earliest active goal for that hero, else
-// for a group the hero is in, else for every hero.
 // How far along an active goal is: its pooled rate over the last few counted
 // games (preQueue / goalsForPicking add correct and total) against its
 // target. Uncounted goals come last; ties keep queue order.
 export const goalProgress = (g) => (g.total > 0 ? g.correct / g.total / ((g.target_pct || 100) / 100) : -1);
 
-// One active goal per scope (Hayden): when several share a scope, the one
-// furthest along. Keeps the input order and the goal objects; with
-// { more: true } each kept goal is copied with `more`, the number of other
-// active goals in its scope.
-export function onePerScope(goals, { more = false } = {}) {
-  const best = new Map();
-  const count = new Map();
-  for (const g of goals) {
-    const k = `${g.scope_kind}:${g.scope_ref ?? ""}`;
-    count.set(k, (count.get(k) ?? 0) + 1);
-    const cur = best.get(k);
-    if (!cur || goalProgress(g) > goalProgress(cur) || (goalProgress(g) === goalProgress(cur) && (g.games ?? 0) > (cur.games ?? 0))) best.set(k, g);
-  }
-  const kept = goals.filter((g) => best.get(`${g.scope_kind}:${g.scope_ref ?? ""}`) === g);
-  return more ? kept.map((g) => ({ ...g, more: count.get(`${g.scope_kind}:${g.scope_ref ?? ""}`) - 1 })) : kept;
-}
-
 // One ranked list of goals per hero (Hayden, 2026-12-12). A goal fits a hero
-// when its scope does. Order: (1) coach-assigned goals, in the coach's order;
-// (2) pinned goals (Make focus), newest pin first; (3) everything else,
-// widest scope first (Any hero, group, hero) unless the player rearranged
-// them (rank_pos). The first is the focus; a game counts toward it only.
-// Status doesn't matter here beyond "not done": active/queued is just
-// bookkeeping inside a scope. A partial group member (Kiriko in Speed
-// supports) isn't in the group for a whole game, so a group goal never fits it.
+// when any of its picks does (no picks = any hero). Order: (1) coach-assigned
+// goals; (2) pinned goals (Make focus); (3) everything else. Inside each of
+// those the player's one ordering (goals.position) decides; it starts out
+// widest scope first (Any hero, group, hero) and the player can rearrange it.
+// The first is the focus; a game counts toward it only. Done and archived
+// goals don't rank. A partial group member (Kiriko in Speed supports) isn't
+// in the group for a whole game, so a group goal never fits it.
 const KIND_RANK = { all: 0, group: 1, hero: 2 };
-const byManual = (a, b) => (a.rank_pos != null && b.rank_pos != null ? a.rank_pos - b.rank_pos : a.rank_pos != null ? -1 : b.rank_pos != null ? 1 : 0);
 export const goalTier = (g) => (g.origin === "coach" ? 0 : g.pinned_at ? 1 : 2);
+export const isLive = (g) => g.status === "live" && !g.archived_at;
 export function compareGoals(a, b) {
   const ta = goalTier(a), tb = goalTier(b);
   if (ta !== tb) return ta - tb;
-  const m = byManual(a, b);
-  if (m) return m;
-  if (ta === 1) return b.pinned_at.localeCompare(a.pinned_at) || String(a.created_at).localeCompare(String(b.created_at));
-  if (ta === 2 && a.scope_kind !== b.scope_kind) return KIND_RANK[a.scope_kind] - KIND_RANK[b.scope_kind];
-  // Within a scope the existing line applies: the active goal, then the queue.
-  const live = (g) => (g.status === "active" ? 0 : 1);
-  return live(a) - live(b) || (a.queue_pos ?? 1e9) - (b.queue_pos ?? 1e9) || String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id));
+  // Goals without a position (not placed yet) come after placed ones, widest
+  // scope first, then oldest.
+  const pa = a.position ?? 1e9, pb = b.position ?? 1e9;
+  if (pa !== pb) return pa - pb;
+  return (KIND_RANK[a.scope_kind] ?? 2) - (KIND_RANK[b.scope_kind] ?? 2) || String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id));
 }
 export function rankGoals(goals, ref, heroId, at) {
-  const fits = (g) => g.scope_kind === "all" || (g.scope_kind === "hero" ? g.scope_ref === heroId : refMatches(ref, g.scope_ref, [heroId], at, { full: true }));
-  return goals.filter((g) => g.status !== "done" && !g.archived_at && fits(g)).sort(compareGoals);
+  const fits = (g) => g.scope_kind === "all" || !g.scope_ref || refMatches(ref, g.scope_ref, [heroId], at, { full: true });
+  return goals.filter((g) => g.status !== "done" && g.status !== "library" && !g.archived_at && fits(g)).sort(compareGoals);
 }
 export const pickGoal = (goals, ref, heroId, at) => rankGoals(goals, ref, heroId, at)[0] ?? null;
 

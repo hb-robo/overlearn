@@ -9,7 +9,7 @@ import { fmtDateTime } from "../lib/time.js";
 import { tiltDrift, BREAK_MIN } from "../data/checkins.js";
 import { oldestToReviewId } from "../data/matches.js";
 
-export const DEFAULT_REVIEW_LIMIT = 5;
+const DEFAULT_REVIEW_LIMIT = 5;
 
 export async function queueBreaks(ctx, queue) {
   const out = [];

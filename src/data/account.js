@@ -14,9 +14,7 @@ const OWN = [
   ["user_settings", "SELECT * FROM user_settings WHERE user_id = ?1"],
   ["user_flags", "SELECT * FROM user_flags WHERE user_id = ?1 ORDER BY key"],
   ["goals", "SELECT * FROM goals WHERE user_id = ?1 ORDER BY created_at"],
-  ["goal_results", "SELECT r.* FROM goal_results r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ?1"],
-  ["goal_checks", "SELECT k.* FROM goal_checks k JOIN matches m ON m.id = k.match_id WHERE m.user_id = ?1"],
-  ["note_mentions", "SELECT n.* FROM note_mentions n JOIN goal_results r ON r.id = n.goal_result_id JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ?1"],
+  ["goal_counts", "SELECT c.* FROM goal_counts c JOIN matches m ON m.id = c.match_id WHERE m.user_id = ?1"],
   ["cues", "SELECT * FROM cues WHERE user_id = ?1 ORDER BY created_at"],
   ["sources", "SELECT * FROM sources WHERE user_id = ?1 ORDER BY created_at"],
   ["source_notes", "SELECT n.* FROM source_notes n JOIN sources s ON s.id = n.source_id WHERE s.user_id = ?1"],
@@ -41,7 +39,7 @@ export async function exportAccount(db, userId) {
   const results = await db.batch(OWN.map(([, sql]) => db.prepare(sql).bind(userId)));
   const tables = Object.fromEntries(OWN.map(([name], i) => [name, results[i].results]));
   delete user.password_hash;
-  return { format: "overlearn-export", version: 2, exported_at: nowIso(), user, tables };
+  return { format: "overlearn-export", version: 4, exported_at: nowIso(), user, tables };
 }
 
 // The only admin can't delete themselves: the patch list would have no one.

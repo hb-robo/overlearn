@@ -7,24 +7,29 @@
 // picture for the scope, an amber "Current goal on <scope>" key, the title, the
 // meter, then one faint note line.
 import { originTag } from "./origin-bits.js";
+import { splitRefs } from "../lib/refs.js";
 import { html, raw } from "../lib/html.js";
-import { GRADE_ICONS, ROLE_ICONS } from "../icons.js";
+import { GRADE_ICONS } from "../icons.js";
 import { compareGoals, goalTier, rankGoals } from "../data/matches.js";
 import { fmtDate, nowIso } from "../lib/time.js";
-import { meter, slotFace, tok } from "./layout.js";
+import { anyHeroFace, initialFace, meter, slotFace, tok } from "./layout.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalPace } from "../data/progress.js";
 
-// "Any hero": the three role icons in a portrait-sized square.
-export const ANY_HERO_FACE = html`<span class="portrait any-sq" aria-hidden="true">${raw(ROLE_ICONS.tank + ROLE_ICONS.damage + ROLE_ICONS.support)}</span>`;
+// Only a goal that isn't in the plan gets a status tag (done, in the library).
+export const goalStateTag = (g) => (g.status === "done" || g.status === "library" ? html`<span class="tag">${g.status}</span>` : "");
+
 
 // The scope's name: "Any hero", a hero, a role or one of the player's groups.
 export const goalScopeName = (ref, g) => (g.scope_kind === "all" ? "Any hero" : ref.name(g.scope_ref) ?? "?");
 // Its picture: a portrait, a role icon, the any-hero trio, or a custom
 // group's initial.
 export function goalFace(ref, g, cls = "") {
-  if (g.scope_kind === "all") return cls ? html`<span class="portrait any-sq ${cls}" aria-hidden="true">${raw(ROLE_ICONS.tank + ROLE_ICONS.damage + ROLE_ICONS.support)}</span>` : ANY_HERO_FACE;
+  if (g.scope_kind === "all") return anyHeroFace(cls);
+  const ids = splitRefs(g.scope_ref);
+  // Several picks: a few faces side by side.
+  if (ids.length > 1) return html`<span class="faces">${ids.slice(0, 3).map((id) => slotFace(ref, id, cls || "sm"))}</span>`;
   const face = slotFace(ref, g.scope_ref, cls);
-  return face || html`<span class="${cls ? `portrait ${cls}` : "portrait"}" data-i="${goalScopeName(ref, g).slice(0, 1)}" aria-hidden="true"></span>`;
+  return face || initialFace(goalScopeName(ref, g), cls);
 }
 export const goalKey = (ref, g) => (g.scope_kind === "all" ? "Current goal on any hero" : `Current goal on ${goalScopeName(ref, g)}`);
 // For tables and sentences: picture, then the scope's name.
@@ -107,19 +112,6 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
 </section>`;
 }
 
-// The Goals tab and the example profile. link: titles link to /goals/<id>.
-export function goalsTable(ref, goals, { link = true } = {}) {
-  return html`<table class="goals-table">
-<thead><tr><th>Goal</th><th>Scope</th><th>Status</th><th class="r">Games</th><th style="width:180px">All-time vs target</th></tr></thead>
-<tbody>${goals.map((g) => html`<tr>
-  <td>${link ? html`<a href="/goals/${g.id}">${g.title}</a>` : g.title}${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""} ${originTag(g)}</td>
-  <td>${goalScopeCell(ref, g)}</td>
-  <td><span class="tag ${g.status === "active" ? "accent" : ""}">${g.status}</span></td>
-  <td class="r num">${g.games}</td>
-  <td>${meter(g.correct, g.total, g.target_pct)}</td>
-</tr>`)}</tbody></table>`;
-}
-
 // A hero's goal count against the goal's target: green with a check when
 // the game reached it, plain when it didn't, and a thin meter with the
 // target tick under the numbers.
@@ -134,11 +126,11 @@ export function goalCount({ correct, total, target }) {
 // items: goalProgress() rows, already in order.
 export function goalOverview(ref, items, { tz, rule }) {
   return html`<table class="goals-table pace-table overview">
-<thead><tr><th>Scope</th><th>Goal</th><th style="width:230px">Progress</th><th style="width:220px">Trend</th><th>Where it stands</th></tr></thead>
+<thead><tr><th>Scope</th><th>Goal</th><th class="u-w230">Progress</th><th class="u-w220">Trend</th><th>Where it stands</th></tr></thead>
 <tbody>${items.map(({ goal: g, rows: rs, pace: p }) => {
     return html`<tr>
   <td>${goalScopeCell(ref, g)}</td>
-  <td><a href="/goals/${g.id}">${g.title}</a>${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""} ${originTag(g)}${g.status !== "active" ? html` <span class="tag">${g.status}</span>` : ""}</td>
+  <td><a href="/goals/${g.id}">${g.title}</a>${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""} ${originTag(g)} ${goalStateTag(g)}</td>
   <td>${progressBars(rs, g, rule)}</td>
   <td>${paceChart(rs, p, tz)}</td>
   <td>${whereItStands(g, p, rule, tz)}</td>
@@ -153,12 +145,12 @@ function progressBars(rs, g, rule) {
   return all[1] ? html`<div class="pbar"><span class="pb-l">Last ${rule.window}</span>${meter(w[0], w[1], g.target_pct)}</div><div class="pbar"><span class="pb-l">All time</span>${meter(all[0], all[1], g.target_pct)}</div>` : html`<span class="faint">no counts</span>`;
 }
 function whereItStands(g, p, rule, tz) {
-  return html`<div class="pace-n">${g.status === "done" ? html`<span class="pace-k done">${raw(GRADE_ICONS.automatic)}Done${g.done_at ? ` ${fmtDate(g.done_at, tz)}` : ""}</span>` : g.status === "queued" ? html`<span class="faint">Queued behind the active goal</span>` : paceNote(g, p, rule)}</div>`;
+  return html`<div class="pace-n">${g.status === "done" ? html`<span class="pace-k done">${raw(GRADE_ICONS.automatic)}Done${g.done_at ? ` ${fmtDate(g.done_at, tz)}` : ""}</span>` : paceNote(g, p, rule)}</div>`;
 }
 
 // Practice plan rows (src/pages/plan.js). An active goal shows the Goals
-// tab's bars, mini-plot and projection; a queued one says what it waits
-// behind. controls: markup for the right-hand end (move arrows, Make active).
+// tab's bars, mini-plot and projection; the rest of the order are listed
+// quietly below it. controls: markup for the right-hand end (move arrows, Make focus).
 // Group goals: the heroes the counted games were played on, most used first
 // (Hayden, 2026-12-10), under the scope icon with a down-then-right arrow.
 function practicedOn(ref, g, rows) {
@@ -214,7 +206,7 @@ export function planQueueRow(ref, g, { state, why, controls = "", item = null, t
 }
 
 // Marks a goal done (POST /goals/:id/done): it leaves Before you queue,
-// spot checks start, and the next queued goal for its scope moves up.
+// spot checks start, and the goals behind it move up.
 export const markDoneButton = (g, label = "Mark done", cls = "linkish") =>
   html`<form method="post" action="/goals/${g.id}/done" class="inline-form"><button class="${cls}">${label}</button></form>`;
 
@@ -238,7 +230,7 @@ export function paceNote(g, p, rule) {
 
 // Per-game rates as faint dots, the rolling rate as an amber line, the
 // target as a hairline. Native tooltips on the dots.
-export function paceChart(rs, p, tz) {
+function paceChart(rs, p, tz) {
   if (rs.length < 2) return html`<span class="faint small">—</span>`;
   const shown = rs.slice(-30);
   const roll = p.rolling.slice(-30);

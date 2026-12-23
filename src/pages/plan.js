@@ -1,6 +1,6 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { activateGoal, addToPlan, goalCounts, goalOverlaps, listGoals, moveGoal, pinGoal } from "../data/goals.js";
+import { addToPlan, goalCounts, goalOverlaps, listGoals, moveGoal, pinGoal } from "../data/goals.js";
 import { listCues, removeCue, sortByProgress, startCue } from "../data/cues.js";
 import { loadPlan, PLAN_PAGE } from "../data/plan.js";
 import { goalTier } from "../data/matches.js";
@@ -10,7 +10,7 @@ import { loadRef } from "../data/ref.js";
 import { cueLine, ifParts, olderIf, stateTag } from "./cue-bits.js";
 import { cueFilterField, cuesTable, filterCues, FILTERS, needsReview, readCueFilters } from "./cues.js";
 import { goalFace, goalOverview, planActiveRow, planQueueRow } from "./goal-bits.js";
-import { page, slotFace } from "./layout.js";
+import { page, slotFace, tabLink } from "./layout.js";
 import { studentLink } from "./coach.js";
 import { pendingFor } from "../data/suggestions.js";
 import { suggestionsSection } from "./suggest.js";
@@ -163,7 +163,7 @@ ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their 
 ${suggestionsSection(ref, sugg, ctx.user.tz)}
 <section class="pp-sec" id="goals">
   <div class="pp-head"><h2>Goals${every ? "" : html` <span class="count">${L.nGoals.current}</span>`}</h2><span class="pp-acts">${own && html`<a class="btn sm" href="/goals/library">Starter goals</a><a class="btn solid sm" href="/goals/new${hero ? `?scope=${hero}` : ""}">+ New goal</a>`}</span></div>
-  <div class="tabs fit pp-lens" role="tablist">${[["current", "Current", L.nGoals.current], ["done", "Done", L.nGoals.done], ["archived", "Archived", L.nGoals.archived]].map(([k, label, n]) => html`<a href="${to(ctx, sub, { goals: k === "current" ? "" : k, gp: "" })}"${L.gt === k ? raw(' class="on"') : ""}>${label}${k !== "current" && n ? html` <span class="faint">${n}</span>` : ""}</a>`)}</div>
+  <div class="tabs fit pp-lens" role="tablist">${[["current", "Current", L.nGoals.current], ["done", "Done", L.nGoals.done], ["archived", "Archived", L.nGoals.archived]].map(([k, label, n]) => tabLink(to(ctx, sub, { goals: k === "current" ? "" : k, gp: "" }), label, L.gt === k, k !== "current" && n ? html` <span class="faint">${n}</span>` : ""))}</div>
   ${L.gt === "current" && !every ? html`
   <p class="lead">One goal is the focus for a game: the first one below. Your coach's goals come first, then goals you pin with "Make focus", then the rest, widest scope first until you rearrange them. Only the focus counts in reviews.</p>
   <div class="pp-sub">Focus</div>
@@ -172,7 +172,7 @@ ${suggestionsSection(ref, sugg, ctx.user.tz)}
   <div>${upNext.map(({ it, i }) => planQueueRow(ref, it.goal, { item: it, tz: ctx.user.tz, rule: RULE, why: goalTier(it.goal) === 1 ? "Pinned" : "", controls: ctl(it, i) }))}</div>
   ${upTotal > upNext.length && html`<p class="small muted">${upTotal - upNext.length} more in line. <a href="${sub.base}?h=${hq(scope)}&all=1">Show all in order</a></p>`}
   ${showAll && upTotal > UP_NEXT && html`${pager(ctx, sub, laterPage, "gp")}<p class="small muted"><a href="${sub.base}?h=${hq(scope)}">Show the next ${UP_NEXT}</a></p>`}` : ""}
-  <p class="small muted">Done goals leave this list and come back as spot checks in reviews. A spot check below target puts the goal back at the front of its line.</p>`
+  <p class="small muted">Done goals leave this list and come back as spot checks in reviews. A spot check below target puts the goal back at the front of the goals as wide as it is.</p>`
   : html`<p class="lead">${L.gt === "done" ? "Goals you finished. They come back as spot checks in reviews." : L.gt === "archived" ? "Goals you put away." : "Every current goal, closest to done first. Pick a hero above to set the order for that hero."}</p>
   ${L.goalRows.rows.length ? goalOverview(ref, L.goalRows.rows, { tz: ctx.user.tz, rule: RULE }) : html`<div class="empty">No ${L.gt === "current" ? "current" : L.gt} goals${every ? "" : ` for ${scopeName}`}.</div>`}
   ${pager(ctx, sub, L.goalRows, "gp")}`}
@@ -180,7 +180,7 @@ ${suggestionsSection(ref, sugg, ctx.user.tz)}
 
 <section class="pp-sec" id="cues">
   <div class="pp-head"><h2>Cues${every ? "" : ` for ${scopeName}`} <span class="count">${L.nCues.live}</span></h2><span class="pp-acts">${own && html`<a class="btn solid sm" href="/cues/new">+ New cue</a>`}</span></div>
-  <div class="tabs fit pp-lens">${[["live", "Live", 0], ["review", "Needs review", L.nCues.review], ["archived", "Archived", L.nCues.archived]].map(([k, label, n]) => html`<a href="${to(ctx, sub, { cues: k === "live" ? "" : k, cp: "" })}"${L.ct === k ? raw(' class="on"') : ""}>${label}${n ? html` <span class="faint">${n}</span>` : ""}</a>`)}</div>
+  <div class="tabs fit pp-lens">${[["live", "Live", 0], ["review", "Needs review", L.nCues.review], ["archived", "Archived", L.nCues.archived]].map(([k, label, n]) => tabLink(to(ctx, sub, { cues: k === "live" ? "" : k, cp: "" }), label, L.ct === k, n ? html` <span class="faint">${n}</span>` : ""))}</div>
   <div class="cfilter">
     <input type="checkbox" id="cf-toggle" class="vh"${nFilt ? raw(" checked") : ""}>
     <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nFilt ? html` <span class="cf-n">${nFilt}</span>` : ""}</label></div>
@@ -207,7 +207,7 @@ ${!every && html`<details class="rules" open><summary>How goals are ordered</sum
 <li>Coach goals come first, in the order your coach sets. You can't move or pin past them.</li>
 <li>Goals you pin with "Make focus" come next, newest first. Pin as many as you like and rearrange them with the arrows.</li>
 <li>Every other goal follows, widest scope first (Any hero, group, hero) until you rearrange them.</li>
-<li>When the focus is done, the next goal takes over. A done goal that fails a spot check comes back to the front of the rest.</li>
+<li>When the focus is done, the next goal takes over. A done goal that fails a spot check comes back at the front of the goals as wide as it is.</li>
 </ol></details>`}
 </div>`;
   const title = sub.coach ? `${sub.name}'s practice plan` : "Practice plan";
@@ -242,13 +242,6 @@ export async function focus(ctx) {
   const sub = await subject(ctx);
   const f = await readForm(ctx.request);
   await pinGoal(ctx.db, sub.userId, ctx.game.id, f.get("g"), { unpin: f.get("unpin") === "1" });
-  return back(sub, f.get("h"));
-}
-
-export async function activate(ctx) {
-  const sub = await subject(ctx);
-  const f = await readForm(ctx.request);
-  await activateGoal(ctx.db, sub.userId, ctx.game.id, f.get("g"), { coach: sub.coach });
   return back(sub, f.get("h"));
 }
 

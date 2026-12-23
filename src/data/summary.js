@@ -6,7 +6,7 @@
 import { localDay, nowIso } from "../lib/time.js";
 import { scopeJson, withScopes } from "./cue-scope.js";
 
-export const RANGES = [["7 days", 7], ["14 days", 14], ["30 days", 30], ["90 days", 90]];
+const RANGES = [["7 days", 7], ["14 days", 14], ["30 days", 30], ["90 days", 90]];
 export const QUEUES = { comp: "Competitive", qp: "Quick Play", stadium: "Stadium", all: "All modes" };
 export const STACKS = { all: "Solo and stacked", solo: "Solo", stacked: "Stacked" };
 export const FORMATS = { "5v5": "5v5", "6v6": "6v6", all: "All formats" };
@@ -150,7 +150,7 @@ export async function lastGames(db, userId, gameId, filter, n = 10, { now = nowI
   const [heroes, lessons] = await Promise.all([
     db.prepare(
       `SELECT mh.match_id, mh.hero_id, g.id AS goal_id, g.title AS goal_title, g.target_pct, gr.correct, gr.total, gr.note
-       FROM match_heroes mh LEFT JOIN goals g ON g.id = mh.goal_id LEFT JOIN goal_results gr ON gr.match_hero_id = mh.id
+       FROM match_heroes mh LEFT JOIN goals g ON g.id = mh.goal_id LEFT JOIN goal_counts gr ON gr.match_hero_id = mh.id AND gr.kind = 'focus'
        WHERE mh.match_id IN (${marks}) ORDER BY mh.ordinal`,
     ).bind(...ids).all(),
     db.prepare(

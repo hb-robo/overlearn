@@ -9,6 +9,7 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { scopeJson, withScope, withScopes } from "./cue-scope.js";
 import { newCue } from "./cues.js";
+import { goalScopeSql, withGoalScope, withGoalScopes } from "./goal-scope.js";
 import { newGoal } from "./goals.js";
 import { provenanceStmts, pruneCredits } from "./provenance.js";
 
@@ -80,11 +81,11 @@ export async function backfillPreviews(db, fetchImpl, feed, fetchPreview, limit 
 // The owner's own items from a source, for its page.
 export async function sourceItems(db, sourceId) {
   const [goals, cues, notes] = await Promise.all([
-    db.prepare("SELECT g.* FROM goals g JOIN item_provenance p ON p.goal_id = g.id JOIN sources s ON s.id = p.source_id WHERE p.source_id = ? AND g.user_id = s.user_id AND g.archived_at IS NULL ORDER BY g.created_at").bind(sourceId).all(),
+    db.prepare(`SELECT g.*, ${goalScopeSql("g")} FROM goals g JOIN item_provenance p ON p.goal_id = g.id JOIN sources s ON s.id = p.source_id WHERE p.source_id = ? AND g.user_id = s.user_id AND g.archived_at IS NULL ORDER BY g.created_at`).bind(sourceId).all(),
     db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c JOIN item_provenance p ON p.cue_id = c.id JOIN sources s ON s.id = p.source_id WHERE p.source_id = ? AND c.user_id = s.user_id AND c.archived_at IS NULL ORDER BY c.created_at`).bind(sourceId).all(),
     db.prepare("SELECT * FROM source_notes WHERE source_id = ? ORDER BY created_at").bind(sourceId).all(),
   ]);
-  return { goals: goals.results, cues: withScopes(cues.results), notes: notes.results };
+  return { goals: withGoalScopes(goals.results), cues: withScopes(cues.results), notes: notes.results };
 }
 
 // preview: { image, title, desc } read from the link, or undefined to leave
@@ -128,6 +129,9 @@ export async function handOffCopies(db, src) {
   return stmts;
 }
 
+// The source is the player's own (?2 = user id; ?1 = source id).
+const MINE = "?1 IN (SELECT id FROM sources WHERE user_id = ?2)";
+
 // Deleting a source removes the tag from the owner's goals and cues (they are
 // never deleted; an item someone handed them keeps its own tag) and removes
 // the notes. Done by hand, not by ON DELETE CASCADE, so copies are handed off first.
@@ -136,23 +140,24 @@ export async function deleteSource(db, userId, id) {
   if (!src) return false;
   await db.batch([
     ...(await handOffCopies(db, src)),
-    db.prepare("UPDATE item_provenance SET source_id = NULL WHERE source_id = ? AND kind <> 'source'").bind(id),
-    db.prepare("DELETE FROM item_provenance WHERE source_id = ?").bind(id),
-    db.prepare("DELETE FROM source_notes WHERE source_id = ?").bind(id),
-    db.prepare("DELETE FROM source_events WHERE source_id = ?").bind(id),
+    db.prepare(`UPDATE item_provenance SET source_id = NULL WHERE source_id = ?1 AND kind <> 'source' AND ${MINE}`).bind(id, userId),
+    db.prepare(`DELETE FROM item_provenance WHERE source_id = ?1 AND ${MINE}`).bind(id, userId),
+    db.prepare(`DELETE FROM source_notes WHERE source_id = ?1 AND ${MINE}`).bind(id, userId),
+    db.prepare(`DELETE FROM source_events WHERE source_id = ?1 AND ${MINE}`).bind(id, userId),
     db.prepare("DELETE FROM sources WHERE id = ? AND user_id = ?").bind(id, userId),
   ]);
   return true;
 }
 
-export async function addNote(db, sourceId, body) {
+export async function addNote(db, userId, sourceId, body) {
   const id = ulid();
-  await db.prepare("INSERT INTO source_notes (id, source_id, body, created_at) VALUES (?, ?, ?, ?)").bind(id, sourceId, body, nowIso()).run();
+  const r = await db.prepare("INSERT INTO source_notes (id, source_id, body, created_at) SELECT ?, id, ?, ? FROM sources WHERE id = ? AND user_id = ?").bind(id, body, nowIso(), sourceId, userId).run();
+  if (!r.meta.changes) return;
   await logEvent(db, sourceId, "added", "note", id, body);
 }
 
-export async function deleteNote(db, sourceId, noteId) {
-  const n = await db.prepare("SELECT body FROM source_notes WHERE id = ? AND source_id = ?").bind(noteId, sourceId).first();
+export async function deleteNote(db, userId, sourceId, noteId) {
+  const n = await db.prepare("SELECT body FROM source_notes WHERE id = ? AND source_id = ? AND source_id IN (SELECT id FROM sources WHERE user_id = ?)").bind(noteId, sourceId, userId).first();
   if (!n) return;
   await db.prepare("DELETE FROM source_notes WHERE id = ? AND source_id = ?").bind(noteId, sourceId).run();
   await logEvent(db, sourceId, "removed", "note", noteId, n.body);
@@ -170,8 +175,8 @@ export async function linkItem(db, userId, kind, itemId, sourceId) {
   const set = !item.kind
     ? provenanceStmts(db, { itemKind: kind, itemId, userId, gameId: item.game_id, prov: { kind: "source", sourceId } })
     : item.kind === "source" && !sourceId
-      ? [db.prepare(`DELETE FROM item_provenance WHERE ${col} = ?`).bind(itemId)]
-      : [db.prepare(`UPDATE item_provenance SET source_id = ? WHERE ${col} = ?`).bind(sourceId, itemId)];
+      ? [db.prepare(`DELETE FROM item_provenance WHERE ${col} = ? AND ${col} IN (SELECT id FROM ${table} WHERE user_id = ?)`).bind(itemId, userId)]
+      : [db.prepare(`UPDATE item_provenance SET source_id = ? WHERE ${col} = ? AND ${col} IN (SELECT id FROM ${table} WHERE user_id = ?)`).bind(sourceId, itemId, userId)];
   await db.batch([...set, pruneCredits(db, userId)]);
   if (item.source_id) await logEvent(db, item.source_id, "removed", kind, itemId, item.label);
   if (sourceId) await logEvent(db, sourceId, "added", kind, itemId, item.label);
@@ -212,10 +217,10 @@ export async function adoptItem(db, viewerId, gameId, source, kind, itemId) {
     await db.batch(made.stmts);
     return made.id;
   }
-  const g = await db.prepare(`SELECT i.* FROM goals i JOIN item_provenance p ON p.goal_id = i.id WHERE i.id = ?1 AND p.source_id = ?2 ${own}`).bind(itemId, source.id, source.user_id).first();
+  const g = withGoalScope(await db.prepare(`SELECT i.*, ${goalScopeSql("i")} FROM goals i JOIN item_provenance p ON p.goal_id = i.id WHERE i.id = ?1 AND p.source_id = ?2 ${own}`).bind(itemId, source.id, source.user_id).first());
   if (!g) return null;
   if (await db.prepare("SELECT 1 AS y FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = ? AND g.game_id = ? AND p.source_id = ? AND g.title = ? AND g.archived_at IS NULL").bind(viewerId, gameId, source.id, g.title).first()) return null;
-  const { id, stmts } = await newGoal(db, { userId: viewerId, gameId, authorId: g.author_id ?? source.user_id, scope_kind: g.scope_kind, scope_ref: g.scope_ref, title: g.title, success_text: g.success_text, failure_text: g.failure_text, target_pct: g.target_pct, prov }, { queue: true });
+  const { id, stmts } = await newGoal(db, { userId: viewerId, gameId, authorId: g.author_id ?? source.user_id, scope: g.scope, title: g.title, success_text: g.success_text, failure_text: g.failure_text, target_pct: g.target_pct, prov }, { queue: true });
   await db.batch(stmts);
   return id;
 }

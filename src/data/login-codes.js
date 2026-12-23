@@ -6,7 +6,7 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 
 export const CODE_TTL_MS = 15 * 60 * 1000;
-export const MAX_TRIES = 5;
+const MAX_TRIES = 5;
 // Sends allowed: one per email per minute, five per email and twenty per
 // IP per hour.
 export const LIMITS = { emailGapMs: 60 * 1000, emailPerHour: 5, ipPerHour: 20 };

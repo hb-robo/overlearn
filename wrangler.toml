@@ -5,6 +5,10 @@ name = "overlearn"
 main = "./src/index.js"
 compatibility_date = "2026-11-01"
 
+# The browser script is bundled into src/client-bundle.js before every deploy.
+[build]
+command = "node scripts/build-client.mjs"
+
 # Every 3 hours: read the patch notes for new patches and replay wipes
 # (src/data/patch-watch.js). Inherited by every env.
 [triggers]

@@ -11,10 +11,10 @@ const groupId = (ctx) => { const s = ctx.url.pathname.split("/")[4]; return s ==
 function form(ctx, ref, { id, name = "", picked = new Set(), errors = [], status = 200 }) {
   const modes = ref.modes.filter((m) => ref.maps.some((x) => x.mode_id === m.id));
   const body = html`${errorBox(errors)}
-<p class="sub" style="margin:0">Tick every map in the group. Each game mode is already a group, so make one here only for a set that cuts across modes (maps with a long first push, say). A cue can scope to any number of maps and groups at once.</p>
+<p class="sub u-m0">Tick every map in the group. Each game mode is already a group, so make one here only for a set that cuts across modes (maps with a long first push, say). A cue can scope to any number of maps and groups at once.</p>
 <form method="post" action="${id ? `/reference/maps/groups/${id}/edit` : "/reference/maps/groups/new"}" class="bld-form">
-  <label class="lbl" style="gap:4px"><span class="small muted" style="font-weight:400">Group name</span>
-    <input class="inp" name="name" value="${name}" maxlength="${MAP_GROUP_NAME_MAX}" required autocomplete="off" style="max-width:320px"></label>
+  <label class="lbl u-gap4"><span class="small muted u-fw4">Group name</span>
+    <input class="inp u-mw320" name="name" value="${name}" maxlength="${MAP_GROUP_NAME_MAX}" required autocomplete="off"></label>
   <div class="grid3">${modes.map((mode) => html`<section class="panel">
   <div class="panel-h"><h2>${mode.name}</h2></div>
   <table class="bld"><tbody>${ref.maps.filter((x) => x.mode_id === mode.id).map((m) => html`<tr><td><label class="hero-face"><input type="checkbox" name="m_${m.id}" value="1"${picked.has(m.id) ? raw(" checked") : ""}><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</label></td></tr>`)}</tbody></table>

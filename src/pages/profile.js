@@ -3,6 +3,7 @@
 // for everyone (players.js uses the same body for other players). Your own
 // games and progress live at /games and /progress, your goals and cues in
 // /plan. Check-ins and Coaching are owner-only pages under /u/<you>.
+import { cap } from "../lib/text.js";
 import { html, raw } from "../lib/html.js";
 import { redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
@@ -13,7 +14,6 @@ import { BADGE_ICONS, ROLE_ICONS } from "../icons.js";
 import { BADGES, badgesFor } from "../data/badges.js";
 import * as checkins from "./checkins.js";
 import * as games from "./games.js";
-import { view as analysisView } from "./analysis.js";
 import { page } from "./layout.js";
 import { example } from "./example.js";
 import { profileNotice } from "./private-bits.js";
@@ -28,7 +28,7 @@ import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/
 import { listPatches } from "../data/patches.js";
 import { overviewBody, ownLinksBar } from "./profile-view.js";
 
-export const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins", coaching: "/profile/coaching" };
+const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // Old list URLs (/games, /goals, /cues, /checkins) keep working.
@@ -38,7 +38,6 @@ const RANK_QUEUES = [
   ["Role queue", ["tank", "damage", "support"]],
   ["Open queue", ["open"]],
 ];
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
 // With an emblem and a tier, the division name can hide on phones (CSS
 // .rk-div): the emblem already says it.
 const rankText = (r) =>
@@ -51,7 +50,7 @@ const flexIcon = (src) => html`<span class="ri ri-open" style="--ri: url('${src}
 
 // Site badges under the @handle: icon + word, the description on hover and
 // for screen readers.
-export const badgeRow = (keys) =>
+const badgeRow = (keys) =>
   keys.length ? html`<ul class="badges" aria-label="Badges">${keys.map((k) => {
     const b = BADGES[k];
     return html`<li class="bdg bdg-${b.tone}" title="${b.about}">${raw(BADGE_ICONS[b.icon])}<span>${b.label}</span><span class="vh">: ${b.about}</span></li>`;
@@ -93,24 +92,6 @@ ${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "o
   }</p>` : ""}`;
 }
 
-// Links inside the shared section renderers point at the signed-out
-// example (/profile/...). For your own pages they go to the real ones.
-export function ownLinks(markup, base = "/profile") {
-  return raw(String(markup).replace(/(href|action)="\/profile(\/?[a-z]*)(?=[/?#"])/g, (_, attr, sub) =>
-    `${attr}="${["/goals", "/cues"].includes(sub) ? "/plan" : sub ? `${base}${sub}` : "/games"}`));
-}
-
-// Someone else's pages: the same links pointed at /u/<name>, and links to
-// a single game, goal or cue (owner-only pages) dropped.
-export function retarget(markup, base) {
-  return raw(
-    String(markup)
-      .replace(/(href|action)="\/profile(?=\?)/g, `$1="${base}/games`)
-      .replace(/(href|action)="\/profile/g, `$1="${base}`)
-      .replace(/ href="\/(?:games|goals|cues)\/[0-9A-Z]{26}[^"]*"/g, ""),
-  );
-}
-
 // Practicing now, recent games, a way to the rest: one body for your own
 // profile and everyone else's. vctx runs the section renderers as the
 // player (nobody signed in for others, so no edit buttons).
@@ -147,8 +128,7 @@ export async function overview(vctx, base, mine) {
     modeRows(db, uid, game.id, f),
     lastGames(db, uid, game.id, f),
   ]);
-  const fix = (m) => (mine ? m : retarget(m, base));
-  return overviewBody({ ref, base, mine, tz: vctx.user.tz, f, range: vctx.url.searchParams.get("range"), nowRow: now, counts, ranges, last30, modes, last, fix, allGames: mine ? "/games" : `${base}/games`, planHref: mine ? "/plan" : null });
+  return overviewBody({ ref, base, mine, tz: vctx.user.tz, f, range: vctx.url.searchParams.get("range"), nowRow: now, counts, ranges, last30, modes, last, allGames: mine ? "/games" : `${base}/games`, planHref: mine ? "/plan" : null });
 }
 
 // /profile is only the signed-out example now: signed in, your profile is
@@ -170,18 +150,14 @@ function show(tab) {
   };
 }
 
-// Games and Analysis share one page (Hayden 2026-12-19): the list, and when
-// your cues and goals go best, as two views under one name. The page picker
-// is the boxed tabs; each page's filters are a strip attached to its table.
-export const HISTORY_NAME = "History";
-const historyViews = (view) => html`<div class="bar"><div class="tabs"><a href="/games"${view === "all" ? raw(' class="on" aria-current="true"') : ""}>Feed</a><a href="/games?view=analysis"${view === "analysis" ? raw(' class="on" aria-current="true"') : ""}>Analysis</a></div></div>`;
+// History is the feed of games and study; the filters are a strip attached to
+// its table. (Analysis was removed 2026-12-23 pending a rebuild.)
+const HISTORY_NAME = "History";
 export const gamesPage = async (ctx) => {
   if (!ctx.signedIn) return redirect(PATHS.games);
-  const analysis = ctx.url.searchParams.get("view") === "analysis";
   if (ctx.url.searchParams.get("view") === "games") return redirect("/games?t=games");
-  const view = analysis ? "analysis" : "all";
-  const inner = analysis ? await analysisView(ctx) : ownLinks((await games.section(ctx, { strip: true, sources: true })).body);
-  return page(ctx, { title: HISTORY_NAME, heading: HISTORY_NAME, actions: html`<a class="btn" href="/sources/new">+ Add source</a><a class="btn solid" href="/log">+ Log a game</a>`, body: html`${historyViews(view)}${inner}` });
+  const inner = (await games.section(ctx, { strip: true, sources: true })).body;
+  return page(ctx, { title: HISTORY_NAME, heading: HISTORY_NAME, actions: html`<a class="btn" href="/sources/new">+ Add source</a><a class="btn solid" href="/log">+ Log a game</a>`, body: inner });
 };
 // /goals and /cues were lists of what the Practice plan now shows (Hayden,
 // 2026-12-18): old links and bookmarks land on the Everything view, with the
@@ -234,8 +210,7 @@ ${tab === "home" ? "" : links}
 ${profileNotice(ctx, account)}
 ${main}`;
   const name = account?.name ?? ctx.user.display_name;
-  const mine = raw(String(body).replace(/(href|action)="\/profile(?=[/?#"])/g, `$1="${base}`));
-  return page(ctx, { title: tab === "home" ? name : `${name} · ${tab === "coaching" ? "Coaching" : "Check-ins"}`, body: mine });
+  return page(ctx, { title: tab === "home" ? name : `${name} · ${tab === "coaching" ? "Coaching" : "Check-ins"}`, body });
 }
 
 async function profileCheckinCount(ctx) {

@@ -2,7 +2,7 @@ import { logEvent } from "../data/sources.js";
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { activateGoal, addToPlan, getGoal, goalCheckHistory, goalResults, listGoals, markDone, moveToLibrary, saveGoal, addStarterGoals } from "../data/goals.js";
+import { addToPlan, getGoal, goalCheckHistory, goalResults, listGoals, markDone, moveToLibrary, saveGoal, addStarterGoals } from "../data/goals.js";
 import { GOAL_WINDOW, goalPace } from "../data/progress.js";
 import { fmtDate } from "../lib/time.js";
 import { originLine, originTag } from "./origin-bits.js";
@@ -10,7 +10,8 @@ import { creditEditable, creditOf } from "../data/provenance.js";
 import { linkedSource } from "./sources.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
-import { goalFace, goalScopeCell, goalScopeName, markDoneButton } from "./goal-bits.js";
+import { goalFace, goalScopeCell, goalScopeName, goalStateTag, markDoneButton } from "./goal-bits.js";
+import { splitRefs } from "../lib/refs.js";
 import { creditRow, formActions, formRow, noteRow, readCredit, scopePicker } from "./form-bits.js";
 
 async function load(ctx) {
@@ -28,23 +29,21 @@ export async function show(ctx) {
   const sum = rows.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
   const checks = await goalCheckHistory(ctx.db, g.id);
   const tz = ctx.user.tz;
-  const notice = ctx.url.searchParams.get("notice") === "coach"
-    ? html`<div class="notice" role="status">The goal in front is from your coach, so it stays active. Ask them to move it, or finish it first.</div>`
-    : ctx.url.searchParams.has("done")
-    ? html`<div class="notice ok" role="status">Marked done. It's off Before you queue now, and a review will ask for its count now and then.${ctx.url.searchParams.get("next") ? html` <a href="/goals/${ctx.url.searchParams.get("next")}">Your next goal</a> is active.` : ""}</div>`
+  const notice = ctx.url.searchParams.has("done")
+    ? html`<div class="notice ok" role="status">Marked done. It's off Before you queue now, and a review will ask for its count now and then.</div>`
     : null;
   // Where it stands: the Progress tab's completion rule, for an active goal;
   // the spot-check schedule, for a done one.
   let stands = null;
   if (g.status === "done" && g.done_at) {
     stands = html`<div class="goal-stands"><span class="pace-k done">${raw(GRADE_ICONS.automatic)}Done ${fmtDate(g.done_at, tz)}</span><span class="small muted">Not shown before you queue. Next spot check: ${g.check_due_at <= new Date().toISOString() ? "the next" : "the first"} ${g.scope_kind === "all" ? "game" : html`game on ${goalScopeCell(ref, g)}`} you play${g.check_due_at <= new Date().toISOString() ? "" : ` from ${fmtDate(g.check_due_at, tz)}`}. Below target there puts it back in your queue.</span></div>`;
-  } else if (g.status === "active" && !g.archived_at) {
+  } else if (g.status === "live" && !g.archived_at) {
     const p = goalPace(g, [...rows].reverse(), tz);
     if (p.state === "complete") stands = html`<div class="goal-stands"><span class="pace-k done">${raw(GRADE_ICONS.automatic)}Completed</span><span class="small muted">Last ${GOAL_WINDOW} games at target over ${p.days} play days.</span>${markDoneButton(g, "Mark done", "btn")}</div>`;
   }
   const body = html`
 ${notice}
-<p class="sub">${goalScopeCell(ref, g)} · target ${g.target_pct}% · <span class="tag">${g.status}</span>${g.archived_at ? html` <span class="tag">archived</span>` : ""} ${originTag(g)}</p>
+<p class="sub">${goalScopeCell(ref, g)} · target ${g.target_pct}%${g.status === "done" || g.status === "library" ? html` · ${goalStateTag(g)}` : ""}${g.archived_at ? html` <span class="tag">archived</span>` : ""} ${originTag(g)}</p>
 ${originLine(g)}
 ${stands}
 <div class="grid2">
@@ -74,7 +73,7 @@ ${checks.map((r) => {
   <td class="gcount">${r.total ? html`${met ? html`<span class="met-k" title="Held the ${g.target_pct}% target">${raw(GRADE_ICONS.applied)}<span class="vh">Held</span></span>` : ""}${meter(r.correct, r.total, g.target_pct)}` : html`<span class="faint">didn't come up</span>`}</td>
 </tr>`;
 })}</tbody></table>` : ""}`;
-  return page(ctx, { title: g.title, heading: g.title, crumb: [["/plan", "Plan"]], actions: ctx.signedIn && html`${g.status === "queued" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/activate" class="inline-form"><button class="btn">Make active</button></form>`}${g.status === "library" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/plan" class="inline-form"><button class="btn solid">Add to plan</button></form>`}${["active", "queued"].includes(g.status) && !g.archived_at && !g.assigned_by && html`<form method="post" action="/goals/${g.id}/library" class="inline-form"><button class="btn">Move to library</button></form>`}<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
+  return page(ctx, { title: g.title, heading: g.title, crumb: [["/plan", "Plan"]], actions: ctx.signedIn && html`${g.status === "library" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/plan" class="inline-form"><button class="btn solid">Add to plan</button></form>`}${g.status === "live" && !g.archived_at && !g.assigned_by && html`<form method="post" action="/goals/${g.id}/library" class="inline-form"><button class="btn">Move to library</button></form>`}<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
 }
 
 // New and edit goal: the same one-panel layout as /log. "For" shows the
@@ -89,17 +88,17 @@ ${v.source_id ? html`<input type="hidden" name="source_id" value="${v.source_id}
 ${errorBox(errors)}
 <div class="lp">
   ${formRow(html`<label for="g-title">Goal</label>`, "one thing to do every game", html`<input class="field" id="g-title" name="title" value="${v.title}" required maxlength="200" placeholder="Path to high ground before each fight">`)}
-  ${formRow("For", null, html`<div class="row">${scopePicker(ref, { name: "scope", value: v.scope, label: "Hero or group" })}</div>`)}
-  ${formRow(html`<label for="g-target">Target</label>`, "share of chances done right", html`<div class="row" style="gap:10px"><span class="pct-in"><input class="field mono" id="g-target" type="number" name="target_pct" min="1" max="100" value="${v.target_pct}" required><span aria-hidden="true">%</span></span></div>`)}
+  ${formRow("For", null, html`<div class="row">${scopePicker(ref, { name: "scope", value: v.scope, label: "Heroes or groups", multi: true })}</div>`)}
+  ${formRow(html`<label for="g-target">Target</label>`, "share of chances done right", html`<div class="row u-gap10"><span class="pct-in"><input class="field mono" id="g-target" type="number" name="target_pct" min="1" max="100" value="${v.target_pct}" required><span aria-hidden="true">%</span></span></div>`)}
   ${formRow("Counts", "optional", html`<div class="pair">
     <label class="fpick"><span class="fpick-k">Correct when</span><textarea class="field" name="success_text" placeholder="On high ground before the first shot">${v.success_text}</textarea></label>
     <label class="fpick"><span class="fpick-k">A miss when</span><textarea class="field" name="failure_text" placeholder="Took the fight from the low ground">${v.failure_text}</textarea></label>
   </div>`)}
   ${suggest || v.credit_editable === false ? "" : creditRow(v)}
-  ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow(editing ? "State" : "Queue", null, html`<div class="row" style="gap:10px 20px">
-    ${editing ? html`<span class="tag">${v.status}</span>` : html`<label class="check small"><input type="checkbox" name="make_active" value="1"${v.make_active ? raw(" checked") : ""}>Make this the active goal now</label>`}
+  ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow(editing ? "State" : "Order", null, html`<div class="row u-gap-10-20">
+    ${editing ? "" : html`<label class="check small"><input type="checkbox" name="make_active" value="1"${v.make_active ? raw(" checked") : ""}>Put this first</label>`}
     ${editing && html`<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label>`}</div>
-  <span class="tiny faint">${editing ? "A queued goal turns active when the active goal for its hero or group is marked done." : "If its hero or group already has an active goal, a new goal joins the back of the line and moves up on its own. Tick this to take over now; the current goal goes to the front of the line."}</span>`)}
+  ${editing ? "" : html`<span class="tiny faint">A new goal goes in your order by how wide it is: goals for any hero first, then groups, then single heroes. Tick this to put it first of your own goals. You can rearrange goals on your plan.</span>`}`)}
 </div>
 ${formActions(suggest ? suggest.submit : editing ? "Save changes" : "Save goal", suggest ? suggest.back : editing ? `/goals/${ctx.params.id}` : "/plan")}
 </form>`;
@@ -125,7 +124,7 @@ export async function form(ctx) {
 // Shared by the goal form and the suggest-a-goal form.
 export function readGoalForm(ref, f, existing = null) {
   const v = {
-    source_id: f.get("source_id") || "", title: f.get("title"), scope: f.get("scope"), target_pct: f.get("target_pct"), make_active: f.get("make_active") === "1", status: existing?.status,
+    source_id: f.get("source_id") || "", title: f.get("title"), scope: f.getAll("scope").join(","), target_pct: f.get("target_pct"), make_active: f.get("make_active") === "1", status: existing?.status,
     success_text: f.get("success_text"), failure_text: f.get("failure_text"), archived: f.get("archived") === "1",
   };
   const errors = [];
@@ -133,15 +132,11 @@ export function readGoalForm(ref, f, existing = null) {
   if (!v.title) errors.push("The goal needs a title.");
   const pct = Number(v.target_pct);
   if (!Number.isInteger(pct) || pct < 1 || pct > 100) errors.push("Target is a whole number from 1 to 100.");
-  let scope_kind = "all";
-  if (v.scope) {
-    if (ref.heroes.some((h) => h.id === v.scope)) scope_kind = "hero";
-    else if (ref.groups.some((g) => g.id === v.scope)) scope_kind = "group";
-    else errors.push("Unknown hero or group.");
-  }
+  const scope = [...new Set(f.getAll("scope").flatMap((x) => splitRefs(x)))];
+  if (scope.some((id) => !ref.heroes.some((h) => h.id === id) && !ref.groups.some((g) => g.id === id))) errors.push("Unknown hero or group.");
   let goal = null;
   if (!errors.length) {
-    goal = { ...v, makeActive: v.make_active, target_pct: pct, scope_kind, scope_ref: v.scope || null, success_text: v.success_text || null, failure_text: v.failure_text || null, credit_text: v.credit_text, credit_url: v.credit_url };
+    goal = { ...v, makeActive: v.make_active, target_pct: pct, scope, success_text: v.success_text || null, failure_text: v.failure_text || null, credit_text: v.credit_text, credit_url: v.credit_url };
   }
   return { v, errors, goal };
 }
@@ -157,14 +152,6 @@ export async function save(ctx) {
     return redirect(goal.source_id ? `/sources/${goal.source_id}` : `/goals/${id}`);
   }
   return goalForm(ctx, { ref, v, errors, action: ctx.params.id ? `/goals/${ctx.params.id}/edit` : "/goals/new", title: ctx.params.id ? "Edit goal" : "New goal" });
-}
-
-// Make a queued goal the active one for its scope (the goal page, the
-// Practice plan). A player can't replace a coach's goal.
-export async function activate(ctx) {
-  const g = await load(ctx);
-  const ok = await activateGoal(ctx.db, ctx.user.id, ctx.game.id, g.id);
-  return redirect(ctx.url.searchParams.get("back") === "plan" ? `/plan${ctx.url.searchParams.get("h") ? `?h=${encodeURIComponent(ctx.url.searchParams.get("h"))}` : ""}` : `/goals/${g.id}${ok ? "" : "?notice=coach"}`);
 }
 
 // Library: keep a goal without practicing it, or put it in the plan.
@@ -214,9 +201,9 @@ async function renderLibrary(ctx, { errors = [], status = 200 } = {}) {
   const justKey = ctx.url.searchParams.get("added");
   const just = justKey && sections.flatMap((s) => s.goals).find((g) => g.key === justKey);
   const mineJust = just && mine.find((g) => (g.scope_ref ?? "") === (just.scope_ref ?? "") && g.title.toLowerCase() === just.title.toLowerCase());
-  const note = mineJust && html`<div class="notice ok" role="status"><b>${mineJust.title}</b> is on your list${mineJust.status === "active" ? ` and is your goal for ${goalScopeName(ref, mineJust)}.` : ` and queued behind your current goal for ${goalScopeName(ref, mineJust)}.`} <a href="/plan">See your plan</a></div>`;
+  const note = mineJust && html`<div class="notice ok" role="status"><b>${mineJust.title}</b> is on your list for ${goalScopeName(ref, mineJust)}. <a href="/plan">See your plan</a></div>`;
   const body = html`${errorBox(errors)}${note}
-  <p class="sub lg">Common goals to start from. Add one and it joins your list, where you can edit it like your own, tagged "Starter pack". You practice one goal at a time per hero, so a goal for a part of the game you already cover is queued behind your current one.</p>
+  <p class="sub lg">Common goals to start from. Add one and it joins your list, where you can edit it like your own, tagged "Starter pack". You practice one goal at a time per hero: the first goal in your plan that fits the hero you play.</p>
   ${sections.map((s) => html`<section class="panel">
     <div class="panel-h"><h2>${s.label}</h2></div>
     ${s.goals.map((g) => {

@@ -1,7 +1,7 @@
 // The stylesheet and browser script, with a content hash in their URLs.
 // Pages link /app.css?v=<hash>, so a deploy that changes either file
 // changes the URL and no browser keeps the old copy next to new markup.
-import { CLIENT_JS } from "./client.js";
+import { CLIENT_JS } from "./client-bundle.js"; // generated: npm run build:client
 import { CSS } from "./style.js";
 
 // FNV-1a, 32-bit: enough to tell two versions of a file apart.
@@ -11,7 +11,7 @@ function hash(s) {
   return (h >>> 0).toString(36);
 }
 
-export const ASSETS = {
+const ASSETS = {
   "/app.css": { body: CSS, type: "text/css; charset=utf-8", v: hash(CSS) },
   "/app.js": { body: CLIENT_JS, type: "text/javascript; charset=utf-8", v: hash(CLIENT_JS) },
 };

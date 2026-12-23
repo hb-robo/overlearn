@@ -1,5 +1,6 @@
 // /settings: the game accounts shown on the profile, the profile's own
 // fields (@username, banner goal, Twitch), and what the log asks for.
+import { cap } from "../lib/text.js";
 import { setFlag, updateSettings } from "../data/user-settings.js";
 import { standaloneIcon } from "../lib/svg-icon.js";
 import { html, raw } from "../lib/html.js";
@@ -55,9 +56,9 @@ const STATUS = {
 const RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Master", "Grandmaster", "Champion", "Top 500"];
 // The banner goal builder writes one plain line, "Reach Grandmaster with
 // Support in 5v5 role queue"; the line is what's stored. Any hero is left out.
-export const composeBannerGoal = (ref, { rank, scope, format }) => `Reach ${rank}${scope ? ` with ${ref.name(scope)}` : ""}${format ? ` in ${format}` : ""}`;
+const composeBannerGoal = (ref, { rank, scope, format }) => `Reach ${rank}${scope ? ` with ${ref.name(scope)}` : ""}${format ? ` in ${format}` : ""}`;
 // The builder's fields back from a stored line, or null when it is free text.
-export function parseBannerGoal(ref, formats, line) {
+function parseBannerGoal(ref, formats, line) {
   const text = String(line ?? "");
   const rank = RANKS.find((r) => text === `Reach ${r}` || text.startsWith(`Reach ${r} `));
   if (!rank) return null;
@@ -75,7 +76,6 @@ const IDEAS = ["Go pro", "Prove it to myself", "Be the best I can be", "Climb ev
 // profile's Coaching tab. cp: the saved profile, or the rejected form.
 function coachForm(ctx, ref, cp) {
   const tiers = ctx.gameModule?.ranks?.tiers ?? [];
-  const cap = (t) => t[0].toUpperCase() + t.slice(1);
   const picked = new Set(cp.picks.map((p) => p.id ?? p));
   const roles = ctx.gameModule?.roles ?? [];
   const byRole = [...roles, ""].map((r) => [r, ref.heroes.filter((h) => (ref.roleOf.get(h.id) ?? "") === r)]).filter(([, hs]) => hs.length);
@@ -99,9 +99,9 @@ function coachForm(ctx, ref, cp) {
     </details>
   </fieldset>
   <div class="row">${rankSel("rank_low", "Ranks from", cp.rank_low)}${rankSel("rank_high", "to", cp.rank_high)}</div>
-  <label class="fields">Languages<input class="inp" style="max-width:320px" name="languages" value="${cp.languages ?? ""}" maxlength="${LANG_MAX}" placeholder="English, Spanish"></label>
+  <label class="fields">Languages<input class="inp u-mw320" name="languages" value="${cp.languages ?? ""}" maxlength="${LANG_MAX}" placeholder="English, Spanish"></label>
   <fieldset class="fields"><legend>Links</legend>
-    ${Array.from({ length: LINK_MAX }, (_, i) => html`<input class="inp mono" style="max-width:420px" name="link${i}" value="${cp.links[i] ?? ""}" placeholder="https://" autocomplete="off" spellcheck="false" aria-label="Link ${i + 1}">`)}
+    ${Array.from({ length: LINK_MAX }, (_, i) => html`<input class="inp mono u-mw420" name="link${i}" value="${cp.links[i] ?? ""}" placeholder="https://" autocomplete="off" spellcheck="false" aria-label="Link ${i + 1}">`)}
   </fieldset>
   <fieldset class="fields"><legend>How I coach <span class="small faint">up to ${HOW_MAX}, e.g. "Replay codes" / "Send the code, not a recording."</span></legend>
     ${Array.from({ length: HOW_MAX }, (_, i) => html`<div class="row how-row"><input class="inp" name="how_title${i}" value="${cp.how[i]?.title ?? ""}" maxlength="40" placeholder="Title" aria-label="Item ${i + 1} title"><input class="inp grow" name="how_detail${i}" value="${cp.how[i]?.detail ?? ""}" maxlength="160" placeholder="One line on what it means" aria-label="Item ${i + 1} detail"></div>`)}
@@ -133,7 +133,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
   const sAccounts = html`<section class="panel" id="accounts">
   <div class="panel-h"><h2>BattleTags</h2><span class="aside">The one you show becomes your profile name, with its player icon and namecard as your avatar and banner.</span></div>
   ${settingsBox(accounts)}
-  ${accounts.map((a) => html`<div class="acct">${pic(a)}<div class="grow"><b>${a.name}<span class="faint mono" style="font-weight:400">#${a.number}</span></b>
+  ${accounts.map((a) => html`<div class="acct">${pic(a)}<div class="grow"><b>${a.name}<span class="faint mono u-fw4">#${a.number}</span></b>
     <span class="small muted">${a.fetch_status ? STATUS[a.fetch_status] ?? "" : "Not fetched yet"}${a.fetched_at ? ` · ${fmtDateTime(a.fetched_at, u.tz)}` : ""}</span></div>
     ${a.shown ? html`<span class="tag good">shown on profile</span>` : post(`/settings/accounts/${a.id}/show`, "Show on profile")}
     ${post(`/settings/accounts/${a.id}/refresh`, "Refresh")}${post(`/settings/accounts/${a.id}/remove`, "Remove")}</div>
@@ -154,7 +154,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
   ${coaches.map((c) => {
     const p = who(c);
     const box = (name, on, label) => html`<label class="opt inset"><input type="checkbox" name="${name}" value="1"${on ? raw(" checked") : ""}><span><b>${label}</b></span></label>`;
-    return html`<div class="coach-row">${initialPic(p.name)}<form class="grow" method="post" action="/settings/coaching/${c.id}"><b>${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}</b>
+    return html`<div class="coach-row">${initialPic(p.name)}<form class="grow" method="post" action="/settings/coaching/${c.id}"><b>${p.name}${p.number ? html`<span class="faint mono u-fw4">#${p.number}</span>` : ""}</b>
     <span class="small muted">@${p.handle} · coaching you since ${fmtDate(c.started_at, u.tz)}</span>
     ${box("share_checkins", c.share_checkins, "Share check-in summary")}${box("share_results", c.share_results, "Share win/loss summary")}
     <div><button class="btn sm">Save sharing</button></div></form>
@@ -173,7 +173,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
       <span class="bg-w">in</span>
       <select class="inp" name="bg_format" aria-label="Competitive format"><option value="">Any format</option>${formats.map((f) => html`<option${bg?.format === f ? raw(" selected") : ""}>${f}</option>`)}</select></div>
     <span class="small faint">Pick a rank and it reads, for example, "Reach Grandmaster with Support in 5v5 role queue". Leave the hero as Any hero for just "Reach Grandmaster". Hero and format are optional.</span>
-    <input class="inp" style="max-width:480px" name="banner_goal" value="${customLine}" maxlength="${GOAL_MAX}" list="goal-ideas" aria-label="Or write your own line" placeholder="Or write your own line, like Go pro" autocomplete="off">
+    <input class="inp u-mw480" name="banner_goal" value="${customLine}" maxlength="${GOAL_MAX}" list="goal-ideas" aria-label="Or write your own line" placeholder="Or write your own line, like Go pro" autocomplete="off">
     <span class="small faint">One line on your banner, ${GOAL_MAX} characters, no links or @handles. A rank above wins over this line.</span></div>
   <datalist id="goal-ideas">${ideas.map((i) => html`<option value="${i}"></option>`)}</datalist>
   <label class="fields">Twitch<span class="row"><span class="mono muted">twitch.tv/</span><input class="inp mono" name="twitch" value="${val("twitch")}" placeholder="yourchannel" maxlength="60" autocomplete="off" spellcheck="false"></span>
@@ -201,7 +201,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
 `;
   const sQueueBreak = html`<form class="panel" id="queue-break" method="post" action="/settings/queue-break">
   <div class="panel-h"><h2>Queue break</h2><span class="aside">When Play asks you to stop before queueing.</span></div>
-  <label class="fields">Reviews waiting before Play asks you to review<input class="inp mono" type="number" name="queue_break_reviews" min="0" max="50" value="${s.queue_break_reviews ?? 5}" style="max-width:100px"><span class="small faint">Competitive games only. Default 5. 0 turns it off.</span></label>
+  <label class="fields">Reviews waiting before Play asks you to review<input class="inp mono u-mw100" type="number" name="queue_break_reviews" min="0" max="50" value="${s.queue_break_reviews ?? 5}" ><span class="small faint">Competitive games only. Default 5. 0 turns it off.</span></label>
   <label class="opt"><input type="checkbox" name="queue_break_tilt" value="1"${(s.queue_break_tilt ?? 1) ? raw(" checked") : ""}><span><b>Tilt break</b><span class="small muted">When a session's check-ins drift down (feeling 2+ steps below where you started, or two tilt games), Home recommends a 30 minute break. Uses your check-ins, so it needs them on.</span></span></label>
   <div><button class="primary">Save changes</button></div>
 </form>
@@ -237,7 +237,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
   </form>`}
   <div class="opt"><span><b>Download your data</b><span class="small muted">Every game, goal, cue, grade, check-in and BattleTag on this account, as one JSON file.</span></span></div>
   <div><a class="btn" href="/settings/export" download>Download</a></div>
-  <form class="stack-lg" method="post" action="/settings/delete" style="padding-top:12px;border-top:1px solid var(--line)">
+  <form class="stack-lg u-rule-top" method="post" action="/settings/delete" >
     <span><b>Delete your account</b><br><span class="small muted">Removes the account and everything on it right away. It can't be undone, so download your data first if you want it. Type your handle${u.username ? html` (<span class="mono">${u.username}</span>)` : " or email"} to confirm.</span></span>
     <div class="row"><input class="inp mono" name="confirm" autocomplete="off" spellcheck="false" aria-label="Type your handle to confirm" required><button class="btn danger">Delete account</button></div>
   </form>
@@ -377,7 +377,7 @@ export async function removeHandle(ctx) {
 export async function pickHandle(ctx) {
   const a = await own(ctx);
   const f = await readForm(ctx.request);
-  if (!(await pickProfile(ctx.db, a, String(f.get("blizzard_id") ?? "")))) throw new HttpError(400, "That profile isn't in the list.");
+  if (!(await pickProfile(ctx.db, ctx.user.id, a, String(f.get("blizzard_id") ?? "")))) throw new HttpError(400, "That profile isn't in the list.");
   if (ctx.gameModule?.profileSource === "overfast") await refreshAccount(ctx.db, await getAccount(ctx.db, a.id), fetchOpts(ctx));
   return redirect(settingsUrl("accounts", "picked"));
 }

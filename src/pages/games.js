@@ -5,7 +5,7 @@ import { deleteMatch, FILTERS, getMatch, listMatches, reviewExpected } from "../
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replaySince, replayState } from "../data/patches.js";
 import { replayTag, replayWarn, wipeNotice } from "./patches.js";
 import { cueLine, cueParts, cueSentence } from "./cue-bits.js";
-import { heroFace, mapBadge, mapImage, meter, modeIcon, page, partTags, portrait, statusTag } from "./layout.js";
+import { heroFace, mapBadge, mapImage, meter, modeIcon, page, partTags, portrait, statusTag, tabLink } from "./layout.js";
 import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
 import { goalCount } from "./goal-bits.js";
@@ -43,7 +43,7 @@ ${head ? html`<thead><tr><th>Played</th>${feed ? html`<th>Player</th>` : ""}<th>
 // A source entry's changes as count lines: "+ 2 goals", "- 1 note". Only
 // content changes appear; renames and link edits make no entry (Hayden).
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-export function changeLines(changes) {
+function changeLines(changes) {
   const lines = [];
   for (const [sign, kind] of [["+", "added"], ["-", "removed"]]) {
     for (const ik of ["goal", "cue", "note"]) {
@@ -72,7 +72,7 @@ const heroGoal = (h) => (h.goal ? goalCount(h.goal) : h.counts ? html`<span clas
 // that came up (its grade icon, the If muted, what to do bright), worst
 // first, then the lessons it saved. Cues that didn't come up are left out.
 const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic" };
-export function cueLines(cues, lessons = null, tags = [], rows = 1) {
+function cueLines(cues, lessons = null, tags = [], rows = 1) {
   const order = Object.keys(GRADE_LABEL);
   const came = cues.filter((c) => GRADE_LABEL[c.grade]).sort((a, b) => order.indexOf(a.grade) - order.indexOf(b.grade));
   const saved = lessons && [
@@ -133,7 +133,7 @@ export const queueLine = (ref, m) => {
 
 // The game page's line under the banner: queue, format and group size,
 // as the Queue column shows them. The map's mode sits by the title.
-export const queueMeta = (ref, m) => {
+const queueMeta = (ref, m) => {
   const { queue, format, stack } = queueCell(ref, m);
   const bits = [
     queue && html`<b class="q-${queue.toLowerCase().replace(/\s+/g, "")}">${queue}</b>`,
@@ -148,7 +148,8 @@ export function gameRows(ctx, ref, patches, rows) {
   const tz = ctx.user.tz;
   const gone = (m) => !reviewExpected(m) && replayState(ctx.game, patches, m)?.state === "wiped";
   return rows.map((m) => ({
-    href: `/games/${m.id}`,
+    // Other players' pages (signedIn is false there) have no game page to open.
+    href: ctx.signedIn ? `/games/${m.id}` : undefined,
     played: fmtPlayed(m.played_at, tz),
     map: ref.name(m.map_id),
     mapImg: mapImage(ref, m.map_id),
@@ -178,7 +179,7 @@ export async function recent(ctx, n = 5) {
 // strip: the filters as a header strip flush with the table (History page).
 // sources: also list the player's sources among the games, by date (only on
 // the unfiltered list). base: where the filter and paging links point.
-export async function section(ctx, { strip = false, sources = false, base = "/profile" } = {}) {
+export async function section(ctx, { strip = false, sources = false, base = "/games" } = {}) {
   const sep = base.includes("?") ? "&" : "?";
   const filter = FILTERS[ctx.url.searchParams.get("f")] ? ctx.url.searchParams.get("f") : "all";
   const before = ctx.url.searchParams.get("before");
@@ -198,7 +199,7 @@ export async function section(ctx, { strip = false, sources = false, base = "/pr
   const doneId = ctx.url.searchParams.get("reviewed");
   const done = doneId && (await ctx.db.prepare("SELECT map_id FROM matches WHERE id = ? AND user_id = ?").bind(doneId, ctx.user.id).first());
   let items = gameRows(ctx, ref, patches, rows);
-  const feedStrip = html`<div class="filt">${[["all", "Everything"], ["games", "Games"], ["study", "Study"]].map(([k, l]) => html`<a href="/profile?t=${k}"${k === type ? raw(' class="on"') : ""}>${l}</a>`)}${type === "games" ? html`<span class="filt-sep"></span>${Object.entries(FILTER_LABELS).map(([k, l]) => html`<a href="/profile?t=games&f=${k}"${k === filter ? raw(' class="on"') : ""}>${l}</a>`)}` : ""}</div>`;
+  const feedStrip = html`<div class="filt">${[["all", "Everything"], ["games", "Games"], ["study", "Study"]].map(([k, l]) => html`<a href="${base}${sep}t=${k}"${k === type ? raw(' class="on"') : ""}>${l}</a>`)}${type === "games" ? html`<span class="filt-sep"></span>${Object.entries(FILTER_LABELS).map(([k, l]) => html`<a href="${base}${sep}t=games&f=${k}"${k === filter ? raw(' class="on"') : ""}>${l}</a>`)}` : ""}</div>`;
   if (sources && type !== "games" && filter === "all") {
     // This page covers games from the cursor down to the last game shown;
     // sources dated inside that window go in with them.
@@ -212,12 +213,13 @@ export async function section(ctx, { strip = false, sources = false, base = "/pr
     const srcs = feedAll.filter((x) => x.at < upper && x.at >= lower);
     items = [...items.map((g, i) => ({ ...g, at: rows[i].played_at })), ...srcs.map((x) => ({ kind: "source", at: x.at, id: x.id, title: x.title, url: x.url, preview: { image: x.preview_image, title: x.preview_title, desc: x.preview_desc }, played: fmtPlayed(x.at, tz), updated: !x.changes.some((c) => c.kind === "created"), changes: changeLines(x.changes) }))].sort((a, b) => (a.at < b.at ? 1 : -1));
   }
+  const filterLinks = Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => tabLink(`${base}${sep}f=${k}`, label, k === filter));
   const body = html`
 ${done && html`<div class="notice ok" role="status">Review saved for ${ref.name(done.map_id)}.${filter === "to_review" && !rows.length ? " Nothing else to review." : ""}</div>`}
 ${type === "study" ? "" : wipeNotice(next, live, tz)}
-${sources ? feedStrip : strip ? html`<div class="filt">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => html`<a href="${base}${sep}f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div>` : html`<div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => html`<a href="${base}${sep}f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>`}
+${sources ? feedStrip : strip ? html`<div class="filt">${filterLinks}</div>` : html`<div class="bar"><div class="tabs">${filterLinks}</div></div>`}
 ${items.length ? gamesTable(items, { head: !sources }) : html`<div class="empty">${type === "study" ? "No sources yet. Add one from the button above." : "No games here."}</div>`}
-${more && html`<a class="small" href="${sources ? `/profile?t=${type}&` : `${base}${sep}`}f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
+${more && html`<a class="small" href="${base}${sep}${sources ? `t=${type}&` : ""}f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
   return { body, stat: "newest first" };
 }
 
@@ -234,7 +236,7 @@ async function loadMatch(ctx) {
 const PLUS_ICON = '<svg class="gi" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>';
 const SHARPEN_ICON = '<svg class="gi" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13 11.5 4.5M9 3.5l3.5 3.5M3 13l1-3 2 2Z"/></svg>';
 const CUE_ORDER = ["missed", "late", "applied", "automatic", "not_seen"];
-export function gameCueList(ref, m) {
+function gameCueList(ref, m) {
   const sharpened = new Map(m.lessons.filter((l) => l.kind === "sharpen").map((l) => [l.cue_id, l]));
   const was = (l) => (l?.before_then ? html`<span class="was">${cueSentence({ if_text: l.before_if, then_text: l.before_then })}</span>` : "");
   const row = (cls, mark, c, extra = "") =>
@@ -285,9 +287,9 @@ export async function show(ctx) {
   <div class="panel-h"><span class="num-tag">A</span><h2>Goals</h2></div>
   ${m.heroes.map((h) => html`<div class="goal-row">
     <div class="what"><span class="small muted hero-line">${heroFace(ref, h.hero_id)}${partTags(ref, h.parts)}</span>
-      ${h.goal_id ? html`<a href="/goals/${h.goal_id}" style="font-size:16px;font-weight:600;color:var(--text)">${h.goal_title}</a>` : html`<span class="faint">no goal</span>`}
+      ${h.goal_id ? html`<a href="/goals/${h.goal_id}" class="u-lead">${h.goal_title}</a>` : html`<span class="faint">no goal</span>`}
       ${h.note && html`<span class="note small">${h.note}</span>`}</div>
-    <div style="min-width:140px">${h.goal_id ? meter(h.correct ?? 0, h.total ?? 0, h.target_pct) : ""}</div>
+    <div class="u-minw140">${h.goal_id ? meter(h.correct ?? 0, h.total ?? 0, h.target_pct) : ""}</div>
   </div>`)}
 </section>
 <section class="panel">

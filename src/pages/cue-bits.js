@@ -45,12 +45,15 @@ const anyOf = (list, mk) => {
   const ids = splitRefs(list);
   return ids.length === 1 ? mk(ids[0]) : html`${ids.map((id, i) => html`${i ? " or " : ""}${mk(id)}`)}`;
 };
+// A map plus its part, as the picture-and-name token both scope renderers use.
+const mapToken = (ref, c, size) => (id) => tok(mapFace(ref, id, size), `${ref.name(id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`);
+
 export function scopeArt(ref, c) {
   const s = scopeOf(c);
   const face = (id) => slotFace(ref, id, "xxs");
   const bits = [
     s.me.length && ["as", anyOf(s.me, (id) => tok(face(id), ref.name(id) ?? "?"))],
-    s.map.length && ["on", anyOf(s.map, (id) => tok(mapFace(ref, id), `${ref.name(id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`))],
+    s.map.length && ["on", anyOf(s.map, mapToken(ref, c, "xxs"))],
     s.ally.length && ["with", anyOf(s.ally, (id) => tok(face(id), ref.name(id) ?? "?"))],
     s.enemy.length && ["vs.", anyOf(s.enemy, (id) => tok(face(id), ref.name(id) ?? "?"))],
   ].filter(Boolean);
@@ -63,7 +66,7 @@ export function scopeArt(ref, c) {
 // show just their square (name in a tooltip and for screen readers); maps
 // keep their name, since a mode icon alone doesn't say which map. A custom
 // group has no picture, so it reads as its name. null when any game.
-export function scopeIcons(ref, c, size = "sm") {
+function scopeIcons(ref, c, size = "sm") {
   const pic = (id) => {
     const name = ref.name(id) ?? "?";
     const face = slotFace(ref, id, size);
@@ -75,7 +78,7 @@ export function scopeIcons(ref, c, size = "sm") {
     s.me.length && ["", pics(s.me)],
     s.ally.length && ["with", pics(s.ally)],
     s.enemy.length && ["vs.", pics(s.enemy)],
-    s.map.length && ["on", anyOf(s.map, (id) => tok(mapFace(ref, id, size), `${ref.name(id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`))],
+    s.map.length && ["on", anyOf(s.map, mapToken(ref, c, size))],
   ].filter(Boolean);
   if (!bits.length) return null;
   return html`<span class="if-icons">${bits.map(([w, t]) => html`${w ? html`<span class="if-w">${w}</span>` : ""}${t}`)}</span>`;
@@ -207,15 +210,15 @@ export const stateTag = (s) => html`<span class="tag ${s === "learned" ? "good" 
 // The lesson a review left: a new cue, a sharpened cue (with its old
 // wording), or a hero-only lesson saved as a goal.
 export function lessonSummary(ref, l) {
-  const tag = (t) => html`<span class="small" style="color:var(--accent-2);font-weight:600">${t}</span>`;
+  const tag = (t) => html`<span class="small u-cue-key">${t}</span>`;
   if (l.kind === "goal") {
-    return html`<div class="lesson-now"><div style="display:flex;flex-direction:column;gap:2px;min-width:0">
-  ${tag(`new goal · ${l.goal_status === "queued" ? "queued" : l.goal_status}`)}
-  <span>${ref.name(l.goal_hero) ?? "?"}: <a href="/goals/${l.goal_id}" style="color:var(--text)">${l.goal_title}</a></span>
+    return html`<div class="lesson-now"><div class="u-col2">
+  ${tag(`new goal · ${l.goal_status}`)}
+  <span>${ref.name(l.goal_hero) ?? "?"}: <a href="/goals/${l.goal_id}" class="u-c-text">${l.goal_title}</a></span>
   <a class="small" href="/goals/${l.goal_id}/edit">Add success and failure criteria →</a>
 </div></div>`;
   }
-  return html`<div class="lesson-now"><div style="display:flex;flex-direction:column;gap:2px;min-width:0">
+  return html`<div class="lesson-now"><div class="u-col2">
   ${tag(l.kind === "new" ? "new cue" : "rewritten cue")}
   <span>${cueSentence(l)}</span>
   ${l.kind === "sharpen" && l.before_then ? html`<span class="was">${cueSentence({ if_text: l.before_if, then_text: l.before_then })}</span>` : ""}

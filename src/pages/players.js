@@ -24,9 +24,8 @@ import { coachLine } from "./coach-bits.js";
 import { initialPic, who } from "./coach.js";
 import { fmtDate, fmtPlayed } from "../lib/time.js";
 import { heroFace, mapImage, modeIcon, page, partTags } from "./layout.js";
-import { banner, overview, ownProfile, retarget } from "./profile.js";
+import { banner, overview, ownProfile } from "./profile.js";
 import { followBar as followBarView } from "./profile-view.js";
-export { retarget };
 
 const SECTIONS = { games };
 const LABELS = { games: "Games" };
@@ -65,8 +64,8 @@ function view(tab) {
     const name = account?.name ?? subject.display_name;
     // The full games list is still there for other players.
     if (tab !== "home") {
-      const sec = await SECTIONS[tab].section(vctx);
-      return page(ctx, { title: `${name} · ${LABELS[tab]}`, heading: LABELS[tab], crumb: [[base, name]], body: retarget(sec.body, base) });
+      const sec = await SECTIONS[tab].section(vctx, { base: `${base}/games` });
+      return page(ctx, { title: `${name} · ${LABELS[tab]}`, heading: LABELS[tab], crumb: [[base, name]], body: sec.body });
     }
     const line = cp ? coachLine(vctx, await ctx.ref(), cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : "";
     // Buttons first (Follow, Suggest), then the counts. Suggest shows only
@@ -102,7 +101,7 @@ export async function search(ctx) {
 ${rows && (rows.length
     ? html`<section class="panel">${rows.map((r) => {
         const p = who(r);
-        return html`<div class="coach-row">${initialPic(p.name)}<div class="grow"><b><a href="/u/${r.username}">${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}</a></b><span class="small muted">@${r.username}${r.is_coach ? " · Coach" : ""}</span></div></div>`;
+        return html`<div class="coach-row">${initialPic(p.name)}<div class="grow"><b><a href="/u/${r.username}">${p.name}${p.number ? html`<span class="faint mono u-fw4">#${p.number}</span>` : ""}</a></b><span class="small muted">@${r.username}${r.is_coach ? " · Coach" : ""}</span></div></div>`;
       })}</section>`
     : html`<div class="empty">No public profiles start with "${q}".</div>`)}
 ${q && !rows ? html`<p class="small faint">Type at least 2 characters.</p>` : ""}
@@ -120,7 +119,7 @@ export async function newPlayersFeed(ctx) {
   <h2 class="panel-h" id="np-h">New players</h2>
   <ul class="np-list">${rows.map((r) => {
     const p = who(r);
-    return html`<li><a class="np-card" href="/u/${r.username}">${initialPic(p.name)}<span class="np-who"><b>${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}</b><span class="small muted">@${r.username}${r.is_coach ? " · Coach" : ""} · joined ${fmtDate(r.created_at, ctx.user.tz)}</span></span></a></li>`;
+    return html`<li><a class="np-card" href="/u/${r.username}">${initialPic(p.name)}<span class="np-who"><b>${p.name}${p.number ? html`<span class="faint mono u-fw4">#${p.number}</span>` : ""}</b><span class="small muted">@${r.username}${r.is_coach ? " · Coach" : ""} · joined ${fmtDate(r.created_at, ctx.user.tz)}</span></span></a></li>`;
   })}</ul>
   <a class="small" href="/players">Find a player</a>
 </section>`;
@@ -162,7 +161,7 @@ export async function followingFeed(ctx, limit = 6) {
     const p = who(r);
     return {
       played: fmtPlayed(r.played_at, tz),
-      player: html`<a class="who" href="/u/${r.username}">${initialPic(p.name)}<span><b>${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}</b><span class="small muted">@${p.handle}</span></span></a>`,
+      player: html`<a class="who" href="/u/${r.username}">${initialPic(p.name)}<span><b>${p.name}${p.number ? html`<span class="faint mono u-fw4">#${p.number}</span>` : ""}</b><span class="small muted">@${p.handle}</span></span></a>`,
       map: ref.name(r.map_id), mapImg: mapImage(ref, r.map_id), mode: ref.name(r.mode_id), modeIcon: modeIcon(ref, r.mode_id),
       ...games.queueCell(ref, r),
       heroes: r.heroes.map((h) => ({ face: heroFace(ref, h.hero_id), parts: partTags(ref, h.parts) })),
@@ -177,7 +176,7 @@ export async function followingFeed(ctx, limit = 6) {
 
 const personRow = (r, back) => {
   const p = who(r);
-  return html`<div class="coach-row">${initialPic(p.name)}<div class="grow"><b><a href="/u/${r.username}">${p.name}${p.number ? html`<span class="faint mono" style="font-weight:400">#${p.number}</span>` : ""}</a></b><span class="small muted">@${r.username}${r.is_coach ? " · Coach" : ""}</span></div>
+  return html`<div class="coach-row">${initialPic(p.name)}<div class="grow"><b><a href="/u/${r.username}">${p.name}${p.number ? html`<span class="faint mono u-fw4">#${p.number}</span>` : ""}</a></b><span class="small muted">@${r.username}${r.is_coach ? " · Coach" : ""}</span></div>
   <form method="post" action="/u/${r.username}/${r.i_follow ? "unfollow" : "follow"}"><input type="hidden" name="back" value="${back}"><button class="btn sm${r.i_follow ? "" : " accent"}">${r.i_follow ? "Unfollow" : "Follow"}</button></form></div>`;
 };
 

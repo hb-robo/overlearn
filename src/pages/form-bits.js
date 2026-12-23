@@ -2,8 +2,8 @@
 // one panel with a label column, segmented radios, and pickers that show
 // the picked hero, group or map as a picture beside the select.
 import { html, raw } from "../lib/html.js";
-import { mapThumb, slotFace } from "./layout.js";
-import { ANY_HERO_FACE } from "./goal-bits.js";
+import { anyHeroFace, mapThumb, slotFace } from "./layout.js";
+
 import { GROUP_KINDS, mapFace, scopeSelectOptions } from "./cue-bits.js";
 import { splitRefs } from "../lib/refs.js";
 
@@ -18,7 +18,7 @@ export const formRow = (title, aside, body, { cue = false } = {}) => html`<secti
 export const creditRow = (v) => formRow("Credit", "optional, shown as a tag", html`<div class="pair">
   <label class="fpick"><span class="fpick-k">Where it came from</span><input class="field" name="credit_text" maxlength="120" value="${v.credit_text ?? ""}" placeholder="From a coach's VOD review"></label>
   <label class="fpick"><span class="fpick-k">Link</span><input class="field" name="credit_url" maxlength="500" inputmode="url" value="${v.credit_url ?? ""}" placeholder="https://"></label></div>
-  <p class="small faint" style="margin:8px 0 0">Credits someone who isn't on Overlearn. It makes no account for them and sends them nothing.</p>`);
+  <p class="small faint u-mt8">Credits someone who isn't on Overlearn. It makes no account for them and sends them nothing.</p>`);
 
 // Reads the credit fields: { credit_text, credit_url } (nulls when blank) and
 // pushes a message onto errors for a link that isn't http(s) or has no text.
@@ -43,7 +43,7 @@ export function seg(name, items, value, { sub = false, label } = {}) {
 // What a picker shows when nothing is picked: the goal's "Any hero" square,
 // or an empty dashed tile.
 const ANY = {
-  goal: ANY_HERO_FACE,
+  goal: anyHeroFace(),
   none: html`<span class="portrait empty" aria-hidden="true"></span>`,
   map: html`<span class="mapthumb lg empty" aria-hidden="true"></span>`,
 };
@@ -60,7 +60,7 @@ export function faceTemplate(ref, { maps = false } = {}) {
 }
 
 // Save and Cancel, the size of /log's buttons.
-export const formActions = (saveLabel, cancelHref) => html`<div class="row" style="gap:14px">
+export const formActions = (saveLabel, cancelHref) => html`<div class="row u-gap14">
   <button class="btn big">${saveLabel}</button>
   <a class="btn big ghost" href="${cancelHref}">Cancel</a>
 </div>`;
@@ -87,7 +87,7 @@ export function scopePicker(ref, { name, value = "", anyLabel = "Any hero", labe
   const sel = multi
     ? html`<select class="${cls}" name="${name}" multiple${label ? html` aria-label="${label}"` : ""}>${GROUP_KINDS.map(([kind, title]) => { const gs = ref.groups.filter((g) => g.kind === kind); return gs.length ? html`<optgroup label="${title}">${gs.map(opt)}</optgroup>` : ""; })}<optgroup label="Heroes">${ref.heroes.map(opt)}</optgroup></select>`
     : html`<select class="${cls}" name="${name}"${label ? html` aria-label="${label}"` : ""}${autosubmit ? raw(" data-autosubmit") : ""}>${scopeSelectOptions(ref, anyLabel, value)}</select>`;
-  const rows = html`${multi ? "" : row("", "", anyLabel, ANY_HERO_FACE)}${heroRows(ref)}`;
+  const rows = html`${multi ? "" : row("", "", anyLabel, anyHeroFace())}${heroRows(ref)}`;
   return pickWrap(sel, rows, { label: label ?? anyLabel, multi, any: anyLabel });
 }
 

@@ -31,25 +31,25 @@ const scopeLabel = (ref, id) => (id ? `On ${ref.name(id)}` : "Any hero");
 function render(ctx, { ref, v, errors = [], picked = null, status = 200 }) {
   const exs = examples(ctx, ref);
   const body = html`<div class="start">
-  <p class="sub lg" style="margin:0">A goal is something you do every game and can count in the replay. Start with just one, since a single focus is what sticks. Write your own, or start from an example.</p>
+  <p class="sub lg u-m0">A goal is something you do every game and can count in the replay. Start with just one, since a single focus is what sticks. Write your own, or start from an example.</p>
   <div class="start-cols">
     <form class="panel box start-form" method="post" action="/start">
       ${errorBox(errors)}
       <label>Goal<input class="field" name="title" value="${v.title}" required maxlength="200" placeholder="What you'll do, every time it can happen"></label>
-      <div class="row" style="align-items:flex-end;flex-wrap:nowrap">
+      <div class="row u-end-nowrap">
         <div class="grow fpick"><span class="fpick-k">For</span>${scopePicker(ref, { name: "scope", value: v.scope, label: "For" })}</div>
-        <label>Target %<input class="field" type="number" name="target_pct" min="1" max="100" value="${v.target_pct}" required style="width:110px"></label>
+        <label>Target %<input class="field u-w110" type="number" name="target_pct" min="1" max="100" value="${v.target_pct}" required ></label>
       </div>
       <span class="small faint">Any hero, a role, one of your hero groups, or one hero.</span>
       <label>Counts as correct when<textarea class="field" name="success_text" rows="2">${v.success_text}</textarea></label>
       <label>Counts as a miss when<textarea class="field" name="failure_text" rows="2">${v.failure_text}</textarea></label>
-      <div class="row" style="gap:16px"><button class="btn big">Start with this goal</button></div>
+      <div class="row u-gap16"><button class="btn big">Start with this goal</button></div>
     </form>
     <aside class="start-examples">
       <h2>Examples</h2>
       <span class="small muted">One per scope. Pick one to fill the form, then make it yours.</span>
       ${exs.map((ex) => html`<a class="start-ex${picked === ex.i ? " on" : ""}" href="/start?ex=${ex.i}">
-        <span class="small" style="color:var(--accent)">${slotFace(ref, ex.scopeId)} ${scopeLabel(ref, ex.scopeId)}</span>
+        <span class="small u-c-accent">${slotFace(ref, ex.scopeId)} ${scopeLabel(ref, ex.scopeId)}</span>
         <b>${ex.title}</b>
         <span class="small muted">Correct: ${ex.success}</span>
       </a>`)}
@@ -78,17 +78,12 @@ export async function save(ctx) {
   if (!v.title) errors.push("The goal needs a title.");
   const pct = Number(v.target_pct);
   if (!Number.isInteger(pct) || pct < 1 || pct > 100) errors.push("Target is a whole number from 1 to 100.");
-  let scope_kind = "all";
-  if (v.scope) {
-    if (ref.heroes.some((h) => h.id === v.scope)) scope_kind = "hero";
-    else if (ref.groups.some((g) => g.id === v.scope)) scope_kind = "group";
-    else errors.push("Unknown hero or group.");
-  }
+  if (v.scope && !ref.heroes.some((h) => h.id === v.scope) && !ref.groups.some((g) => g.id === v.scope)) errors.push("Unknown hero or group.");
   if (errors.length) return render(ctx, { ref, v, errors, status: 400 });
   await saveGoal(ctx.db, {
     userId: ctx.user.id,
     gameId: ctx.game.id,
-    goal: { title: v.title, status: "active", target_pct: pct, scope_kind, scope_ref: v.scope || null, success_text: v.success_text.trim() || null, failure_text: v.failure_text.trim() || null, archived: false },
+    goal: { title: v.title, target_pct: pct, scope_ref: v.scope || null, success_text: v.success_text.trim() || null, failure_text: v.failure_text.trim() || null, archived: false },
   });
   await seen(ctx);
   return redirect("/");
@@ -111,7 +106,7 @@ export async function done(ctx) {
   if (!m) return redirect("/");
   const { results: goals } = await ctx.db
     .prepare(`SELECT g.title, g.target_pct, mh.hero_id, r.correct, r.total FROM match_heroes mh
-      JOIN goals g ON g.id = mh.goal_id LEFT JOIN goal_results r ON r.match_hero_id = mh.id AND r.goal_id = g.id
+      JOIN goals g ON g.id = mh.goal_id LEFT JOIN goal_counts r ON r.match_hero_id = mh.id AND r.kind = 'focus' AND r.goal_id = g.id
       WHERE mh.match_id = ? ORDER BY mh.ordinal`)
     .bind(m.id)
     .all();
@@ -124,12 +119,12 @@ export async function done(ctx) {
   if (!ctx.flags.first_loop) await setFlag(ctx.db, ctx.user.id, "first_loop").run();
   const body = html`<div class="start-cols">
   <div class="loop">
-    <p class="sub lg" style="margin:0">Nice work. From here every game follows the same three steps. Here's what you've set up:</p>
+    <p class="sub lg u-m0">Nice work. From here every game follows the same three steps. Here's what you've set up:</p>
     <div class="loop-rows">
       ${goals.map((g) => html`<div class="loop-row"><span class="loop-k goal">Goal</span><span class="loop-v"><b>${g.title}</b><span class="small">${meter(g.correct ?? 0, g.total ?? 0, g.target_pct)}</span><span class="tiny faint">last 1 game · the average settles after about five</span></span></div>`)}
       ${cue && html`<div class="loop-row"><span class="loop-k cue">First cue</span><span class="loop-v"><b>${cueSentence(cue)}</b><span class="small muted">You won't see it before you queue. The next time a game you log matches it, the review asks how it went: Missed, Late, Applied or Automatic.</span></span></div>`}
     </div>
-    <div class="row" style="gap:16px"><a class="btn big" href="/log">Log the next game</a><a class="small" href="/profile">See your profile</a></div>
+    <div class="row u-gap16"><a class="btn big" href="/log">Log the next game</a><a class="small" href="/profile">See your profile</a></div>
   </div>
   <aside class="first-notes">
     <h2>Worth setting up later</h2>

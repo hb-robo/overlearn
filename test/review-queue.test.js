@@ -1,0 +1,64 @@
+// reviewQueue costs the same number of D1 round trips for 1 or 12 games
+// (it used to run a lookup, a batch and a cue load per game), and returns
+// the same per-game state a one-at-a-time read gives.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { d1, migratedDb, onboard } from "./helpers/d1.js";
+import { loadRef } from "../src/data/ref.js";
+import { getMatch, reviewQueue } from "../src/data/matches.js";
+
+const U = "01JUUUUUUUUUUUUUUUUUUUUUUU";
+
+async function setup(n) {
+  const raw = migratedDb();
+  raw.prepare("INSERT INTO users (id, email, display_name, username, tz) VALUES (?, 'u@e.com', 'u', 'u', 'UTC')").run(U);
+  onboard(raw, U);
+  const game = raw.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const hero = raw.prepare("SELECT id FROM heroes WHERE game_id = ? LIMIT 1").get(game)?.id ?? raw.prepare("SELECT id FROM heroes LIMIT 1").get().id;
+  const { id: map, mode_id: mode } = raw.prepare("SELECT id, mode_id FROM maps WHERE game_id = ? LIMIT 1").get(game);
+  for (let i = 0; i < n; i++) {
+    const id = `M${String(i).padStart(3, "0")}`;
+    raw.prepare("INSERT INTO matches (id, user_id, game_id, played_at, source, competitive, map_id, mode_id) VALUES (?, ?, ?, ?, 'app', 1, ?, ?)").run(id, U, game, `2026-12-0${(i % 9) + 1}T1${i % 10}:00:00Z`, map, mode);
+    raw.prepare("INSERT INTO match_heroes (id, match_id, hero_id, ordinal) VALUES (?, ?, ?, 0)").run(`MH${id}`, id, hero);
+  }
+  const base = d1(raw);
+  const counter = { trips: 0 };
+  const db = {
+    prepare(sql) {
+      const st = base.prepare(sql);
+      const wrap = (s) => ({
+        bind: (...a) => wrap(s.bind(...a)),
+        first: (...a) => (counter.trips++, s.first(...a)),
+        all: (...a) => (counter.trips++, s.all(...a)),
+        run: (...a) => (counter.trips++, s.run(...a)),
+        runSync: () => s.runSync(),
+      });
+      return wrap(st);
+    },
+    batch: (list) => (counter.trips++, base.batch(list)),
+  };
+  const ref = await loadRef(base, game, {}, U);
+  return { raw, db, base, ref, game, counter };
+}
+
+test("reviewQueue's round trips don't grow with the queue", async () => {
+  const trips = [];
+  for (const n of [1, 12]) {
+    const { db, ref, game, counter } = await setup(n);
+    counter.trips = 0;
+    const q = await reviewQueue(db, ref, U, game);
+    assert.equal(q.items.length, n);
+    trips.push(counter.trips);
+  }
+  assert.equal(trips[0], trips[1]);
+  assert.ok(trips[1] <= 4, `expected a handful of round trips, got ${trips[1]}`);
+});
+
+test("reviewQueue reports the full total past the limit, and each game as getMatch reads it", async () => {
+  const { base, db, ref, game } = await setup(5);
+  const q = await reviewQueue(db, ref, U, game, 3);
+  assert.equal(q.items.length, 3);
+  assert.equal(q.total, 5);
+  for (const it of q.items) assert.deepEqual(it.m, await getMatch(base, U, it.m.id));
+  assert.deepEqual((await reviewQueue(db, ref, U, game, 3)).items.map((i) => i.m.id), q.items.map((i) => i.m.id));
+});
