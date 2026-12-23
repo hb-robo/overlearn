@@ -105,3 +105,23 @@ test("cue form: the searchable picker filters, picks and sets the real select", 
   assert.equal(await select.evaluate((s) => s.selectedOptions.length), 0, "picking it again unticks it");
   assert.deepEqual(errors, []);
 });
+
+test("play page: the Log a game dialog opens the real form, and the reminder runs", async () => {
+  await page.goto(`${app.origin}/`);
+  await page.locator('a[href="/log"]').first().click();
+  const dlg = page.locator("dialog[open]");
+  await dlg.waitFor();
+  await dlg.locator("form[data-log] #map").waitFor();
+  assert.equal(page.url(), `${app.origin}/`, "the page underneath stays put");
+  await dlg.locator("[data-ld-close]").click();
+  assert.equal(await page.locator("dialog[open]").count(), 0, "Close closes it");
+
+  const go = page.locator("[data-r-go]");
+  assert.equal(await go.innerText(), "Start beeping");
+  await go.click();
+  assert.equal(await go.innerText(), "Stop");
+  assert.match(await page.locator("[data-r-title]").innerText(), /^\d+:\d\d$|Paused/, "the clock shows m:ss");
+  await go.click();
+  assert.equal(await go.innerText(), "Start beeping");
+  assert.deepEqual(errors, []);
+});
