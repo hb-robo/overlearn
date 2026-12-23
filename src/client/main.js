@@ -7,7 +7,9 @@
 // it imports like any module. The bundle is generated, not committed.
 import { matchNames, mentions } from "../lib/match.js";
 import { chips, combo, pic } from "./combo.js";
+import { setupLogDialog } from "./log-dialog.js";
 import { setupPickers } from "./pickers.js";
+import { setupReminder } from "./reminder.js";
 
 export function client() {
   document.documentElement.classList.add("js");
@@ -103,190 +105,6 @@ export function client() {
     const p = String(s || "").split(",").map(Number);
     return p.length === 2 && !p.some(isNaN) ? { v: p[0], a: p[1] } : null;
   };
-
-  // Next up: Quick log and Log a game open the log form in a dialog, so the
-  // page underneath (and anything running on it, like the reminder timer)
-  // stays put. The form is the real /log one, fetched, so the page and the
-  // dialog never drift. Anything unexpected falls back to the /log page.
-  function setupLogDialog(dlg) {
-    const body = dlg.querySelector("[data-ld-body]");
-    const note = document.querySelector("[data-ld-note]");
-    const parse = (text) => new DOMParser().parseFromString(text, "text/html");
-    function show(doc) {
-      const src = doc.querySelector("form[data-log]");
-      if (!src) throw new Error("no log form");
-      const data = doc.getElementById("ref-data");
-      const form = document.importNode(src, true);
-      body.replaceChildren(form);
-      setupLog(form, data ? JSON.parse(data.textContent) : { heroes: [], maps: [] });
-      form.addEventListener("submit", submit);
-      const map = form.querySelector("input[name=map]");
-      if (map && !map.value) map.focus();
-    }
-    async function submit(e) {
-      e.preventDefault();
-      const form = e.target;
-      for (const b of form.querySelectorAll("button")) b.disabled = true;
-      try {
-        const res = await fetch("/log", { method: "POST", body: new URLSearchParams(new FormData(form)) });
-        if (res.redirected && /[?&]saved=/.test(res.url)) return saved();
-        show(parse(await res.text()));
-      } catch {
-        HTMLFormElement.prototype.submit.call(form);
-      }
-    }
-    async function saved() {
-      dlg.close();
-      body.replaceChildren();
-      note.textContent = "Game saved. It's in To review.";
-      note.hidden = false;
-      try {
-        // Only the review lists: the reminder panel beside it keeps running.
-        const doc = parse(await (await fetch("/")).text());
-        for (const key of ["now", "earlier"]) {
-          const list = document.querySelector(`.next-up [data-rq=${key}]`);
-          const next = doc.querySelector(`.next-up [data-rq=${key}]`);
-          if (list && next) list.replaceWith(next);
-        }
-      } catch { /* the list refreshes on the next visit */ }
-    }
-    async function open() {
-      note.hidden = true;
-      body.textContent = "Loading…";
-      dlg.showModal();
-      try {
-        show(parse(await (await fetch("/log")).text()));
-      } catch {
-        location.href = "/log";
-      }
-    }
-    document.addEventListener("click", (e) => {
-      const a = e.target.closest && e.target.closest('a[href="/log"]');
-      if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      open();
-    });
-    dlg.querySelector("[data-ld-close]").addEventListener("click", () => dlg.close());
-  }
-
-  // Next up: the practice reminder, a soft beep every N seconds.
-  //
-  // Beeps are scheduled on the Web Audio clock (osc.start(when)), up to
-  // HORIZON seconds ahead, not fired from setInterval: browsers throttle
-  // timers in background tabs (to once a second, then once a minute), but
-  // audio already scheduled on the audio thread plays on time. A slow refill
-  // timer tops the queue up; even throttled to once a minute it has half an
-  // hour of slack. Volume is one master gain, so it changes live.
-  function setupReminder(root) {
-    const HORIZON = 7200;
-    const go = root.querySelector("[data-r-go]");
-    const test = root.querySelector("[data-r-test]");
-    const every = root.querySelector("[data-r-every]");
-    const vol = root.querySelector("[data-r-vol]");
-    const title = root.querySelector("[data-r-title]");
-    const help = root.querySelector("[data-r-help]");
-    const clock = root.querySelector("[data-r-clock]");
-    const wedge = root.querySelector("[data-r-wedge]");
-    const WEDGE = 2 * Math.PI * 8;
-    const KEY = "overlearn.reminder";
-    try {
-      const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
-      if ([...every.options].some((o) => o.value === String(saved.every))) every.value = String(saved.every);
-      if (saved.vol >= 0 && saved.vol <= 100) vol.value = String(saved.vol);
-    } catch { /* storage blocked: defaults */ }
-    const remember = () => { try { localStorage.setItem(KEY, JSON.stringify({ every: Number(every.value), vol: Number(vol.value) })); } catch { /* ignore */ } };
-    let ctx = null, master = null, beeps = [], nextAt = 0, running = false, refill = null, tick = null;
-    const level = () => 0.6 * (vol.value / 100) ** 2;
-    function audio() {
-      if (!ctx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return null;
-        ctx = new AC();
-        master = ctx.createGain();
-        master.connect(ctx.destination);
-        ctx.onstatechange = () => { if (running) paint(); };
-      }
-      master.gain.value = level();
-      if (ctx.state !== "running") ctx.resume();
-      return ctx;
-    }
-    // A soft sine blip: 15 ms in, ~250 ms fade out.
-    function beepAt(when) {
-      const osc = ctx.createOscillator();
-      const env = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = 880;
-      env.gain.setValueAtTime(0.0001, when);
-      env.gain.linearRampToValueAtTime(1, when + 0.015);
-      env.gain.exponentialRampToValueAtTime(0.0001, when + 0.28);
-      osc.connect(env);
-      env.connect(master);
-      osc.start(when);
-      osc.stop(when + 0.3);
-      beeps.push({ osc, when });
-    }
-    function fill() {
-      const step = Number(every.value);
-      const now = ctx.currentTime;
-      beeps = beeps.filter((b) => b.when > now - 1);
-      while (nextAt < now + HORIZON) { beepAt(nextAt); nextAt += step; }
-    }
-    function clear() {
-      for (const b of beeps) { try { b.osc.stop(); } catch { /* already ended */ } }
-      beeps = [];
-    }
-    // The clock face is a pie that drains clockwise toward the next beep,
-    // then refills. It's a stroke on a circle: dash length = what's left.
-    function paint() {
-      root.classList.toggle("on", running);
-      go.textContent = running ? "Stop" : "Start beeping";
-      go.classList.toggle("solid", !running);
-      help.hidden = running;
-      clock.hidden = !running;
-      if (!running) return;
-      if (ctx.state !== "running") { title.textContent = "Paused"; wedge.style.strokeDasharray = `0 ${WEDGE}`; return; }
-      const step = Number(every.value);
-      const next = beeps.find((b) => b.when > ctx.currentTime);
-      const left = next ? Math.max(0, next.when - ctx.currentTime) : 0;
-      const whole = Math.ceil(left);
-      title.textContent = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-      wedge.style.strokeDasharray = `${(Math.min(1, left / step) * WEDGE).toFixed(2)} ${WEDGE}`;
-    }
-    function start() {
-      if (!audio()) { title.textContent = "This browser can't play the reminder."; return; }
-      running = true;
-      nextAt = ctx.currentTime + Number(every.value);
-      fill();
-      refill = setInterval(() => { if (running) fill(); }, 20000);
-      tick = setInterval(paint, 200);
-      paint();
-    }
-    function stop() {
-      running = false;
-      clearInterval(refill);
-      clearInterval(tick);
-      clear();
-      paint();
-    }
-    go.addEventListener("click", () => (running ? stop() : start()));
-    test.addEventListener("click", () => {
-      if (!audio()) return;
-      master.gain.value = level();
-      beepAt(ctx.currentTime + 0.05);
-    });
-    vol.addEventListener("input", () => { remember(); if (master) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.01); });
-    // The next beep moves to a full interval from now.
-    every.addEventListener("change", () => {
-      remember();
-      if (!running) return;
-      clear();
-      nextAt = ctx.currentTime + Number(every.value);
-      fill();
-      paint();
-    });
-    // Back in the tab: top up the queue at once, in case the refill was held.
-    document.addEventListener("visibilitychange", () => { if (running && !document.hidden) { fill(); paint(); } });
-  }
 
   function setupLog(form, ref) {
     // Cues that fit what's typed so far, to grade while the game is fresh.
@@ -886,7 +704,7 @@ export function client() {
     const reminder = document.querySelector("[data-reminder]");
     if (reminder) setupReminder(reminder);
     const logDlg = document.querySelector("dialog[data-log-dlg]");
-    if (logDlg) setupLogDialog(logDlg);
+    if (logDlg) setupLogDialog(logDlg, setupLog);
     const review = document.querySelector("form[data-review]");
     if (review) setupReview(review);
   });
