@@ -10,6 +10,7 @@
     "db:migrate:staging": "wrangler d1 migrations apply overlearn-staging --env staging --remote",
     "db:migrate:prod": "wrangler d1 migrations apply overlearn-prod --env prod --remote",
     "test": "node --test test/*.test.js",
+    "e2e": "node --test test/e2e/*.e2e.js",
     "brand": "node scripts/build-brand.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -24,6 +25,7 @@
     "eslint": "^10.16.0",
     "eslint-plugin-security": "^4.2.1",
     "globals": "^17.15.0",
+    "playwright": "^1.63.0",
     "typescript": "^7.1.2",
     "wrangler": "^4.131.1"
   },

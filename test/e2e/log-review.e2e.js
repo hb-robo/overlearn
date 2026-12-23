@@ -1,0 +1,89 @@
+/* global document -- runs inside the page via page.evaluate */
+// Browser smoke test for src/client.js (served as /app.js): the log form's
+// pickers, chips and inline cue grading, then the review form. Run with
+// `npm run e2e` (needs Chromium: `npx playwright install chromium`). The
+// Worker runs on in-memory SQLite, so nothing here touches Cloudflare.
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { startApp } from "./server.js";
+import { heroId } from "../../scripts/lib/ref.mjs";
+
+let app, browser, page;
+const errors = [];
+
+async function post(path, form) {
+  const res = await fetch(app.origin + path, { method: "POST", headers: { origin: app.origin, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form), redirect: "manual" });
+  assert.equal(res.status, 303, `${path}: ${res.status}`);
+  return res.headers.get("location");
+}
+
+before(async () => {
+  app = await startApp();
+  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  page = await (await browser.newContext()).newPage();
+  // Missing art answers 404 on purpose here; only script errors matter.
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
+  await post("/goals/new", { title: "Path to high ground", scope: "", target_pct: "80", status: "active" });
+  await post("/cues/new", { then_text: "Wait it out", me_ref: heroId("Wuyang"), enemy_ref: heroId("Orisa"), map_id: "", ally_ref: "", part_id: "", state: "learning" });
+});
+after(async () => {
+  await browser?.close();
+  await app?.close();
+});
+
+test("log: pickers, chips and inline cue grading save a game", async () => {
+  await page.goto(app.origin + "/log");
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains("js")), true, "app.js ran");
+
+  await page.locator("#map").fill("bus");
+  await page.getByRole("option", { name: /Busan/ }).click();
+  assert.equal(await page.locator("#map").inputValue(), "Busan");
+
+  await page.locator("input[name=hero_0]").fill("wu");
+  await page.getByRole("option", { name: /Wuyang/ }).first().click();
+  assert.match(await page.locator("input[name=hero_0]").inputValue(), /Wuyang/);
+
+  await page.locator("#enemies").fill("ori");
+  await page.getByRole("option", { name: /Orisa/ }).first().click();
+
+  // The cue that fits this game shows up to grade while it's fresh.
+  const cues = page.locator("[data-log-cues]");
+  await cues.waitFor({ state: "visible" });
+  assert.match(await cues.innerText(), /Wait it out/);
+  await cues.locator("input[value=applied]").first().check({ force: true }); // the grade icon sits over the radio
+
+  await page.getByRole("button", { name: /save|log/i }).last().click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/log"));
+  const games = app.db.prepare("SELECT id FROM matches").all();
+  assert.equal(games.length, 1, "the game was saved");
+  assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM cue_grades").get().n, 1, "the cue grade was saved with it");
+  assert.deepEqual(errors, []);
+});
+
+test("review: goal tallies, the lesson box and the Mark reviewed gate", async () => {
+  const id = app.db.prepare("SELECT id FROM matches").get().id;
+  await page.goto(`${app.origin}/games/${id}/review`);
+  const hint = page.locator("[data-finish-hint]");
+  assert.match(await hint.innerText(), /Still needed/, "nothing counted yet");
+
+  const row = page.locator("[data-goal-row]").first();
+  await row.locator("[data-tally=hit]").click();
+  await row.locator("[data-tally=hit]").click();
+  await row.locator("[data-tally=miss]").click();
+  assert.equal(await row.locator("[data-c]").inputValue(), "2");
+  assert.equal(await row.locator("[data-t]").inputValue(), "3");
+  await row.locator("[data-tally=undo]").click();
+  assert.equal(await row.locator("[data-t]").inputValue(), "2", "undo walks back the last tap");
+
+  await page.locator("[data-no-lesson]").check();
+  assert.match(await hint.innerText(), /Ready to save/, "the gate opens once goals, cues and a lesson answer are in");
+
+  await page.locator("[data-finish]").click();
+  await page.waitForURL((u) => !u.pathname.endsWith("/review"));
+  assert.ok(app.db.prepare("SELECT reviewed_at FROM matches WHERE id = ?").get(id).reviewed_at, "marked reviewed");
+  const counts = app.db.prepare("SELECT correct, total FROM goal_counts").get();
+  assert.deepEqual({ ...counts }, { correct: 2, total: 2 });
+  assert.deepEqual(errors, []);
+});
