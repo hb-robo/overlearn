@@ -45,12 +45,12 @@ export async function loadProgress(db, userId, gameId) {
       )
       .bind(userId, gameId),
     db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'library' ORDER BY created_at`).bind(userId, gameId),
-    db.prepare(`SELECT g.*, ${goalScopeSql("g")}, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = ? AND g.game_id = ? AND g.archived_at IS NULL AND g.status IN ('active', 'queued') ORDER BY g.position IS NULL, g.position, g.created_at`).bind(userId, gameId),
+    db.prepare(`SELECT g.*, ${goalScopeSql("g")}, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = ? AND g.game_id = ? AND g.archived_at IS NULL AND g.status = 'live' ORDER BY g.position IS NULL, g.position, g.created_at`).bind(userId, gameId),
     db
       .prepare(
         `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM ${GOAL_GAMES} r
          JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
-         WHERE g.user_id = ? AND g.game_id = ? AND g.archived_at IS NULL AND g.status IN ('active', 'queued') AND r.total > 0
+         WHERE g.user_id = ? AND g.game_id = ? AND g.archived_at IS NULL AND g.status = 'live' AND r.total > 0
          ORDER BY m.played_at`,
       )
       .bind(userId, gameId),

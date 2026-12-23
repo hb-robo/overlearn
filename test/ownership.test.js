@@ -50,12 +50,12 @@ test("a wrong user can't add or delete notes on, or delete, another player's sou
 
 test("a wrong user can't change another player's goal or its credit", async () => {
   const { raw, db, game } = setup();
-  raw.prepare("INSERT INTO goals (id, user_id, game_id, title, status, position, scope_kind, target_pct) VALUES ('G', ?, ?, 'g', 'active', 1, 'all', 80)").run(A, game);
+  raw.prepare("INSERT INTO goals (id, user_id, game_id, title, status, position, target_pct) VALUES ('G', ?, ?, 'g', 'live', 1, 80)").run(A, game);
   raw.prepare("INSERT INTO item_provenance (goal_id, kind) VALUES ('G', 'player')").run();
   await markDone(db, B, "G");
   await pinGoal(db, B, game, "G");
   await setCredit(db, { itemKind: "goal", itemId: "G", userId: B, gameId: game, credit: { text: "x", url: null } });
-  assert.equal(raw.prepare("SELECT status FROM goals WHERE id = 'G'").get().status, "active");
+  assert.equal(raw.prepare("SELECT status FROM goals WHERE id = 'G'").get().status, "live");
   assert.equal(raw.prepare("SELECT pinned_at FROM goals WHERE id = 'G'").get().pinned_at, null);
   assert.equal(raw.prepare("SELECT source_id FROM item_provenance WHERE goal_id = 'G'").get().source_id, null);
 });

@@ -52,8 +52,8 @@ export async function addToPlan(db, userId, gameId, id, now = nowIso()) {
   const g = await getOwn(db, userId, gameId, id);
   if (!g || g.status !== "library" || g.archived_at) return null;
   const { shift, pos } = await slot(db, userId, gameId, { where: "default", kind: g.scope_kind });
-  await db.batch([...shift, db.prepare("UPDATE goals SET status = 'active', position = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(pos, now, id, userId)]);
-  return "active";
+  await db.batch([...shift, db.prepare("UPDATE goals SET status = 'live', position = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(pos, now, id, userId)]);
+  return "live";
 }
 
 // Take a goal out of the plan without losing it. A coach's goal can't be taken
@@ -61,7 +61,7 @@ export async function addToPlan(db, userId, gameId, id, now = nowIso()) {
 export async function moveToLibrary(db, userId, gameId, id, now = nowIso()) {
   const g = await getOwn(db, userId, gameId, id);
   if (!g || g.archived_at || g.origin === "coach" || !isLive(g)) return false;
-  await db.prepare("UPDATE goals SET status = 'library', position = NULL, queue_pos = NULL, pinned_at = NULL, rank_pos = NULL, updated_at = ? WHERE id = ? AND user_id = ?").bind(now, id, userId).run();
+  await db.prepare("UPDATE goals SET status = 'library', position = NULL, pinned_at = NULL, updated_at = ? WHERE id = ? AND user_id = ?").bind(now, id, userId).run();
   return true;
 }
 
@@ -105,7 +105,7 @@ export async function goalResults(db, goalId, limit = 100) {
 }
 
 // ---- The plan's order (Hayden, 2026-12-22) ----
-// A player's live goals (status active or queued, not archived) have one
+// A player's live goals (status live, not archived) have one
 // ordering, goals.position. Which goal a hero plays under is worked out from
 // it when needed (rankGoals in matches.js): coach goals, then pinned goals,
 // then the rest, and inside each by position. A new goal goes to the place its
@@ -128,7 +128,7 @@ async function getOwn(db, userId, gameId, id) {
 //   goals as wide as `kind`, behind the wider ones).
 export async function slot(db, userId, gameId, { where, kind = "all", exclude = null }) {
   const { results } = await db
-    .prepare(`${WITH_ORIGIN} WHERE g.user_id = ? AND g.game_id = ? AND g.status IN ('active', 'queued') AND g.archived_at IS NULL AND g.position IS NOT NULL AND g.id IS NOT ? ORDER BY g.position`)
+    .prepare(`${WITH_ORIGIN} WHERE g.user_id = ? AND g.game_id = ? AND g.status = 'live' AND g.archived_at IS NULL AND g.position IS NOT NULL AND g.id IS NOT ? ORDER BY g.position`)
     .bind(userId, gameId, exclude)
     .all();
   const live = withGoalScopes(results);
@@ -147,7 +147,7 @@ export async function slot(db, userId, gameId, { where, kind = "all", exclude = 
     const last = live.filter((g) => goalTier(g) < 2 || (KIND_RANK[g.scope_kind] ?? 2) <= (KIND_RANK[kind] ?? 2)).pop();
     pos = last ? last.position + 1 : 1;
   }
-  const shift = [db.prepare("UPDATE goals SET position = position + 1 WHERE user_id = ? AND game_id = ? AND status IN ('active', 'queued') AND archived_at IS NULL AND position >= ? AND id IS NOT ?").bind(userId, gameId, pos, exclude)];
+  const shift = [db.prepare("UPDATE goals SET position = position + 1 WHERE user_id = ? AND game_id = ? AND status = 'live' AND archived_at IS NULL AND position >= ? AND id IS NOT ?").bind(userId, gameId, pos, exclude)];
   return { pos, shift };
 }
 
@@ -162,7 +162,7 @@ async function scopeKind(db, ids) {
 // A goal the player already has with the same scope and title (any case).
 export async function hasGoal(db, userId, gameId, g) {
   const { results } = await db
-    .prepare(`SELECT g.id, g.title, g.scope_kind, g.scope_ref, ${goalScopeSql("g")} FROM goals g WHERE g.user_id = ? AND g.game_id = ? AND g.archived_at IS NULL AND lower(g.title) = lower(?)`)
+    .prepare(`SELECT g.id, g.title, ${goalScopeSql("g")} FROM goals g WHERE g.user_id = ? AND g.game_id = ? AND g.archived_at IS NULL AND lower(g.title) = lower(?)`)
     .bind(userId, gameId, g.title)
     .all();
   const key = goalScopeKey(g);
@@ -177,7 +177,7 @@ export async function pinGoal(db, userId, gameId, id, { unpin = false, now = new
   const g = await getOwn(db, userId, gameId, id);
   if (!g || g.archived_at || !isLive(g) || g.origin === "coach") return false;
   const { pos, shift } = await slot(db, userId, gameId, { where: unpin ? "default" : "front", kind: g.scope_kind, exclude: id });
-  await db.batch([...shift, db.prepare("UPDATE goals SET pinned_at = ?, rank_pos = NULL, position = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(unpin ? null : now, pos, now, id, userId)]);
+  await db.batch([...shift, db.prepare("UPDATE goals SET pinned_at = ?, position = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(unpin ? null : now, pos, now, id, userId)]);
   return true;
 }
 
@@ -187,7 +187,7 @@ export async function pinGoal(db, userId, gameId, id, { unpin = false, now = new
 // position. A player can't move a coach's goals; a coach can.
 export async function moveGoal(db, userId, gameId, id, dir, visible, { coach = false } = {}) {
   const { results } = await db
-    .prepare(`${WITH_ORIGIN} WHERE g.user_id = ? AND g.game_id = ? AND g.status IN ('active', 'queued') AND g.archived_at IS NULL`)
+    .prepare(`${WITH_ORIGIN} WHERE g.user_id = ? AND g.game_id = ? AND g.status = 'live' AND g.archived_at IS NULL`)
     .bind(userId, gameId)
     .all();
   const by = new Map(withGoalScopes(results).map((g) => [g.id, g]));
@@ -210,7 +210,7 @@ export async function moveGoal(db, userId, gameId, id, dir, visible, { coach = f
 }
 
 // Edit a goal, or save a new one (see newGoal). goal.scope (a list or comma
-// text; none = any hero) or the older scope_ref. goal.makeActive on a new goal
+// text; none = any hero). goal.makeActive on a new goal
 // puts it first of the player's own goals.
 export async function saveGoal(db, { userId, gameId, id, goal }) {
   const now = nowIso();
@@ -221,11 +221,11 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
     const stmts = [
       db
         .prepare(
-          `UPDATE goals SET scope_kind = CASE WHEN ?1 IS NULL THEN 'all' ELSE (SELECT kind FROM scope_refs WHERE id = ?1) END, scope_ref = ?1, title = ?2, success_text = ?3, failure_text = ?4, target_pct = ?5,
-             archived_at = CASE WHEN ?6 IS NULL THEN NULL ELSE COALESCE(archived_at, ?6) END, updated_at = ?7
-           WHERE id = ?8 AND user_id = ?9`,
+          `UPDATE goals SET title = ?1, success_text = ?2, failure_text = ?3, target_pct = ?4,
+             archived_at = CASE WHEN ?5 IS NULL THEN NULL ELSE COALESCE(archived_at, ?5) END, updated_at = ?6
+           WHERE id = ?7 AND user_id = ?8`,
         )
-        .bind(ids[0] ?? null, goal.title, goal.success_text, goal.failure_text, goal.target_pct, archived, now, id, userId),
+        .bind(goal.title, goal.success_text, goal.failure_text, goal.target_pct, archived, now, id, userId),
       ...goalScopeStmts(db, id, ids),
     ];
     // Archiving takes a goal out of the order; bringing it back puts it in the
@@ -254,13 +254,13 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
 // position, never a focus, nothing counted) until addToPlan. Returns the new
 // id, the status it got and the statements to run (in a batch with whatever
 // else the caller is saving).
-// fields: userId, gameId, scope (list or comma text; none = any hero) or
-// scope_ref, title, success_text, failure_text, target_pct, and optionally
+// fields: userId, gameId, scope (list or comma text; none = any hero),
+// title, success_text, failure_text, target_pct, and optionally
 // archived_at, authorId (who wrote it, default the owner) and prov (how it got
 // here, see provenanceStmts).
 export async function newGoal(db, g, { makeActive = false, queue = false, library = false } = {}) {
   const ids = scopeIds(g);
-  const status = library ? "library" : "active";
+  const status = library ? "library" : "live";
   const placed = !library && !g.archived_at;
   const kind = await scopeKind(db, ids);
   const { pos, shift } = placed ? await slot(db, g.userId, g.gameId, { where: queue ? "back" : makeActive ? "top" : "default", kind }) : { pos: null, shift: [] };
@@ -269,10 +269,10 @@ export async function newGoal(db, g, { makeActive = false, queue = false, librar
     ...shift,
     db
       .prepare(
-        `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, position, archived_at, author_id)
-         VALUES (?1, ?2, ?3, CASE WHEN ?4 IS NULL THEN 'all' ELSE (SELECT kind FROM scope_refs WHERE id = ?4) END, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
+        `INSERT INTO goals (id, user_id, game_id, title, success_text, failure_text, target_pct, status, position, archived_at, author_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
       )
-      .bind(id, g.userId, g.gameId, ids[0] ?? null, g.title, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? 80, status, pos,
+      .bind(id, g.userId, g.gameId, g.title, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? 80, status, pos,
         g.archived_at ?? null, g.authorId ?? g.userId),
     ...goalScopeStmts(db, id, ids),
     ...provenanceStmts(db, { itemKind: "goal", itemId: id, userId: g.userId, gameId: g.gameId, prov: g.prov }),
@@ -299,7 +299,7 @@ export async function goalsForPicking(db, userId, gameId) {
   return withGoalScopes(results);
 }
 
-// What the pre-queue panel on /log needs: active goals with their counts
+// What the pre-queue panel on /log needs: live goals with their counts
 // over the last few counted games, and the heroes played most recently
 // in the last RECENT_DAYS days for the "Playing" picker, most recent first,
 // at most PLAYING_HEROES of them (Hayden: more than that is too busy).
@@ -310,7 +310,7 @@ export async function preQueue(db, userId, gameId) {
   const [goals, heroes] = await db.batch([
     db
       .prepare(
-        `${COUNTED_GOALS} AND g.status IN ('active', 'queued')
+        `${COUNTED_GOALS} AND g.status = 'live'
          GROUP BY g.id
          ORDER BY g.position IS NULL, g.position, g.created_at`,
       )
@@ -368,7 +368,7 @@ export async function rescheduleGoals(db, goalIds) {
     const { pos, shift } = await slot(db, g.user_id, g.game_id, { where: "classFront", kind: (await getGoal(db, g.user_id, id)).scope_kind, exclude: id });
     await db.batch([
       ...shift,
-      db.prepare("UPDATE goals SET status = 'active', position = ?, done_at = NULL, check_interval_days = NULL, check_ease = NULL, check_due_at = NULL, updated_at = ? WHERE id = ? AND user_id = ?").bind(pos, now, id, g.user_id),
+      db.prepare("UPDATE goals SET status = 'live', position = ?, done_at = NULL, check_interval_days = NULL, check_ease = NULL, check_due_at = NULL, updated_at = ? WHERE id = ? AND user_id = ?").bind(pos, now, id, g.user_id),
     ]);
   }
 }
@@ -394,7 +394,7 @@ export async function checksFor(db, ref, m) {
       .prepare(`SELECT g.*, ${goalScopeSql("g")} FROM goals g WHERE g.user_id = ? AND g.game_id = ? AND g.status = 'done' AND g.archived_at IS NULL AND g.done_at IS NOT NULL ORDER BY g.check_due_at`)
       .bind(m.user_id, m.game_id),
     db
-      .prepare(`SELECT k.hero_id, k.correct, k.total, k.goal_id, g.title, ${goalScopeSql("g")}, g.scope_kind, g.scope_ref, g.target_pct, g.success_text, g.failure_text, g.done_at FROM goal_counts k JOIN goals g ON g.id = k.goal_id WHERE k.kind = 'check' AND k.match_id = ? ORDER BY k.created_at`)
+      .prepare(`SELECT k.hero_id, k.correct, k.total, k.goal_id, g.title, ${goalScopeSql("g")}, g.target_pct, g.success_text, g.failure_text, g.done_at FROM goal_counts k JOIN goals g ON g.id = k.goal_id WHERE k.kind = 'check' AND k.match_id = ? ORDER BY k.created_at`)
       .bind(m.id),
   ]);
   const carried = new Set(m.heroes.map((h) => h.goal_id).filter(Boolean));
@@ -427,8 +427,7 @@ export async function goalCheckHistory(db, goalId) {
 // ---- Starter library (migration 0034) ----
 
 // Add starter goals to a player's own list, tagged origin 'starter'. A goal
-// they already have (same scope and title) is skipped. It starts active when
-// nothing else of theirs covers that scope, else it queues at the back.
+// they already have (same scope and title) is skipped. It joins the plan in the place its scope calls for.
 // goals: [{ scope (list or comma text), title, success_text, failure_text }].
 // Returns { added, skipped }.
 export async function addStarterGoals(db, { userId, gameId, goals }) {

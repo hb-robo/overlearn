@@ -37,7 +37,7 @@ export async function show(ctx) {
   let stands = null;
   if (g.status === "done" && g.done_at) {
     stands = html`<div class="goal-stands"><span class="pace-k done">${raw(GRADE_ICONS.automatic)}Done ${fmtDate(g.done_at, tz)}</span><span class="small muted">Not shown before you queue. Next spot check: ${g.check_due_at <= new Date().toISOString() ? "the next" : "the first"} ${g.scope_kind === "all" ? "game" : html`game on ${goalScopeCell(ref, g)}`} you play${g.check_due_at <= new Date().toISOString() ? "" : ` from ${fmtDate(g.check_due_at, tz)}`}. Below target there puts it back in your queue.</span></div>`;
-  } else if (["active", "queued"].includes(g.status) && !g.archived_at) {
+  } else if (g.status === "live" && !g.archived_at) {
     const p = goalPace(g, [...rows].reverse(), tz);
     if (p.state === "complete") stands = html`<div class="goal-stands"><span class="pace-k done">${raw(GRADE_ICONS.automatic)}Completed</span><span class="small muted">Last ${GOAL_WINDOW} games at target over ${p.days} play days.</span>${markDoneButton(g, "Mark done", "btn")}</div>`;
   }
@@ -73,7 +73,7 @@ ${checks.map((r) => {
   <td class="gcount">${r.total ? html`${met ? html`<span class="met-k" title="Held the ${g.target_pct}% target">${raw(GRADE_ICONS.applied)}<span class="vh">Held</span></span>` : ""}${meter(r.correct, r.total, g.target_pct)}` : html`<span class="faint">didn't come up</span>`}</td>
 </tr>`;
 })}</tbody></table>` : ""}`;
-  return page(ctx, { title: g.title, heading: g.title, crumb: [["/plan", "Plan"]], actions: ctx.signedIn && html`${g.status === "library" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/plan" class="inline-form"><button class="btn solid">Add to plan</button></form>`}${["active", "queued"].includes(g.status) && !g.archived_at && !g.assigned_by && html`<form method="post" action="/goals/${g.id}/library" class="inline-form"><button class="btn">Move to library</button></form>`}<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
+  return page(ctx, { title: g.title, heading: g.title, crumb: [["/plan", "Plan"]], actions: ctx.signedIn && html`${g.status === "library" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/plan" class="inline-form"><button class="btn solid">Add to plan</button></form>`}${g.status === "live" && !g.archived_at && !g.assigned_by && html`<form method="post" action="/goals/${g.id}/library" class="inline-form"><button class="btn">Move to library</button></form>`}<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
 }
 
 // New and edit goal: the same one-panel layout as /log. "For" shows the

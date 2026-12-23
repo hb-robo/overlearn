@@ -39,7 +39,7 @@ export async function exportAccount(db, userId) {
   const results = await db.batch(OWN.map(([, sql]) => db.prepare(sql).bind(userId)));
   const tables = Object.fromEntries(OWN.map(([name], i) => [name, results[i].results]));
   delete user.password_hash;
-  return { format: "overlearn-export", version: 3, exported_at: nowIso(), user, tables };
+  return { format: "overlearn-export", version: 4, exported_at: nowIso(), user, tables };
 }
 
 // The only admin can't delete themselves: the patch list would have no one.

@@ -61,7 +61,7 @@ export async function createSuggestion(db, { fromId, toId, gameId, goalId = null
 // sender has since archived is not offered any more.
 const LIVE = `SELECT s.id, s.game_id, s.from_id, s.note, s.created_at, u.username AS from_name,
     CASE WHEN s.goal_id IS NOT NULL THEN 'goal' ELSE 'cue' END AS kind,
-    ${goalScopeSql("g")}, g.scope_kind, g.scope_ref, g.title, g.success_text, g.failure_text, g.target_pct,
+    ${goalScopeSql("g")}, g.title, g.success_text, g.failure_text, g.target_pct,
     g.id AS goal_id, c.id AS cue_id, c.if_text, c.then_text, c.part_id, ${scopeJson("c")}
   FROM suggestions s JOIN users u ON u.id = s.from_id
   LEFT JOIN goals g ON g.id = s.goal_id LEFT JOIN cues c ON c.id = s.cue_id

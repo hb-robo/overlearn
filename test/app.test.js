@@ -367,16 +367,16 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.match(r.text, /<section class="rv-sec" id="lessons">/);
   assert.match(r.text, /<details open/);
   assert.equal((r.text.match(/class="lesson-now"/g) ?? []).length, 3);
-  const asGoal = db.prepare("SELECT l.kind, l.cue_id, g.scope_kind, g.scope_ref, g.title, g.status FROM lessons l JOIN goals g ON g.id = l.goal_id").get();
-  assert.deepEqual({ ...asGoal }, { kind: "goal", cue_id: null, scope_kind: "hero", scope_ref: heroId("Wuyang"), title: "Roll to cover, never into open ground", status: "active" });
+  const asGoal = db.prepare("SELECT l.kind, l.cue_id, s.hero_id, g.title, g.status FROM lessons l JOIN goals g ON g.id = l.goal_id JOIN item_scope s ON s.goal_id = g.id").get();
+  assert.deepEqual({ ...asGoal }, { kind: "goal", cue_id: null, hero_id: heroId("Wuyang"), title: "Roll to cover, never into open ground", status: "live" });
   // A role picked from the select, alone, is a group goal.
   r = await req(`/games/${gameId}/review`, {
     method: "POST",
     form: { ...base, [`g_${cueId}`]: "automatic", if_me_more: roleGroupId("Support"), then: "call cooldowns", action: "lesson" },
   });
   assert.equal(r.status, 303, r.text);
-  const groupGoal = db.prepare("SELECT scope_kind, scope_ref FROM goals WHERE title = 'Call cooldowns'").get();
-  assert.deepEqual({ ...groupGoal }, { scope_kind: "group", scope_ref: roleGroupId("Support") });
+  const groupGoal = db.prepare("SELECT s.role_id FROM goals g JOIN item_scope s ON s.goal_id = g.id WHERE g.title = 'Call cooldowns'").get();
+  assert.deepEqual({ ...groupGoal }, { role_id: roleGroupId("Support") });
   r = await req(`/games/${gameId}`);
   // Lessons sit in the cue list as new and sharpened cues. No separate
   // Lessons section.
@@ -695,8 +695,8 @@ test("D.Va is spelled right, dva still resolves, and old wording is migrated", a
   // Re-running the rename migration on old wording fixes the text.
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('C1', '01JZERO0000000000000000000', ?, 'I''m Dva on Busan', 'boost to high ground')").run(game);
-  // 0014 predates the ow_* rename (0056): its hero UPDATE now has to hit the table.
-  db.exec(readFileSync(new URL("../migrations/0014_dva_name.sql", import.meta.url), "utf8").replace("UPDATE heroes", "UPDATE ow_heroes"));
+  // 0014 predates the ow_* rename (0056) and goal_results (gone in 0071): its hero UPDATE now has to hit the table, and its goal_results one is skipped.
+  db.exec(readFileSync(new URL("../migrations/0014_dva_name.sql", import.meta.url), "utf8").replace("UPDATE heroes", "UPDATE ow_heroes").replace(/^UPDATE goal_results.*$/m, ""));
   assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = 'C1'").get().if_text, "I'm D.Va on Busan");
 });
 
@@ -1438,7 +1438,7 @@ test("curated hero groups: listed on the reference page; partial members surface
   const { loadRef } = await import("../src/data/ref.js");
   const { pickGoal } = await import("../src/data/matches.js");
   const ref = await loadRef(env.DB, db.prepare("SELECT id FROM games LIMIT 1").get().id);
-  const goals = [{ status: "active", scope_kind: "group", scope_ref: speed }];
+  const goals = [{ status: "live", scope_kind: "group", scope_ref: speed }];
   assert.equal(pickGoal(goals, ref, heroId("Lucio"), "2026-12-01T00:00:00Z"), goals[0]);
   assert.equal(pickGoal(goals, ref, heroId("Kiriko"), "2026-12-01T00:00:00Z"), null);
 });
@@ -1571,8 +1571,8 @@ test("first run: handle, first goal from an example, first log asks about win/lo
   r = await req("/start", { method: "POST", form: { title: "Healbot during first peeks and power spikes", scope: roleGroupId("Support"), target_pct: "80", success_text: "healing when it hit", failure_text: "" } });
   assert.equal(r.location, "/");
   const goal = db.prepare("SELECT * FROM goals WHERE user_id = ?").get(uid);
-  assert.equal(goal.scope_kind, "group");
-  assert.equal(goal.status, "active");
+  assert.equal(db.prepare("SELECT role_id FROM item_scope WHERE goal_id = ?").get(goal.id).role_id, roleGroupId("Support"));
+  assert.equal(goal.status, "live");
   r = await req("/");
   assert.match(r.text, /Healbot during first peeks and power spikes · on Support/);
   assert.match(r.text, /href="\/log">Log a game/);
@@ -1949,9 +1949,9 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   await s.req("/cues/new", { method: "POST", form: { then_text: "hold sleep for the dive", me_ref: heroId("Ana"), enemy_ref: heroId("Genji"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
   const myGoal = s.db.prepare("SELECT id FROM goals WHERE user_id = '01JZERO0000000000000000000'").get().id;
   const myCue = s.db.prepare("SELECT id FROM cues WHERE user_id = '01JZERO0000000000000000000'").get().id;
-  const ins = s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, position) VALUES (?, '01JOTHER000000000000000000', ?, 'all', NULL, ?, 80, ?, ?)");
-  ins.run("01JGOAL0000000000000000001", gid, "Mine active", "active", 1);
-  ins.run("01JGOAL0000000000000000002", gid, "Team check before every engagement", "active", 2);
+  const ins = s.db.prepare("INSERT INTO goals (id, user_id, game_id, title, target_pct, status, position) VALUES (?, '01JOTHER000000000000000000', ?, ?, 80, ?, ?)");
+  ins.run("01JGOAL0000000000000000001", gid, "Mine active", "live", 1);
+  ins.run("01JGOAL0000000000000000002", gid, "Team check before every engagement", "live", 2);
 
   let r = await s.req("/coach/assign/01JLINK0000000000000000001");
   assert.equal(r.status, 200);
@@ -1975,10 +1975,10 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   // "Team check..." is the student's already (skipped). The coach's goals
   // come first, in the order assigned, ahead of the student's own.
   assert.deepEqual(rows.map((x) => [x.title, x.status, x.origin]), [
-    ["Trade ults with the enemy tank", "active", "coach"],
-    ["Check the enemy ult count at every fight", "active", "coach"],
-    ["Mine active", "active", null],
-    ["Team check before every engagement", "active", null],
+    ["Trade ults with the enemy tank", "live", "coach"],
+    ["Check the enemy ult count at every fight", "live", "coach"],
+    ["Mine active", "live", null],
+    ["Team check before every engagement", "live", null],
   ]);
   assert.equal(new Set(rows.map((x) => x.position)).size, 4);
   assert.deepEqual([rows[0].from_user_id, rows[0].author_id], ["01JZERO0000000000000000000", "01JZERO0000000000000000000"]);
@@ -2008,14 +2008,14 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   s.env.EMAIL = { send: async (m) => sent.push(m) };
   s.env.EMAIL_FROM = "Overlearn <x@example.com>";
   const g2 = s.db.prepare("SELECT id FROM goals WHERE user_id = '01JZERO0000000000000000000'").get().id;
-  s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES ('01JGOAL0000000000000000009', '01JZERO0000000000000000000', ?, 'all', NULL, 'Another goal', 80, 'queued', 9)").run(gid);
+  s.db.prepare("INSERT INTO goals (id, user_id, game_id, title, target_pct, status, position) VALUES ('01JGOAL0000000000000000009', '01JZERO0000000000000000000', ?, 'Another goal', 80, 'live', 9)").run(gid);
   r = await s.req(`${L}/pick`, { method: "POST", form: { pick: "g:01JGOAL0000000000000000009" } });
   assert.equal(r.location, "/coach?saved=assigned");
   assert.equal(sent.length, 1);
   assert.match(sent[0].subject, /Coach @zero assigned you 1 goal/);
   assert.equal(sent[0].to, s.db.prepare("SELECT email FROM users WHERE id = '01JOTHER000000000000000000'").get().email);
   assert.equal((await other("/settings/notifications", { method: "POST", form: {} })).location, "/settings/privacy?saved=notifications#notifications");
-  s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES ('01JGOAL000000000000000000A', '01JZERO0000000000000000000', ?, 'all', NULL, 'Yet another', 80, 'queued', 10)").run(gid);
+  s.db.prepare("INSERT INTO goals (id, user_id, game_id, title, target_pct, status, position) VALUES ('01JGOAL000000000000000000A', '01JZERO0000000000000000000', ?, 'Yet another', 80, 'live', 10)").run(gid);
   s.db.prepare("UPDATE notifications SET read_at = '2026-12-10T00:00:00Z'").run();
   await s.req(`${L}/pick`, { method: "POST", form: { pick: "g:01JGOAL000000000000000000A" } });
   assert.equal(sent.length, 1, "opted out: no email");
@@ -2312,7 +2312,7 @@ test("marking a goal done takes it out of the order, and reviews spot-check it u
   assert.equal(r.location, `/goals/${cover}?done=1`);
   assert.equal(db.prepare("SELECT status, position FROM goals WHERE id = ?").get(cover).position, null, "a done goal leaves the order");
   assert.match((await req(r.location)).text, /Marked done/);
-  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(next).status, "active", "the goal behind it is untouched");
+  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(next).status, "live", "the goal behind it is untouched");
   // Pretend it was done a while ago, so games after it are due a check.
   db.prepare("UPDATE goals SET done_at = '2026-11-01T00:00:00Z', check_due_at = '2026-11-04T00:00:00Z' WHERE id = ?").run(cover);
 
@@ -2344,7 +2344,7 @@ test("marking a goal done takes it out of the order, and reviews spot-check it u
   r = await req(`/games/${g3}/review`, { method: "POST", form: { ...base, [`c_${mh3}`]: "1", [`t_${mh3}`]: "1", [`ck_c_${cover}_${played}`]: "1", [`ck_t_${cover}_${played}`]: "4" } });
   assert.match(r.location, /reviewed=/);
   g = db.prepare("SELECT status, done_at, position, (SELECT MIN(position) FROM goals) AS front FROM goals WHERE id = ?").get(cover);
-  assert.equal(g.status, "active", "back in the plan");
+  assert.equal(g.status, "live", "back in the plan");
   assert.equal(g.done_at, null);
   assert.equal(g.position, g.front, "front of the goals as wide as it is");
   const page = (await req(`/goals/${cover}`)).text;
@@ -2396,7 +2396,7 @@ test("a spot check is asked once for each fitting hero, each can be skipped, and
   const rows = () => db.prepare("SELECT hero_id, correct, total, match_hero_id FROM goal_counts WHERE kind = 'check' AND match_id = ? ORDER BY hero_id").all(both).map((r) => ({ ...r }));
   assert.deepEqual(rows(), [ana, kiri].sort().map((h) => ({ hero_id: h, correct: h === ana ? 2 : 0, total: h === ana ? 4 : 0, match_hero_id: null })));
   // Ana's count was below target, the skipped hero's wasn't counted: the goal lapses on Ana's alone.
-  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(any).status, "active");
+  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(any).status, "live");
   // Editing the game rewrites its hero rows; the spot checks name the hero, so they stay.
   const r = await req(`/games/${both}/edit`, { method: "POST", form: logForm({ hero: "", hero_0: "ana", hero_1: "kiri", played_at: "2026-12-04T22:15" }) });
   assert.equal(r.status, 303);
@@ -2603,12 +2603,12 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   await s.req("/goals/new", { method: "POST", form: { title: "Mine", scope: "", target_pct: "80", status: "active" } });
   r = await s.req("/goals/library", { method: "POST", form: [["g", "all:0"], ["g", "Support:0"], ["g", "Support:1"]] });
   assert.match(r.location, /^\/goals\/library\?added=/);
-  const rows = s.db.prepare("SELECT g.title, g.scope_kind, g.status, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id ORDER BY g.position").all();
+  const rows = s.db.prepare("SELECT g.title, g.status, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id ORDER BY g.position").all();
   assert.equal(rows.length, 4);
   const by = Object.fromEntries(rows.map((x) => [x.title, x]));
   assert.equal(by["Team check before every engagement"].origin, "starter");
   assert.deepEqual(rows.map((x) => x.title), ["Mine", "Team check before every engagement", "Healbot during first peeks and power spikes", "Use your defensive cooldown on the first big threat"], "added goals go behind ones as wide or wider");
-  assert.ok(rows.every((x) => x.status === "active"), "every goal in the plan is simply live");
+  assert.ok(rows.every((x) => x.status === "live"), "every goal in the plan is simply live");
   assert.equal(by.Mine.origin, null);
   // Again: nothing doubled, and ticked-already goals show as on the list.
   await s.req("/goals/library", { method: "POST", form: [["g", "all:0"]] });
@@ -2763,7 +2763,7 @@ test("goals go in one order: widest first by default, Put this first, done and a
   assert.deepEqual(order(), ["Say it out loud", "Call cooldowns", "Rush with the tank", "Suzu the dive", "Swift Step first", "Cover before reload"], "wider goals go in front");
   // A status in the form is ignored; every goal in the plan is live.
   const d = await mk("Forced", heroId("Kiriko"), { status: "queued" });
-  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(d).status, "active");
+  assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(d).status, "live");
   // Put this first: first of your own goals.
   const e = await mk("Take over", heroId("Kiriko"), { make_active: "1" });
   assert.equal(order()[0], "Take over");
@@ -2788,8 +2788,6 @@ test("a goal can be for several heroes and groups at once, and fits a hero when 
   assert.equal(r.status, 303, r.text);
   const id = r.location.split("/").pop();
   assert.deepEqual(db.prepare("SELECT ref_id FROM item_scope WHERE goal_id = ? ORDER BY position").all(id).map((x) => x.ref_id), both);
-  // The old columns keep the first pick, for a revert.
-  assert.deepEqual({ ...db.prepare("SELECT scope_kind, scope_ref FROM goals WHERE id = ?").get(id) }, { scope_kind: "hero", scope_ref: both[0] });
   const plan = async (hero) => (await req(`/plan?h=${hero}`)).text;
   for (const hero of [...both, ]) assert.match(await plan(hero), /Heal the dive/, "a pick fits");
   assert.doesNotMatch(await plan(heroId("Mercy")), /Heal the dive/, "another hero doesn't");
@@ -2872,14 +2870,14 @@ test("Practice plan for a student: the coach edits it, the student can't move co
   await s.req("/admin/users/coach", { method: "POST", form: { user_id: "01JZERO0000000000000000000", on: "1" } });
   const gid = s.db.prepare("SELECT id FROM games LIMIT 1").get().id;
   s.db.prepare("INSERT INTO coach_students (id, coach_id, student_id, game_id, status, started_at) VALUES ('01JLINK0000000000000000001', '01JZERO0000000000000000000', '01JOTHER000000000000000000', ?, 'active', '2026-12-01T00:00:00Z')").run(gid);
-  const ins = s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES (?, '01JOTHER000000000000000000', ?, 'all', NULL, ?, 80, ?, ?)");
+  const ins = s.db.prepare("INSERT INTO goals (id, user_id, game_id, title, target_pct, status, position) VALUES (?, '01JOTHER000000000000000000', ?, ?, 80, ?, ?)");
   const byCoach = s.db.prepare("INSERT INTO item_provenance (goal_id, kind, from_user_id) VALUES (?, 'coach', ?)");
-  ins.run("01JGOAL0000000000000000001", gid, "Coach active", "active", 1);
-  ins.run("01JGOAL0000000000000000002", gid, "Coach next", "queued", 2);
+  ins.run("01JGOAL0000000000000000001", gid, "Coach active", "live", 1);
+  ins.run("01JGOAL0000000000000000002", gid, "Coach next", "live", 2);
   byCoach.run("01JGOAL0000000000000000001", "01JZERO0000000000000000000");
   byCoach.run("01JGOAL0000000000000000002", "01JZERO0000000000000000000");
-  ins.run("01JGOAL0000000000000000003", gid, "Own queued", "queued", 3);
-  ins.run("01JGOAL0000000000000000004", gid, "Own queued two", "queued", 4);
+  ins.run("01JGOAL0000000000000000003", gid, "Own queued", "live", 3);
+  ins.run("01JGOAL0000000000000000004", gid, "Own queued two", "live", 4);
   const C = (n) => `01JGOAL000000000000000000${n}`;
   const order = async (get, q = "/plan?h=all&all=1") => {
     const t = (await get(q)).text;
@@ -3107,14 +3105,14 @@ test("Player suggestions: who may send, accept lands in plan tagged, dismiss and
   // The suggestion holds no copy: it points at the sender's own goal and cue.
   assert.deepEqual(db.prepare("SELECT g.user_id AS goal_owner, c.user_id AS cue_owner, c.state FROM suggestions s LEFT JOIN goals g ON g.id = s.goal_id LEFT JOIN cues c ON c.id = s.cue_id ORDER BY s.created_at, s.id").all().map((x) => ({ ...x })), [{ goal_owner: O, cue_owner: null, state: null }, { goal_owner: null, cue_owner: O, state: "library" }]);
   // Written for a suggestion, it sits in the sender's library, not in their plan.
-  assert.equal(db.prepare("SELECT g.status, g.queue_pos FROM goals g JOIN suggestions s ON s.goal_id = g.id ORDER BY s.created_at LIMIT 1").get().status, "library");
+  assert.equal(db.prepare("SELECT g.status, g.position FROM goals g JOIN suggestions s ON s.goal_id = g.id ORDER BY s.created_at LIMIT 1").get().status, "library");
   // The recipient sees the live version: an edit by the sender shows up before accepting.
   db.prepare("UPDATE goals SET title = 'Call ult economy early' WHERE id = (SELECT goal_id FROM suggestions WHERE id = ?)").run(g);
   assert.match((await req("/plan")).text, /Call ult economy early/);
   // Accept the goal: a tagged goal in the queue; accept the cue: Library, not live.
   assert.equal((await req(`/suggestions/${g}/accept`, { method: "POST" })).location, "/plan");
   const goal = db.prepare("SELECT g.status, p.from_user_id, p.kind, g.author_id FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = ?").get(Z);
-  assert.deepEqual({ ...goal }, { status: "active", from_user_id: O, kind: "player", author_id: O }, "free scope: it is that scope's goal, from a player; never a coach goal");
+  assert.deepEqual({ ...goal }, { status: "live", from_user_id: O, kind: "player", author_id: O }, "free scope: it is that scope's goal, from a player; never a coach goal");
   await req(`/suggestions/${c}/accept`, { method: "POST" });
   assert.equal(db.prepare("SELECT state FROM cues WHERE user_id = ?").get(Z).state, "library");
   t = (await req("/plan")).text;
@@ -3146,7 +3144,7 @@ test("Player suggestions: who may send, accept lands in plan tagged, dismiss and
   db.prepare("UPDATE suggestions SET created_at = '2026-01-01T00:00:00Z', status = 'dismissed'").run();
   assert.equal((await other("/u/zero/suggest")).status, 200);
   // Find one you already have: searchable, only your own, sent as a suggestion.
-  db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) SELECT '01JPICK00000000000000000A1', ?, id, 'all', NULL, 'Peel for the tank', 75, 'active', 1 FROM games LIMIT 1").run(O);
+  db.prepare("INSERT INTO goals (id, user_id, game_id, title, target_pct, status, position) SELECT '01JPICK00000000000000000A1', ?, id, 'Peel for the tank', 75, 'live', 1 FROM games LIMIT 1").run(O);
   assert.match((await other("/u/zero/suggest")).text, /Find one you already have[^]*Peel for the tank[^]*Or write a new goal/);
   assert.equal((await other("/u/zero/suggest/pick", { method: "POST", form: { pick: "g:01JNOTMINE00000000000000000" } })).status, 400);
   assert.equal((await other("/u/zero/suggest/pick", { method: "POST", form: { pick: "s:all:0" } })).status, 400, "starter goals are for coaches");
@@ -3163,7 +3161,7 @@ test("goal library: Move to library frees the scope, Add to plan queues or takes
   const { req, db } = s;
   const Z = "01JZERO0000000000000000000";
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  const ins = db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, position) VALUES (?, ?, ?, 'all', NULL, ?, 80, 'active', ?)");
+  const ins = db.prepare("INSERT INTO goals (id, user_id, game_id, title, target_pct, status, position) VALUES (?, ?, ?, ?, 80, 'live', ?)");
   ins.run("01JLIB0000000000000000000A", Z, gid, "First goal", 1);
   ins.run("01JLIB0000000000000000000B", Z, gid, "Second goal", 2);
   const status = (id) => db.prepare("SELECT status, position, pinned_at FROM goals WHERE id = ?").get(id);
@@ -3182,11 +3180,11 @@ test("goal library: Move to library frees the scope, Add to plan queues or takes
   assert.deepEqual((await listGoals(s.env.DB, Z, gid)).map((g) => g.id), ["01JLIB0000000000000000000B"]);
   // Adding it back puts it where its scope calls for: behind goals as wide.
   await req("/plan/goal", { method: "POST", form: { g: "01JLIB0000000000000000000A", do: "add", h: "all" } });
-  assert.deepEqual({ ...status("01JLIB0000000000000000000A") }, { status: "active", position: 3, pinned_at: null });
+  assert.deepEqual({ ...status("01JLIB0000000000000000000A") }, { status: "live", position: 3, pinned_at: null });
   // A coach's goal can't be put away by the player.
   db.prepare("INSERT INTO item_provenance (goal_id, kind, from_user_id) VALUES ('01JLIB0000000000000000000A', 'coach', ?)").run(Z);
   await req("/goals/01JLIB0000000000000000000A/library", { method: "POST" });
-  assert.equal(status("01JLIB0000000000000000000A").status, "active");
+  assert.equal(status("01JLIB0000000000000000000A").status, "live");
 });
 
 // Hero, group and map pickers are one component (form-bits.js scopePicker /
@@ -3647,7 +3645,7 @@ test("sources: goals, cues and notes hang off a linked resource, tags link back,
   await req(`/sources/${sid}/adopt`, { method: "POST", form: { kind: "goal", item: gid } });
   await req(`/sources/${sid}/adopt`, { method: "POST", form: { kind: "goal", item: gid } });
   const copies = db.prepare("SELECT g.status, p.source_id, g.author_id FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = '01JANA00000000000000000000'").all().map((r) => ({ ...r }));
-  assert.deepEqual(copies, [{ status: "active", source_id: sid, author_id: "01JZERO0000000000000000000" }], "copied once, still tagged, still by the original author");
+  assert.deepEqual(copies, [{ status: "live", source_id: sid, author_id: "01JZERO0000000000000000000" }], "copied once, still tagged, still by the original author");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE p.source_id = ?").get(sid).n, 3, "two of Zero's and Ana's copy");
   assert.equal((await req(`/sources/${sid}/delete`, { method: "POST", form: {} })).status, 404, "only the owner deletes");
 
