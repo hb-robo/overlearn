@@ -125,3 +125,47 @@ test("play page: the Log a game dialog opens the real form, and the reminder run
   assert.equal(await go.innerText(), "Start beeping");
   assert.deepEqual(errors, []);
 });
+
+test("log form: swapped-hero rows come and go, and Stadium locks the format to 5v5", async () => {
+  await page.goto(`${app.origin}/log`);
+  const rows = page.locator("[data-hero-row]:not([hidden])");
+  const before = await rows.count();
+  await page.locator("[data-add-row]").click();
+  assert.equal(await rows.count(), before + 1, "a spare hero row appears");
+  await rows.last().locator("[data-remove-row]").click();
+  assert.equal(await rows.count(), before, "and goes again");
+
+  await page.locator("details:has(input[name=queue])").evaluateAll((ds) => ds.forEach((d) => (d.open = true)));
+  await page.locator("label:has(input[name=queue][value=stadium])").click();
+  const formats = await page.locator("input[name=format_id]").evaluateAll((els) => els.map((e) => ({ text: e.parentElement.textContent, disabled: e.disabled, checked: e.checked })));
+  assert.ok(formats.length > 0);
+  for (const f of formats) {
+    if (/5v5/i.test(f.text)) assert.equal(f.checked, true, "5v5 is picked");
+    else assert.equal(f.disabled, true, `${f.text.trim()} is off in Stadium`);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("review: the lesson builder previews the cue and a hero-only lesson saves as a goal", async () => {
+  const res = await fetch(app.origin + "/log", {
+    method: "POST",
+    headers: { origin: app.origin, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ queue: "competitive", format_id: "", map: "busan", hero: "wu", allies: "", enemies: "ori", played_at: "2026-12-03T21:15" }),
+    redirect: "manual",
+  });
+  assert.equal(res.status, 303);
+  const id = app.db.prepare("SELECT id FROM matches ORDER BY played_at DESC, id DESC LIMIT 1").get().id;
+  await page.goto(`${app.origin}/games/${id}/review`);
+  await page.locator(".lesson details").evaluate((d) => (d.open = true));
+  await page.locator("input[name=lesson_mode][value=new]").check({ force: true });
+  const preview = page.locator("[data-preview]");
+  await page.locator("input[name=then]").fill("hold sleep");
+  assert.match(await preview.innerText(), /hold sleep/, "the Then shows in the preview");
+  const chip = page.locator("input[name=if_me]").first();
+  await chip.check({ force: true });
+  assert.equal(await preview.innerText(), "As Wuyang, on Busan, hold sleep.", "the If reads like the server's scope phrase");
+  await page.locator("label:has(input[name=if_map]:checked)").click();
+  assert.match(await preview.innerText(), /^New goal for Wuyang: hold sleep/, "only a hero set means it saves as a goal");
+  assert.match(await page.locator("[data-finish]").innerText(), /Save as goal/);
+  assert.deepEqual(errors, []);
+});
