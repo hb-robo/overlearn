@@ -65,7 +65,7 @@ test("saveReview with a match that isn't the user's changes nothing", async () =
   raw.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('C', ?, ?, 'if', 'then')").run(A, game);
   const map = raw.prepare("SELECT id, mode_id FROM ow_maps LIMIT 1").get();
   const fmt = raw.prepare("SELECT id FROM ow_game_formats LIMIT 1").get().id;
-  raw.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, format_id) VALUES ('M', ?, ?, '2026-01-01T00:00:00Z', ?, ?, ?)").run(A, game, map.id, map.mode_id, fmt);
+  raw.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id, format_id) VALUES ('M', ?, ?, '2026-01-01T00:00:00Z', ?, ?, ?)").run(A, game, map.id, map.mode_id, fmt);
   await saveReview(db, { m: { id: "M", user_id: B, game_id: game, grades: [], reviewed_at: null }, lesson: { kind: "sharpen", cue_id: "C", then_text: "hijacked" }, reviewed: true });
   assert.equal(raw.prepare("SELECT then_text FROM cues WHERE id = 'C'").get().then_text, "then");
 });

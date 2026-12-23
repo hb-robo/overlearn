@@ -17,7 +17,7 @@ Approved by Hayden 2026-12-23. **Planned, mostly not built.** `overlearn.dbml` i
 1. `entities`, `entity_parent`, `game_slots` with backfill and sync triggers (additive, migration 0073, in progress).
 2. Retarget generic FKs to `entities` (`item_scope`, match picks, `goal_counts.hero_id`, `cues.part_id`, `coach_profile_picks`).
 3. Merge groups into `entity_groups`.
-4. Split `matches` / `ow_matches`; fold the three match tables into `match_picks`.
+4. Split `matches` / `ow_matches` (4a, migration 0076, built: `ow_match_log` view reads the old shape); then fold the three match tables into `match_picks` (4b, not built).
 
 Target: before a second game, possibly Q1 2027.
 

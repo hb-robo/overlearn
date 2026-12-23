@@ -100,7 +100,7 @@ const seen = (ctx) => setFlag(ctx.db, ctx.user.id, "start_seen").run();
 export async function done(ctx) {
   const ref = await ctx.ref();
   const m = await ctx.db
-    .prepare("SELECT id, map_id FROM matches WHERE user_id = ? AND game_id = ? AND reviewed_at IS NOT NULL ORDER BY reviewed_at DESC LIMIT 1")
+    .prepare("SELECT id, map_id FROM ow_match_log WHERE user_id = ? AND game_id = ? AND reviewed_at IS NOT NULL ORDER BY reviewed_at DESC LIMIT 1")
     .bind(ctx.user.id, ctx.game.id)
     .first();
   if (!m) return redirect("/");

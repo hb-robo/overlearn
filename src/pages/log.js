@@ -378,7 +378,7 @@ export async function show(ctx) {
   const savedId = ctx.url.searchParams.get("saved") ?? ctx.url.searchParams.get("reviewed");
   let saved = null;
   if (savedId) {
-    const m = await ctx.db.prepare("SELECT map_id FROM matches WHERE id = ? AND user_id = ?").bind(savedId, ctx.user.id).first();
+    const m = await ctx.db.prepare("SELECT map_id FROM ow_match_log WHERE id = ? AND user_id = ?").bind(savedId, ctx.user.id).first();
     if (m) saved = ctx.url.searchParams.has("reviewed") ? `Review saved for ${ref.name(m.map_id)}.` : `Saved ${ref.name(m.map_id)}. Queue and format kept for the next game.`;
   }
   return logForm(ctx, { ref, v, carried, queue: await queueFor(ctx, ref), saved, queueKnown: !!last });

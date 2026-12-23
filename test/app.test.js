@@ -22,7 +22,7 @@ const ORIGIN = "https://overlearn.test";
 // so what counts as wiped moves with the clock. Tests that care start from
 // an empty patch list.
 function clearPatches(db) {
-  db.prepare("UPDATE matches SET patch_id = NULL").run();
+  db.prepare("UPDATE ow_matches SET patch_id = NULL").run();
   db.prepare("DELETE FROM ow_game_patches").run();
 }
 // A cue's picks, read back from item_scope as { me: [...], enemy: [...] }.
@@ -211,7 +211,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   r = await req("/log", { method: "POST", form: { ...logForm(), start: "0,1", now: "-2,2", ctrl: "partly" } });
   assert.equal(r.status, 303, r.text);
   const gameId = r.location.split("saved=")[1];
-  const m = db.prepare("SELECT * FROM matches WHERE id = ?").get(gameId);
+  const m = db.prepare("SELECT * FROM ow_match_log WHERE id = ?").get(gameId);
   assert.equal(m.played_at, "2026-12-04T02:15:00Z");
   assert.equal(m.map_id, mapId("Busan"));
   assert.equal(m.competitive, 1);
@@ -404,7 +404,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   // Group (stack size) edits save too, on a reviewed game as well.
   r = await req(`/games/${gameId}/edit`, { method: "POST", form: logForm({ hero: "Wuyang", enemies: "Orisa", stack_size: "3" }) });
   assert.equal(r.status, 303, r.text);
-  assert.equal(db.prepare("SELECT stack_size FROM matches WHERE id = ?").get(gameId).stack_size, 3);
+  assert.equal(db.prepare("SELECT stack_size FROM ow_match_log WHERE id = ?").get(gameId).stack_size, 3);
 
   // Editing Played moves the game's check-ins with it (session continuity).
   const at = (id) => db.prepare("SELECT DISTINCT created_at FROM checkins WHERE match_id = ?").all(id).map((c) => c.created_at);
@@ -679,7 +679,7 @@ test("imported games follow the same review rules", async () => {
   const { req, db } = await signedIn();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const map = db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
-  db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
+  db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
   let r = await req("/games?f=to_review");
   assert.match(r.text, /<div class="pending"><span class="rv-desk"><a class="btn accent sm" href="[^"]+">Review<\/a><\/span><span class="tag st" title="imported"><svg[^>]*>.*?<\/svg><span class="st-l">imported<\/span><span class="st-s" aria-hidden="true">imported<\/span><\/span><span class="tag st" title="A patch wiped this replay"><svg[^>]*>.*?<\/svg><span class="st-l">replay wiped<\/span><span class="st-s" aria-hidden="true">wiped<\/span><\/span><\/div>/, "seeded patches wiped its replay long ago");
   r = await req("/log");
@@ -705,12 +705,12 @@ test("check-ins list one row per game, edit in place, and can't be started on th
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const user = "01JZERO0000000000000000000";
   const map = db.prepare("SELECT id, mode_id FROM maps WHERE mode_id IS NOT NULL LIMIT 1").get();
-  db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('M1', ?, ?, '2026-12-03T20:00:00Z', ?, ?)").run(user, game, map.id, map.mode_id);
+  db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('M1', ?, ?, '2026-12-03T20:00:00Z', ?, ?)").run(user, game, map.id, map.mode_id);
   const ins = db.prepare("INSERT INTO checkins (id, user_id, game_id, match_id, phase, valence, arousal, in_control, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
   ins.run("01JCHECKIN0000000000000001", user, game, "M1", "coming_in", -1, 2, null, "2026-12-03T19:50:00Z");
   ins.run("01JCHECKIN0000000000000002", user, game, "M1", "now", 1, 0, "partly", "2026-12-03T20:30:00Z");
   db.prepare("UPDATE checkins SET tilt_flag = 1 WHERE id = '01JCHECKIN0000000000000002'").run();
-  db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('M2', ?, ?, '2026-12-04T20:00:00Z', ?, ?)").run(user, game, map.id, map.mode_id);
+  db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('M2', ?, ?, '2026-12-04T20:00:00Z', ?, ?)").run(user, game, map.id, map.mode_id);
   ins.run("01JCHECKIN0000000000000004", user, game, "M2", "now", 0, 0, "no", "2026-12-04T20:30:00Z");
   ins.run("01JCHECKIN0000000000000003", user, game, null, "coming_in", 0, 0, null, "2026-12-02T20:00:00Z");
   let r = await req("/profile/checkins");
@@ -739,7 +739,7 @@ test("Home: 'Who are you playing?' narrows the goals to that hero; the focus goa
   const map = db.prepare("SELECT id, mode_id FROM maps WHERE mode_id IS NOT NULL LIMIT 1").get();
   for (let i = 0; i < 4; i++) {
     const m = `01JHOMEGAME00000000000000${i}`, mh = `01JHOMEHERO00000000000000${i}`;
-    db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
+    db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
     db.prepare("INSERT INTO match_heroes (id, match_id, hero_id, ordinal) VALUES (?, ?, ?, 0)").run(mh, m, heroId("Ana"));
     addCount(db, `GR${i}`.padEnd(26, "0"), mh, any, 5 + i, 10);
   }
@@ -1216,10 +1216,10 @@ test("patch list: public to read; the owner adds, confirms, edits and deletes", 
   // A game played before it now points at nothing; one after points at it.
   r = await req("/log", { method: "POST", form: logForm({ played_at: "2026-12-02T20:00" }) });
   const after = r.location.split("saved=")[1];
-  assert.equal(db.prepare("SELECT patch_id FROM matches WHERE id = ?").get(after).patch_id, p.id);
+  assert.equal(db.prepare("SELECT patch_id FROM ow_match_log WHERE id = ?").get(after).patch_id, p.id);
   r = await req(`/reference/patches/${p.id}/delete`, { method: "POST" });
   assert.equal(r.status, 303);
-  assert.equal(db.prepare("SELECT patch_id FROM matches WHERE id = ?").get(after).patch_id, null);
+  assert.equal(db.prepare("SELECT patch_id FROM ow_match_log WHERE id = ?").get(after).patch_id, null);
 });
 
 test("a coming wipe shows over the review queue and on games to review", async () => {
@@ -1294,7 +1294,7 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   const s = await signedIn();
   const game = s.db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const map = s.db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
-  s.db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
+  s.db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
   s.db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('MH1', '01JIMPORTED000000000000000', (SELECT id FROM heroes WHERE slug = 'ana'))").run();
   r = await s.req("/games");
   assert.match(r.text, /<div class="banner"><img src="\/media\/maps\/busan"[^>]*><div><b>Busan<\/b><span><span class="mi" style="--mi: url\('\/media\/modes\/control'\)" aria-hidden="true"><\/span>Control<\/span>/);
@@ -1335,13 +1335,13 @@ test("group size: logged, carried to the next log, shown with queue and format",
   const fmt = db.prepare("SELECT id FROM game_formats WHERE slug = '5v5_role'").get().id;
   r = await req("/log", { method: "POST", form: logForm({ stack_size: "3", format_id: fmt }) });
   assert.equal(r.status, 303, r.text);
-  assert.equal(db.prepare("SELECT stack_size FROM matches").get().stack_size, 3);
+  assert.equal(db.prepare("SELECT stack_size FROM ow_match_log").get().stack_size, 3);
   assert.match((await req("/log")).text, /name="stack_size" value="3" checked>Trio/, "the last game's group carries over");
   r = await req("/games");
   assert.match(r.text, /<td class="when q-comp">.*?<em class="qn">Comp<\/em><\/td>/s, "queue colour and name on the Played cell");
   assert.match(r.text, /<i class="fmt">5v5 RQ<span class="fmt-n" title="Group of 3"><svg class="si"[\s\S]*?<\/svg>3<\/span><\/i>/, "format and group size badge on the map");
   r = await req("/log", { method: "POST", form: logForm({ stack_size: "9", played_at: "2026-12-03T22:15" }) });
-  assert.equal(db.prepare("SELECT stack_size FROM matches ORDER BY played_at DESC").get().stack_size, null, "out of range is dropped");
+  assert.equal(db.prepare("SELECT stack_size FROM ow_match_log ORDER BY played_at DESC").get().stack_size, null, "out of range is dropped");
 });
 
 // A second account, signed in straight through a session row.
@@ -2695,7 +2695,7 @@ test("Following: button on a profile, recent games on Next up, hidden profiles a
   const map = db.prepare("SELECT id, mode_id FROM maps LIMIT 1").get();
   db.prepare("INSERT INTO users (id, email, display_name, tz, username, setup_at) VALUES ('01JFOLLOW000000000000000A', 'f@example.com', 'Fol', 'UTC', 'fol_low', '2026-01-01T00:00:00Z')").run();
   db.prepare("UPDATE user_settings SET track_results = 1 WHERE user_id = '01JFOLLOW000000000000000A'").run();
-  db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, result) VALUES ('FM1', '01JFOLLOW000000000000000A', ?, '2026-12-05T20:00:00Z', ?, ?, 'win')").run(game, map.id, map.mode_id);
+  db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id, result) VALUES ('FM1', '01JFOLLOW000000000000000A', ?, '2026-12-05T20:00:00Z', ?, ?, 'win')").run(game, map.id, map.mode_id);
   db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('FMH1', 'FM1', (SELECT id FROM heroes WHERE slug = 'ana'))").run();
   assert.doesNotMatch((await req("/")).text, /players you follow/, "nothing until you follow someone");
   let r = await req("/u/fol_low");
@@ -3215,7 +3215,7 @@ test("Profile 'Practicing now' is the focus goal only: the Plan page's focus row
   const map = db.prepare("SELECT id, mode_id FROM maps WHERE mode_id IS NOT NULL LIMIT 1").get();
   for (let i = 0; i < 4; i++) {
     const m = `01JPROFGAME00000000000000${i}`, mh = `01JPROFHERO00000000000000${i}`;
-    db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
+    db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
     db.prepare("INSERT INTO match_heroes (id, match_id, hero_id, ordinal) VALUES (?, ?, ?, 0)").run(mh, m, heroId("Ana"));
     addCount(db, `PR${i}`.padEnd(26, "0"), mh, any, 5 + i, 10);
   }
@@ -3236,7 +3236,7 @@ test("A group goal's focus row names the heroes it was practiced on, on the prof
   const map = db.prepare("SELECT id, mode_id FROM maps WHERE mode_id IS NOT NULL LIMIT 1").get();
   ["Ana", "Mercy", "Ana"].forEach((h, i) => {
     const m = `01JVIAGAME000000000000000${i}`, mh = `01JVIAHERO000000000000000${i}`;
-    db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
+    db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
     db.prepare("INSERT INTO match_heroes (id, match_id, hero_id, ordinal) VALUES (?, ?, ?, 0)").run(mh, m, heroId(h));
     addCount(db, `VI${i}`.padEnd(26, "0"), mh, goal, 7, 10);
   });

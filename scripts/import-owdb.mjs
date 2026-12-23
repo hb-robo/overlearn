@@ -50,11 +50,11 @@ export function sqlValue(v) {
 }
 
 // update: column names to refresh on conflict, or null for DO NOTHING.
-function upsert(table, row, update) {
+function upsert(table, row, update, key = "id") {
   const cols = Object.keys(row);
   const head = `INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map((c) => sqlValue(row[c])).join(", ")})`;
   if (!update) return `${head} ON CONFLICT DO NOTHING;`;
-  return `${head} ON CONFLICT (id) DO UPDATE SET ${update.map((c) => `${c} = excluded.${c}`).join(", ")};`;
+  return `${head} ON CONFLICT (${key}) DO UPDATE SET ${update.map((c) => `${c} = excluded.${c}`).join(", ")};`;
 }
 
 // ---------- the import ----------
@@ -67,7 +67,7 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
   const report = { counts: {}, flags: [], errors: [] };
   const count = (t) => (report.counts[t] = (report.counts[t] ?? 0) + 1);
   const out = [];
-  const emit = (table, row, update) => { out.push(upsert(table, row, update)); count(table); };
+  const emit = (table, row, update, key) => { out.push(upsert(table, row, update, key)); count(table); };
   // Where a cue applies: one item_scope row per pick.
   const emitScope = (cueId, picks) => {
     for (const [slot, ref] of Object.entries(picks)) if (ref) emit("item_scope", { cue_id: cueId, slot, entity_id: ref, position: 0 }, null);
@@ -184,12 +184,14 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
 
     emit("matches", {
       id, user_id: userId, game_id: game, played_at: isoUtc(playedAt(m)),
-      map_id: map(m.map_id), mode_id: modeId(mapById.get(m.map_id).mode_type),
       result: RESULT[m.result] ?? null,
-      format_id: m.format ? formatId(m.format) : null, competitive: m.competitive, stack_size: m.stack_size,
       legacy_note: legacyNote, source: SOURCE, reviewed_at: reviewedAt,
       created_at: isoUtc(ms), updated_at: stamp,
-    }, ["played_at", "map_id", "mode_id", "result", "format_id", "competitive", "stack_size", "legacy_note", "updated_at"]);
+    }, ["played_at", "result", "legacy_note", "updated_at"]);
+    emit("ow_matches", {
+      match_id: id, map_id: map(m.map_id), mode_id: modeId(mapById.get(m.map_id).mode_type),
+      format_id: m.format ? formatId(m.format) : null, competitive: m.competitive, stack_size: m.stack_size,
+    }, ["map_id", "mode_id", "format_id", "competitive", "stack_size"], "match_id");
 
     const mhId = stableUlid(ms, `${SOURCE}:match_heroes:${m.id}`);
     emit("match_heroes", {

@@ -18,7 +18,7 @@ async function setup(n) {
   const { id: map, mode_id: mode } = raw.prepare("SELECT id, mode_id FROM maps WHERE game_id = ? LIMIT 1").get(game);
   for (let i = 0; i < n; i++) {
     const id = `M${String(i).padStart(3, "0")}`;
-    raw.prepare("INSERT INTO matches (id, user_id, game_id, played_at, source, competitive, map_id, mode_id) VALUES (?, ?, ?, ?, 'app', 1, ?, ?)").run(id, U, game, `2026-12-0${(i % 9) + 1}T1${i % 10}:00:00Z`, map, mode);
+    raw.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, source, competitive, map_id, mode_id) VALUES (?, ?, ?, ?, 'app', 1, ?, ?)").run(id, U, game, `2026-12-0${(i % 9) + 1}T1${i % 10}:00:00Z`, map, mode);
     raw.prepare("INSERT INTO match_heroes (id, match_id, hero_id, ordinal) VALUES (?, ?, ?, 0)").run(`MH${id}`, id, hero);
   }
   const base = d1(raw);

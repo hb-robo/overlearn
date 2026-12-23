@@ -197,7 +197,7 @@ export async function section(ctx, { strip = false, sources = false, base = "/ga
   const tz = ctx.user.tz;
   // After a review the player lands here, on what's left to review.
   const doneId = ctx.url.searchParams.get("reviewed");
-  const done = doneId && (await ctx.db.prepare("SELECT map_id FROM matches WHERE id = ? AND user_id = ?").bind(doneId, ctx.user.id).first());
+  const done = doneId && (await ctx.db.prepare("SELECT map_id FROM ow_match_log WHERE id = ? AND user_id = ?").bind(doneId, ctx.user.id).first());
   let items = gameRows(ctx, ref, patches, rows);
   const feedStrip = html`<div class="filt">${[["all", "Everything"], ["games", "Games"], ["study", "Study"]].map(([k, l]) => html`<a href="${base}${sep}t=${k}"${k === type ? raw(' class="on"') : ""}>${l}</a>`)}${type === "games" ? html`<span class="filt-sep"></span>${Object.entries(FILTER_LABELS).map(([k, l]) => html`<a href="${base}${sep}t=games&f=${k}"${k === filter ? raw(' class="on"') : ""}>${l}</a>`)}` : ""}</div>`;
   if (sources && type !== "games" && filter === "all") {

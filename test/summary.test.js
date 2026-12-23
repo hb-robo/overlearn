@@ -20,7 +20,7 @@ test("range rows count days played, games and median per playday", async () => {
   const g = await db.prepare("SELECT id FROM games LIMIT 1").first();
   const m = await db.prepare("SELECT id, mode_id FROM maps LIMIT 1").first();
   await q("INSERT INTO users (id, email, display_name) VALUES ('U1', 'a@b.c', 'U')");
-  const ins = (id, at, comp) => q("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, competitive) VALUES (?, 'U1', ?, ?, ?, ?, ?)", id, g.id, at, m.id, m.mode_id, comp);
+  const ins = (id, at, comp) => q("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id, competitive) VALUES (?, 'U1', ?, ?, ?, ?, ?)", id, g.id, at, m.id, m.mode_id, comp);
   await ins("A", "2026-12-09T15:00:00Z", 1);
   await ins("B", "2026-12-09T16:00:00Z", 1);
   await ins("C", "2026-12-08T15:00:00Z", 1);
@@ -56,7 +56,7 @@ test("one filter narrows calendar and goal counts by mode, format and group", as
   const stadium = await db.prepare("SELECT id FROM game_modes WHERE slug = 'stadium'").first();
   const m = await db.prepare("SELECT id, mode_id FROM maps WHERE mode_id != ? LIMIT 1").bind(stadium.id).first();
   await q("INSERT INTO users (id, email, display_name) VALUES ('U1', 'a@b.c', 'U')");
-  const ins = (id, comp, stack, mode) => q("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, competitive, stack_size) VALUES (?, 'U1', ?, '2026-12-09T20:00:00Z', ?, ?, ?, ?)", id, g.id, m.id, mode, comp, stack);
+  const ins = (id, comp, stack, mode) => q("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id, competitive, stack_size) VALUES (?, 'U1', ?, '2026-12-09T20:00:00Z', ?, ?, ?, ?)", id, g.id, m.id, mode, comp, stack);
   await ins("M1", 1, 1, m.mode_id);
   await ins("M2", 1, 3, m.mode_id);
   await ins("M3", 0, 1, m.mode_id);

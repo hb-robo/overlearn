@@ -433,13 +433,7 @@ Table matches {
   user_id text [not null, ref: > users.id]
   game_id text [not null, ref: > games.id]
   played_at text [not null]
-  map_id text [not null, ref: > ow_maps.id]
-  mode_id text [not null, ref: > ow_game_modes.id, note: 'Usually the map mode; separate because arcade reuses maps']
-  format_id text [ref: > ow_game_formats.id]
-  patch_id text [ref: > ow_game_patches.id]
-  competitive boolean [note: 'null = unknown']
-  stack_size integer [note: '>= 1']
-  result text [note: 'win | loss | draw; only if users.track_results']
+  result text [note: 'win | loss | draw; only if user_settings.track_results']
   replay_code text
   reviewed_at text [note: 'Null = awaiting review']
   coming_in_skipped boolean [not null, default: 0]
@@ -448,7 +442,22 @@ Table matches {
   source text [not null, default: 'app', note: 'app | owdb']
   created_at text [not null]
   updated_at text [not null]
-  indexes { (user_id, game_id, played_at) }
+  indexes {
+    (user_id, game_id, played_at)
+    (id, game_id) [unique, note: 'for composite foreign keys from per-game tables']
+  }
+  Note: 'One played match, any game (0076): who, when, result, replay, review state. What is game-specific lives in a per-game table such as ow_matches. Readers that need the Overwatch columns too read the view ow_match_log (the old matches shape).'
+}
+
+Table ow_matches {
+  match_id text [pk, ref: - matches.id, note: 'Deleted with its match']
+  map_id text [not null, ref: > ow_maps.id]
+  mode_id text [not null, ref: > ow_game_modes.id, note: 'Usually the map mode; separate because arcade reuses maps']
+  format_id text [ref: > ow_game_formats.id]
+  patch_id text [ref: > ow_game_patches.id, note: 'Latest patch out when it was played; set by the app']
+  competitive boolean [note: 'null = unknown']
+  stack_size integer [note: '>= 1']
+  Note: 'The Overwatch half of a match (0076). A trigger checks map, mode, format and patch are of the match\'s game.'
 }
 
 Table match_heroes {
@@ -762,6 +771,7 @@ TableGroup Goals_and_cues [color: #D79B00] {
 
 TableGroup Game_log_and_review [color: #82B366] {
   matches
+  ow_matches
   match_heroes
   match_hero_parts
   match_others
