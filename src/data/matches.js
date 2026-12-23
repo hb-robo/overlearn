@@ -521,14 +521,28 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   return lessonCueId;
 }
 
+// Replays each cue's whole grade history. Two reads for all the cues (their
+// states, then their grades, as IN lists) and one batch of updates, however
+// many cues were graded. IN lists are chunked: D1 allows 100 bound parameters.
 async function reschedule(db, userId, cueIds) {
-  if (!cueIds.length) return;
+  const ids = [...new Set(cueIds)];
+  if (!ids.length) return;
+  const states = new Map();
+  const grades = new Map();
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const marks = chunk.map(() => "?").join(",");
+    const [cues, graded] = await db.batch([
+      db.prepare(`SELECT id, state FROM cues WHERE id IN (${marks})`).bind(...chunk),
+      db.prepare(`SELECT cue_id, grade, graded_at FROM cue_grades WHERE cue_id IN (${marks})`).bind(...chunk),
+    ]);
+    for (const c of cues.results) states.set(c.id, c.state);
+    for (const g of graded.results) grades.set(g.cue_id, [...(grades.get(g.cue_id) ?? []), g]);
+  }
   const stmts = [];
-  for (const cueId of cueIds) {
-    const cue = await db.prepare("SELECT state FROM cues WHERE id = ?").bind(cueId).first();
-    if (!cue) continue;
-    const { results } = await db.prepare("SELECT grade, graded_at FROM cue_grades WHERE cue_id = ?").bind(cueId).all();
-    const s = replaySchedule(results, cue.state);
+  for (const cueId of ids) {
+    if (!states.has(cueId)) continue;
+    const s = replaySchedule(grades.get(cueId) ?? [], states.get(cueId));
     stmts.push(
       db
         .prepare("UPDATE cues SET interval_days = ?, ease = ?, automatic_streak = ?, due_at = ?, state = ?, updated_at = ? WHERE id = ? AND user_id = ?")
