@@ -69,8 +69,26 @@ export function asOneTable(db) {
       INSERT INTO matches (id, user_id, game_id, played_at, result, replay_code, reviewed_at, coming_in_skipped, no_lesson, legacy_note, source, created_at)
       VALUES (NEW.id, NEW.user_id, NEW.game_id, NEW.played_at, NEW.result, NEW.replay_code, NEW.reviewed_at, COALESCE(NEW.coming_in_skipped, 0),
         COALESCE(NEW.no_lesson, 0), NEW.legacy_note, COALESCE(NEW.source, 'app'), COALESCE(NEW.created_at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')));
-      INSERT INTO ow_matches (match_id, map_id, mode_id, format_id, patch_id, competitive, stack_size)
-      VALUES (NEW.id, NEW.map_id, NEW.mode_id, NEW.format_id, NEW.patch_id, NEW.competitive, NEW.stack_size);
+      INSERT INTO ow_matches (match_id, mode_id, format_id, patch_id, competitive, stack_size)
+      VALUES (NEW.id, NEW.mode_id, NEW.format_id, NEW.patch_id, NEW.competitive, NEW.stack_size);
+      INSERT INTO match_picks (id, match_id, slot, entity_id) VALUES ('map-' || NEW.id, NEW.id, 'map', NEW.map_id);
+    END;
+    -- The same for the three old pick tables, now views over match_picks / ow_pick_parts.
+    CREATE TEMP TRIGGER test_match_heroes_ins INSTEAD OF INSERT ON match_heroes
+    BEGIN
+      INSERT INTO match_picks (id, match_id, slot, entity_id, ordinal, goal_id)
+      VALUES (NEW.id, NEW.match_id, 'me', NEW.hero_id, COALESCE(NEW.ordinal, 0), NEW.goal_id);
+    END;
+    CREATE TEMP TRIGGER test_match_others_ins INSTEAD OF INSERT ON match_others
+    BEGIN
+      INSERT INTO match_picks (id, match_id, slot, entity_id, ordinal)
+      VALUES (NEW.id, NEW.match_id, NEW.side, NEW.hero_id,
+        (SELECT COUNT(*) FROM match_picks WHERE match_id = NEW.match_id AND slot = NEW.side));
+      INSERT INTO ow_pick_parts (pick_id, part_id) SELECT NEW.id, NEW.part_id WHERE NEW.part_id IS NOT NULL;
+    END;
+    CREATE TEMP TRIGGER test_match_hero_parts_ins INSTEAD OF INSERT ON match_hero_parts
+    BEGIN
+      INSERT INTO ow_pick_parts (pick_id, part_id) VALUES (NEW.match_hero_id, NEW.part_id);
     END;
   `);
 }

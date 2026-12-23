@@ -213,8 +213,9 @@ Table game_slot_kinds {
   game_id text [not null]
   slot text [not null]
   kind text [not null, note: 'An entity kind, or hero_group, map_group ... for a group pick (member_kind plus _group)']
+  concrete boolean [not null, default: 0, note: '1 = a match records this kind (hero, map); a scope may also name a role or a group (0077)']
   indexes { (game_id, slot, kind) [pk] }
-  Note: 'Which kinds of pick a slot takes (0074). Overwatch: me/ally/enemy take hero, role, subrole, hero_group; map takes map, map_group.'
+  Note: 'Which kinds of pick a slot takes (0074); concrete says which a match may record (0077). Overwatch: me/ally/enemy take hero, role, subrole, hero_group; map takes map, map_group.'
 }
 
 // ───────────── Accounts, login and settings ─────────────
@@ -451,53 +452,45 @@ Table matches {
 
 Table ow_matches {
   match_id text [pk, ref: - matches.id, note: 'Deleted with its match']
-  map_id text [not null, ref: > ow_maps.id]
   mode_id text [not null, ref: > ow_game_modes.id, note: 'Usually the map mode; separate because arcade reuses maps']
   format_id text [ref: > ow_game_formats.id]
   patch_id text [ref: > ow_game_patches.id, note: 'Latest patch out when it was played; set by the app']
   competitive boolean [note: 'null = unknown']
   stack_size integer [note: '>= 1']
-  Note: 'The Overwatch half of a match (0076). A trigger checks map, mode, format and patch are of the match\'s game.'
+  Note: 'The Overwatch half of a match (0076; the map moved to match_picks in 0077). A trigger checks mode, format and patch are of the match\'s game.'
 }
 
-Table match_heroes {
+Table match_picks {
   id text [pk]
-  match_id text [not null, ref: > matches.id]
-  hero_id text [not null, ref: > ow_heroes.id]
-  position_id text [ref: > ow_game_positions.id]
-  goal_id text [ref: > goals.id, note: 'Focus goal for this hero in this game']
-  ordinal integer [not null, default: 0]
+  match_id text [not null, ref: > matches.id, note: 'Deleted with its match']
+  slot text [not null, note: 'a game_slots slot. Overwatch: me (heroes I played), ally, enemy, map']
+  entity_id text [not null, ref: > entities.id, note: 'A concrete entity of the match\'s game (game_slot_kinds.concrete = 1)']
+  ordinal integer [not null, default: 0, note: 'Order within the slot']
+  goal_id text [ref: > goals.id, note: 'Focus-subject slot only: the goal this pick carried into the game']
   created_at text [not null]
-  indexes { match_id }
-  Note: 'Heroes I played in a game, in order.'
+  indexes {
+    (match_id, slot, ordinal)
+    entity_id
+    goal_id [note: 'where not null']
+  }
+  Note: 'What was played in a match (0077), replacing match_heroes, match_others and ow_matches.map_id. The same hero twice is allowed (a hero row per switch). Triggers check game, slot kind and goal. Read-only views keep the old shapes: match_heroes (slot me), match_others (ally/enemy), match_hero_parts.'
 }
 
-Table match_hero_parts {
-  match_hero_id text [not null, ref: > match_heroes.id]
+Table ow_pick_parts {
+  pick_id text [not null, ref: > match_picks.id, note: 'Deleted with its pick']
   part_id text [not null, ref: > ow_map_parts.id]
   indexes {
-    (match_hero_id, part_id) [pk]
+    (pick_id, part_id) [pk]
     part_id
   }
-  Note: 'Map segments a hero was played on.'
-}
-
-Table match_others {
-  id text [pk]
-  match_id text [not null, ref: > matches.id]
-  side text [not null, note: 'ally | enemy']
-  hero_id text [not null, ref: > ow_heroes.id]
-  part_id text [ref: > ow_map_parts.id]
-  created_at text [not null]
-  indexes { match_id }
-  Note: 'Other heroes in the game, for with/vs cues.'
+  Note: 'Overwatch: the map segments a pick was played on (0077; was match_hero_parts and match_others.part_id). A trigger checks the part is on the match\'s map pick. The goal-credit split rule reads it.'
 }
 
 Table goal_counts {
   id text [pk]
   match_id text [not null, ref: > matches.id]
-  match_hero_id text [ref: > match_heroes.id, note: 'focus counts only: the hero row that carried the goal']
-  hero_id text [ref: > ow_heroes.id, note: 'spot checks only: the hero it was asked about; NULL on checks from before 0069']
+  pick_id text [ref: > match_picks.id, note: 'focus counts only: the pick that carried the goal']
+  entity_id text [ref: > entities.id, note: 'spot checks only: the focus entity it was asked about; NULL on checks from before 0069']
   goal_id text [not null, ref: > goals.id]
   kind text [not null, note: 'focus = the goal the hero carried in | check = unannounced spot check of a done goal']
   correct integer [not null]
@@ -505,13 +498,13 @@ Table goal_counts {
   note text [note: 'The only free text in a review; focus counts only']
   created_at text [not null]
   indexes {
-    match_hero_id [unique, note: 'where kind = focus']
-    (match_id, goal_id, hero_id) [unique, note: 'where kind = check and hero_id is not null']
-    (match_id, goal_id) [unique, note: 'where kind = check and hero_id is null (old checks)']
+    pick_id [unique, note: 'where kind = focus']
+    (match_id, goal_id, entity_id) [unique, note: 'where kind = check and entity_id is not null']
+    (match_id, goal_id) [unique, note: 'where kind = check and entity_id is null (old checks)']
     (goal_id, kind)
     match_id
   }
-  Note: 'One count of a goal in a game (0069, replaces goal_results and goal_checks). Focus counts hang off the hero row and go when a game is edited; spot checks name the hero by hero_id so they survive an edit. A trigger rejects a goal from another game than the match, and a hero not played in it.'
+  Note: 'One count of a goal in a game (0069, replaces goal_results and goal_checks). Focus counts hang off the pick (pick_id) and go when a game is edited; spot checks name the entity (entity_id) so they survive an edit. Triggers reject a goal from another game than the match, and a hero not played in it (0077: pick_id/entity_id replace match_hero_id/hero_id).'
 }
 
 Table cue_grades {
@@ -771,15 +764,18 @@ TableGroup Goals_and_cues [color: #D79B00] {
 
 TableGroup Game_log_and_review [color: #82B366] {
   matches
-  ow_matches
-  match_heroes
-  match_hero_parts
-  match_others
+  match_picks
   goal_counts
   cue_grades
   cue_grade_gaps
   cue_revisions
-  Note: 'Game logging and review'
+  Note: 'Game logging and review: game-agnostic tables only'
+}
+
+TableGroup Overwatch_match_facts [color: #8D6E63] {
+  ow_matches
+  ow_pick_parts
+  Note: 'What Overwatch adds to a logged match (mode, format, patch, queue, stack, map segments). Player data, not Blizzard reference data; a second game gets its own group beside this one'
 }
 
 TableGroup Mental_checkins [color: #9673A6] {

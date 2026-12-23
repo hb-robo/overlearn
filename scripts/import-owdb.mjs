@@ -189,32 +189,38 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
       created_at: isoUtc(ms), updated_at: stamp,
     }, ["played_at", "result", "legacy_note", "updated_at"]);
     emit("ow_matches", {
-      match_id: id, map_id: map(m.map_id), mode_id: modeId(mapById.get(m.map_id).mode_type),
+      match_id: id, mode_id: modeId(mapById.get(m.map_id).mode_type),
       format_id: m.format ? formatId(m.format) : null, competitive: m.competitive, stack_size: m.stack_size,
-    }, ["map_id", "mode_id", "format_id", "competitive", "stack_size"], "match_id");
+    }, ["mode_id", "format_id", "competitive", "stack_size"], "match_id");
+    // The map is a pick (id 'map-<match id>', the one migration 0077 gave games imported before it).
+    emit("match_picks", { id: `map-${id}`, match_id: id, slot: "map", entity_id: map(m.map_id), ordinal: 0 }, ["entity_id"]);
 
+    // Same id the hero row had before match_picks, so a re-run finds it.
     const mhId = stableUlid(ms, `${SOURCE}:match_heroes:${m.id}`);
-    emit("match_heroes", {
-      id: mhId, match_id: id, hero_id: hero(m.main_hero_id),
+    emit("match_picks", {
+      id: mhId, match_id: id, slot: "me", entity_id: hero(m.main_hero_id),
       goal_id: m.focus_item_id === null ? null : goalId(m.focus_item_id), ordinal: 0,
-    }, ["hero_id", "goal_id"]);
+    }, ["entity_id", "goal_id"]);
 
     if (counted) {
       // Keeps the old table's name in the id, so a re-run finds the rows an
       // earlier import wrote into goal_results and moved to goal_counts.
       emit("goal_counts", {
-        id: stableUlid(ms, `${SOURCE}:goal_results:${m.id}`), match_id: id, match_hero_id: mhId, kind: "focus",
+        id: stableUlid(ms, `${SOURCE}:goal_results:${m.id}`), match_id: id, pick_id: mhId, kind: "focus",
         goal_id: goalId(m.focus_item_id), correct: m.focus_correct, total: m.focus_total,
         note: blank(m.focus_note) ? null : m.focus_note,
       }, ["goal_id", "correct", "total", "note"]);
     }
   }
 
+  const enemyOrdinal = new Map();
   for (const o of opponents) {
-    emit("match_others", {
+    const ordinal = enemyOrdinal.get(o.match_id) ?? 0;
+    enemyOrdinal.set(o.match_id, ordinal + 1);
+    emit("match_picks", {
       id: stableUlid(0, `${SOURCE}:match_opponents:${o.match_id}:${o.hero_id}`),
-      match_id: matchIds.get(o.match_id), side: "enemy", hero_id: hero(o.hero_id),
-    }, ["hero_id"]);
+      match_id: matchIds.get(o.match_id), slot: "enemy", entity_id: hero(o.hero_id), ordinal,
+    }, ["entity_id"]);
   }
 
   // ---- cue grades and lessons ----

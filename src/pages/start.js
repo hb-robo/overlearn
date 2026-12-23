@@ -106,7 +106,7 @@ export async function done(ctx) {
   if (!m) return redirect("/");
   const { results: goals } = await ctx.db
     .prepare(`SELECT g.title, g.target_pct, mh.hero_id, r.correct, r.total FROM match_heroes mh
-      JOIN goals g ON g.id = mh.goal_id LEFT JOIN goal_counts r ON r.match_hero_id = mh.id AND r.kind = 'focus' AND r.goal_id = g.id
+      JOIN goals g ON g.id = mh.goal_id LEFT JOIN goal_counts r ON r.pick_id = mh.id AND r.kind = 'focus' AND r.goal_id = g.id
       WHERE mh.match_id = ? ORDER BY mh.ordinal`)
     .bind(m.id)
     .all();

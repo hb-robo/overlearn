@@ -12,8 +12,8 @@ import { provJoin, provSelect, provenanceStmts, setCredit } from "./provenance.j
 // share a goal has two rows for it. A game counts once: pool them per
 // (goal, match). Use as a table: FROM ${GOAL_GAMES} r ... (r.id = a result id).
 export const GOAL_GAMES = `(SELECT MIN(gr.id) AS id, gr.goal_id, SUM(gr.correct) AS correct, SUM(gr.total) AS total, MIN(gr.note) AS note,
-    mh.match_id, MIN(mh.hero_id) AS hero_id, MIN(mh.id) AS match_hero_id
-  FROM goal_counts gr JOIN match_heroes mh ON mh.id = gr.match_hero_id WHERE gr.kind = 'focus' GROUP BY gr.goal_id, mh.match_id)`;
+    mh.match_id, MIN(mh.hero_id) AS hero_id, MIN(mh.id) AS pick_id
+  FROM goal_counts gr JOIN match_heroes mh ON mh.id = gr.pick_id WHERE gr.kind = 'focus' GROUP BY gr.goal_id, mh.match_id)`;
 
 // Goals with their all-time counts. Aggregates only; per-game rows are on
 // the goal page.
@@ -72,7 +72,7 @@ export async function goalCounts(db, userId, gameId, { archived = false, filter 
   const { results } = await db
     .prepare(
       `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM ${GOAL_GAMES} r
-       JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN ow_match_log m ON m.id = mh.match_id
+       JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.pick_id JOIN ow_match_log m ON m.id = mh.match_id
        WHERE g.user_id = ? AND g.game_id = ? AND (g.archived_at IS NULL) = ? AND r.total > 0${w.sql}
        ORDER BY m.played_at`,
     )
@@ -96,7 +96,7 @@ export async function goalResults(db, goalId, limit = 100) {
   const { results } = await db
     .prepare(
       `SELECT r.correct, r.total, r.note, m.id AS match_id, m.played_at, m.map_id, mh.hero_id
-       FROM ${GOAL_GAMES} r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN ow_match_log m ON m.id = mh.match_id
+       FROM ${GOAL_GAMES} r JOIN match_heroes mh ON mh.id = r.pick_id JOIN ow_match_log m ON m.id = mh.match_id
        WHERE r.goal_id = ? ORDER BY m.played_at DESC LIMIT ?`,
     )
     .bind(goalId, limit)
@@ -286,7 +286,7 @@ const COUNTED_GOALS = `SELECT g.*, ${goalScopeSql("g")}, ${provSelect}, COUNT(r.
          FROM goals g ${provJoin("goal", "g")} LEFT JOIN (
            SELECT r.id, r.goal_id, r.correct, r.total,
              ROW_NUMBER() OVER (PARTITION BY r.goal_id ORDER BY m.played_at DESC) AS n
-           FROM ${GOAL_GAMES} r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
+           FROM ${GOAL_GAMES} r JOIN match_heroes mh ON mh.id = r.pick_id JOIN matches m ON m.id = mh.match_id
            WHERE r.total > 0
          ) r ON r.goal_id = g.id AND r.n <= ?3
          WHERE g.user_id = ?1 AND g.game_id = ?2 AND g.archived_at IS NULL AND g.status <> 'library'`;
@@ -394,7 +394,7 @@ export async function checksFor(db, ref, m) {
       .prepare(`SELECT g.*, ${goalScopeSql("g")} FROM goals g WHERE g.user_id = ? AND g.game_id = ? AND g.status = 'done' AND g.archived_at IS NULL AND g.done_at IS NOT NULL ORDER BY g.check_due_at`)
       .bind(m.user_id, m.game_id),
     db
-      .prepare(`SELECT k.hero_id, k.correct, k.total, k.goal_id, g.title, ${goalScopeSql("g")}, g.target_pct, g.success_text, g.failure_text, g.done_at FROM goal_counts k JOIN goals g ON g.id = k.goal_id WHERE k.kind = 'check' AND k.match_id = ? ORDER BY k.created_at`)
+      .prepare(`SELECT k.entity_id AS hero_id, k.correct, k.total, k.goal_id, g.title, ${goalScopeSql("g")}, g.target_pct, g.success_text, g.failure_text, g.done_at FROM goal_counts k JOIN goals g ON g.id = k.goal_id WHERE k.kind = 'check' AND k.match_id = ? ORDER BY k.created_at`)
       .bind(m.id),
   ]);
   const carried = new Set(m.heroes.map((h) => h.goal_id).filter(Boolean));
@@ -416,7 +416,7 @@ export async function checksFor(db, ref, m) {
 export async function goalCheckHistory(db, goalId) {
   const { results } = await db
     .prepare(
-      `SELECT k.correct, k.total, k.hero_id, m.id AS match_id, m.played_at, m.map_id FROM goal_counts k JOIN ow_match_log m ON m.id = k.match_id
+      `SELECT k.correct, k.total, k.entity_id AS hero_id, m.id AS match_id, m.played_at, m.map_id FROM goal_counts k JOIN ow_match_log m ON m.id = k.match_id
        WHERE k.kind = 'check' AND k.goal_id = ? ORDER BY m.played_at DESC`,
     )
     .bind(goalId)
