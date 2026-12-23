@@ -547,8 +547,8 @@ test("every hero has a role and sub-role; the hero_groups views derive role and 
   const db = migrated();
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM heroes WHERE id NOT IN (SELECT hero_id FROM ow_hero_current_roles WHERE subrole_id IS NOT NULL)").get().n, 0);
   // Nothing about roles is stored in the custom tables.
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM custom_hero_groups WHERE kind NOT IN ('curated', 'custom')").get().n, 0);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM custom_hero_group_members WHERE group_id IN (SELECT id FROM ow_roles UNION SELECT id FROM ow_subroles)").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entity_groups WHERE kind NOT IN ('curated', 'custom')").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entity_group_members WHERE group_id IN (SELECT id FROM ow_roles UNION SELECT id FROM ow_subroles)").get().n, 0);
   // The views show them anyway, as groups of kind role and subrole.
   const kinds = Object.fromEntries(db.prepare("SELECT kind, COUNT(*) AS n FROM hero_groups GROUP BY kind").all().map((r) => [r.kind, r.n]));
   assert.equal(kinds.role, 3);
@@ -1132,4 +1132,77 @@ test("0074: an entity in use can't be deleted", () => {
   const { db, kiriko } = seedBefore0074();
   db.exec(readFileSync(new URL("0074_entity_picks.sql", dir), "utf8"));
   assert.throws(() => db.prepare("DELETE FROM ow_heroes WHERE id = ?").run(kiriko), /FOREIGN KEY/);
+});
+
+// ---- 0075: one groups table for every kind of entity ----
+
+function seedBefore0075() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0075")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const curated = db.prepare("SELECT id FROM custom_hero_groups WHERE kind = 'curated' LIMIT 1").get().id;
+  const modeGroup = db.prepare("SELECT id FROM map_groups WHERE mode_id IS NOT NULL LIMIT 1").get().id;
+  db.exec(`
+    INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
+    INSERT INTO custom_hero_groups (id, owner_id, game_id, kind, name) VALUES ('mine', 'u', '${ow}', 'custom', 'Mine');
+    INSERT INTO custom_hero_group_members (group_id, hero_id, only_when) VALUES ('mine', '${heroId("Kiriko")}', 'ult');
+    INSERT INTO map_groups (id, game_id, name) VALUES ('mapg', '${ow}', 'Hand made');
+    INSERT INTO map_group_members (group_id, map_id) VALUES ('mapg', '${mapId("Busan")}');
+    INSERT INTO goals (id, user_id, game_id, title, target_pct) VALUES ('g1', 'u', '${ow}', 'Group goal', 80);
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c1', 'u', '${ow}', 'if', 'then');
+    INSERT INTO item_scope (goal_id, slot, position, group_id) VALUES ('g1', 'me', 0, '${curated}');
+    INSERT INTO item_scope (cue_id, slot, position, group_id) VALUES ('c1', 'ally', 0, 'mine');
+    INSERT INTO item_scope (cue_id, slot, position, map_group_id) VALUES ('c1', 'map', 0, 'mapg'), ('c1', 'map', 1, '${modeGroup}');
+  `);
+  return { db, curated, modeGroup };
+}
+
+for (const wrapped of [false, true]) {
+  test(`0075 merges hero and map groups into entity_groups and loses nothing (${wrapped ? "in a transaction" : "on its own"})`, () => {
+    const { db, curated, modeGroup } = seedBefore0075();
+    const q = (sql) => db.prepare(sql).all().map((r) => ({ ...r }));
+    const picks = () => q("SELECT goal_id, cue_id, slot, position, ref_id FROM item_scope ORDER BY goal_id, cue_id, slot, position");
+    const groupsBefore = q("SELECT id, name, kind, archived_at FROM hero_groups WHERE kind IN ('curated', 'custom') ORDER BY id");
+    const mapGroupsBefore = q("SELECT id, game_id, mode_id, name, archived_at FROM map_groups ORDER BY id");
+    const heroMembersBefore = q("SELECT group_id, hero_id, valid_from, only_when, valid_until FROM hero_group_members ORDER BY group_id, hero_id, valid_from");
+    const mapMembersBefore = q("SELECT group_id, map_id FROM map_group_members ORDER BY group_id, map_id");
+    const before = picks();
+    const sql = readFileSync(new URL("0075_entity_groups.sql", dir), "utf8");
+    db.exec(wrapped ? `BEGIN;\n${sql}\nCOMMIT;` : sql);
+    assert.deepEqual(picks(), before, "every pick keeps its ref_id, slot and order");
+    assert.deepEqual(q("SELECT id, name, kind, archived_at FROM hero_groups WHERE kind IN ('curated', 'custom') ORDER BY id"), groupsBefore);
+    assert.deepEqual(q("SELECT id, game_id, mode_id, name, archived_at FROM map_groups ORDER BY id"), mapGroupsBefore, "the map_groups view reads as before");
+    assert.deepEqual(q("SELECT group_id, hero_id, valid_from, only_when, valid_until FROM hero_group_members ORDER BY group_id, hero_id, valid_from"), heroMembersBefore);
+    assert.deepEqual(q("SELECT group_id, map_id FROM map_group_members ORDER BY group_id, map_id"), mapMembersBefore);
+    assert.deepEqual(db.prepare("SELECT member_kind FROM entity_groups WHERE id IN (?, 'mapg', 'mine') ORDER BY id").all(curated).map((r) => r.member_kind).sort(), ["hero", "hero", "map"]);
+    assert.ok(db.prepare("SELECT mode_id FROM ow_map_group_modes WHERE group_id = ?").get(modeGroup));
+    const cols = db.prepare("PRAGMA table_info(item_scope)").all().map((c) => c.name);
+    assert.ok(!cols.includes("map_group_id"), "map_group_id is gone");
+    for (const gone of ["custom_hero_groups", "custom_hero_group_members"]) assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?").get(gone).n, 0, gone);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE '\\_stash\\_%' ESCAPE '\\'").get().n, 0);
+  });
+}
+
+test("0075: a group only holds entities of its own game and kind, and a pick's kind decides its slot", () => {
+  const { db } = seedBefore0075();
+  db.exec(readFileSync(new URL("0075_entity_groups.sql", dir), "utf8"));
+  addOtherGame(db);
+  const member = (g, e) => db.prepare("INSERT INTO entity_group_members (group_id, entity_id) VALUES (?, ?)").run(g, e);
+  member("mine", heroId("Ana"));
+  assert.throws(() => member("mine", mapId("Busan")), /game and kind/, "a map in a hero group");
+  assert.throws(() => member("mapg", heroId("Ana")), /game and kind/, "a hero in a map group");
+  assert.throws(() => member("mine", "g2hero"), /game and kind/, "another game's hero");
+  const scope = (cue, slot, g) => db.prepare("INSERT INTO item_scope (cue_id, slot, position, group_id) VALUES (?, ?, 9, ?)").run(cue, slot, g);
+  scope("c1", "enemy", "mine");
+  assert.throws(() => scope("c1", "map", "mine"), /kind is not allowed/, "a hero group in the map slot");
+  assert.throws(() => scope("c1", "me", "mapg"), /kind is not allowed/, "a map group in a hero slot");
+  // Every kind of group has one place now: a group of another game's lanes needs no new table.
+  db.exec(`
+    INSERT INTO game_slots (game_id, slot) VALUES ('g2', 'lane');
+    INSERT INTO game_slot_kinds (game_id, slot, kind) VALUES ('g2', 'lane', 'part_group');
+    INSERT INTO entity_groups (id, game_id, kind, member_kind, name) VALUES ('g2lanes', 'g2', 'curated', 'part', 'Lanes');
+    INSERT INTO entity_group_members (group_id, entity_id) VALUES ('g2lanes', 'g2laning');
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c2', 'u', 'g2', 'if', 'then');
+  `);
+  scope("c2", "lane", "g2lanes");
 });
