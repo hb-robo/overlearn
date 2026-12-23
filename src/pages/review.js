@@ -316,7 +316,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   <div class="finish">
     <button class="btn big" name="action" value="finish" data-finish>Mark reviewed</button>
     <button class="btn" name="action" value="save">Save for later</button>
-    <span class="small muted" data-finish-hint>${missing.length ? `Still needed: ${missing.join(", ")}.` : "Ready to save."}</span>
+    <span class="small muted" data-finish-hint aria-live="polite">${missing.length ? `Still needed: ${missing.join(", ")}.` : "Ready to save."}</span>
   </div>
   </div>
   <aside class="rv-side">

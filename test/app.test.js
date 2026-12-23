@@ -764,7 +764,7 @@ test("home and methods pages are public and cite their sources", async () => {
     assert.match(m.text, new RegExp(`id="${id}"`));
   }
   // Every external link is https.
-  const hrefs = [...m.text.matchAll(/href="(https?:[^"]+)"/g)].map((x) => x[1]).filter((u) => !u.includes("fonts.googleapis"));
+  const hrefs = [...m.text.matchAll(/href="(https?:[^"]+)"/g)].map((x) => x[1]);
   assert.ok(hrefs.length >= 17);
   for (const u of hrefs) assert.match(u, /^https:\/\//);
 });
@@ -3875,4 +3875,34 @@ test("provenance chain: written by player 2 from a source, suggested to a coach,
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sources WHERE user_id = ? AND title = 'Tale review'").get(P1).n, 0, "the old credit is pruned");
   await setCredit(env.DB, { itemKind: "cue", itemId: cue1, userId: P1, gameId: game, credit: null });
   assert.deepEqual({ ...db.prepare("SELECT kind, source_id FROM item_provenance WHERE cue_id = ?").get(cue1) }, { kind: "coach", source_id: null });
+});
+
+test("pages have a skip link and a main landmark; fonts are ours, not Google's", async () => {
+  const { req } = await signedIn();
+  const { text, headers } = await req("/plan");
+  assert.match(text, /<a class="skip" href="#main">/);
+  assert.equal((text.match(/<main /g) ?? []).length, 1);
+  assert.ok(!/fonts\.g/.test(text), "no third-party font link");
+  const csp = headers.get("content-security-policy");
+  assert.ok(!/googleapis|gstatic/.test(csp), "CSP no longer lists Google");
+  assert.match(csp, /font-src 'self'/);
+});
+
+test("a missing path is a real page with a way home, not bare text", async () => {
+  const { req } = await signedIn();
+  const res = await req("/no-such-page");
+  assert.equal(res.status, 404);
+  assert.match(res.text, /<h1>Page not found<\/h1>/);
+  assert.match(res.text, /href="\/"/);
+});
+
+test("muted text colors keep 4.5:1 on every surface", async () => {
+  const { CSS } = await import("../src/style.js");
+  const tok = (n) => CSS.match(new RegExp(`--${n}: (#[0-9A-Fa-f]{6})`))[1];
+  const lum = (h) => {
+    const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  for (const fg of ["muted", "faint"]) for (const bg of ["bg", "panel", "raise"]) assert.ok(ratio(tok(fg), tok(bg)) >= 4.5, `${fg} on ${bg}`);
 });

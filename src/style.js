@@ -11,12 +11,17 @@
 // - Selected = raised surface plus a 2px amber underline, not a full fill.
 // Tokens are CSS variables so custom themes can swap them later.
 export const CSS = `
+@font-face { font-family: "Barlow"; font-weight: 400; font-style: normal; font-display: swap; src: url("/fonts/barlow-latin-400.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 500; font-style: normal; font-display: swap; src: url("/fonts/barlow-latin-500.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600; font-style: normal; font-display: swap; src: url("/fonts/barlow-latin-600.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-style: normal; font-display: swap; src: url("/fonts/ibm-plex-sans-latin-600.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-style: normal; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-500.woff2") format("woff2"); }
 :root {
   --bg: #12161C; --panel: #1A2029; --raise: #232B36; --hover: #2E3847; --mid: #1F2732;
-  --line: #252E3A; --line-2: #334052; --text: #E8E6E1; --muted: #9AA3AF; --faint: #6B7685; --off: #4A5361;
+  --line: #252E3A; --line-2: #334052; --text: #E8E6E1; --muted: #9AA3AF; --faint: #8993A2; --off: #4A5361;
   --accent: #F2A541; --accent-soft: rgba(242,165,65,.12); --accent-2: #7FB8E6; --accent-2-soft: rgba(127,184,230,.12); --accent-2-line: #3E5A75; --good: #7CC4A0; --bad: #E59A7E; --late: #C9A58A; --err: #F08A7A; --tank: #7FA7D9;
   --sans: "Barlow", system-ui, sans-serif;
-  --cond: "Barlow Semi Condensed", "Barlow", sans-serif;
   --display: "IBM Plex Sans", "Barlow", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
 }
@@ -1400,4 +1405,17 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
   table.flags td { padding: 0; border: 0; max-width: none; }
   table.flags td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
   table.sitting th:nth-child(2), table.sitting td:nth-child(2) { display: none; } }
+
+/* Skip link: first tab stop, visible only when focused. */
+.skip { position: absolute; left: 8px; top: -48px; z-index: 50; padding: 10px 14px; background: var(--accent); color: var(--bg); font-weight: 600; border-radius: 4px; text-decoration: none; }
+.skip:focus { top: 8px; }
+main:focus { outline: none; }
+.error:focus { outline: 2px solid var(--err); outline-offset: 2px; }
+/* Touch screens: 16px fields stop iOS zooming in on focus; plan buttons get a real tap target. */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea { font-size: 16px; }
+  .mvb { width: 40px; height: 32px; font-size: 11px; }
+  .mv { gap: 4px; }
+  button.linkish { min-height: 36px; padding: 6px 4px; }
+}
 `;

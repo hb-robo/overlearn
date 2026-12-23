@@ -22,10 +22,16 @@ export function client() {
     if (moved) location.replace(moved + location.search + location.hash);
   }
 
+  // A rejected form comes back as a new page: put focus on the error so a
+  // keyboard or screen reader user starts there, not at the top of the page.
   function ready(fn) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
     else fn();
   }
+  ready(function () {
+    var err = document.querySelector("[data-error]");
+    if (err) err.focus();
+  });
 
   // The account menu (profile, settings, log out) is a <details>: click or tap opens
   // it without JS; this adds open on mouse hover, and closes it on an
