@@ -55,8 +55,12 @@ export async function cueHistory(db, cueId) {
       .bind(cueId),
     db
       .prepare(
-        `SELECT l.kind, l.before_if, l.before_then, m.id AS match_id, m.played_at FROM lessons l
-         JOIN matches m ON m.id = l.match_id WHERE l.cue_id = ? ORDER BY m.played_at DESC`,
+        `SELECT 'sharpen' AS kind, r.before_if, r.before_then, m.id AS match_id, COALESCE(m.played_at, r.created_at) AS played_at FROM cue_revisions r
+         LEFT JOIN matches m ON m.id = r.match_id WHERE r.cue_id = ?1
+         UNION ALL
+         SELECT 'new', NULL, NULL, m.id, m.played_at FROM cues c
+         JOIN matches m ON m.id = c.made_in_match_id WHERE c.id = ?1
+         ORDER BY played_at DESC`,
       )
       .bind(cueId),
   ]);
@@ -71,6 +75,10 @@ export async function saveCue(db, { userId, gameId, id, cue }) {
   const archived = cue.archived ? now : null;
   if (id) {
     await db.batch([
+      // An edit that changes the wording keeps the old one (no game: not a lesson).
+      db
+        .prepare("INSERT INTO cue_revisions (id, cue_id, before_if, before_then) SELECT ?1, id, if_text, then_text FROM cues WHERE id = ?2 AND user_id = ?3 AND (if_text IS NOT ?4 OR then_text IS NOT ?5)")
+        .bind(ulid(), id, userId, cue.if_text, cue.then_text),
       db
         .prepare(
           `UPDATE cues SET ${COLS.map((k) => `${k} = ?`).join(", ")},
@@ -96,7 +104,7 @@ export async function saveCue(db, { userId, gameId, id, cue }) {
 // fields: userId, gameId, if_text, then_text, part_id, scope, and optionally
 // state ('learning', or 'library' to keep it out of reviews), authorId (who
 // wrote it, default the owner), prov (how it got here, see provenanceStmts),
-// archived_at.
+// archived_at, madeInMatchId (the game whose review wrote it).
 export function newCue(db, c) {
   const id = ulid();
   return {
@@ -104,10 +112,10 @@ export function newCue(db, c) {
     stmts: [
       db
         .prepare(
-          `INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, part_id, state, archived_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, part_id, state, archived_at, made_in_match_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(id, c.userId, c.authorId ?? c.userId, c.gameId, c.if_text, c.then_text, c.part_id ?? null, c.state ?? "learning", c.archived_at ?? null),
+        .bind(id, c.userId, c.authorId ?? c.userId, c.gameId, c.if_text, c.then_text, c.part_id ?? null, c.state ?? "learning", c.archived_at ?? null, c.madeInMatchId ?? null),
       ...scopeStmts(db, id, c.scope),
       ...provenanceStmts(db, { itemKind: "cue", itemId: id, userId: c.userId, gameId: c.gameId, prov: c.prov }),
     ],

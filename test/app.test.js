@@ -283,7 +283,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   const done = db.prepare("SELECT reviewed_at, replay_code FROM matches WHERE id = ?").get(gameId);
   assert.ok(done.reviewed_at);
   assert.equal(done.replay_code, "AB12CD");
-  const lesson = db.prepare("SELECT l.kind, l.cue_id, c.if_text, c.then_text, c.state FROM lessons l JOIN cues c ON c.id = l.cue_id").get();
+  const lesson = db.prepare("SELECT 'new' AS kind, c.id AS cue_id, c.if_text, c.then_text, c.state FROM cues c WHERE c.made_in_match_id IS NOT NULL").get();
   const { cue_id: lessonCue, ...lessonRow } = lesson;
   assert.deepEqual({ ...lessonRow }, { kind: "new", if_text: "As Wuyang, on Busan, vs. Kiriko", then_text: "hold sleep for her TP", state: "learning" });
   assert.deepEqual(scopeOfCue(db, lessonCue), { me: [heroId("Wuyang")], ally: [], enemy: [heroId("Kiriko")], map: [mapId("Busan")] });
@@ -297,7 +297,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
     form: { ...base, [`g_${cueId}`]: "automatic", lesson_mode: "sharpen", sharpen_cue: cueId, then: "wait out javelin behind hard cover", action: "finish" },
   });
   assert.equal(r.status, 303);
-  const sharp = db.prepare("SELECT kind, before_then FROM lessons WHERE kind = 'sharpen'").get();
+  const sharp = db.prepare("SELECT 'sharpen' AS kind, before_then FROM cue_revisions").get();
   assert.deepEqual({ ...sharp }, { kind: "sharpen", before_then: "Wait it out" });
   assert.equal(db.prepare("SELECT then_text FROM cues WHERE id = ?").get(cueId).then_text, "wait out javelin behind hard cover");
 
@@ -334,7 +334,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   const widened = db.prepare("SELECT if_text, then_text FROM cues WHERE id = ?").get(cueId);
   assert.deepEqual({ ...widened }, { if_text: "As Wuyang, vs. Tank", then_text: "wait out the tank's cooldown" });
   assert.deepEqual(scopeOfCue(db, cueId), { me: [heroId("Wuyang")], ally: [], enemy: [roleGroupId("Tank")], map: [] });
-  assert.equal(db.prepare("SELECT before_if FROM lessons WHERE kind = 'sharpen'").get().before_if, "As Wuyang, vs. Orisa", "the first wording stays on the lesson");
+  assert.equal(db.prepare("SELECT before_if FROM cue_revisions").get().before_if, "As Wuyang, vs. Orisa", "the first wording stays on the lesson");
   // Sharpening down to a hero alone is refused: that's a goal.
   r = await req(`/games/${gameId}/review`, {
     method: "POST",
@@ -343,7 +343,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.equal(r.status, 400);
   assert.match(r.text, /With only a hero it&#39;s a goal/);
 
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM lessons WHERE match_id = ?").get(gameId).n, 2);
+  assert.equal(db.prepare("SELECT (SELECT COUNT(*) FROM cues WHERE made_in_match_id = ?1) + (SELECT COUNT(*) FROM cue_revisions WHERE match_id = ?1) AS n").get(gameId).n, 2);
 
   // The Kiriko cue this review wrote isn't asked for a grade on its own game.
   const kiriCue = db.prepare("SELECT cue_id AS id FROM item_scope WHERE slot = 'enemy' AND ref_id = ?").get(heroId("Kiriko")).id;
@@ -367,7 +367,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.match(r.text, /<section class="rv-sec" id="lessons">/);
   assert.match(r.text, /<details open/);
   assert.equal((r.text.match(/class="lesson-now"/g) ?? []).length, 3);
-  const asGoal = db.prepare("SELECT l.kind, l.cue_id, s.hero_id, g.title, g.status FROM lessons l JOIN goals g ON g.id = l.goal_id JOIN item_scope s ON s.goal_id = g.id").get();
+  const asGoal = db.prepare("SELECT 'goal' AS kind, NULL AS cue_id, s.hero_id, g.title, g.status FROM goals g JOIN item_scope s ON s.goal_id = g.id WHERE g.made_in_match_id IS NOT NULL").get();
   assert.deepEqual({ ...asGoal }, { kind: "goal", cue_id: null, hero_id: heroId("Wuyang"), title: "Roll to cover, never into open ground", status: "live" });
   // A role picked from the select, alone, is a group goal.
   r = await req(`/games/${gameId}/review`, {
@@ -695,8 +695,8 @@ test("D.Va is spelled right, dva still resolves, and old wording is migrated", a
   // Re-running the rename migration on old wording fixes the text.
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('C1', '01JZERO0000000000000000000', ?, 'I''m Dva on Busan', 'boost to high ground')").run(game);
-  // 0014 predates the ow_* rename (0056) and goal_results (gone in 0071): its hero UPDATE now has to hit the table, and its goal_results one is skipped.
-  db.exec(readFileSync(new URL("../migrations/0014_dva_name.sql", import.meta.url), "utf8").replace("UPDATE heroes", "UPDATE ow_heroes").replace(/^UPDATE goal_results.*$/m, ""));
+  // 0014 predates the ow_* rename (0056) and goal_results (gone in 0071) and lessons (cue_revisions since 0072): its hero UPDATE now has to hit the table, its goal_results one is skipped, and its lessons ones hit cue_revisions.
+  db.exec(readFileSync(new URL("../migrations/0014_dva_name.sql", import.meta.url), "utf8").replace("UPDATE heroes", "UPDATE ow_heroes").replace(/^UPDATE goal_results.*$/m, "").replace(/UPDATE lessons/g, "UPDATE cue_revisions"));
   assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = 'C1'").get().if_text, "I'm D.Va on Busan");
 });
 
@@ -998,6 +998,10 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, then_text: "when Winston jumps the backline, hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), was_if: "Winston jumps the backline" } });
   assert.deepEqual({ ...db.prepare("SELECT if_text, then_text FROM cues WHERE id = ?").get(id) }, { if_text: "As Ana, vs. Winston", then_text: "when Winston jumps the backline, hold sleep" });
   assert.doesNotMatch((await req("/plan?h=*")).text, /typed before the pickers/);
+  // The edit kept the old wording as history, with no game: it is not a lesson.
+  assert.deepEqual(db.prepare("SELECT match_id, before_then FROM cue_revisions WHERE cue_id = ?").all(id).map((x) => ({ ...x })).length, 1);
+  assert.equal(db.prepare("SELECT match_id FROM cue_revisions WHERE cue_id = ?").get(id).match_id, null);
+  assert.match((await req(`/cues/${id}`)).text, /Wording history[\s\S]*Edited/);
   r = await setup().req("/");
   const ifThen = [...r.text.matchAll(/<div class="cue-demo"><span class="k">(If|Then)<\/span><span>(.*?)<\/span><\/div>/g)].map((x) => `${x[1]}: ${x[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim()}`);
   assert.deepEqual(ifThen, ["If: As Cassidy, vs. Tracer", "Then: flashbang to prevent her from blinking away"], "home example cue shows If and Then lines, the If built from pickers");
@@ -1639,7 +1643,7 @@ test("account: download everything as JSON; delete removes it all, and the only 
   r = await s.req("/settings/delete", { method: "POST", form: { confirm: "ZERO@example.com" } });
   assert.equal(r.status, 303);
   assert.equal(r.location, "/?deleted=1");
-  for (const t of ["users", "matches", "match_heroes", "goals", "goal_counts", "cues", "lessons", "sessions"]) {
+  for (const t of ["users", "matches", "match_heroes", "goals", "goal_counts", "cues", "cue_revisions", "sessions"]) {
     assert.equal(s.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, t);
   }
   assert.match((await s.req("/?deleted=1")).text, /were deleted/);
@@ -2243,7 +2247,7 @@ test("review: the lesson is optional but expected (Nothing new this game is neve
   r = await req(`/games/${id2}/review`, { method: "POST", form: { lesson_mode: "new", replay_code: "", no_lesson: "1", if_me: heroId("Wuyang"), if_map: "1", then: "Hold the high ground.", action: "finish" } });
   assert.match(r.location, /reviewed=/);
   assert.equal(db.prepare("SELECT no_lesson FROM matches WHERE id = ?").get(id2).no_lesson, 0, "a typed lesson wins");
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM lessons WHERE match_id = ?").get(id2).n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cues WHERE made_in_match_id = ?").get(id2).n, 1);
   assert.doesNotMatch((await req(`/games/${id2}/review`)).text, /data-no-lesson/, "not offered once a lesson exists");
 });
 

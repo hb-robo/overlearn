@@ -32,6 +32,19 @@ export const FILTERS = {
   reviewed: `m.reviewed_at IS NOT NULL AND ${OPEN_GAPS} = 0`,
 };
 
+// What a review left on its games, as rows: a cue or a goal it made
+// (kind new / goal) and a cue it rewrote (kind sharpen, with the old
+// wording). There is no lessons table: this reads cues.made_in_match_id,
+// goals.made_in_match_id and cue_revisions. Takes the "?,?" list for the
+// match ids; bind the ids three times, once per branch.
+export const lessonRows = (marks) => `
+  SELECT made_in_match_id AS match_id, 'new' AS kind, id AS cue_id, NULL AS goal_id, NULL AS before_if, NULL AS before_then, created_at, id AS row_id
+    FROM cues WHERE made_in_match_id IN (${marks})
+  UNION ALL
+  SELECT made_in_match_id, 'goal', NULL, id, NULL, NULL, created_at, id FROM goals WHERE made_in_match_id IN (${marks})
+  UNION ALL
+  SELECT match_id, 'sharpen', cue_id, NULL, before_if, before_then, created_at, id FROM cue_revisions WHERE match_id IN (${marks})`;
+
 // List rows never carry the result: win/loss stays out of game lists.
 // liveSince: games played before it have lost their replay. They can't be
 // reviewed any more, so the optional list leaves them out.
@@ -39,7 +52,7 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
   const where = (FILTERS[filter] ?? FILTERS.all) + (filter === "optional" && liveSince ? " AND m.played_at > ?" : "");
   const sql = `SELECT m.id, m.played_at, m.reviewed_at, m.source, m.map_id, m.mode_id, m.format_id,
       m.competitive, m.stack_size, m.replay_code, ${OPEN_GAPS} AS open_gaps,
-      (SELECT COUNT(*) FROM lessons l WHERE l.match_id = m.id) AS has_lesson
+      (SELECT COUNT(*) FROM cues WHERE made_in_match_id = m.id) + (SELECT COUNT(*) FROM goals WHERE made_in_match_id = m.id) + (SELECT COUNT(*) FROM cue_revisions WHERE match_id = m.id) AS has_lesson
     FROM matches m
     WHERE m.user_id = ? AND m.game_id = ? AND ${where} ${before ? "AND m.played_at < ?" : ""}
     ORDER BY m.played_at DESC LIMIT ${PAGE + 1}`;
@@ -67,7 +80,7 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
     const [{ results: grades }, { results: lessons }] = await Promise.all([
       db.prepare(`SELECT cg.match_id, cg.grade, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
            WHERE cg.match_id IN (${marks}) AND cg.grade <> 'not_seen' ORDER BY cg.graded_at`).bind(...ids).all(),
-      db.prepare(`SELECT match_id, kind, COUNT(*) AS n FROM lessons WHERE match_id IN (${marks}) GROUP BY match_id, kind`).bind(...ids).all(),
+      db.prepare(`SELECT match_id, kind, COUNT(*) AS n FROM (${lessonRows(marks)}) GROUP BY match_id, kind`).bind(...ids, ...ids, ...ids).all(),
     ]);
     for (const r of rows) {
       r.heroes = heroes.filter((h) => h.match_id === r.id);
@@ -126,10 +139,10 @@ export async function getMatches(db, userId, ids) {
     db
       .prepare(
         `SELECT l.*, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id, g.title AS goal_title, ${goalScopeText("g")} AS goal_hero, g.status AS goal_status
-         FROM lessons l LEFT JOIN cues c ON c.id = l.cue_id LEFT JOIN goals g ON g.id = l.goal_id WHERE l.match_id IN (${ownMarks})
-         ORDER BY l.created_at, l.id`,
+         FROM (${lessonRows(ownMarks)}) l LEFT JOIN cues c ON c.id = l.cue_id LEFT JOIN goals g ON g.id = l.goal_id
+         ORDER BY l.created_at, l.row_id`,
       )
-      .bind(...own),
+      .bind(...own, ...own, ...own),
   ]);
   const byMatch = (rows, id) => rows.filter((r) => r.match_id === id);
   const order = new Map(ids.map((id, i) => [id, i]));
@@ -219,7 +232,7 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
 }
 
 export async function deleteMatch(db, userId, id) {
-  // Cascades to heroes, results, grades, gaps, lesson; check-ins too.
+  // Cascades to heroes, results, grades, gaps, revisions; check-ins too. Cues and goals the review made stay.
   const cues = await gradedCueIds(db, id);
   const { results: checked } = await db.prepare("SELECT goal_id FROM goal_counts WHERE kind = 'check' AND match_id = ?").bind(id).all();
   await db.prepare("DELETE FROM matches WHERE id = ? AND user_id = ?").bind(id, userId).run();
@@ -473,20 +486,18 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   let lessonCueId = null;
   if (lesson?.kind === "new") {
     const c = lesson.cue;
-    const made = newCue(db, { userId: m.user_id, gameId: m.game_id, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope });
+    const made = newCue(db, { userId: m.user_id, gameId: m.game_id, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope, madeInMatchId: m.id });
     lessonCueId = made.id;
-    stmts.push(
-      ...made.stmts,
-      db.prepare("INSERT INTO lessons (id, match_id, cue_id, kind) VALUES (?, ?, ?, 'new')").bind(ulid(), m.id, lessonCueId),
-    );
+    stmts.push(...made.stmts);
   } else if (lesson?.kind === "sharpen") {
-    // Keep the old wording on the lesson, then rewrite the cue. A cue that
-    // is already this game's lesson (made or sharpened here) keeps its row.
+    // Keep the old wording as a revision, then rewrite the cue. A cue made
+    // in this game has no earlier wording, and one already rewritten here
+    // keeps its first revision.
     stmts.push(
       db
         .prepare(
-          `INSERT INTO lessons (id, match_id, cue_id, kind, before_if, before_then)
-           SELECT ?1, ?2, c.id, 'sharpen', c.if_text, c.then_text FROM cues c WHERE c.id = ?3
+          `INSERT INTO cue_revisions (id, match_id, cue_id, before_if, before_then)
+           SELECT ?1, ?2, c.id, c.if_text, c.then_text FROM cues c WHERE c.id = ?3 AND c.made_in_match_id IS NOT ?2
            ON CONFLICT (match_id, cue_id) DO NOTHING`,
         )
         .bind(ulid(), m.id, lesson.cue_id),
@@ -505,11 +516,8 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   } else if (lesson?.kind === "goal") {
     // A hero-only lesson becomes a hero goal at the back of the queue.
     const g = lesson.goal;
-    const made = await newGoal(db, { userId: m.user_id, gameId: m.game_id, scope: g.scope_ref, title: g.title }, { queue: g.queue });
-    stmts.push(
-      ...made.stmts,
-      db.prepare("INSERT INTO lessons (id, match_id, goal_id, kind) VALUES (?, ?, ?, 'goal')").bind(ulid(), m.id, made.id),
-    );
+    const made = await newGoal(db, { userId: m.user_id, gameId: m.game_id, scope: g.scope_ref, title: g.title, madeInMatchId: m.id }, { queue: g.queue });
+    stmts.push(...made.stmts);
   }
   stmts.push(
     db

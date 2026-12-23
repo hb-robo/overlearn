@@ -253,10 +253,8 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
   }
 
   for (const [mid, c] of lessonFor) {
-    emit("lessons", {
-      id: stableUlid(sec(c.created_at), `${SOURCE}:lessons:${mid}`),
-      match_id: matchIds.get(mid), cue_id: cueIdByCard.get(c.id), kind: "new",
-    }, null);
+    out.push(`UPDATE cues SET made_in_match_id = ${sqlValue(matchIds.get(mid))} WHERE id = ${sqlValue(cueIdByCard.get(c.id))};`);
+    count("cue made_in_match_id");
   }
 
   // ---- suggested cues from notes never turned into cards ----
