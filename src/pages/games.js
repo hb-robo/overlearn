@@ -43,7 +43,7 @@ ${head ? html`<thead><tr><th>Played</th>${feed ? html`<th>Player</th>` : ""}<th>
 // A source entry's changes as count lines: "+ 2 goals", "- 1 note". Only
 // content changes appear; renames and link edits make no entry (Hayden).
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-export function changeLines(changes) {
+function changeLines(changes) {
   const lines = [];
   for (const [sign, kind] of [["+", "added"], ["-", "removed"]]) {
     for (const ik of ["goal", "cue", "note"]) {
@@ -72,7 +72,7 @@ const heroGoal = (h) => (h.goal ? goalCount(h.goal) : h.counts ? html`<span clas
 // that came up (its grade icon, the If muted, what to do bright), worst
 // first, then the lessons it saved. Cues that didn't come up are left out.
 const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic" };
-export function cueLines(cues, lessons = null, tags = [], rows = 1) {
+function cueLines(cues, lessons = null, tags = [], rows = 1) {
   const order = Object.keys(GRADE_LABEL);
   const came = cues.filter((c) => GRADE_LABEL[c.grade]).sort((a, b) => order.indexOf(a.grade) - order.indexOf(b.grade));
   const saved = lessons && [
@@ -133,7 +133,7 @@ export const queueLine = (ref, m) => {
 
 // The game page's line under the banner: queue, format and group size,
 // as the Queue column shows them. The map's mode sits by the title.
-export const queueMeta = (ref, m) => {
+const queueMeta = (ref, m) => {
   const { queue, format, stack } = queueCell(ref, m);
   const bits = [
     queue && html`<b class="q-${queue.toLowerCase().replace(/\s+/g, "")}">${queue}</b>`,
@@ -234,7 +234,7 @@ async function loadMatch(ctx) {
 const PLUS_ICON = '<svg class="gi" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>';
 const SHARPEN_ICON = '<svg class="gi" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13 11.5 4.5M9 3.5l3.5 3.5M3 13l1-3 2 2Z"/></svg>';
 const CUE_ORDER = ["missed", "late", "applied", "automatic", "not_seen"];
-export function gameCueList(ref, m) {
+function gameCueList(ref, m) {
   const sharpened = new Map(m.lessons.filter((l) => l.kind === "sharpen").map((l) => [l.cue_id, l]));
   const was = (l) => (l?.before_then ? html`<span class="was">${cueSentence({ if_text: l.before_if, then_text: l.before_then })}</span>` : "");
   const row = (cls, mark, c, extra = "") =>

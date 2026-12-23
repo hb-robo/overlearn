@@ -12,8 +12,8 @@ import { originOf } from "./provenance.js";
 import { notifySuggested } from "./notifications.js";
 
 export const SUGGEST_MODES = ["following", "mutual", "any", "nobody"];
-export const DAILY_LIMIT = 5; // per sender, all recipients
-export const PENDING_LIMIT = 3; // per sender and recipient
+const DAILY_LIMIT = 5; // per sender, all recipients
+const PENDING_LIMIT = 3; // per sender and recipient
 
 // Can `from` suggest to `to`? Settings decide who; a mute always wins.
 // Returns "" when yes, else a short reason for the sender.

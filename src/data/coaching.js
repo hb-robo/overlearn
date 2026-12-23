@@ -18,12 +18,12 @@ export const INVITE_DAYS = 7;
 // No 0/O, 1/I/L: codes get read aloud and typed from screenshots.
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
-export function newInviteCode() {
+function newInviteCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(8));
   const c = [...bytes].map((b) => ALPHABET[b % ALPHABET.length]).join("");
   return `${c.slice(0, 4)}-${c.slice(4)}`;
 }
-export const normalCode = (s) => String(s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^(.{4})(.{4})$/, "$1-$2");
+const normalCode = (s) => String(s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^(.{4})(.{4})$/, "$1-$2");
 
 
 export async function grantCoach(db, userId) {

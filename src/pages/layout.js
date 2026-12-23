@@ -163,7 +163,7 @@ export const heroName = (ref, id) => {
 // Map banners and hero portraits, served by /media (src/data/ref-media.js).
 // The portrait sits over the hero's initial, so a missing image (new hero,
 // source down) still leaves something in the square.
-export const mediaUrl = (kind, slug) => `/media/${kind}/${slug}`;
+const mediaUrl = (kind, slug) => `/media/${kind}/${slug}`;
 export function portrait(ref, id, cls = "") {
   const h = id && ref.byId.get(id);
   if (!h || !isHero(ref, id)) return "";
@@ -180,7 +180,7 @@ const isHero = (ref, id) => (ref.heroIds ??= new Set(ref.heroes.map((h) => h.id)
 // place a group is drawn (guard test in test/app.test.js). tip: false for
 // pickers and chips, where the picture sits inside a label or is cloned.
 const ROLE_ORDER = ["tank", "damage", "support"];
-export function groupMembers(ref, groupId, at = new Date().toISOString()) {
+function groupMembers(ref, groupId, at = new Date().toISOString()) {
   const ms = ref.members.filter((m) => m.group_id === groupId && memberAt(m, at) && isHero(ref, m.hero_id));
   const byName = (a, b) => (ref.name(a.hero_id) ?? "").localeCompare(ref.name(b.hero_id) ?? "");
   return { full: ms.filter((m) => !m.only_when).sort(byName), partial: ms.filter((m) => m.only_when).sort(byName) };

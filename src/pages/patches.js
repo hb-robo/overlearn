@@ -20,7 +20,7 @@ const DAY = 86400000;
 const patchName = (p) => (!p.title ? "the patch" : /^season\b/i.test(p.title) ? p.title : `the ${p.title.toLowerCase()}`);
 
 // "Season 6 (expected) wipes replays Tue 8 Dec, 19:00."
-export const wipeSentence = (p, tz) =>
+const wipeSentence = (p, tz) =>
   `${p.title ? `${p.title}${p.confirmed ? "" : " (expected)"}` : p.confirmed ? "The next patch" : "An expected patch"} wipes replays ${fmtDateTime(p.released_at, tz)}.`;
 
 // One line for the game and review pages.

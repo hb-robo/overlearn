@@ -114,19 +114,6 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
 </section>`;
 }
 
-// The Goals tab and the example profile. link: titles link to /goals/<id>.
-export function goalsTable(ref, goals, { link = true } = {}) {
-  return html`<table class="goals-table">
-<thead><tr><th>Goal</th><th>Scope</th><th>Status</th><th class="r">Games</th><th style="width:180px">All-time vs target</th></tr></thead>
-<tbody>${goals.map((g) => html`<tr>
-  <td>${link ? html`<a href="/goals/${g.id}">${g.title}</a>` : g.title}${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""} ${originTag(g)}</td>
-  <td>${goalScopeCell(ref, g)}</td>
-  <td>${statusTag(g)}</td>
-  <td class="r num">${g.games}</td>
-  <td>${meter(g.correct, g.total, g.target_pct)}</td>
-</tr>`)}</tbody></table>`;
-}
-
 // A hero's goal count against the goal's target: green with a check when
 // the game reached it, plain when it didn't, and a thin meter with the
 // target tick under the numbers.
@@ -245,7 +232,7 @@ export function paceNote(g, p, rule) {
 
 // Per-game rates as faint dots, the rolling rate as an amber line, the
 // target as a hairline. Native tooltips on the dots.
-export function paceChart(rs, p, tz) {
+function paceChart(rs, p, tz) {
   if (rs.length < 2) return html`<span class="faint small">—</span>`;
   const shown = rs.slice(-30);
   const roll = p.rolling.slice(-30);

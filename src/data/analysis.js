@@ -10,7 +10,7 @@ export { MIN_GAMES };
 
 const SEEN = ["missed", "late", "applied", "automatic"];
 
-export const CONDITIONS = [
+const CONDITIONS = [
   {
     key: "sitting",
     label: "Game of the sitting",
@@ -116,7 +116,7 @@ export function conditionsForRole(data, roleOf, role, tz) {
 // Choices within EQUAL points of each other count as the same (Hayden,
 // 2026-12-14). A category whose best and worst are that close is ignored;
 // choices within it of the best are all named ("1st or 2nd game").
-export const EQUAL = 0.05;
+const EQUAL = 0.05;
 const SAY = {
   sitting: (keys) => `${keys.map((k) => ({ 1: "1st", 2: "2nd", 3: "3rd or later" })[k]).join(" or ")} game of a sitting`,
   time: (keys) => keys.map((k) => ({ morning: "in the morning", afternoon: "in the afternoon", evening: "in the evening", night: "late at night" })[k]).join(" or "),

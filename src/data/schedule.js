@@ -7,7 +7,7 @@ export const LEARNED_STREAK = 3;
 // Intervals grow geometrically, so without a ceiling ~21 good grades push
 // due_at past the Date range and toISOString() throws. A year is plenty for
 // a cue or goal check.
-export const MAX_INTERVAL_DAYS = 365;
+const MAX_INTERVAL_DAYS = 365;
 
 // ISO string (second precision) for a due time; null if ms isn't a valid
 // date, so one bad stored value can't crash a page or a save.

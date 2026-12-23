@@ -10,7 +10,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 // "Gold to Master", "Gold and up", "Up to Master", or null.
-export function rankRange(cp) {
+function rankRange(cp) {
   const lo = cp.rank_low && cap(cp.rank_low), hi = cp.rank_high && cap(cp.rank_high);
   if (lo && hi) return lo === hi ? lo : `${lo} to ${hi}`;
   if (lo) return `${lo} and up`;

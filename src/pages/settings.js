@@ -51,9 +51,9 @@ const STATUS = {
 const RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Master", "Grandmaster", "Champion", "Top 500"];
 // The banner goal builder writes one plain line, "Reach Grandmaster with
 // Support in 5v5 role queue"; the line is what's stored. Any hero is left out.
-export const composeBannerGoal = (ref, { rank, scope, format }) => `Reach ${rank}${scope ? ` with ${ref.name(scope)}` : ""}${format ? ` in ${format}` : ""}`;
+const composeBannerGoal = (ref, { rank, scope, format }) => `Reach ${rank}${scope ? ` with ${ref.name(scope)}` : ""}${format ? ` in ${format}` : ""}`;
 // The builder's fields back from a stored line, or null when it is free text.
-export function parseBannerGoal(ref, formats, line) {
+function parseBannerGoal(ref, formats, line) {
   const text = String(line ?? "");
   const rank = RANKS.find((r) => text === `Reach ${r}` || text.startsWith(`Reach ${r} `));
   if (!rank) return null;

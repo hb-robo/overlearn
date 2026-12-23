@@ -4,7 +4,7 @@
 // without JS since there's nothing to run.
 import { html } from "../lib/html.js";
 
-export const REMINDER_EVERY = [10, 20, 30, 60, 120, 300];
+const REMINDER_EVERY = [10, 20, 30, 60, 120, 300];
 const label = (s) => (s < 60 ? `${s} seconds` : s === 60 ? "1 minute" : `${s / 60} minutes`);
 
 export function reminderRow() {

@@ -22,7 +22,7 @@ async function recipient(ctx) {
 
 // The sender's view: a button on their profile, or a one-line reason there
 // isn't one (settings and limits, in plain words).
-export async function suggestBlockFor(ctx, to) {
+async function suggestBlockFor(ctx, to) {
   return (await suggestBlock(ctx.db, ctx.user.id, to.id)) || (await limitBlock(ctx.db, ctx.user.id, to.id));
 }
 

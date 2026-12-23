@@ -6,7 +6,7 @@
 import { localDay, nowIso } from "../lib/time.js";
 import { scopeJson, withScopes } from "./cue-scope.js";
 
-export const RANGES = [["7 days", 7], ["14 days", 14], ["30 days", 30], ["90 days", 90]];
+const RANGES = [["7 days", 7], ["14 days", 14], ["30 days", 30], ["90 days", 90]];
 export const QUEUES = { comp: "Competitive", qp: "Quick Play", stadium: "Stadium", all: "All modes" };
 export const STACKS = { all: "Solo and stacked", solo: "Solo", stacked: "Stacked" };
 export const FORMATS = { "5v5": "5v5", "6v6": "6v6", all: "All formats" };

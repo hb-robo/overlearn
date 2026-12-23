@@ -63,7 +63,7 @@ export function scopeArt(ref, c) {
 // show just their square (name in a tooltip and for screen readers); maps
 // keep their name, since a mode icon alone doesn't say which map. A custom
 // group has no picture, so it reads as its name. null when any game.
-export function scopeIcons(ref, c, size = "sm") {
+function scopeIcons(ref, c, size = "sm") {
   const pic = (id) => {
     const name = ref.name(id) ?? "?";
     const face = slotFace(ref, id, size);

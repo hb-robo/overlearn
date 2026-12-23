@@ -63,7 +63,7 @@ export async function originOf(db, itemKind, itemId, ownerId) {
   return { authorId: row.author_id, source };
 }
 
-export const getProvenance = (db, itemKind, itemId) =>
+const getProvenance = (db, itemKind, itemId) =>
   db.prepare(`SELECT p.kind, p.from_user_id, p.source_id, ps.title, ps.url, ps.listed
     FROM item_provenance p LEFT JOIN sources ps ON ps.id = p.source_id WHERE p.${itemKind}_id = ?`).bind(itemId).first();
 

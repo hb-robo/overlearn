@@ -20,15 +20,8 @@ export const GOAL_WINDOW = 10;
 export const GOAL_DAYS = 3;
 // The pace line is fit over this many recent games; an estimate past
 // PACE_HORIZON games isn't worth showing.
-export const PACE_GAMES = 20;
-export const PACE_HORIZON = 40;
-export const MIN_LEARNED = 3;
-
-export const PERIODS = [
-  ["20", "Last 20 games"],
-  ["30d", "Last 30 days"],
-  ["all", "All time"],
-];
+const PACE_GAMES = 20;
+const PACE_HORIZON = 40;
 
 const median = (xs) => {
   if (!xs.length) return null;
@@ -124,14 +117,14 @@ const SEEN = ["missed", "late", "applied", "automatic"];
 
 // The cue's most specific slot: what the player has to notice to know the
 // cue applies.
-export function cueScopeKind(c) {
+function cueScopeKind(c) {
   if (c.scope.enemy.length) return "enemy";
   if (c.scope.ally.length) return "ally";
   if (c.part_id || c.scope.map.length) return "map";
   if (c.scope.me.length) return "me";
   return "any";
 }
-export const SCOPE_KINDS = [
+const SCOPE_KINDS = [
   ["me", "Your hero"],
   ["map", "Map or side"],
   ["ally", "An ally"],
@@ -212,11 +205,11 @@ export function timeToAutomatic(ladder) {
 //     times and the player answered Didn't come up in at least RARE_SHARE
 //     of them: the situation in its Then rarely happens within its If.
 // ladder: cueLadder rows; grades: every grade (for slips).
-export const STUCK_SEEN = 10;
-export const STUCK_RECENT = 5;
-export const RARE_ASKED = 10;
-export const RARE_SHARE = 0.8;
-export const SLIP_PATCH_DAYS = 7;
+const STUCK_SEEN = 10;
+const STUCK_RECENT = 5;
+const RARE_ASKED = 10;
+const RARE_SHARE = 0.8;
+const SLIP_PATCH_DAYS = 7;
 const DAY_MS = 86400000;
 export function cueFlags(ladder, grades, { since = "", patches = [] } = {}) {
   const per = byCue(grades);
@@ -306,7 +299,7 @@ export function slipContexts(grades, matches, { heroesOf = new Map(), enemiesOf 
 // place in a sitting (1st, 2nd, ... SESSION_LAST+), the cue grade mix and
 // how many goal counts reached target. Process only: no results, no mood.
 export const SESSION_GAP_MIN = 90;
-export const SESSION_LAST = 5;
+const SESSION_LAST = 5;
 export function sessionCurve(matches, grades, results, goals) {
   const sorted = [...matches].sort((a, b) => (a.played_at < b.played_at ? -1 : 1));
   const place = new Map();
@@ -404,8 +397,6 @@ export function sortByProjection(items) {
     .sort((a, b) => rank(a.it) - rank(b.it) || (rank(a.it) === 0 ? eta(a.it) - eta(b.it) : 0) || a.i - b.i)
     .map(({ it }) => it);
 }
-
-export const isCompleted = ({ goal, pace }) => goal.status === "done" || pace.state === "complete";
 
 // ---- Review habit ----
 
