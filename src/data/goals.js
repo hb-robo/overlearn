@@ -52,7 +52,7 @@ export async function addToPlan(db, userId, gameId, id, now = nowIso()) {
   const g = await getOwn(db, userId, gameId, id);
   if (!g || g.status !== "library" || g.archived_at) return null;
   const { shift, pos } = await slot(db, userId, gameId, { where: "default", kind: g.scope_kind });
-  await db.batch([...shift, db.prepare("UPDATE goals SET status = 'active', position = ?, updated_at = ? WHERE id = ?").bind(pos, now, id)]);
+  await db.batch([...shift, db.prepare("UPDATE goals SET status = 'active', position = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(pos, now, id, userId)]);
   return "active";
 }
 
@@ -61,7 +61,7 @@ export async function addToPlan(db, userId, gameId, id, now = nowIso()) {
 export async function moveToLibrary(db, userId, gameId, id, now = nowIso()) {
   const g = await getOwn(db, userId, gameId, id);
   if (!g || g.archived_at || g.origin === "coach" || !isLive(g)) return false;
-  await db.prepare("UPDATE goals SET status = 'library', position = NULL, queue_pos = NULL, pinned_at = NULL, rank_pos = NULL, updated_at = ? WHERE id = ?").bind(now, id).run();
+  await db.prepare("UPDATE goals SET status = 'library', position = NULL, queue_pos = NULL, pinned_at = NULL, rank_pos = NULL, updated_at = ? WHERE id = ? AND user_id = ?").bind(now, id, userId).run();
   return true;
 }
 
@@ -177,7 +177,7 @@ export async function pinGoal(db, userId, gameId, id, { unpin = false, now = new
   const g = await getOwn(db, userId, gameId, id);
   if (!g || g.archived_at || !isLive(g) || g.origin === "coach") return false;
   const { pos, shift } = await slot(db, userId, gameId, { where: unpin ? "default" : "front", kind: g.scope_kind, exclude: id });
-  await db.batch([...shift, db.prepare("UPDATE goals SET pinned_at = ?, rank_pos = NULL, position = ?, updated_at = ? WHERE id = ?").bind(unpin ? null : now, pos, now, id)]);
+  await db.batch([...shift, db.prepare("UPDATE goals SET pinned_at = ?, rank_pos = NULL, position = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(unpin ? null : now, pos, now, id, userId)]);
   return true;
 }
 
@@ -205,7 +205,7 @@ export async function moveGoal(db, userId, gameId, id, dir, visible, { coach = f
   const pa = pos.get(a);
   pos.set(a, pos.get(b));
   pos.set(b, pa);
-  await db.batch(list.map((g) => db.prepare("UPDATE goals SET position = ? WHERE id = ?").bind(pos.get(g.id), g.id)));
+  await db.batch(list.map((g) => db.prepare("UPDATE goals SET position = ? WHERE id = ? AND user_id = ?").bind(pos.get(g.id), g.id, userId)));
   return true;
 }
 
@@ -231,10 +231,10 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
     // Archiving takes a goal out of the order; bringing it back puts it in the
     // place its scope calls for.
     if (before && isLive({ ...before, archived_at: null })) {
-      if (archived) stmts.push(db.prepare("UPDATE goals SET position = NULL, pinned_at = NULL WHERE id = ?").bind(id));
+      if (archived) stmts.push(db.prepare("UPDATE goals SET position = NULL, pinned_at = NULL WHERE id = ? AND user_id = ?").bind(id, userId));
       else if (before.archived_at) {
         const { pos, shift } = await slot(db, userId, gameId, { where: "default", kind: await scopeKind(db, ids), exclude: id });
-        stmts.push(...shift, db.prepare("UPDATE goals SET position = ? WHERE id = ?").bind(pos, id));
+        stmts.push(...shift, db.prepare("UPDATE goals SET position = ? WHERE id = ? AND user_id = ?").bind(pos, id, userId));
       }
     }
     await db.batch(stmts);
@@ -337,8 +337,8 @@ export async function markDone(db, userId, id, now = nowIso()) {
   if (!g) return null;
   const due = new Date(Date.parse(now) + FIRST_CHECK_DAYS * 864e5).toISOString().replace(/\.\d{3}Z$/, "Z");
   await db
-    .prepare("UPDATE goals SET status = 'done', pinned_at = NULL, position = NULL, done_at = ?, check_interval_days = ?, check_ease = 2.5, check_due_at = ?, updated_at = ? WHERE id = ?")
-    .bind(now, FIRST_CHECK_DAYS, due, now, id)
+    .prepare("UPDATE goals SET status = 'done', pinned_at = NULL, position = NULL, done_at = ?, check_interval_days = ?, check_ease = 2.5, check_due_at = ?, updated_at = ? WHERE id = ? AND user_id = ?")
+    .bind(now, FIRST_CHECK_DAYS, due, now, id, userId)
     .run();
   return null;
 }
@@ -360,15 +360,15 @@ export async function rescheduleGoals(db, goalIds) {
     const s = replayGoalChecks(g.done_at, results, g.target_pct);
     if (!s.lapsed_at) {
       await db
-        .prepare("UPDATE goals SET check_interval_days = ?, check_ease = ?, check_due_at = ?, updated_at = ? WHERE id = ?")
-        .bind(s.interval_days, s.ease, s.due_at, now, id)
+        .prepare("UPDATE goals SET check_interval_days = ?, check_ease = ?, check_due_at = ?, updated_at = ? WHERE id = ? AND user_id = ?")
+        .bind(s.interval_days, s.ease, s.due_at, now, id, g.user_id)
         .run();
       continue;
     }
     const { pos, shift } = await slot(db, g.user_id, g.game_id, { where: "classFront", kind: (await getGoal(db, g.user_id, id)).scope_kind, exclude: id });
     await db.batch([
       ...shift,
-      db.prepare("UPDATE goals SET status = 'active', position = ?, done_at = NULL, check_interval_days = NULL, check_ease = NULL, check_due_at = NULL, updated_at = ? WHERE id = ?").bind(pos, now, id),
+      db.prepare("UPDATE goals SET status = 'active', position = ?, done_at = NULL, check_interval_days = NULL, check_ease = NULL, check_due_at = NULL, updated_at = ? WHERE id = ? AND user_id = ?").bind(pos, now, id, g.user_id),
     ]);
   }
 }

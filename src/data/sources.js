@@ -129,6 +129,9 @@ export async function handOffCopies(db, src) {
   return stmts;
 }
 
+// The source is the player's own (?2 = user id; ?1 = source id).
+const MINE = "?1 IN (SELECT id FROM sources WHERE user_id = ?2)";
+
 // Deleting a source removes the tag from the owner's goals and cues (they are
 // never deleted; an item someone handed them keeps its own tag) and removes
 // the notes. Done by hand, not by ON DELETE CASCADE, so copies are handed off first.
@@ -137,23 +140,24 @@ export async function deleteSource(db, userId, id) {
   if (!src) return false;
   await db.batch([
     ...(await handOffCopies(db, src)),
-    db.prepare("UPDATE item_provenance SET source_id = NULL WHERE source_id = ? AND kind <> 'source'").bind(id),
-    db.prepare("DELETE FROM item_provenance WHERE source_id = ?").bind(id),
-    db.prepare("DELETE FROM source_notes WHERE source_id = ?").bind(id),
-    db.prepare("DELETE FROM source_events WHERE source_id = ?").bind(id),
+    db.prepare(`UPDATE item_provenance SET source_id = NULL WHERE source_id = ?1 AND kind <> 'source' AND ${MINE}`).bind(id, userId),
+    db.prepare(`DELETE FROM item_provenance WHERE source_id = ?1 AND ${MINE}`).bind(id, userId),
+    db.prepare(`DELETE FROM source_notes WHERE source_id = ?1 AND ${MINE}`).bind(id, userId),
+    db.prepare(`DELETE FROM source_events WHERE source_id = ?1 AND ${MINE}`).bind(id, userId),
     db.prepare("DELETE FROM sources WHERE id = ? AND user_id = ?").bind(id, userId),
   ]);
   return true;
 }
 
-export async function addNote(db, sourceId, body) {
+export async function addNote(db, userId, sourceId, body) {
   const id = ulid();
-  await db.prepare("INSERT INTO source_notes (id, source_id, body, created_at) VALUES (?, ?, ?, ?)").bind(id, sourceId, body, nowIso()).run();
+  const r = await db.prepare("INSERT INTO source_notes (id, source_id, body, created_at) SELECT ?, id, ?, ? FROM sources WHERE id = ? AND user_id = ?").bind(id, body, nowIso(), sourceId, userId).run();
+  if (!r.meta.changes) return;
   await logEvent(db, sourceId, "added", "note", id, body);
 }
 
-export async function deleteNote(db, sourceId, noteId) {
-  const n = await db.prepare("SELECT body FROM source_notes WHERE id = ? AND source_id = ?").bind(noteId, sourceId).first();
+export async function deleteNote(db, userId, sourceId, noteId) {
+  const n = await db.prepare("SELECT body FROM source_notes WHERE id = ? AND source_id = ? AND source_id IN (SELECT id FROM sources WHERE user_id = ?)").bind(noteId, sourceId, userId).first();
   if (!n) return;
   await db.prepare("DELETE FROM source_notes WHERE id = ? AND source_id = ?").bind(noteId, sourceId).run();
   await logEvent(db, sourceId, "removed", "note", noteId, n.body);
@@ -171,8 +175,8 @@ export async function linkItem(db, userId, kind, itemId, sourceId) {
   const set = !item.kind
     ? provenanceStmts(db, { itemKind: kind, itemId, userId, gameId: item.game_id, prov: { kind: "source", sourceId } })
     : item.kind === "source" && !sourceId
-      ? [db.prepare(`DELETE FROM item_provenance WHERE ${col} = ?`).bind(itemId)]
-      : [db.prepare(`UPDATE item_provenance SET source_id = ? WHERE ${col} = ?`).bind(sourceId, itemId)];
+      ? [db.prepare(`DELETE FROM item_provenance WHERE ${col} = ? AND ${col} IN (SELECT id FROM ${table} WHERE user_id = ?)`).bind(itemId, userId)]
+      : [db.prepare(`UPDATE item_provenance SET source_id = ? WHERE ${col} = ? AND ${col} IN (SELECT id FROM ${table} WHERE user_id = ?)`).bind(sourceId, itemId, userId)];
   await db.batch([...set, pruneCredits(db, userId)]);
   if (item.source_id) await logEvent(db, item.source_id, "removed", kind, itemId, item.label);
   if (sourceId) await logEvent(db, sourceId, "added", kind, itemId, item.label);

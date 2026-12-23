@@ -79,22 +79,23 @@ export const creditOf = (x) => (x?.source_id && x.source_listed === 0 ? { credit
 // changes. Credits nobody uses any more are deleted.
 export async function setCredit(db, { itemKind, itemId, userId, gameId, credit }) {
   const col = `${itemKind}_id`;
+  const table = itemKind === "cue" ? "cues" : "goals";
   const cur = await getProvenance(db, itemKind, itemId);
   if (cur?.source_id && cur.listed === 1) return false;
   const has = Boolean(credit?.text);
   const stmts = [];
   if (!cur || cur.kind === "source") {
     stmts.push(
-      db.prepare(`DELETE FROM item_provenance WHERE ${col} = ?`).bind(itemId),
+      db.prepare(`DELETE FROM item_provenance WHERE ${col} = ?1 AND ${col} IN (SELECT id FROM ${table} WHERE user_id = ?2)`).bind(itemId, userId),
       ...provenanceStmts(db, { itemKind, itemId, userId, gameId, prov: has ? { credit } : null }),
     );
   } else if (has) {
     stmts.push(
       creditSource(db, userId, gameId, credit),
-      db.prepare(`UPDATE item_provenance SET source_id = (SELECT id FROM sources WHERE ${SAME} LIMIT 1) WHERE ${col} = ?5`).bind(userId, gameId, credit.text, credit.url ?? null, itemId),
+      db.prepare(`UPDATE item_provenance SET source_id = (SELECT id FROM sources WHERE ${SAME} LIMIT 1) WHERE ${col} = ?5 AND ${col} IN (SELECT id FROM ${table} WHERE user_id = ?1)`).bind(userId, gameId, credit.text, credit.url ?? null, itemId),
     );
   } else {
-    stmts.push(db.prepare(`UPDATE item_provenance SET source_id = NULL WHERE ${col} = ?`).bind(itemId));
+    stmts.push(db.prepare(`UPDATE item_provenance SET source_id = NULL WHERE ${col} = ?1 AND ${col} IN (SELECT id FROM ${table} WHERE user_id = ?2)`).bind(itemId, userId));
   }
   stmts.push(pruneCredits(db, userId));
   await db.batch(stmts);
