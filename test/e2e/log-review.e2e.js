@@ -169,3 +169,46 @@ test("review: the lesson builder previews the cue and a hero-only lesson saves a
   assert.match(await page.locator("[data-finish]").innerText(), /Save as goal/);
   assert.deepEqual(errors, []);
 });
+
+test("log form: side toggles follow the map from the server, keep ticks, and a failed refresh still saves every side", async () => {
+  await page.goto(`${app.origin}/log`);
+  const toggles = (i) => page.locator(`[data-hero-row] input[name=parts_${i}]`);
+  await page.locator("[data-add-row]").click(); // a swapped hero row gets toggles too
+
+  await page.locator("#map").fill("hollywood");
+  await page.locator("#map").blur();
+  await toggles(0).first().waitFor();
+  assert.equal(await toggles(0).count(), 3, "sides for the first hero");
+  assert.equal(await toggles(1).count(), 3, "and the swapped hero");
+
+  // Ticks stay when the choices don't change (same map confirmed again).
+  await toggles(0).first().uncheck({ force: true });
+  await page.locator("#map").fill("Hollywood");
+  await page.locator("#map").blur();
+  await page.waitForTimeout(300);
+  assert.equal(await toggles(0).first().isChecked(), false, "an unticked side stays unticked");
+
+  // New choices (Stadium rounds) start with every box on.
+  await page.locator("details:has(input[name=queue])").evaluateAll((ds) => ds.forEach((d) => (d.open = true)));
+  await page.locator("label:has(input[name=queue][value=stadium])").click();
+  await page.locator("input[name=parts_0][value=r1]").waitFor();
+  assert.equal(await page.locator("input[name=parts_0]:checked").count(), await toggles(0).count(), "rounds start all on");
+  await page.locator("label:has(input[name=queue][value=competitive])").click();
+  await page.locator("input[name=parts_0][value=attack]").waitFor();
+
+  // The refresh fails right as the player saves: the old map's boxes must not
+  // be saved as "no sides"; every side of the new map counts.
+  await page.route("**/log/parts", (r) => r.abort());
+  await page.locator("#map").fill("busan");
+  await page.locator("#map").blur();
+  await page.locator("input[name=hero_0]").fill("wu");
+  await page.locator("input[name=hero_0]").blur();
+  const before = app.db.prepare("SELECT id FROM matches").all().length;
+  await page.getByRole("button", { name: /save|log/i }).last().click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/log"), { timeout: 15000 });
+  await page.unroute("**/log/parts");
+  const rows = app.db.prepare("SELECT id FROM matches").all();
+  assert.equal(rows.length, before + 1);
+  const saved = app.db.prepare("SELECT COUNT(*) AS n FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id = ?").get(rows.at(-1).id).n;
+  assert.ok(saved >= 2, `Busan's parts saved (${saved})`);
+});

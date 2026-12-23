@@ -445,6 +445,41 @@ test("unknown names come back with errors and the typed values", async () => {
   assert.match(r.text, /value="Qqqqzz, Orisa"/);
 });
 
+test("POST /log/parts draws the side toggles per hero row for the map and queue picked", async () => {
+  const { req, db } = await signedIn();
+  const post = (form) => req("/log/parts", { method: "POST", form });
+
+  let r = await post({ queue: "competitive", map: "hollywood", rows: "3" });
+  assert.match(r.text, /data-parts-key="attack,defense,ot"/);
+  for (const i of [0, 1, 2]) assert.match(r.text, new RegExp(`data-row-parts="${i}".*name="parts_${i}" value="attack" checked`, "s"));
+  assert.doesNotMatch(r.text, /data-row-parts="3"/);
+
+  r = await post({ queue: "stadium", map: "hollywood", rows: "1" });
+  assert.match(r.text, /value="r1" checked/, "Stadium shows rounds, not sides");
+  assert.doesNotMatch(r.text, /value="attack"/);
+
+  r = await post({ queue: "competitive", map: "", rows: "2" });
+  assert.match(r.text, /data-parts-key=""/, "no map, no choices");
+  assert.doesNotMatch(r.text, /type="checkbox"/);
+
+  r = await post({ queue: "competitive", map: "hollywood", rows: "999" });
+  assert.equal((r.text.match(/data-row-parts=/g) || []).length, 8, "row count is capped");
+
+  // The page's own first draw carries the same key the browser compares against.
+  r = await req("/log");
+  assert.match(r.text, /data-hero-rows data-parts-key=""/);
+
+  // A save that couldn't refresh its toggles sends parts_all: every side counts.
+  const pairs = (o) => Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]]));
+  const base = logForm({ map: "hollywood", allies: "", enemies: "" });
+  delete base.hero;
+  r = await req("/log", { method: "POST", form: pairs({ ...base, hero_0: "cass", pv_0: "1", parts_0: ["stale-slug"], parts_all: "1" }) });
+  assert.equal(r.status, 303, r.text);
+  const id = r.location.split("saved=")[1];
+  const n = db.prepare("SELECT COUNT(*) AS n FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id = ?").get(id).n;
+  assert.equal(n, 3, "every side of the map saved, not the stale slug");
+});
+
 test("heroes carry several parts; cues match any part played; Stadium uses rounds", async () => {
   const { req, db } = await signedIn();
   const pairs = (o) => Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]]));

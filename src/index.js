@@ -133,6 +133,7 @@ const ROUTES = [
   ["GET", "/log/carried", log.carriedFor, "user"],
   ["POST", "/log", log.save, "user"],
   ["POST", "/log/cues", log.cueRows, "user"],
+  ["POST", "/log/parts", log.partsRows, "user"],
   ["GET", "/profile", profile.gamesTab, "public"],
   ["GET", "/profile/goals", profile.goalsTab, "public"],
   ["GET", "/profile/cues", profile.cuesTab, "public"],
