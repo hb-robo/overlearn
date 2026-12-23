@@ -131,10 +131,10 @@ END;
 -- 4. Put the children back, then their triggers.
 INSERT INTO item_scope (goal_id, slot, position, hero_id, role_id, subrole_id, group_id)
 SELECT goal_id, slot, position, hero_id, role_id, subrole_id, group_id FROM _stash_item_scope;
-INSERT INTO item_provenance SELECT * FROM _stash_item_provenance;
-INSERT INTO lessons SELECT * FROM _stash_lessons;
-INSERT INTO suggestions SELECT * FROM _stash_suggestions;
-INSERT INTO goal_counts SELECT * FROM _stash_goal_counts;
+INSERT INTO item_provenance SELECT * FROM _stash_item_provenance; -- noqa: AM04
+INSERT INTO lessons SELECT * FROM _stash_lessons; -- noqa: AM04
+INSERT INTO suggestions SELECT * FROM _stash_suggestions; -- noqa: AM04
+INSERT INTO goal_counts SELECT * FROM _stash_goal_counts; -- noqa: AM04
 UPDATE match_heroes SET goal_id = (SELECT s.goal_id FROM _stash_match_hero_goals s WHERE s.id = match_heroes.id)
 WHERE id IN (SELECT id FROM _stash_match_hero_goals);
 
