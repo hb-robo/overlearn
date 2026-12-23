@@ -3,10 +3,10 @@
 // shorthand suggestions, hero chips, swapped-hero rows, goal tally buttons, the
 // tilt prompt, the lesson preview and the Mark reviewed gate.
 //
-// client() is shipped via toString, so it must stay self-contained (it may
-// only use matchNames and mentions, which /app.js defines next to it).
-import { matchNames, mentions } from "./lib/match.js";
-import { ROLE_ICONS } from "./icons.js";
+// Bundled and minified into /app.js by scripts/build-client.mjs (esbuild), so
+// it imports like any module. The bundle is generated, not committed.
+import { matchNames, mentions } from "../lib/match.js";
+import { ROLE_ICONS } from "../icons.js";
 
 export function client() {
   document.documentElement.classList.add("js");
@@ -1184,6 +1184,4 @@ export function client() {
   });
 }
 
-// Wrangler's bundler (esbuild, keepNames) wraps nested functions in
-// __name(fn, "name") calls, so the shipped source needs a stand-in.
-export const CLIENT_JS = `"use strict";\nvar __name = (fn) => fn;\nconst matchNames = ${matchNames.toString()};\nconst mentions = ${mentions.toString()};\nconst ROLE_ICONS = ${JSON.stringify(ROLE_ICONS)};\n(${client.toString()})();\n`;
+client();

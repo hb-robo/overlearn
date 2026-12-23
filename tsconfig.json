@@ -20,5 +20,5 @@
     "forceConsistentCasingInFileNames": true
   },
   "include": ["src", "test", "scripts"],
-  "exclude": ["src/client.js"]
+  "exclude": ["src/client/**/*.js"]
 }

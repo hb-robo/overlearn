@@ -1,7 +1,6 @@
 // Shorthand matching for heroes and maps: "kr" -> King's Row, "jpc" -> Jetpack
 // Cat, "wid" -> Widowmaker. The same function runs on the server (to resolve
-// what was typed) and in the browser (served inside /app.js via toString), so
-// it must stay self-contained: no imports, no outer variables.
+// what was typed) and in the browser (bundled into /app.js).
 //
 // entries: [{ name, tag, aliases: [] }]. Returns up to 6 best matches,
 // [{ name, tag, via }], via = the alias that matched.
