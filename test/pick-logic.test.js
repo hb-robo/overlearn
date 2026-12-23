@@ -33,3 +33,19 @@ test("chips: splitting, de-duplicating and finishing half-typed text", () => {
   assert.equal(finishTyped("zzzz", heroes, { keepUnmatched: true }), "zzzz", "on send, unknown text still counts");
   assert.equal(finishTyped("zzzz", heroes, { keepUnmatched: false }), null, "Enter takes a match only");
 });
+
+test("picker search ignores case, accents, dots, spaces and hyphens", async () => {
+  const { matchesQuery, normKey, stepClamped } = await import("../src/client/pick-logic.js");
+  assert.equal(normKey("D.Va"), "dva");
+  assert.equal(normKey("Lúcio"), "lucio");
+  assert.equal(normKey("Soldier: 76"), "soldier:76");
+  assert.equal(normKey("King's Row"), "kingsrow");
+  assert.equal(normKey("Wrecking-Ball"), "wreckingball");
+  assert.equal(matchesQuery(normKey("D.Va"), normKey("d va")), true);
+  assert.equal(matchesQuery(normKey("Ana"), normKey("zz")), false);
+  assert.equal(matchesQuery(normKey("Ana"), ""), true, "an empty search shows everything");
+  assert.equal(stepClamped(-1, 3, 1), 0, "down from nothing lands on the first row");
+  assert.equal(stepClamped(2, 3, 1), 2, "down stops at the last row");
+  assert.equal(stepClamped(0, 3, -1), 0, "up stops at the first row");
+  assert.equal(stepClamped(2, 3, -1), 1);
+});
