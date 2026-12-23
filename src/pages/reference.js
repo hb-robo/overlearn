@@ -3,7 +3,7 @@
 // names the quick log and cues resolve against.
 import { html, raw } from "../lib/html.js";
 import { ROLE_ICONS } from "../icons.js";
-import { mapImage, page, partTag, portrait } from "./layout.js";
+import { mapImage, page, partTag, portrait, tabLink } from "./layout.js";
 import { refImage } from "../data/ref-media.js";
 import { emblemTiers } from "../data/accounts.js";
 
@@ -14,7 +14,7 @@ const TABS = [
   ["/reference/patches", "Patches"],
 ];
 export const refTabs = (path) => tabs(path);
-const tabs = (path) => html`<div class="tabs">${TABS.map(([href, label]) => html`<a href="${href}"${path.startsWith(href) ? raw(' class="on"') : ""}>${label}</a>`)}</div>`;
+const tabs = (path) => html`<div class="tabs">${TABS.map(([href, label]) => tabLink(href, label, path.startsWith(href)))}</div>`;
 
 const SAVED = { heroes: "Heroes saved.", maps: "Maps saved.", modes: "Modes and formats saved." };
 

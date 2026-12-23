@@ -5,7 +5,7 @@ import { deleteMatch, FILTERS, getMatch, listMatches, reviewExpected } from "../
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replaySince, replayState } from "../data/patches.js";
 import { replayTag, replayWarn, wipeNotice } from "./patches.js";
 import { cueLine, cueParts, cueSentence } from "./cue-bits.js";
-import { heroFace, mapBadge, mapImage, meter, modeIcon, page, partTags, portrait, statusTag } from "./layout.js";
+import { heroFace, mapBadge, mapImage, meter, modeIcon, page, partTags, portrait, statusTag, tabLink } from "./layout.js";
 import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
 import { goalCount } from "./goal-bits.js";
@@ -212,10 +212,11 @@ export async function section(ctx, { strip = false, sources = false, base = "/pr
     const srcs = feedAll.filter((x) => x.at < upper && x.at >= lower);
     items = [...items.map((g, i) => ({ ...g, at: rows[i].played_at })), ...srcs.map((x) => ({ kind: "source", at: x.at, id: x.id, title: x.title, url: x.url, preview: { image: x.preview_image, title: x.preview_title, desc: x.preview_desc }, played: fmtPlayed(x.at, tz), updated: !x.changes.some((c) => c.kind === "created"), changes: changeLines(x.changes) }))].sort((a, b) => (a.at < b.at ? 1 : -1));
   }
+  const filterLinks = Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => tabLink(`${base}${sep}f=${k}`, label, k === filter));
   const body = html`
 ${done && html`<div class="notice ok" role="status">Review saved for ${ref.name(done.map_id)}.${filter === "to_review" && !rows.length ? " Nothing else to review." : ""}</div>`}
 ${type === "study" ? "" : wipeNotice(next, live, tz)}
-${sources ? feedStrip : strip ? html`<div class="filt">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => html`<a href="${base}${sep}f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div>` : html`<div class="bar"><div class="tabs">${Object.entries(FILTER_LABELS).filter(([k]) => ctx.signedIn || (k !== "to_review" && k !== "optional")).map(([k, label]) => html`<a href="${base}${sep}f=${k}"${k === filter ? raw(' class="on"') : ""}>${label}</a>`)}</div></div>`}
+${sources ? feedStrip : strip ? html`<div class="filt">${filterLinks}</div>` : html`<div class="bar"><div class="tabs">${filterLinks}</div></div>`}
 ${items.length ? gamesTable(items, { head: !sources }) : html`<div class="empty">${type === "study" ? "No sources yet. Add one from the button above." : "No games here."}</div>`}
 ${more && html`<a class="small" href="${sources ? `/profile?t=${type}&` : `${base}${sep}`}f=${filter}&before=${encodeURIComponent(more)}">Older games →</a>`}`;
   return { body, stat: "newest first" };

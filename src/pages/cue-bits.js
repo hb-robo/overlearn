@@ -45,12 +45,15 @@ const anyOf = (list, mk) => {
   const ids = splitRefs(list);
   return ids.length === 1 ? mk(ids[0]) : html`${ids.map((id, i) => html`${i ? " or " : ""}${mk(id)}`)}`;
 };
+// A map plus its part, as the picture-and-name token both scope renderers use.
+const mapToken = (ref, c, size) => (id) => tok(mapFace(ref, id, size), `${ref.name(id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`);
+
 export function scopeArt(ref, c) {
   const s = scopeOf(c);
   const face = (id) => slotFace(ref, id, "xxs");
   const bits = [
     s.me.length && ["as", anyOf(s.me, (id) => tok(face(id), ref.name(id) ?? "?"))],
-    s.map.length && ["on", anyOf(s.map, (id) => tok(mapFace(ref, id), `${ref.name(id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`))],
+    s.map.length && ["on", anyOf(s.map, mapToken(ref, c, "xxs"))],
     s.ally.length && ["with", anyOf(s.ally, (id) => tok(face(id), ref.name(id) ?? "?"))],
     s.enemy.length && ["vs.", anyOf(s.enemy, (id) => tok(face(id), ref.name(id) ?? "?"))],
   ].filter(Boolean);
@@ -75,7 +78,7 @@ function scopeIcons(ref, c, size = "sm") {
     s.me.length && ["", pics(s.me)],
     s.ally.length && ["with", pics(s.ally)],
     s.enemy.length && ["vs.", pics(s.enemy)],
-    s.map.length && ["on", anyOf(s.map, (id) => tok(mapFace(ref, id, size), `${ref.name(id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`))],
+    s.map.length && ["on", anyOf(s.map, mapToken(ref, c, size))],
   ].filter(Boolean);
   if (!bits.length) return null;
   return html`<span class="if-icons">${bits.map(([w, t]) => html`${w ? html`<span class="if-w">${w}</span>` : ""}${t}`)}</span>`;

@@ -9,29 +9,27 @@
 import { originTag } from "./origin-bits.js";
 import { splitRefs } from "../lib/refs.js";
 import { html, raw } from "../lib/html.js";
-import { GRADE_ICONS, ROLE_ICONS } from "../icons.js";
+import { GRADE_ICONS } from "../icons.js";
 import { compareGoals, goalTier, rankGoals } from "../data/matches.js";
 import { fmtDate, nowIso } from "../lib/time.js";
-import { meter, slotFace, tok } from "./layout.js";
+import { anyHeroFace, initialFace, meter, slotFace, tok } from "./layout.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalPace } from "../data/progress.js";
 
 // Only a goal that isn't in the plan gets a status tag (done, in the library).
-export const statusTag = (g) => (g.status === "done" || g.status === "library" ? html`<span class="tag">${g.status}</span>` : "");
+export const goalStateTag = (g) => (g.status === "done" || g.status === "library" ? html`<span class="tag">${g.status}</span>` : "");
 
-// "Any hero": the three role icons in a portrait-sized square.
-export const ANY_HERO_FACE = html`<span class="portrait any-sq" aria-hidden="true">${raw(ROLE_ICONS.tank + ROLE_ICONS.damage + ROLE_ICONS.support)}</span>`;
 
 // The scope's name: "Any hero", a hero, a role or one of the player's groups.
 export const goalScopeName = (ref, g) => (g.scope_kind === "all" ? "Any hero" : ref.name(g.scope_ref) ?? "?");
 // Its picture: a portrait, a role icon, the any-hero trio, or a custom
 // group's initial.
 export function goalFace(ref, g, cls = "") {
-  if (g.scope_kind === "all") return cls ? html`<span class="portrait any-sq ${cls}" aria-hidden="true">${raw(ROLE_ICONS.tank + ROLE_ICONS.damage + ROLE_ICONS.support)}</span>` : ANY_HERO_FACE;
+  if (g.scope_kind === "all") return anyHeroFace(cls);
   const ids = splitRefs(g.scope_ref);
   // Several picks: a few faces side by side.
   if (ids.length > 1) return html`<span class="faces">${ids.slice(0, 3).map((id) => slotFace(ref, id, cls || "sm"))}</span>`;
   const face = slotFace(ref, g.scope_ref, cls);
-  return face || html`<span class="${cls ? `portrait ${cls}` : "portrait"}" data-i="${goalScopeName(ref, g).slice(0, 1)}" aria-hidden="true"></span>`;
+  return face || initialFace(goalScopeName(ref, g), cls);
 }
 export const goalKey = (ref, g) => (g.scope_kind === "all" ? "Current goal on any hero" : `Current goal on ${goalScopeName(ref, g)}`);
 // For tables and sentences: picture, then the scope's name.
@@ -132,7 +130,7 @@ export function goalOverview(ref, items, { tz, rule }) {
 <tbody>${items.map(({ goal: g, rows: rs, pace: p }) => {
     return html`<tr>
   <td>${goalScopeCell(ref, g)}</td>
-  <td><a href="/goals/${g.id}">${g.title}</a>${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""} ${originTag(g)} ${statusTag(g)}</td>
+  <td><a href="/goals/${g.id}">${g.title}</a>${g.source === "owdb" ? html` <span class="tag">imported</span>` : ""} ${originTag(g)} ${goalStateTag(g)}</td>
   <td>${progressBars(rs, g, rule)}</td>
   <td>${paceChart(rs, p, tz)}</td>
   <td>${whereItStands(g, p, rule, tz)}</td>

@@ -164,6 +164,13 @@ export const heroName = (ref, id) => {
 // The portrait sits over the hero's initial, so a missing image (new hero,
 // source down) still leaves something in the square.
 const mediaUrl = (kind, slug) => `/media/${kind}/${slug}`;
+// A portrait-sized square holding one letter: the stand-in when a hero or
+// group has no art. The letter comes from CSS (data-i).
+export const initialFace = (name, cls = "") => html`<span class="${cls ? `portrait ${cls}` : "portrait"}" data-i="${name.slice(0, 1)}" aria-hidden="true"></span>`;
+// "Any hero": the three role icons in a portrait-sized square.
+export const anyHeroFace = (cls = "") => html`<span class="portrait any-sq${cls ? ` ${cls}` : ""}" aria-hidden="true">${raw(ROLE_ICONS.tank + ROLE_ICONS.damage + ROLE_ICONS.support)}</span>`;
+// One link in a tab bar; the current one is marked "on".
+export const tabLink = (href, label, on, extra = "") => html`<a href="${href}"${on ? raw(' class="on" aria-current="true"') : ""}>${label}${extra}</a>`;
 export function portrait(ref, id, cls = "") {
   const h = id && ref.byId.get(id);
   if (!h || !isHero(ref, id)) return "";
@@ -192,7 +199,7 @@ export function groupFace(ref, id, cls = "", { tip = true } = {}) {
   const roles = ROLE_ORDER.filter((r) => full.some((m) => (ref.roleOf.get(m.hero_id) ?? "").toLowerCase() === r));
   if (!roles.length) {
     // No role information (new group, empty): the initial, like a hero.
-    return html`<span class="portrait ${cls}" data-i="${g.name.slice(0, 1)}" aria-hidden="true"></span>`;
+    return initialFace(g.name, cls);
   }
   const member = (m) => html`<span class="gt-m${m.only_when ? " partial" : ""}">${portrait(ref, m.hero_id, "sm")}<span class="gt-n">${ref.name(m.hero_id)}</span>${m.only_when ? html`<small>${m.only_when}</small>` : ""}</span>`;
   const tipBody = tip && (full.length || partial.length)

@@ -7,9 +7,9 @@ import { html } from "../lib/html.js";
 import { coachOwn } from "../data/coaching.js";
 import { cueForm, readCueForm } from "./cues.js";
 import { goalForm, librarySections, readGoalForm } from "./goals.js";
-import { ANY_HERO_FACE, goalFace } from "./goal-bits.js";
+import { goalFace } from "./goal-bits.js";
 import { itemPicker } from "./form-bits.js";
-import { mapThumb, slotFace } from "./layout.js";
+import { anyHeroFace, mapThumb, slotFace } from "./layout.js";
 import { scopeOf } from "../lib/refs.js";
 
 const GOAL_KEYS = ["scope_kind", "scope_ref", "title", "success_text", "failure_text", "target_pct"];
@@ -23,7 +23,7 @@ const cueHint = (ref, c) => {
 };
 const cueFace = (ref, c) => {
   const s = scopeOf(c);
-  return s.map.length ? mapThumb(ref, s.map[0]) : slotFace(ref, [...s.me, ...s.ally, ...s.enemy][0], "", { tip: false }) ?? ANY_HERO_FACE;
+  return s.map.length ? mapThumb(ref, s.map[0]) : slotFace(ref, [...s.me, ...s.ally, ...s.enemy][0], "", { tip: false }) ?? anyHeroFace();
 };
 
 // What the search offers for this tab, grouped for the picker.

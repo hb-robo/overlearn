@@ -1,5 +1,6 @@
 // /settings: the game accounts shown on the profile, the profile's own
 // fields (@username, banner goal, Twitch), and what the log asks for.
+import { cap } from "../lib/text.js";
 import { setFlag, updateSettings } from "../data/user-settings.js";
 import { standaloneIcon } from "../lib/svg-icon.js";
 import { html, raw } from "../lib/html.js";
@@ -71,7 +72,6 @@ const IDEAS = ["Go pro", "Prove it to myself", "Be the best I can be", "Climb ev
 // profile's Coaching tab. cp: the saved profile, or the rejected form.
 function coachForm(ctx, ref, cp) {
   const tiers = ctx.gameModule?.ranks?.tiers ?? [];
-  const cap = (t) => t[0].toUpperCase() + t.slice(1);
   const picked = new Set(cp.picks.map((p) => p.id ?? p));
   const roles = ctx.gameModule?.roles ?? [];
   const byRole = [...roles, ""].map((r) => [r, ref.heroes.filter((h) => (ref.roleOf.get(h.id) ?? "") === r)]).filter(([, hs]) => hs.length);

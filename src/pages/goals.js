@@ -10,7 +10,7 @@ import { creditEditable, creditOf } from "../data/provenance.js";
 import { linkedSource } from "./sources.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
-import { goalFace, goalScopeCell, goalScopeName, markDoneButton, statusTag } from "./goal-bits.js";
+import { goalFace, goalScopeCell, goalScopeName, goalStateTag, markDoneButton } from "./goal-bits.js";
 import { splitRefs } from "../lib/refs.js";
 import { creditRow, formActions, formRow, noteRow, readCredit, scopePicker } from "./form-bits.js";
 
@@ -43,7 +43,7 @@ export async function show(ctx) {
   }
   const body = html`
 ${notice}
-<p class="sub">${goalScopeCell(ref, g)} · target ${g.target_pct}%${g.status === "done" || g.status === "library" ? html` · ${statusTag(g)}` : ""}${g.archived_at ? html` <span class="tag">archived</span>` : ""} ${originTag(g)}</p>
+<p class="sub">${goalScopeCell(ref, g)} · target ${g.target_pct}%${g.status === "done" || g.status === "library" ? html` · ${goalStateTag(g)}` : ""}${g.archived_at ? html` <span class="tag">archived</span>` : ""} ${originTag(g)}</p>
 ${originLine(g)}
 ${stands}
 <div class="grid2">

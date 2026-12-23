@@ -1,12 +1,12 @@
 // The coach profile as students see it. One renderer for every place it
 // shows (profile banner line, Coaching tab, invite page), so they can't
 // drift apart.
+import { cap } from "../lib/text.js";
 import { html, raw } from "../lib/html.js";
 import { ROLE_ICONS } from "../icons.js";
 import { linkLabel } from "../data/coaching.js";
 import { slotFace, tok } from "./layout.js";
 
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 // "Gold to Master", "Gold and up", "Up to Master", or null.

@@ -10,7 +10,7 @@ import { loadRef } from "../data/ref.js";
 import { cueLine, ifParts, olderIf, stateTag } from "./cue-bits.js";
 import { cueFilterField, cuesTable, filterCues, FILTERS, needsReview, readCueFilters } from "./cues.js";
 import { goalFace, goalOverview, planActiveRow, planQueueRow } from "./goal-bits.js";
-import { page, slotFace } from "./layout.js";
+import { page, slotFace, tabLink } from "./layout.js";
 import { studentLink } from "./coach.js";
 import { pendingFor } from "../data/suggestions.js";
 import { suggestionsSection } from "./suggest.js";
@@ -163,7 +163,7 @@ ${sub.coach && html`<p class="pp-note">You're editing ${sub.name}'s plan. Their 
 ${suggestionsSection(ref, sugg, ctx.user.tz)}
 <section class="pp-sec" id="goals">
   <div class="pp-head"><h2>Goals${every ? "" : html` <span class="count">${L.nGoals.current}</span>`}</h2><span class="pp-acts">${own && html`<a class="btn sm" href="/goals/library">Starter goals</a><a class="btn solid sm" href="/goals/new${hero ? `?scope=${hero}` : ""}">+ New goal</a>`}</span></div>
-  <div class="tabs fit pp-lens" role="tablist">${[["current", "Current", L.nGoals.current], ["done", "Done", L.nGoals.done], ["archived", "Archived", L.nGoals.archived]].map(([k, label, n]) => html`<a href="${to(ctx, sub, { goals: k === "current" ? "" : k, gp: "" })}"${L.gt === k ? raw(' class="on"') : ""}>${label}${k !== "current" && n ? html` <span class="faint">${n}</span>` : ""}</a>`)}</div>
+  <div class="tabs fit pp-lens" role="tablist">${[["current", "Current", L.nGoals.current], ["done", "Done", L.nGoals.done], ["archived", "Archived", L.nGoals.archived]].map(([k, label, n]) => tabLink(to(ctx, sub, { goals: k === "current" ? "" : k, gp: "" }), label, L.gt === k, k !== "current" && n ? html` <span class="faint">${n}</span>` : ""))}</div>
   ${L.gt === "current" && !every ? html`
   <p class="lead">One goal is the focus for a game: the first one below. Your coach's goals come first, then goals you pin with "Make focus", then the rest, widest scope first until you rearrange them. Only the focus counts in reviews.</p>
   <div class="pp-sub">Focus</div>
@@ -180,7 +180,7 @@ ${suggestionsSection(ref, sugg, ctx.user.tz)}
 
 <section class="pp-sec" id="cues">
   <div class="pp-head"><h2>Cues${every ? "" : ` for ${scopeName}`} <span class="count">${L.nCues.live}</span></h2><span class="pp-acts">${own && html`<a class="btn solid sm" href="/cues/new">+ New cue</a>`}</span></div>
-  <div class="tabs fit pp-lens">${[["live", "Live", 0], ["review", "Needs review", L.nCues.review], ["archived", "Archived", L.nCues.archived]].map(([k, label, n]) => html`<a href="${to(ctx, sub, { cues: k === "live" ? "" : k, cp: "" })}"${L.ct === k ? raw(' class="on"') : ""}>${label}${n ? html` <span class="faint">${n}</span>` : ""}</a>`)}</div>
+  <div class="tabs fit pp-lens">${[["live", "Live", 0], ["review", "Needs review", L.nCues.review], ["archived", "Archived", L.nCues.archived]].map(([k, label, n]) => tabLink(to(ctx, sub, { cues: k === "live" ? "" : k, cp: "" }), label, L.ct === k, n ? html` <span class="faint">${n}</span>` : ""))}</div>
   <div class="cfilter">
     <input type="checkbox" id="cf-toggle" class="vh"${nFilt ? raw(" checked") : ""}>
     <div class="cf-row"><label for="cf-toggle" class="cf-btn">Filters${nFilt ? html` <span class="cf-n">${nFilt}</span>` : ""}</label></div>

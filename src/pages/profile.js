@@ -3,6 +3,7 @@
 // for everyone (players.js uses the same body for other players). Your own
 // games and progress live at /games and /progress, your goals and cues in
 // /plan. Check-ins and Coaching are owner-only pages under /u/<you>.
+import { cap } from "../lib/text.js";
 import { html, raw } from "../lib/html.js";
 import { redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
@@ -14,7 +15,7 @@ import { BADGES, badgesFor } from "../data/badges.js";
 import * as checkins from "./checkins.js";
 import * as games from "./games.js";
 import { view as analysisView } from "./analysis.js";
-import { page } from "./layout.js";
+import { page, tabLink } from "./layout.js";
 import { example } from "./example.js";
 import { profileNotice } from "./private-bits.js";
 import { coachProfile } from "../data/coaching.js";
@@ -38,7 +39,6 @@ const RANK_QUEUES = [
   ["Role queue", ["tank", "damage", "support"]],
   ["Open queue", ["open"]],
 ];
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
 // With an emblem and a tier, the division name can hide on phones (CSS
 // .rk-div): the emblem already says it.
 const rankText = (r) =>
@@ -174,7 +174,7 @@ function show(tab) {
 // your cues and goals go best, as two views under one name. The page picker
 // is the boxed tabs; each page's filters are a strip attached to its table.
 const HISTORY_NAME = "History";
-const historyViews = (view) => html`<div class="bar"><div class="tabs"><a href="/games"${view === "all" ? raw(' class="on" aria-current="true"') : ""}>Feed</a><a href="/games?view=analysis"${view === "analysis" ? raw(' class="on" aria-current="true"') : ""}>Analysis</a></div></div>`;
+const historyViews = (view) => html`<div class="bar"><div class="tabs">${tabLink("/games", "Feed", view === "all")}${tabLink("/games?view=analysis", "Analysis", view === "analysis")}</div></div>`;
 export const gamesPage = async (ctx) => {
   if (!ctx.signedIn) return redirect(PATHS.games);
   const analysis = ctx.url.searchParams.get("view") === "analysis";
