@@ -34,7 +34,7 @@ export function authPage(ctx, { mode, next, email = "", username = "", errors = 
       ${turnstile(ctx)}
       <button class="btn big">Email me a code</button>
     </form>
-    <p class="small faint" style="margin:4px 0">or</p>
+    <p class="small faint u-my4">or</p>
     ${list(errors.password)}
     <form class="signin-fields" method="post" action="${login ? "/login/handle" : "/signup"}">
       <input type="hidden" name="next" value="${next}">

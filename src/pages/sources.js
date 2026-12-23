@@ -89,18 +89,18 @@ export async function show(ctx) {
   const unlink = (kind, id) => (mine ? post(`/sources/${s.id}/link`, { kind, item: id, unlink: "1" }, "Unlink", "linkish small") : "");
   const body = html`${notice}
 <p class="sub">${urlLink(s.url)}${s.url ? " · " : ""}${mine ? "Yours" : html`From <a href="/u/${s.username}">@${s.username}</a>`} · ${fmtDate(s.created_at, ctx.user.tz)}</p>
-${mine && html`<div class="row" style="gap:8px;margin:12px 0"><a class="btn sm" href="/goals/new?source=${s.id}">+ Goal</a><a class="btn sm" href="/cues/new?source=${s.id}">+ Cue</a></div>`}
+${mine && html`<div class="row u-gap8-my12"><a class="btn sm" href="/goals/new?source=${s.id}">+ Goal</a><a class="btn sm" href="/cues/new?source=${s.id}">+ Cue</a></div>`}
 <h2>Goals${goals.length ? html` <span class="count">${goals.length}</span>` : ""}</h2>
 ${goals.length ? html`<section class="panel">${goals.map((g) => html`<div class="src-row">${goalScopeCell(ref, g)}<div class="grow">${mine ? html`<a href="/goals/${g.id}">${g.title}</a>` : g.title}${g.success_text ? html`<div class="small muted">${g.success_text}</div>` : ""}</div>${mine ? unlink("goal", g.id) : adopt("goal", g.id)}</div>`)}</section>` : html`<p class="faint">No goals from this source yet.</p>`}
 <h2>Cues${cues.length ? html` <span class="count">${cues.length}</span>` : ""}</h2>
 ${cues.length ? html`<section class="panel">${cues.map((c) => html`<div class="src-row"><div class="grow">${mine ? html`<a href="/cues/${c.id}">${cueLine(ref, c)}</a>` : cueLine(ref, c)}</div>${mine ? unlink("cue", c.id) : adopt("cue", c.id)}</div>`)}</section>` : html`<p class="faint">No cues from this source yet.</p>`}
 <h2>Notes${notes.length ? html` <span class="count">${notes.length}</span>` : ""}</h2>
 ${notes.length ? html`<section class="panel">${notes.map((n) => html`<div class="src-row"><div class="grow">${n.body}</div>${mine ? post(`/sources/${s.id}/note/delete`, { note: n.id }, "Remove", "linkish small") : ""}</div>`)}</section>` : html`<p class="faint">No notes. Notes are for context only: nothing is graded or scheduled from them.</p>`}
-${mine && html`<form method="post" action="/sources/${s.id}/note" class="row" style="gap:8px;margin-top:10px"><input class="field grow" name="body" maxlength="1000" required aria-label="New note" placeholder="Add a note for context"><button class="btn sm">Add note</button></form>`}
+${mine && html`<form method="post" action="/sources/${s.id}/note" class="row u-gap8-mt10"><input class="field grow" name="body" maxlength="1000" required aria-label="New note" placeholder="Add a note for context"><button class="btn sm">Add note</button></form>`}
 ${mine && (free.goals.length || free.cues.length) ? html`<h2>Link something you already have</h2>
-<form method="post" action="/sources/${s.id}/link" class="row" style="gap:8px"><select class="field grow" name="pick" aria-label="Goal or cue to link">
+<form method="post" action="/sources/${s.id}/link" class="row u-gap8"><select class="field grow" name="pick" aria-label="Goal or cue to link">
 ${free.goals.map((g) => html`<option value="goal:${g.id}">Goal: ${g.title}</option>`)}${free.cues.map((c) => html`<option value="cue:${c.id}">Cue: ${cueLine(ref, c)}</option>`)}</select><button class="btn sm">Link</button></form>` : ""}
-${mine ? html`<div class="small faint" style="margin-top:28px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span>Players who can open your profile can open this page and copy a goal or cue into their own plan.</span><a href="/sources/${s.id}/edit">Edit source</a>${post(`/sources/${s.id}/delete`, {}, "Delete source", "linkish small")}</div><p class="tiny faint">Deleting keeps your goals and cues and removes their tag.</p>` : ""}`;
+${mine ? html`<div class="small faint u-actions"><span>Players who can open your profile can open this page and copy a goal or cue into their own plan.</span><a href="/sources/${s.id}/edit">Edit source</a>${post(`/sources/${s.id}/delete`, {}, "Delete source", "linkish small")}</div><p class="tiny faint">Deleting keeps your goals and cues and removes their tag.</p>` : ""}`;
   return page(ctx, { title: s.title, heading: s.title, crumb: [["/sources", "Sources"]], body });
 }
 

@@ -57,7 +57,7 @@ function entryHtml(ctx, e, { link = true } = {}) {
 export async function list(ctx) {
   const entries = await listEntries(ctx.db);
   const body = html`
-<p class="sub" style="margin:0">A feed of recent changes and design decisions on Overlearn. <a href="/devlog/feed.xml">Atom feed</a>${ctx.user?.is_admin ? html` · <a href="/admin/devlog">Write notes</a>` : ""}</p>
+<p class="sub u-m0">A feed of recent changes and design decisions on Overlearn. <a href="/devlog/feed.xml">Atom feed</a>${ctx.user?.is_admin ? html` · <a href="/admin/devlog">Write notes</a>` : ""}</p>
 ${entries.length ? entries.map((e) => entryHtml(ctx, e)) : html`<div class="card empty">Nothing here yet.</div>`}`;
   return page(ctx, { title: "Devlog", heading: "Devlog", body });
 }
@@ -65,7 +65,7 @@ ${entries.length ? entries.map((e) => entryHtml(ctx, e)) : html`<div class="card
 export async function show(ctx) {
   const e = await getEntry(ctx.db, ctx.params.id);
   if (!e?.published_at) throw new HttpError(404, "No such note.");
-  const body = html`<p class="sub" style="margin:0"><a href="/devlog">All changes</a></p>${entryHtml(ctx, e, { link: false })}`;
+  const body = html`<p class="sub u-m0"><a href="/devlog">All changes</a></p>${entryHtml(ctx, e, { link: false })}`;
   return page(ctx, { title: e.title, heading: "Devlog", body, share: { title: `${e.title} · Overlearn devlog`, description: e.body.replace(/\s+/g, " ").slice(0, 200) } });
 }
 
@@ -106,27 +106,27 @@ export async function manage(ctx, { errors = [], draft = null, status = 200 } = 
   const tz = ctx.user.tz;
   const body = html`
 ${errorBox(errors)}
-<p class="sub" style="margin:0">Notes are public once published, and so is the <a href="/devlog/feed.xml">Atom feed</a>. Markdown: **bold**, *italic*, [text](https://…), - lists, ## headings, ![alt](https://…) images, and code in backticks. Raw HTML is not allowed.</p>
+<p class="sub u-m0">Notes are public once published, and so is the <a href="/devlog/feed.xml">Atom feed</a>. Markdown: **bold**, *italic*, [text](https://…), - lists, ## headings, ![alt](https://…) images, and code in backticks. Raw HTML is not allowed.</p>
 <section class="panel">
   <div class="panel-h"><h2>${isNew ? "New note" : "Edit note"}</h2></div>
   <form method="post" action="${isNew ? "/admin/devlog" : `/admin/devlog/${editing.id}`}" class="stack">
-    <input class="inp" style="max-width:640px" name="title" value="${editing?.title ?? ""}" maxlength="${TITLE_MAX}" placeholder="Title" aria-label="Title" required>
-    <textarea class="inp" name="body" rows="8" style="max-width:640px" maxlength="${BODY_MAX}" placeholder="What changed" aria-label="Note" required>${editing?.body ?? ""}</textarea>
-    <div class="row" style="justify-content:flex-start">
+    <input class="inp u-mw640" name="title" value="${editing?.title ?? ""}" maxlength="${TITLE_MAX}" placeholder="Title" aria-label="Title" required>
+    <textarea class="inp u-mw640" name="body" rows="8"  maxlength="${BODY_MAX}" placeholder="What changed" aria-label="Note" required>${editing?.body ?? ""}</textarea>
+    <div class="row u-jc-start">
       ${live
-        ? html`<button class="btn accent" style="flex:none" name="action" value="publish">Save</button><button class="btn" style="flex:none" name="action" value="draft">Unpublish</button>`
-        : html`<button class="btn accent" style="flex:none" name="action" value="publish">Publish</button><button class="btn" style="flex:none" name="action" value="draft">Save draft</button>`}
+        ? html`<button class="btn accent u-flex-none" name="action" value="publish">Save</button><button class="btn u-flex-none" name="action" value="draft">Unpublish</button>`
+        : html`<button class="btn accent u-flex-none" name="action" value="publish">Publish</button><button class="btn u-flex-none" name="action" value="draft">Save draft</button>`}
       ${!isNew && html`<a class="btn" href="/admin/devlog">Cancel</a>`}
     </div>
   </form>
 </section>
-<section class="panel" style="overflow-x:auto"><table>
+<section class="panel u-scroll-x"><table>
 <thead><tr><th>Note</th><th>Status</th><th></th></tr></thead>
 <tbody>${entries.map((e) => html`<tr>
   <td>${e.published_at ? html`<a href="/devlog/${e.id}">${e.title}</a>` : e.title}</td>
   <td class="small">${e.published_at ? html`Published ${fmtDate(e.published_at, tz)}` : html`<span class="faint">Draft</span>`}</td>
   <td class="r"><a class="btn sm" href="/admin/devlog/${e.id}/edit">Edit</a>
-    <form method="post" action="/admin/devlog/${e.id}/delete" style="display:inline"><button class="btn sm">Delete</button></form></td>
+    <form method="post" action="/admin/devlog/${e.id}/delete" class="u-inline"><button class="btn sm">Delete</button></form></td>
 </tr>`)}</tbody></table></section>`;
   return page(ctx, { title: "Devlog · Admin", heading: "Write devlog", eyebrow: "Admin", body, status });
 }

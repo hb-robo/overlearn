@@ -18,7 +18,7 @@ export const formRow = (title, aside, body, { cue = false } = {}) => html`<secti
 export const creditRow = (v) => formRow("Credit", "optional, shown as a tag", html`<div class="pair">
   <label class="fpick"><span class="fpick-k">Where it came from</span><input class="field" name="credit_text" maxlength="120" value="${v.credit_text ?? ""}" placeholder="From a coach's VOD review"></label>
   <label class="fpick"><span class="fpick-k">Link</span><input class="field" name="credit_url" maxlength="500" inputmode="url" value="${v.credit_url ?? ""}" placeholder="https://"></label></div>
-  <p class="small faint" style="margin:8px 0 0">Credits someone who isn't on Overlearn. It makes no account for them and sends them nothing.</p>`);
+  <p class="small faint u-mt8">Credits someone who isn't on Overlearn. It makes no account for them and sends them nothing.</p>`);
 
 // Reads the credit fields: { credit_text, credit_url } (nulls when blank) and
 // pushes a message onto errors for a link that isn't http(s) or has no text.
@@ -60,7 +60,7 @@ export function faceTemplate(ref, { maps = false } = {}) {
 }
 
 // Save and Cancel, the size of /log's buttons.
-export const formActions = (saveLabel, cancelHref) => html`<div class="row" style="gap:14px">
+export const formActions = (saveLabel, cancelHref) => html`<div class="row u-gap14">
   <button class="btn big">${saveLabel}</button>
   <a class="btn big ghost" href="${cancelHref}">Cancel</a>
 </div>`;

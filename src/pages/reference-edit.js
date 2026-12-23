@@ -16,7 +16,7 @@ const text = (f, k) => String(f?.get(k) ?? "").trim();
 const val = (f, k, saved) => (f && f.get(k) !== null && f.get(k) !== undefined ? String(f.get(k)) : (saved ?? ""));
 
 function shell(ctx, title, backHref, intro, inner, { errors = [], status = 200 } = {}) {
-  const body = html`${errorBox(errors)}<p class="sub" style="margin:0">${intro}</p>
+  const body = html`${errorBox(errors)}<p class="sub u-m0">${intro}</p>
 <form method="post" action="${ctx.url.pathname}" class="bld-form">${inner}${formActions("Save changes", backHref)}</form>`;
   return page(ctx, { title: `Edit ${title.toLowerCase()} · Reference`, heading: `Edit ${title.toLowerCase()}`, eyebrow: `${ctx.game?.name ?? ""} · reference`, body, status });
 }
@@ -38,17 +38,17 @@ function heroesForm(ctx, ref, f, errors = [], status = 200) {
   <div class="panel-h"><h2 class="role ${key}">${raw(ROLE_ICONS[key] ?? "")}${r.name}</h2><span class="aside">${list.length}</span></div>
   <table class="bld"><thead><tr><th></th><th>Name</th><th>Short name</th><th>Shorthand</th><th>Art key</th><th>Role</th></tr></thead><tbody>${list.map((h) => html`<tr>
     <td>${portrait(ref, h.id, "sm")}</td>
-    <td><input class="inp sm" style="width:200px" name="n_${h.id}" value="${val(f, `n_${h.id}`, h.name)}" maxlength="${NAME_MAX}" required aria-label="Name"></td>
-    <td><input class="inp sm mono" style="width:190px" name="s_${h.id}" value="${val(f, `s_${h.id}`, h.slug)}" maxlength="${NAME_MAX}" required aria-label="Short name"></td>
-    <td><input class="inp sm" style="width:150px" name="a_${h.id}" value="${val(f, `a_${h.id}`, ref.aliasList(h).join(", "))}" maxlength="80" aria-label="Shorthand"></td>
-    <td><input class="inp sm mono" style="width:110px" name="k_${h.id}" value="${val(f, `k_${h.id}`, h.art_key)}" maxlength="${NAME_MAX}" placeholder="same" aria-label="Art key"></td>
+    <td><input class="inp sm u-w200" name="n_${h.id}" value="${val(f, `n_${h.id}`, h.name)}" maxlength="${NAME_MAX}" required aria-label="Name"></td>
+    <td><input class="inp sm mono u-w190" name="s_${h.id}" value="${val(f, `s_${h.id}`, h.slug)}" maxlength="${NAME_MAX}" required aria-label="Short name"></td>
+    <td><input class="inp sm u-w150" name="a_${h.id}" value="${val(f, `a_${h.id}`, ref.aliasList(h).join(", "))}" maxlength="80" aria-label="Shorthand"></td>
+    <td><input class="inp sm mono u-w110" name="k_${h.id}" value="${val(f, `k_${h.id}`, h.art_key)}" maxlength="${NAME_MAX}" placeholder="same" aria-label="Art key"></td>
     <td>${roleSelect(`r_${h.id}`, rs, val(f, `r_${h.id}`, r.id))}</td></tr>`)}</tbody></table>
 </section>`;
   })}
 <section class="panel">
   <div class="panel-h"><h2>New heroes</h2><span class="aside">leave blank to skip</span></div>
   <table class="bld"><tbody>${Array.from({ length: NEW_ROWS }, (_, i) => html`<tr>
-    <td><input class="inp sm" style="width:200px" name="nn_${i}" value="${val(f, `nn_${i}`)}" maxlength="${NAME_MAX}" placeholder="Name" aria-label="New hero name"></td>
+    <td><input class="inp sm u-w200" name="nn_${i}" value="${val(f, `nn_${i}`)}" maxlength="${NAME_MAX}" placeholder="Name" aria-label="New hero name"></td>
     <td>${roleSelect(`nr_${i}`, rs, val(f, `nr_${i}`, rs[0]?.id))}</td></tr>`)}</tbody></table>
 </section>`;
   return shell(ctx, "Heroes", "/reference/heroes", "Rename heroes, move one to another role, or add a new one. Shorthand is what else the quick log accepts for the hero (comma separated). The short name is the hero's slug; the art key is the name the art source (OverFast) uses for them, and only needs filling in when it differs from the short name. Heroes can't be deleted, because games and cues point at them. Hero groups are edited on the Heroes page.", body, { errors, status });
@@ -84,20 +84,20 @@ function mapsForm(ctx, ref, f, errors = [], status = 200) {
   <div class="panel-h"><h2>${mode.name}</h2><span class="aside">${ref.maps.filter((x) => x.mode_id === mode.id).length} maps</span></div>
   <table class="bld"><thead><tr><th></th><th>Name</th><th>Short name</th><th>Shorthand</th><th>Art key</th><th>Mode</th><th>Parts</th></tr></thead><tbody>${ref.maps.filter((x) => x.mode_id === mode.id).map((m) => html`<tr>
     <td><span class="thumb">${mapImage(ref, m.id)}</span></td>
-    <td><input class="inp sm" style="width:170px" name="n_${m.id}" value="${val(f, `n_${m.id}`, m.name)}" maxlength="${NAME_MAX}" required aria-label="Name"></td>
-    <td><input class="inp sm mono" style="width:190px" name="s_${m.id}" value="${val(f, `s_${m.id}`, m.slug)}" maxlength="${NAME_MAX}" required aria-label="Short name"></td>
-    <td><input class="inp sm" style="width:130px" name="a_${m.id}" value="${val(f, `a_${m.id}`, ref.aliasList(m).join(", "))}" maxlength="80" aria-label="Shorthand"></td>
-    <td><input class="inp sm mono" style="width:110px" name="k_${m.id}" value="${val(f, `k_${m.id}`, m.art_key)}" maxlength="${NAME_MAX}" placeholder="same" aria-label="Art key"></td>
+    <td><input class="inp sm u-w170" name="n_${m.id}" value="${val(f, `n_${m.id}`, m.name)}" maxlength="${NAME_MAX}" required aria-label="Name"></td>
+    <td><input class="inp sm mono u-w190" name="s_${m.id}" value="${val(f, `s_${m.id}`, m.slug)}" maxlength="${NAME_MAX}" required aria-label="Short name"></td>
+    <td><input class="inp sm u-w130" name="a_${m.id}" value="${val(f, `a_${m.id}`, ref.aliasList(m).join(", "))}" maxlength="80" aria-label="Shorthand"></td>
+    <td><input class="inp sm mono u-w110" name="k_${m.id}" value="${val(f, `k_${m.id}`, m.art_key)}" maxlength="${NAME_MAX}" placeholder="same" aria-label="Art key"></td>
     <td>${modeSelect(`m_${m.id}`, val(f, `m_${m.id}`, m.mode_id))}</td>
-    <td>${ref.partsFor(m.id, false).map((p) => html`<span class="row" style="gap:6px;margin-bottom:4px"><input class="inp sm" name="pl_${p.id}" value="${val(f, `pl_${p.id}`, p.label)}" maxlength="${NAME_MAX}" aria-label="Part"><label class="small muted"><input type="checkbox" name="pd_${p.id}" value="1"${val(f, `pd_${p.id}`) ? raw(" checked") : ""}> remove</label></span>`)}
-      <input class="inp sm" style="width:220px" name="pn_${m.id}" value="${val(f, `pn_${m.id}`)}" placeholder="add parts, comma separated" aria-label="Add parts"></td></tr>`)}</tbody></table>
+    <td>${ref.partsFor(m.id, false).map((p) => html`<span class="row u-gap6-mb4"><input class="inp sm" name="pl_${p.id}" value="${val(f, `pl_${p.id}`, p.label)}" maxlength="${NAME_MAX}" aria-label="Part"><label class="small muted"><input type="checkbox" name="pd_${p.id}" value="1"${val(f, `pd_${p.id}`) ? raw(" checked") : ""}> remove</label></span>`)}
+      <input class="inp sm u-w220" name="pn_${m.id}" value="${val(f, `pn_${m.id}`)}" placeholder="add parts, comma separated" aria-label="Add parts"></td></tr>`)}</tbody></table>
 </section>`)}
 <section class="panel">
   <div class="panel-h"><h2>New maps</h2><span class="aside">leave blank to skip</span></div>
   <table class="bld"><tbody>${Array.from({ length: 3 }, (_, i) => html`<tr>
-    <td><input class="inp sm" style="width:170px" name="nn_${i}" value="${val(f, `nn_${i}`)}" maxlength="${NAME_MAX}" placeholder="Name" aria-label="New map name"></td>
+    <td><input class="inp sm u-w170" name="nn_${i}" value="${val(f, `nn_${i}`)}" maxlength="${NAME_MAX}" placeholder="Name" aria-label="New map name"></td>
     <td>${modeSelect(`nm_${i}`, val(f, `nm_${i}`, ref.modes[0]?.id))}</td>
-    <td><input class="inp sm" style="width:220px" name="np_${i}" value="${val(f, `np_${i}`)}" placeholder="parts, comma separated" aria-label="Parts"></td></tr>`)}</tbody></table>
+    <td><input class="inp sm u-w220" name="np_${i}" value="${val(f, `np_${i}`)}" placeholder="parts, comma separated" aria-label="Parts"></td></tr>`)}</tbody></table>
 </section>`;
   return shell(ctx, "Maps", "/reference/maps", "Rename maps, move one to another mode, edit its parts (sides or sub-maps), or add a map. Shorthand is what else the quick log accepts for the map; the art key is the name the art source uses for its banner, needed only when it differs from the short name. Removing a part works only while no game or cue uses it; otherwise rename it. Stadium rounds (R1 to R7) are on every map and aren't edited here. Maps can't be deleted, because games point at them.", body, { errors, status });
 }
@@ -144,15 +144,15 @@ function modesForm(ctx, ref, f, errors = [], status = 200) {
   const body = html`<div class="grid2">
   <section class="panel"><div class="panel-h"><h2>Modes</h2></div>
     <table class="bld"><tbody>${ref.modes.map((m) => html`<tr><td><span class="thumb">${mapImage(ref, m.id)}</span></td>
-      <td><input class="inp sm" style="width:200px" name="n_${m.id}" value="${val(f, `n_${m.id}`, m.name)}" maxlength="${NAME_MAX}" required aria-label="Mode name"></td>
+      <td><input class="inp sm u-w200" name="n_${m.id}" value="${val(f, `n_${m.id}`, m.name)}" maxlength="${NAME_MAX}" required aria-label="Mode name"></td>
       <td class="tiny mono muted">${m.slug}</td>
-      <td><input class="inp sm mono" style="width:110px" name="k_${m.id}" value="${val(f, `k_${m.id}`, m.art_key)}" maxlength="${NAME_MAX}" placeholder="art key" aria-label="Art key"></td></tr>`)}
-      ${Array.from({ length: 2 }, (_, i) => html`<tr><td></td><td><input class="inp sm" style="width:200px" name="nm_${i}" value="${val(f, `nm_${i}`)}" maxlength="${NAME_MAX}" placeholder="New mode" aria-label="New mode name"></td><td></td></tr>`)}</tbody></table></section>
+      <td><input class="inp sm mono u-w110" name="k_${m.id}" value="${val(f, `k_${m.id}`, m.art_key)}" maxlength="${NAME_MAX}" placeholder="art key" aria-label="Art key"></td></tr>`)}
+      ${Array.from({ length: 2 }, (_, i) => html`<tr><td></td><td><input class="inp sm u-w200" name="nm_${i}" value="${val(f, `nm_${i}`)}" maxlength="${NAME_MAX}" placeholder="New mode" aria-label="New mode name"></td><td></td></tr>`)}</tbody></table></section>
   <section class="panel"><div class="panel-h"><h2>Queue formats</h2></div>
     <table class="bld"><tbody>${ref.formats.map((m) => html`<tr>
-      <td><input class="inp sm" style="width:200px" name="f_${m.id}" value="${val(f, `f_${m.id}`, m.name)}" maxlength="${NAME_MAX}" required aria-label="Format name"></td>
+      <td><input class="inp sm u-w200" name="f_${m.id}" value="${val(f, `f_${m.id}`, m.name)}" maxlength="${NAME_MAX}" required aria-label="Format name"></td>
       <td class="tiny mono muted">${m.slug}</td></tr>`)}
-      ${Array.from({ length: 2 }, (_, i) => html`<tr><td><input class="inp sm" style="width:200px" name="nf_${i}" value="${val(f, `nf_${i}`)}" maxlength="${NAME_MAX}" placeholder="New format" aria-label="New format name"></td><td></td></tr>`)}</tbody></table></section>
+      ${Array.from({ length: 2 }, (_, i) => html`<tr><td><input class="inp sm u-w200" name="nf_${i}" value="${val(f, `nf_${i}`)}" maxlength="${NAME_MAX}" placeholder="New format" aria-label="New format name"></td><td></td></tr>`)}</tbody></table></section>
 </div>`;
   return shell(ctx, "Modes and formats", "/reference/modes", "Rename modes and queue formats or add one. A mode's icon comes from the game's art source by its short name, or by the art key if you set one. Modes and formats can't be deleted, because games point at them.", body, { errors, status });
 }

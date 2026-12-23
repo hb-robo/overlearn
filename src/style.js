@@ -610,7 +610,7 @@ html:not(.js) .jsonly { display: none !important; }
 .cal-short { display: none; }
 @media (max-width: 760px) { .cal-long { display: none; } .cal-short { display: block; } }
 .cal-key { margin: 8px 0 0; font-size: 11px; color: var(--faint); }
-@media (max-width: 760px) { .pn-row { flex-direction: column; } .cal, .pn-side { width: 100%; } }
+@media (max-width: 760px) { .pn-row { flex-direction: column; } .cal { width: 100%; } }
 .statline { font: 13px var(--sans); color: var(--faint); }
 /* Profile summary: filter, range/breakdown tables, last 10 games. */
 /* Profile filter bar and mode colouring (Hayden, 2026-12-14): the same hues as the game tables. */
@@ -646,8 +646,6 @@ html:not(.js) .jsonly { display: none !important; }
 .mg b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .mg .ri { width: 13px; height: 13px; }
 .st-k { width: 52px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
-.hc { display: inline-flex; align-items: center; gap: 5px; background: var(--raise); border-radius: 4px; padding: 3px 7px 3px 3px; }
-.hc b { font-weight: 600; } .hc i { font-style: normal; color: var(--faint); font-size: 12px; }
 .pl { display: inline-flex; align-items: center; gap: 5px; background: var(--raise); border-radius: 4px; padding: 3px 8px; }
 .pl b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .pl .ri { width: 13px; height: 13px; }
@@ -660,7 +658,6 @@ html:not(.js) .jsonly { display: none !important; }
 .mix hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
 .mix .role .ri { width: 13px; height: 13px; }
 .hero-mark { display: inline-flex; align-items: center; gap: 6px; }
-@media (max-width: 900px) { .sum-cards { grid-template-columns: minmax(0, 1fr); } }
 table.l10 td { padding: 5px 10px; vertical-align: middle; line-height: 1.3; font-size: 13px; }
 table.l10 .banner { width: 168px; height: 44px; }
 table.l10 .banner > div { padding: 0 10px; }
@@ -705,7 +702,7 @@ table.l10 .pd a { color: var(--text); text-decoration: none; }
 .follow-bar .small { margin-left: 4px; }
 /* Under the banner the page's 24px gap stacks up: the hint, the follow line and the tabs sit close instead. */
 .ident + p.small, .ident ~ .follow-bar, p.small + .follow-bar { margin: -14px 0 0; }
-.follow-bar + .ptabs, .follow-bar + .notice { margin-top: -6px; }
+.follow-bar + .notice { margin-top: -6px; }
 .following table.games { margin-top: 4px; }
 table.games td.player { width: 1%; white-space: nowrap; }
 .who { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
@@ -1291,7 +1288,7 @@ form.review { display: flex; flex-direction: column; gap: 18px; }
 /* Progress tab: sections split by space and a hairline; stats as plain
    numbers, charts as thin marks on the page surface (no boxes). */
 .pgroup { display: flex; flex-direction: column; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
-figure.mix, figure.rank-chart { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+figure.mix { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 figure.mix svg { width: 100%; max-width: 760px; height: auto; display: block; }
 svg rect:hover, svg circle:hover { opacity: .8; }
 .mix details summary { cursor: pointer; color: var(--muted); }
@@ -1301,7 +1298,7 @@ ol.slip { list-style: none; margin: 0; padding: 0; }
 ol.slip li { display: grid; grid-template-columns: minmax(0, 1fr) 64px 40px; grid-template-areas: "who bar p" "n n n"; gap: 2px 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
 ol.slip li:first-child { border-top: 0; }
 table.sitting { max-width: 760px; } table.sitting tr.faint td { color: var(--faint); }
-table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
+
 /* Practice plan (/plan): goal lines, live cues, backlog. */
 .pp { display: flex; flex-direction: column; gap: 32px; }
 .pp-sec { display: flex; flex-direction: column; gap: 10px; }
@@ -1397,7 +1394,7 @@ table.tta { max-width: 560px; } .tta-all td { color: var(--muted); }
   .overview tr { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 14px 12px; border-top: 1px solid var(--line); }
   .overview tr:first-child { border-top: 0; }
   .overview td { display: block; padding: 0; border: 0; }
-  .overview td:nth-child(5) .pace-n { flex-direction: row; flex-wrap: wrap; gap: 2px 10px; } .pace-table:not(.overview) th:nth-child(2), .pace-table:not(.overview) td:nth-child(2), .pace-table:not(.overview) th:nth-child(4), .pace-table:not(.overview) td:nth-child(4) { display: none; } .pstat-v { font-size: 22px; }
+  .overview td:nth-child(5) .pace-n { flex-direction: row; flex-wrap: wrap; gap: 2px 10px; } .pace-table:not(.overview) th:nth-child(2), .pace-table:not(.overview) td:nth-child(2), .pace-table:not(.overview) th:nth-child(4), .pace-table:not(.overview) td:nth-child(4) { display: none; }
   table.flags thead { display: none; }
   table.flags, table.flags tbody { display: block; }
   table.flags tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 10px 12px; border-top: 1px solid var(--line); }
@@ -1418,4 +1415,68 @@ main:focus { outline: none; }
   .mv { gap: 4px; }
   button.linkish { min-height: 36px; padding: 6px 4px; }
 }
+/* Utility classes for what used to be inline style attributes. !important keeps the
+   old behavior: an inline style beat every rule, so these must too. */
+.u-accent-b { font-weight:600 !important; color:var(--accent) !important; }}
+.u-actions { margin-top:28px !important; display:flex !important; gap:14px !important; align-items:center !important; flex-wrap:wrap !important; }}
+.u-c-accent { color:var(--accent) !important; }}
+.u-c-text { color:var(--text) !important; }}
+.u-col10 { display:flex !important; flex-direction:column !important; gap:10px !important; }}
+.u-col10-mb12 { flex-direction:column !important; gap:10px !important; margin-bottom:12px !important; }}
+.u-col12 { display:flex !important; flex-direction:column !important; gap:12px !important; }}
+.u-col2 { display:flex !important; flex-direction:column !important; gap:2px !important; min-width:0 !important; }}
+.u-col8 { display:flex !important; flex-direction:column !important; gap:8px !important; }}
+.u-cue-key { color:var(--accent-2) !important; font-weight:600 !important; }}
+.u-end-nowrap { align-items:flex-end !important; flex-wrap:nowrap !important; }}
+.u-fb220 { flex-basis:220px !important; }}
+.u-flex-none { flex:none !important; }}
+.u-fw4 { font-weight:400 !important; }}
+.u-gap-10-20 { gap:10px 20px !important; }}
+.u-gap10 { gap:10px !important; }}
+.u-gap10-wrap { gap:10px !important; flex-wrap:wrap !important; }}
+.u-gap14 { gap:14px !important; }}
+.u-gap16 { gap:16px !important; }}
+.u-gap16-end { gap:16px !important; align-items:flex-end !important; }}
+.u-gap4 { gap:4px !important; }}
+.u-gap4-mb4 { gap:4px !important; margin-bottom:4px !important; }}
+.u-gap6 { gap:6px !important; }}
+.u-gap6-end-nowrap { gap:6px !important; justify-content:flex-end !important; flex-wrap:nowrap !important; }}
+.u-gap6-mb4 { gap:6px !important; margin-bottom:4px !important; }}
+.u-gap8 { gap:8px !important; }}
+.u-gap8-mt10 { gap:8px !important; margin-top:10px !important; }}
+.u-gap8-my12 { gap:8px !important; margin:12px 0 !important; }}
+.u-grid-240 { display:grid !important; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)) !important; gap:20px !important; }}
+.u-inline { display:inline !important; }}
+.u-jc-end { justify-content:flex-end !important; }}
+.u-jc-start { justify-content:flex-start !important; }}
+.u-lead { font-size:16px !important; font-weight:600 !important; color:var(--text) !important; }}
+.u-list-indent { margin:10px 0 0 !important; padding-left:18px !important; }}
+.u-m0 { margin:0 !important; }}
+.u-mb12 { margin-bottom:12px !important; }}
+.u-minw140 { min-width:140px !important; }}
+.u-mt12 { margin-top:12px !important; }}
+.u-mt4 { margin-top:4px !important; }}
+.u-mt6 { margin-top:6px !important; }}
+.u-mt8 { margin:8px 0 0 !important; }}
+.u-mw100 { max-width:100px !important; }}
+.u-mw240 { max-width:240px !important; }}
+.u-mw320 { max-width:320px !important; }}
+.u-mw420 { max-width:420px !important; }}
+.u-mw480 { max-width:480px !important; }}
+.u-mw640 { max-width:640px !important; }}
+.u-my4 { margin:4px 0 !important; }}
+.u-nowrap { white-space:nowrap !important; }}
+.u-rule-top { padding-top:12px !important; border-top:1px solid var(--line) !important; }}
+.u-scroll-x { overflow-x:auto !important; }}
+.u-self-start { align-self:flex-start !important; }}
+.u-upper { text-transform:uppercase !important; }}
+.u-w110 { width:110px !important; }}
+.u-w130 { width:130px !important; }}
+.u-w150 { width:150px !important; }}
+.u-w170 { width:170px !important; }}
+.u-w190 { width:190px !important; }}
+.u-w200 { width:200px !important; }}
+.u-w220 { width:220px !important; }}
+.u-w230 { width:230px !important; }}
+.u-wrap { flex-wrap:wrap !important; }}
 `;

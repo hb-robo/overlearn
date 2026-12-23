@@ -11,7 +11,7 @@ const pctOf = (a, b) => Math.round((100 * a) / b);
 function table(c) {
   const rows = c.rows.filter((r) => r.games);
   if (!rows.length) return html`<p class="faint small">No games yet.</p>`;
-  return html`<table class="sitting"><thead><tr><th>${c.label}</th><th style="width:220px">Cue grades</th><th class="r">Applied or better</th><th class="r">Goal counts at target</th><th class="r">Games</th></tr></thead>
+  return html`<table class="sitting"><thead><tr><th>${c.label}</th><th class="u-w220">Cue grades</th><th class="r">Applied or better</th><th class="r">Goal counts at target</th><th class="r">Games</th></tr></thead>
 <tbody>${rows.map((r) => {
     const ok = r.games >= MIN_GAMES;
     return html`<tr${ok ? "" : raw(' class="faint"')}>

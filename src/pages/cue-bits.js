@@ -210,15 +210,15 @@ export const stateTag = (s) => html`<span class="tag ${s === "learned" ? "good" 
 // The lesson a review left: a new cue, a sharpened cue (with its old
 // wording), or a hero-only lesson saved as a goal.
 export function lessonSummary(ref, l) {
-  const tag = (t) => html`<span class="small" style="color:var(--accent-2);font-weight:600">${t}</span>`;
+  const tag = (t) => html`<span class="small u-cue-key">${t}</span>`;
   if (l.kind === "goal") {
-    return html`<div class="lesson-now"><div style="display:flex;flex-direction:column;gap:2px;min-width:0">
+    return html`<div class="lesson-now"><div class="u-col2">
   ${tag(`new goal · ${l.goal_status === "queued" ? "queued" : l.goal_status}`)}
-  <span>${ref.name(l.goal_hero) ?? "?"}: <a href="/goals/${l.goal_id}" style="color:var(--text)">${l.goal_title}</a></span>
+  <span>${ref.name(l.goal_hero) ?? "?"}: <a href="/goals/${l.goal_id}" class="u-c-text">${l.goal_title}</a></span>
   <a class="small" href="/goals/${l.goal_id}/edit">Add success and failure criteria →</a>
 </div></div>`;
   }
-  return html`<div class="lesson-now"><div style="display:flex;flex-direction:column;gap:2px;min-width:0">
+  return html`<div class="lesson-now"><div class="u-col2">
   ${tag(l.kind === "new" ? "new cue" : "rewritten cue")}
   <span>${cueSentence(l)}</span>
   ${l.kind === "sharpen" && l.before_then ? html`<span class="was">${cueSentence({ if_text: l.before_if, then_text: l.before_then })}</span>` : ""}
