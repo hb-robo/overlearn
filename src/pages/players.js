@@ -24,9 +24,8 @@ import { coachLine } from "./coach-bits.js";
 import { initialPic, who } from "./coach.js";
 import { fmtDate, fmtPlayed } from "../lib/time.js";
 import { heroFace, mapImage, modeIcon, page, partTags } from "./layout.js";
-import { banner, overview, ownProfile, retarget } from "./profile.js";
+import { banner, overview, ownProfile } from "./profile.js";
 import { followBar as followBarView } from "./profile-view.js";
-export { retarget };
 
 const SECTIONS = { games };
 const LABELS = { games: "Games" };
@@ -65,8 +64,8 @@ function view(tab) {
     const name = account?.name ?? subject.display_name;
     // The full games list is still there for other players.
     if (tab !== "home") {
-      const sec = await SECTIONS[tab].section(vctx);
-      return page(ctx, { title: `${name} · ${LABELS[tab]}`, heading: LABELS[tab], crumb: [[base, name]], body: retarget(sec.body, base) });
+      const sec = await SECTIONS[tab].section(vctx, { base: `${base}/games` });
+      return page(ctx, { title: `${name} · ${LABELS[tab]}`, heading: LABELS[tab], crumb: [[base, name]], body: sec.body });
     }
     const line = cp ? coachLine(vctx, await ctx.ref(), cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : "";
     // Buttons first (Follow, Suggest), then the counts. Suggest shows only

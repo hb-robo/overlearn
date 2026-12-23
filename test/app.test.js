@@ -2523,6 +2523,14 @@ test("other players' profiles: public by default, opt out, search, coach link, n
   assert.doesNotMatch(own.text, /Follow<\/button>/, "no Follow button on yourself");
   assert.equal((await req("/profile/goals?archived=1", { raw: true })).location, "/plan?h=*#goals", "/profile forwards, keeping the query");
   assert.equal((await req("/u/anaplays/checkins")).status, 404);
+  // Links are built on the right base the first time, not rewritten after: no
+  // signed-in page with a username points at the old /profile paths.
+  const games = await req("/u/anaplays/games");
+  assert.match(games.text, /href="\/u\/anaplays\/games\?f=/, "her games filters stay on her page");
+  assert.doesNotMatch(games.text, /href="\/games\/[0-9A-Z]{26}/, "no links to her individual games");
+  for (const path of ["/u/zero", "/u/anaplays", "/u/anaplays/games", "/games", "/games?view=analysis", "/games?t=study", "/plan"]) {
+    assert.doesNotMatch((await req(path)).text, /\s(?:href|action|formaction)="\/profile/, `${path} has no /profile link`);
+  }
 
   const found = await req("/players?q=ana");
   assert.match(found.text, /href="\/u\/anaplays"/);
