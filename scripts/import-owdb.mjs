@@ -70,7 +70,7 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
   const emit = (table, row, update) => { out.push(upsert(table, row, update)); count(table); };
   // Where a cue applies: one item_scope row per pick.
   const emitScope = (cueId, picks) => {
-    for (const [slot, ref] of Object.entries(picks)) if (ref) emit("item_scope", { cue_id: cueId, slot, ref_id: ref, position: 0 }, null);
+    for (const [slot, ref] of Object.entries(picks)) if (ref) emit("item_scope", { cue_id: cueId, slot, [slot === "map" ? "map_id" : "hero_id"]: ref, position: 0 }, null);
   };
   const stamp = isoUtc(now);
   const game = gameId(); // ow-db only ever held Overwatch 2

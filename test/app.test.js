@@ -32,7 +32,12 @@ function scopeOfCue(db, id) {
   return out;
 }
 function putScope(db, cueId, slot, ...refs) {
-  refs.forEach((ref, i) => db.prepare("INSERT INTO item_scope (cue_id, slot, ref_id, position) VALUES (?, ?, ?, ?)").run(cueId, slot, ref, i));
+  const kinds = [["hero_id", "ow_heroes"], ["role_id", "ow_roles"], ["subrole_id", "ow_subroles"], ["group_id", "custom_hero_groups"], ["map_id", "ow_maps"], ["map_group_id", "map_groups"]];
+  refs.forEach((ref, i) =>
+    db
+      .prepare(`INSERT INTO item_scope (cue_id, slot, position, ${kinds.map(([c]) => c).join(", ")}) SELECT ?, ?, ?, ${kinds.map(([, t]) => `(SELECT id FROM ${t} WHERE id = ?)`).join(", ")}`)
+      .run(cueId, slot, i, ...kinds.map(() => ref)),
+  );
 }
 function setup(extraEnv = {}) {
   const db = migratedDb();
@@ -2028,7 +2033,7 @@ test("coaching: coach profile in Settings, on the profile and the invite page", 
   assert.equal(cp.rank_low, "gold", "a reversed range is put in order");
   assert.equal(cp.rank_high, "master");
   assert.equal(cp.links, "https://twitch.tv/wrencoaches");
-  assert.deepEqual(s.db.prepare("SELECT scope_ref FROM coach_profile_picks ORDER BY position").all().map((x) => x.scope_ref), [tank, support, kiriko, ana]);
+  assert.deepEqual(s.db.prepare("SELECT COALESCE(hero_id, role_id) AS scope_ref FROM coach_profile_picks ORDER BY position").all().map((x) => x.scope_ref), [tank, support, kiriko, ana]);
 
   r = await s.req("/profile/coaching");
   assert.match(r.text, /Support main since 2019\./);
