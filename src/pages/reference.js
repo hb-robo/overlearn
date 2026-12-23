@@ -21,7 +21,7 @@ const SAVED = { heroes: "Heroes saved.", maps: "Maps saved.", modes: "Modes and 
 function shell(ctx, title, body) {
   const editHref = ["/reference/heroes", "/reference/maps", "/reference/modes"].find((h) => ctx.url.pathname === h);
   const saved = SAVED[ctx.url.searchParams.get("saved")];
-  const admin = ctx.user?.is_admin && editHref ? html`<div class="row" style="justify-content:flex-end"><a class="btn sm" href="${editHref}/edit">Edit ${title.toLowerCase()}</a></div>` : "";
+  const admin = ctx.user?.is_admin && editHref ? html`<div class="row u-jc-end"><a class="btn sm" href="${editHref}/edit">Edit ${title.toLowerCase()}</a></div>` : "";
   return page(ctx, {
     title: `${title} · Reference`,
     heading: title,

@@ -126,7 +126,7 @@ export function goalCount({ correct, total, target }) {
 // items: goalProgress() rows, already in order.
 export function goalOverview(ref, items, { tz, rule }) {
   return html`<table class="goals-table pace-table overview">
-<thead><tr><th>Scope</th><th>Goal</th><th style="width:230px">Progress</th><th style="width:220px">Trend</th><th>Where it stands</th></tr></thead>
+<thead><tr><th>Scope</th><th>Goal</th><th class="u-w230">Progress</th><th class="u-w220">Trend</th><th>Where it stands</th></tr></thead>
 <tbody>${items.map(({ goal: g, rows: rs, pace: p }) => {
     return html`<tr>
   <td>${goalScopeCell(ref, g)}</td>

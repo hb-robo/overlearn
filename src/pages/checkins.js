@@ -64,7 +64,7 @@ ${errorBox(errors)}
     <label>Game<select name="match_id">${options(gameOpts, v.match_id)}</select></label>
   </div>
   <div class="lbl">Feeling and energy${moodGrid({ name: "affect", value: Number.isInteger(v.valence) ? { valence: Number(v.valence), arousal: Number(v.arousal) } : null, large: true, label: "Feeling and energy", required: true })}</div>
-  ${v.tilt_flag ? html`<label style="max-width:240px">Was the cause in your control?<select name="in_control">${options(CONTROL, v.in_control)}</select></label>` : html`<input type="hidden" name="in_control" value="${v.in_control ?? ""}">`}
+  ${v.tilt_flag ? html`<label class="u-mw240">Was the cause in your control?<select name="in_control">${options(CONTROL, v.in_control)}</select></label>` : html`<input type="hidden" name="in_control" value="${v.in_control ?? ""}">`}
   <div><button class="primary">Save</button> <a class="btn" href="/profile/checkins">Cancel</a></div>
 </form>
 ${ctx.params.id && html`<form method="post" action="/checkins/${ctx.params.id}/delete" class="more"><button class="danger">Delete check-in</button></form>`}`;

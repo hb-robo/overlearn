@@ -69,7 +69,7 @@ function patchForm(ctx, p, errors) {
   return html`<form class="panel" id="patch-form" method="post" action="${action}">
   <div class="panel-h"><h2>${p?.id ? `Edit ${p.version ?? "patch"}` : "Add a patch"}</h2><span class="aside">Only you can change this list.</span></div>
   ${errorBox(errors)}
-  <div class="row" style="gap:16px;align-items:flex-end">
+  <div class="row u-gap16-end">
     <label class="fields">Released<input class="inp mono" type="datetime-local" name="released_at" value="${v.released_local ?? toLocalInput(v.released_at, tz)}" required></label>
     <label class="fields">What it is<input class="inp" name="title" value="${v.title ?? ""}" placeholder="Season 6, Hotfix" maxlength="60" autocomplete="off"></label>
   </div>
@@ -77,7 +77,7 @@ function patchForm(ctx, p, errors) {
   <label class="opt"><input type="checkbox" name="confirmed" value="1"${v.confirmed ? raw(" checked") : ""}><span><b>Confirmed</b><span class="small muted">Leave off for an expected date (a battle pass timer, a rumored patch). Expected wipes still set review-by dates, marked expected.</span></span></label>
   <label class="fields">What the notes say about replays<input class="inp" name="replay_note" value="${v.replay_note ?? ""}" placeholder="Replay codes have been wiped." maxlength="300" autocomplete="off"></label>
   <label class="fields">Source<input class="inp" type="url" name="source_url" value="${v.source_url ?? ""}" placeholder="https://overwatch.blizzard.com/en-us/news/patch-notes/" autocomplete="off"></label>
-  <div class="row" style="gap:10px"><button class="primary">${p?.id ? "Save patch" : "Add patch"}</button>${p?.id ? html`<a class="btn" href="/reference/patches">Cancel</a>` : ""}</div>
+  <div class="row u-gap10"><button class="primary">${p?.id ? "Save patch" : "Add patch"}</button>${p?.id ? html`<a class="btn" href="/reference/patches">Cancel</a>` : ""}</div>
 </form>
 ${p?.id ? html`<form method="post" action="/reference/patches/${p.id}/delete" class="row"><button class="btn danger">Delete this patch</button><span class="small faint">Games' review-by dates are worked out again.</span></form>` : ""}`;
 }
@@ -92,7 +92,7 @@ export async function list(ctx, { errors = [], draft = null, status = 200 } = {}
   const post = (path, label) => html`<form method="post" action="${path}"><button class="btn sm">${label}</button></form>`;
   const policy = ctx.game.replay_policy;
   const body = html`${refTabs(ctx.url.pathname)}
-<p class="sub" style="margin:0">${policy === "patch_wipe"
+<p class="sub u-m0">${policy === "patch_wipe"
     ? "Replay codes work until a patch wipes them, and a wipe also empties the in-game replay list. This list sets the review-by date on every game."
     : policy === "ttl_days" ? `Replays in ${ctx.game.name} last ${ctx.game.replay_ttl_days} days, whatever the patch.` : `${ctx.game.name} replays don't expire on a schedule this site tracks.`}</p>
 ${checkedNotice(ctx.url.searchParams.get("checked"), owner)}
@@ -104,7 +104,7 @@ ${patches.length ? html`<section class="panel"><table class="patches">
   <td>${p.title ?? html`<span class="faint">patch</span>`}${p.confirmed ? "" : html` <span class="tag late">${Date.parse(p.released_at) > Date.now() ? "expected" : "unconfirmed"}</span>`}</td>
   <td>${p.wipes_replays ? html`<span class="tag bad">wiped</span>` : html`<span class="tag">kept</span>`}</td>
   <td class="small muted">${p.replay_note ?? ""}${p.source_url ? html` <a href="${p.source_url}" rel="noopener">source</a>` : ""}</td>
-  ${owner ? html`<td class="r"><div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${p.confirmed ? "" : post(`/reference/patches/${p.id}/confirm`, "Confirm")}<a class="btn sm" href="/reference/patches/${p.id}/edit#patch-form">Edit</a></div></td>` : ""}
+  ${owner ? html`<td class="r"><div class="row u-gap6-end-nowrap">${p.confirmed ? "" : post(`/reference/patches/${p.id}/confirm`, "Confirm")}<a class="btn sm" href="/reference/patches/${p.id}/edit#patch-form">Edit</a></div></td>` : ""}
 </tr>`)}</tbody></table></section>` : html`<div class="empty">No patches recorded yet.</div>`}
 ${owner ? patchForm(ctx, draft ?? editing, errors) : ""}
 <p class="sub">Checked every 3 hours against ${html`<a href="https://overwatch.blizzard.com/en-us/news/patch-notes/" rel="noopener">Blizzard's patch notes</a>`}. A patch whose notes don't mention replays is recorded as a wipe and marked unconfirmed until checked.</p>

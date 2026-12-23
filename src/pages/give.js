@@ -58,7 +58,7 @@ export async function renderGive(ctx, { base, title, backHref, backName, kind, i
   const tabs = html`<nav class="seg-tabs" aria-label="What to ${noun.toLowerCase()}"><a class="btn sm${kind === "goal" ? " accent" : ""}" href="${base}?kind=goal">Goal</a><a class="btn sm${kind === "cue" ? " accent" : ""}" href="${base}?kind=cue">Cue</a></nav>`;
   const find = html`<form class="panel give-find" method="post" action="${base}/pick">
   <div class="panel-h"><h2>Find one you already have</h2><span class="aside">${kind === "cue" ? "Your cues." : starter ? "Your goals and the starter goals." : "Your goals."} Search by title, hero or map.</span></div>
-  ${items.length ? html`<div class="row" style="gap:10px;flex-wrap:wrap">${itemPicker({ name: "pick", items, anyLabel: kind === "cue" ? "Search your cues" : "Search your goals", label: `Find a ${kind}` })}<button class="btn solid">${noun} this</button></div>` : html`<p class="small muted">You have no ${kind}s yet. Write one below.</p>`}
+  ${items.length ? html`<div class="row u-gap10-wrap">${itemPicker({ name: "pick", items, anyLabel: kind === "cue" ? "Search your cues" : "Search your goals", label: `Find a ${kind}` })}<button class="btn solid">${noun} this</button></div>` : html`<p class="small muted">You have no ${kind}s yet. Write one below.</p>`}
 </form>`;
   const before = html`${intro}${tabs}${find}`;
   const ctxForm = { ref, errors, title, suggest: { back: backHref, name: backName, noNote: !!noNote, submit: noun === "Assign" ? `Assign ${kind}` : "Send suggestion" }, action: `${base}/${kind}`, before, extra: html`<h2 class="give-or">Or write a new ${kind}</h2>` };

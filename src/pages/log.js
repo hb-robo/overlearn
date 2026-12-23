@@ -75,7 +75,7 @@ const flag = (invalid, name) => (invalid?.has(name) ? raw(' aria-invalid="true"'
 function heroRow(ref, i, row, available, { spare = false, first = false, invalid = null } = {}) {
   return html`<div class="row${spare ? " spare" : ""}" data-hero-row>
   ${rowFace(ref, row.text)}
-  <div class="grow" style="flex-basis:220px"><input class="field" name="hero_${i}" value="${row.text}" placeholder="${first ? "Kiriko, or kiri" : "swapped to…"}" aria-label="Hero played" autocomplete="off" data-combo="heroes"${flag(invalid, `hero_${i}`)}></div>
+  <div class="grow u-fb220"><input class="field" name="hero_${i}" value="${row.text}" placeholder="${first ? "Kiriko, or kiri" : "swapped to…"}" aria-label="Hero played" autocomplete="off" data-combo="heroes"${flag(invalid, `hero_${i}`)}></div>
   <div data-parts-slot>${partChips(i, available, row.parts)}</div>
   <button type="button" class="icon-btn jsonly" aria-label="Remove hero" data-remove-row>×</button>
 </div>`;
@@ -130,7 +130,7 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
   // the setting. Without JavaScript both seg rows show.
   if (!editing && !ctx.flags.results_asked) {
     sections.push(panel("Result", "asked once", html`<div class="ask-results">
-  <p class="small muted" style="margin:0">Track wins and losses? Some players find the score pulls focus from the goal; others want it for their own notes. It never shows in game lists either way, and Settings changes it later.</p>
+  <p class="small muted u-m0">Track wins and losses? Some players find the score pulls focus from the goal; others want it for their own notes. It never shows in game lists either way, and Settings changes it later.</p>
   ${seg("track_results", [{ value: "1", label: "Track it" }, { value: "0", label: "Don't track" }], v.trackChoice, { label: "Track wins and losses" })}
   <div class="if-tracked">${seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })}</div>
 </div>`));
@@ -139,16 +139,16 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
       seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })));
   }
 
-  sections.push(panel("Time", null, html`<details${v.played_at ? raw(" open") : ""} class="row played-d" style="gap:10px">
-    <summary class="row" style="gap:10px"><span class="mono">${v.played_at ? "" : "now, when you save"}</span><span class="btn sm">Change</span></summary>
+  sections.push(panel("Time", null, html`<details${v.played_at ? raw(" open") : ""} class="row played-d u-gap10">
+    <summary class="row u-gap10"><span class="mono">${v.played_at ? "" : "now, when you save"}</span><span class="btn sm">Change</span></summary>
     <input class="field sm" type="datetime-local" name="played_at" data-tz="${tz}" value="${v.played_at}" max="${toLocalInput(nowIso(), tz)}" aria-label="When this game was played"${flag(invalid, "played_at")}>
   </details>`));
-  sections.push(panel("Played", null, html`<div style="display:flex;flex-direction:column;gap:10px" data-hero-rows data-parts-key="${available.map((p) => p.slug).join(",")}">
+  sections.push(panel("Played", null, html`<div class="u-col10" data-hero-rows data-parts-key="${available.map((p) => p.slug).join(",")}">
   ${heroes.map((h, i) => heroRow(ref, i, h, available, { first: i === 0, invalid }))}
   ${Array.from({ length: spares }, (_, k) => heroRow(ref, heroes.length + k, { text: "", parts: null }, available, { spare: true, invalid }))}
-  <button type="button" class="btn dashed jsonly" style="align-self:flex-start" data-add-row>+ Swapped hero</button>
+  <button type="button" class="btn dashed jsonly u-self-start" data-add-row>+ Swapped hero</button>
 </div>`));
-  sections.push(panel("Lobby", null, html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px">
+  sections.push(panel("Lobby", null, html`<div class="u-grid-240">
   ${sideBlock("allies", "Played with", v.allies, "allies your cues care about; add their swaps too", invalid)}
   ${sideBlock("enemies", "Played against", v.enemies, "every enemy hero seen, swaps included", invalid)}
 </div>`));
@@ -178,7 +178,7 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
     <h3 class="ci-h">Now</h3>
     ${moodGrid({ name: "now", value: now, was: start, label: "How you feel now" })}
     <span class="ci-v" data-now-text>${now ? moodText(now.valence, now.arousal) : "Not recorded"}</span>
-    <div style="display:flex;flex-direction:column;gap:8px" data-spike${isSpike(start, now) ? "" : raw(" data-spike-hidden")}>
+    <div class="u-col8" data-spike${isSpike(start, now) ? "" : raw(" data-spike-hidden")}>
       <span class="small" id="ctrl-l">That's a big drop from how you came in. What pushed it?</span>
       ${seg("ctrl", CONTROL.map((c) => ({ ...c, toggle: true })), v.ctrl, { label: "Was the cause in your control" })}
     </div>
@@ -191,7 +191,7 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
 ${errorBox(errors)}
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 <div class="lp">${sections}</div>
-<div class="row" style="gap:14px">
+<div class="row u-gap14">
   <button class="btn big">${editing ? "Save changes" : "Save, review later"}</button>
   ${!editing && html`<button class="btn big ghost" name="next" value="review">Save and review now</button>`}
   ${editing && html`<a class="btn" href="${leave}">Cancel</a>`}

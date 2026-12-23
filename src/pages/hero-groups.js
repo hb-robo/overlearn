@@ -14,10 +14,10 @@ function form(ctx, ref, { id, name = "", picked = new Map(), errors = [], status
   const order = ctx.gameModule?.roles ?? [];
   const roles = ref.groups.filter((g) => g.kind === "role").sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
   const body = html`${errorBox(errors)}
-<p class="sub" style="margin:0">Tick every hero in the group. Add a note beside a hero who only counts some of the time (an ult, a perk) and they become a partial member: group cues still come up in their games, but group goals ignore them. Saving replaces the member list, and past games are regrouped by it.</p>
+<p class="sub u-m0">Tick every hero in the group. Add a note beside a hero who only counts some of the time (an ult, a perk) and they become a partial member: group cues still come up in their games, but group goals ignore them. Saving replaces the member list, and past games are regrouped by it.</p>
 <form method="post" action="${id ? `/reference/heroes/groups/${id}/edit` : "/reference/heroes/groups/new"}" class="bld-form">
-  <label class="lbl" style="gap:4px"><span class="small muted" style="font-weight:400">Group name</span>
-    <input class="inp" name="name" value="${name}" maxlength="${GROUP_NAME_MAX}" required autocomplete="off" style="max-width:320px"></label>
+  <label class="lbl u-gap4"><span class="small muted u-fw4">Group name</span>
+    <input class="inp u-mw320" name="name" value="${name}" maxlength="${GROUP_NAME_MAX}" required autocomplete="off"></label>
   <div class="bld-start small"><span class="muted">Start from</span>
     <a href="?start=all">every hero</a><a href="?start=none">no heroes</a></div>
   <div class="grid3">${roles.map((r) => {
