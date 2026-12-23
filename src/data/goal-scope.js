@@ -12,6 +12,7 @@
 // Rows from a query that doesn't select the scope keep the first pick that
 // goals.scope_ref still holds, which is right for every one-pick goal.
 import { splitRefs } from "../lib/refs.js";
+import { pickStmt } from "./scope-write.js";
 
 export const goalScopeSql = (alias = "g") =>
   `(SELECT json_group_array(ref_id) FROM (SELECT ref_id FROM item_scope WHERE goal_id = ${alias}.id ORDER BY position, ref_id)) AS gscope_json,
@@ -41,7 +42,7 @@ export const goalScopeKey = (g) => scopeIds(g).sort().join(",");
 export function goalScopeStmts(db, goalId, ids) {
   return [
     db.prepare("DELETE FROM item_scope WHERE goal_id = ?").bind(goalId),
-    ...ids.map((id, i) => db.prepare("INSERT INTO item_scope (goal_id, slot, ref_id, position) VALUES (?, 'me', ?, ?)").bind(goalId, id, i)),
+    ...ids.map((id, i) => pickStmt(db, "goal_id", goalId, "me", id, i)),
   ];
 }
 

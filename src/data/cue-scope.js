@@ -2,6 +2,7 @@
 // cues adds `scopeJson("c")` to its SELECT and passes the rows through
 // withScope(), which turns the JSON into row.scope = { me, ally, enemy, map }.
 import { emptyScope, SLOTS, splitRefs, toScope } from "../lib/refs.js";
+import { pickStmt } from "./scope-write.js";
 
 // SQL expression: the four lists of the cue in alias.id, as one JSON text.
 export const scopeJson = (alias = "c") =>
@@ -19,7 +20,7 @@ export function scopeStmts(db, cueId, scope) {
   const s = toScope(scope);
   return [
     db.prepare("DELETE FROM item_scope WHERE cue_id = ?").bind(cueId),
-    ...SLOTS.flatMap((k) => s[k].map((id, i) => db.prepare("INSERT INTO item_scope (cue_id, slot, ref_id, position) VALUES (?, ?, ?, ?)").bind(cueId, k, id, i))),
+    ...SLOTS.flatMap((k) => s[k].map((id, i) => pickStmt(db, "cue_id", cueId, k, id, i))),
   ];
 }
 

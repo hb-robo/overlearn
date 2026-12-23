@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { gameId, heroId, mapId, modeId } from "../scripts/lib/ref.mjs";
+import { gameId, heroId, mapId, modeId, roleGroupId } from "../scripts/lib/ref.mjs";
 
 const dir = new URL("../migrations/", import.meta.url);
 
@@ -72,8 +72,8 @@ test("rows can't point at another game's heroes, maps or parts", () => {
   const cue = (cols, vals) =>
     db.exec(`INSERT INTO cues (id, user_id, game_id, if_text, then_text${cols}) VALUES ('c', 'u', '${ow}', 'if', 'then'${vals})`);
   cue("", "");
-  assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, ref_id, position) VALUES ('c', 'enemy', 'g2hero', 0)"), /game/);
-  assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, ref_id, position) VALUES ('c', 'map', 'g2map', 0)"), /game/);
+  assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, hero_id, position) VALUES ('c', 'enemy', 'g2hero', 0)"), /game/);
+  assert.throws(() => db.exec("INSERT INTO item_scope (cue_id, slot, map_id, position) VALUES ('c', 'map', 'g2map', 0)"), /game/);
   db.exec("DELETE FROM cues WHERE id = 'c'");
   assert.throws(() => cue(", part_id", ", 'g2laning'"), /another game/);
   assert.throws(() => db.exec("INSERT INTO match_others (id, match_id, side, hero_id) VALUES ('o', 'x', 'enemy', 'g2hero')"), /another game/);
@@ -732,4 +732,96 @@ test("0069 stashes every table that a delete from sources can reach (add new tab
     if (db.prepare(`PRAGMA foreign_key_list(${t})`).all().some((f) => f.table === "sources" && ["CASCADE", "SET NULL"].includes(f.on_delete))) reached.push(t);
   }
   assert.deepEqual(stashed, reached.sort());
+});
+
+// ---- 0070: typed scope references ----
+
+function seedBefore0070() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0070")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const kiriko = heroId("Kiriko");
+  const support = roleGroupId("Support");
+  const curated = db.prepare("SELECT id FROM custom_hero_groups WHERE kind = 'curated' LIMIT 1").get().id;
+  const modeGroup = db.prepare("SELECT id FROM map_groups LIMIT 1").get().id;
+  db.exec(`
+    INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U'), ('coach', 'c@example.com', 'C');
+    INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct) VALUES ('g1', 'u', '${ow}', 'group', '${support}', 'Group goal', 80), ('g2', 'u', '${ow}', 'all', NULL, 'Any goal', 80);
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c1', 'u', '${ow}', 'if', 'then');
+    INSERT INTO item_scope (cue_id, slot, ref_id, position) VALUES
+      ('c1', 'me', '${kiriko}', 0), ('c1', 'me', '${support}', 1), ('c1', 'ally', '${curated}', 0),
+      ('c1', 'enemy', '${heroId("Orisa")}', 0), ('c1', 'map', '${mapId("Lijiang Tower")}', 0), ('c1', 'map', '${modeGroup}', 1);
+    INSERT INTO coach_profiles (id, user_id) VALUES ('cp', 'coach');
+    INSERT INTO coach_profile_picks (user_id, scope_ref, position) VALUES ('coach', '${support}', 0), ('coach', '${kiriko}', 1);
+  `);
+  return { db, kiriko, support, curated, modeGroup };
+}
+
+for (const wrapped of [false, true]) {
+  test(`0070 sorts every scope pick and coach pick into its typed column and keeps the rows (${wrapped ? "in a transaction" : "on its own"})`, () => {
+    const { db, kiriko, support, curated, modeGroup } = seedBefore0070();
+    const picks = () => db.prepare("SELECT goal_id, cue_id, slot, position, ref_id FROM item_scope ORDER BY goal_id, cue_id, slot, position").all().map((r) => ({ ...r }));
+    const before = picks();
+    assert.equal(before.length, 7, "six cue picks and the group goal's first pick");
+    const sql = readFileSync(new URL("0070_typed_scope_refs.sql", dir), "utf8");
+    db.exec(wrapped ? `BEGIN;\n${sql}\nCOMMIT;` : sql);
+    assert.deepEqual(picks(), before, "ref_id still reads the same, row for row");
+    const typed = db.prepare("SELECT ref_id, hero_id, role_id, subrole_id, group_id, map_id, map_group_id FROM item_scope").all();
+    const col = (r) => Object.entries(r).find(([k, v]) => k !== "ref_id" && v !== null)[0];
+    const kindOf = Object.fromEntries(typed.map((r) => [r.ref_id, col(r)]));
+    assert.deepEqual(kindOf, {
+      [kiriko]: "hero_id", [support]: "role_id", [curated]: "group_id", [heroId("Orisa")]: "hero_id", [mapId("Lijiang Tower")]: "map_id", [modeGroup]: "map_group_id",
+    });
+    assert.deepEqual(db.prepare("SELECT hero_id, role_id, position FROM coach_profile_picks ORDER BY position").all().map((r) => ({ ...r })), [
+      { hero_id: null, role_id: support, position: 0 },
+      { hero_id: kiriko, role_id: null, position: 1 },
+    ]);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE '\\_stash\\_%' ESCAPE '\\' OR name = '_scope_pick_kinds'").get().n, 0);
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+    assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+
+    // The columns are real foreign keys and the CHECKs hold.
+    const ins = (cols, vals) => db.exec(`INSERT INTO item_scope (cue_id, slot, ${cols}) VALUES ('c1', ${vals})`);
+    assert.throws(() => ins("hero_id", "'enemy', 'nobody'"), /FOREIGN KEY|game/);
+    assert.throws(() => ins("role_id", `'enemy', '${kiriko}'`), /FOREIGN KEY/, "a hero id is not a role");
+    assert.throws(() => db.exec(`INSERT INTO item_scope (cue_id, slot, position, hero_id, role_id) VALUES ('c1', 'enemy', 5, '${kiriko}', '${support}')`), /CHECK/, "exactly one column");
+    assert.throws(() => db.exec(`INSERT INTO item_scope (cue_id, slot, position, map_id) VALUES ('c1', 'me', 5, '${mapId("Busan")}')`), /CHECK|game/, "a map can't go in a hero slot");
+    assert.throws(() => db.exec(`INSERT INTO item_scope (cue_id, slot, position, hero_id) VALUES ('c1', 'map', 5, '${heroId("Ana")}')`), /CHECK|game/, "a hero can't go in the map slot");
+    assert.throws(() => ins("hero_id", `'me', '${kiriko}'`), /UNIQUE/, "the same pick twice in a slot");
+    // A pick still has to be from the item's game.
+    addOtherGame(db);
+    assert.throws(() => ins("hero_id", "'enemy', 'g2hero'"), /game/);
+    // The goal trigger from 0067 now writes the typed column.
+    db.exec(`UPDATE goals SET scope_kind = 'hero', scope_ref = '${kiriko}' WHERE id = 'g1'`);
+    assert.deepEqual(db.prepare("SELECT hero_id, role_id FROM item_scope WHERE goal_id = 'g1'").all().map((r) => ({ ...r })), [{ hero_id: kiriko, role_id: null }]);
+    db.exec(`UPDATE goals SET scope_kind = 'group', scope_ref = '${support}' WHERE id = 'g1'`);
+    assert.deepEqual(db.prepare("SELECT hero_id, role_id FROM item_scope WHERE goal_id = 'g1'").all().map((r) => ({ ...r })), [{ hero_id: null, role_id: support }]);
+    // Coach picks: one of hero or role, once each.
+    assert.throws(() => db.exec(`INSERT INTO coach_profile_picks (user_id, hero_id, role_id, position) VALUES ('coach', '${kiriko}', '${support}', 9)`), /CHECK/);
+    assert.throws(() => db.exec(`INSERT INTO coach_profile_picks (user_id, hero_id, position) VALUES ('coach', '${kiriko}', 9)`), /UNIQUE/);
+    assert.throws(() => db.exec("INSERT INTO coach_profile_picks (user_id, hero_id, position) VALUES ('coach', 'nobody', 9)"), /FOREIGN KEY/);
+    // Deleting the cue or the profile still takes its rows along.
+    db.exec("DELETE FROM cues WHERE id = 'c1'");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM item_scope WHERE cue_id IS NOT NULL").get().n, 0);
+    db.exec("DELETE FROM coach_profiles WHERE user_id = 'coach'");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM coach_profile_picks").get().n, 0);
+  });
+}
+
+test("0070 stops before changing anything when a pick matches no table", () => {
+  const { db } = seedBefore0070();
+  // A pick whose group was removed afterwards: the old table had no key to stop that.
+  db.exec(`INSERT INTO custom_hero_groups (id, owner_id, game_id, kind, name) VALUES ('tmp', 'u', '${ow}', 'custom', 'Tmp')`);
+  db.exec("INSERT INTO item_scope (cue_id, slot, ref_id, position) VALUES ('c1', 'enemy', 'tmp', 3)");
+  db.exec("DELETE FROM custom_hero_groups WHERE id = 'tmp'");
+  assert.throws(() => db.exec(readFileSync(new URL("0070_typed_scope_refs.sql", dir), "utf8")), /NOT NULL/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'item_scope' AND sql LIKE '%hero_id%'").get().n, 0, "item_scope is still the old shape");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM item_scope").get().n, 8);
+});
+
+test("0070 stops when a coach pick is neither a hero nor a role", () => {
+  const { db, curated } = seedBefore0070();
+  db.exec(`INSERT INTO coach_profile_picks (user_id, scope_ref, position) VALUES ('coach', '${curated}', 5)`);
+  assert.throws(() => db.exec(readFileSync(new URL("0070_typed_scope_refs.sql", dir), "utf8")), /NOT NULL/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM coach_profile_picks").get().n, 3);
 });
