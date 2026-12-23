@@ -1,4 +1,5 @@
 import { isPlainClick, wasSaved } from "./log-dialog-logic.js";
+import { SaveFailed, send, showFailure } from "./safe-submit.js";
 
 // Next up: Quick log and Log a game open the log form in a dialog, so the
 // page underneath (and anything running on it, like the reminder timer)
@@ -22,13 +23,17 @@ export function setupLogDialog(dlg, setupLog) {
   async function submit(e) {
     e.preventDefault();
     const form = e.target;
-    for (const b of form.querySelectorAll("button")) b.disabled = true;
     try {
-      const res = await fetch("/log", { method: "POST", body: new URLSearchParams(new FormData(form)) });
+      const sending = send(form); // reads the form before the buttons go disabled; no submitter: the dialog always saves for later
+      for (const b of form.querySelectorAll("button")) b.disabled = true;
+      const res = await sending;
       if (wasSaved(res.redirected, res.url)) return saved();
       show(parse(await res.text()));
-    } catch {
-      HTMLFormElement.prototype.submit.call(form);
+    } catch (err) {
+      if (!(err instanceof SaveFailed)) return HTMLFormElement.prototype.submit.call(form); // unexpected: the /log page
+      // The form stays as typed; say what happened instead of leaving the page.
+      for (const b of form.querySelectorAll("button")) b.disabled = false;
+      showFailure(form, err);
     }
   }
   async function saved() {

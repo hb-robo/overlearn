@@ -11,6 +11,7 @@ import { setupLogDialog } from "./log-dialog.js";
 import { setupPickers } from "./pickers.js";
 import { setupReminder } from "./reminder.js";
 import { setupReview } from "./review-form.js";
+import { safeSubmit } from "./safe-submit.js";
 
 export function client() {
   document.documentElement.classList.add("js");
@@ -200,13 +201,19 @@ export function client() {
     const cueForm = document.querySelector("form[data-cue-form]");
     if (cueForm) setupCueForm(cueForm);
     const log = document.querySelector("form[data-log]");
-    if (log) setupLog(log, ref);
+    if (log) {
+      setupLog(log, ref);
+      safeSubmit(log);
+    }
     const reminder = document.querySelector("[data-reminder]");
     if (reminder) setupReminder(reminder);
     const logDlg = document.querySelector("dialog[data-log-dlg]");
     if (logDlg) setupLogDialog(logDlg, setupLog);
     const review = document.querySelector("form[data-review]");
-    if (review) setupReview(review);
+    if (review) {
+      setupReview(review);
+      safeSubmit(review);
+    }
   });
 }
 
