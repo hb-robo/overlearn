@@ -39,15 +39,13 @@ CREATE TABLE game_slots (
 CREATE UNIQUE INDEX game_slots_focus ON game_slots (game_id) WHERE is_focus_subject = 1;
 
 INSERT INTO game_slots (game_id, slot, is_focus_subject)
-SELECT g.id, s.slot, s.is_focus_subject
-FROM games AS g
-CROSS JOIN (
-  SELECT 'me' AS slot, 1 AS is_focus_subject
-  UNION ALL SELECT 'ally', 0
-  UNION ALL SELECT 'enemy', 0
-  UNION ALL SELECT 'map', 0
-) AS s
-WHERE g.slug = 'ow2';
+SELECT id, 'me', 1 FROM games WHERE slug = 'ow2';
+INSERT INTO game_slots (game_id, slot, is_focus_subject)
+SELECT id, 'ally', 0 FROM games WHERE slug = 'ow2';
+INSERT INTO game_slots (game_id, slot, is_focus_subject)
+SELECT id, 'enemy', 0 FROM games WHERE slug = 'ow2';
+INSERT INTO game_slots (game_id, slot, is_focus_subject)
+SELECT id, 'map', 0 FROM games WHERE slug = 'ow2';
 
 -- Backfill. Map-part slugs are only unique within a map, so the entity slug is
 -- "<map slug>/<part slug>".
