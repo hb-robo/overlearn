@@ -55,9 +55,9 @@ async function searchByName(get, name) {
 }
 
 // The player says which searched profile is theirs.
-export async function pickProfile(db, account, blizzardId) {
+export async function pickProfile(db, userId, account, blizzardId) {
   if (!account.candidates.some((c) => c.blizzard_id === blizzardId)) return false;
-  await db.prepare("UPDATE game_accounts SET blizzard_id = ?, candidates_json = NULL, updated_at = ? WHERE id = ?").bind(blizzardId, nowIso(), account.id).run();
+  await db.prepare("UPDATE game_accounts SET blizzard_id = ?, candidates_json = NULL, updated_at = ? WHERE id = ? AND user_id = ?").bind(blizzardId, nowIso(), account.id, userId).run();
   return true;
 }
 
@@ -100,7 +100,7 @@ export async function showAccount(db, userId, id) {
   const now = nowIso();
   await db.batch([
     db.prepare("UPDATE game_accounts SET shown = 0, updated_at = ? WHERE user_id = ? AND game_id = ? AND shown = 1").bind(now, userId, a.game_id),
-    db.prepare("UPDATE game_accounts SET shown = 1, updated_at = ? WHERE id = ?").bind(now, id),
+    db.prepare("UPDATE game_accounts SET shown = 1, updated_at = ? WHERE id = ? AND user_id = ?").bind(now, id, userId),
   ]);
   return true;
 }
@@ -109,7 +109,7 @@ export async function showAccount(db, userId, id) {
 export async function removeAccount(db, userId, id) {
   const a = await db.prepare("SELECT game_id, shown FROM game_accounts WHERE id = ? AND user_id = ?").bind(id, userId).first();
   if (!a) return false;
-  await db.prepare("DELETE FROM game_accounts WHERE id = ?").bind(id).run();
+  await db.prepare("DELETE FROM game_accounts WHERE id = ? AND user_id = ?").bind(id, userId).run();
   if (a.shown) {
     await db
       .prepare(`UPDATE game_accounts SET shown = 1, updated_at = ? WHERE id =
@@ -193,8 +193,8 @@ export async function refreshAccount(db, account, { fetchImpl = fetch, base = OV
   // Keep the last good profile when a refresh fails.
   const keep = !profile && account.profile_json;
   await db
-    .prepare("UPDATE game_accounts SET profile_json = ?, fetch_status = ?, candidates_json = ?, fetched_at = ?, updated_at = ? WHERE id = ?")
-    .bind(keep ? account.profile_json : profile ? JSON.stringify(profile) : null, status, candidates?.length ? JSON.stringify(candidates) : null, now, now, account.id)
+    .prepare("UPDATE game_accounts SET profile_json = ?, fetch_status = ?, candidates_json = ?, fetched_at = ?, updated_at = ? WHERE id = ? AND user_id = ?")
+    .bind(keep ? account.profile_json : profile ? JSON.stringify(profile) : null, status, candidates?.length ? JSON.stringify(candidates) : null, now, now, account.id, account.user_id)
     .run();
   if (profile && gameId) {
     await snapshotRanks(db, account.user_id, gameId, profile.ranks, now);

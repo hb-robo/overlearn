@@ -107,13 +107,13 @@ ${mine ? html`<div class="small faint" style="margin-top:28px;display:flex;gap:1
 export async function note(ctx) {
   const s = await own(ctx);
   const body = String((await readForm(ctx.request)).get("body") ?? "").trim().slice(0, 1000);
-  if (body) await addNote(ctx.db, s.id, body);
+  if (body) await addNote(ctx.db, ctx.user.id, s.id, body);
   return redirect(`/sources/${s.id}`);
 }
 
 export async function noteDelete(ctx) {
   const s = await own(ctx);
-  await deleteNote(ctx.db, s.id, String((await readForm(ctx.request)).get("note") ?? ""));
+  await deleteNote(ctx.db, ctx.user.id, s.id, String((await readForm(ctx.request)).get("note") ?? ""));
   return redirect(`/sources/${s.id}`);
 }
 

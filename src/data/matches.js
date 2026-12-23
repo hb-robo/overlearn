@@ -148,8 +148,8 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
            WHERE id = ?1 AND user_id = ?12`,
         )
         .bind(id, ...cols, nowIso(), gameId, userId),
-      db.prepare("DELETE FROM match_heroes WHERE match_id = ?").bind(id),
-      db.prepare("DELETE FROM match_others WHERE match_id = ?").bind(id),
+      db.prepare("DELETE FROM match_heroes WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)").bind(id, userId),
+      db.prepare("DELETE FROM match_others WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)").bind(id, userId),
       // A game's check-ins sit at its Played time, so editing it moves them.
       db.prepare("UPDATE checkins SET created_at = ?1, updated_at = ?2 WHERE match_id = ?3 AND user_id = ?4").bind(match.played_at, nowIso(), id, userId),
     );
@@ -206,7 +206,7 @@ export async function deleteMatch(db, userId, id) {
   const cues = await gradedCueIds(db, id);
   const { results: checked } = await db.prepare("SELECT goal_id FROM goal_counts WHERE kind = 'check' AND match_id = ?").bind(id).all();
   await db.prepare("DELETE FROM matches WHERE id = ? AND user_id = ?").bind(id, userId).run();
-  await reschedule(db, cues);
+  await reschedule(db, userId, cues);
   await rescheduleGoals(db, checked.map((k) => k.goal_id));
 }
 
@@ -397,10 +397,10 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   const stmts = [];
   const touched = new Set();
   if (replay_code !== undefined) {
-    stmts.push(db.prepare("UPDATE matches SET replay_code = ? WHERE id = ?").bind(replay_code, m.id));
+    stmts.push(db.prepare("UPDATE matches SET replay_code = ? WHERE id = ? AND user_id = ?").bind(replay_code, m.id, m.user_id));
   }
   for (const g of goals) {
-    stmts.push(db.prepare("UPDATE match_heroes SET goal_id = ? WHERE id = ? AND match_id = ?").bind(g.goal_id, g.match_hero_id, m.id));
+    stmts.push(db.prepare("UPDATE match_heroes SET goal_id = ? WHERE id = ? AND match_id = ? AND match_id IN (SELECT id FROM matches WHERE user_id = ?)").bind(g.goal_id, g.match_hero_id, m.id, m.user_id));
     if (g.goal_id && g.total != null) {
       stmts.push(
         db
@@ -412,7 +412,7 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
           .bind(ulid(), m.id, g.match_hero_id, g.goal_id, g.correct, g.total, g.note),
       );
     } else {
-      stmts.push(db.prepare("DELETE FROM goal_counts WHERE kind = 'focus' AND match_hero_id = ?").bind(g.match_hero_id));
+      stmts.push(db.prepare("DELETE FROM goal_counts WHERE kind = 'focus' AND match_hero_id = ? AND match_id = ?").bind(g.match_hero_id, m.id));
     }
   }
   // Spot checks on done goals, one per hero it was asked about: a count
@@ -464,15 +464,15 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
            ON CONFLICT (match_id, cue_id) DO NOTHING`,
         )
         .bind(ulid(), m.id, lesson.cue_id),
-      db.prepare("UPDATE cues SET then_text = ?, updated_at = ? WHERE id = ?").bind(lesson.then_text, now, lesson.cue_id),
+      db.prepare("UPDATE cues SET then_text = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(lesson.then_text, now, lesson.cue_id, m.user_id),
     );
     // A sharpened If replaces the scope too (the old one stays on the lesson).
     const sc = lesson.scope;
     if (sc) {
       stmts.push(
         db
-          .prepare("UPDATE cues SET if_text = ?, part_id = ? WHERE id = ?")
-          .bind(sc.if_text, sc.part_id, lesson.cue_id),
+          .prepare("UPDATE cues SET if_text = ?, part_id = ? WHERE id = ? AND user_id = ?")
+          .bind(sc.if_text, sc.part_id, lesson.cue_id, m.user_id),
         ...scopeStmts(db, lesson.cue_id, sc.scope),
       );
     }
@@ -487,16 +487,16 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   }
   stmts.push(
     db
-      .prepare("UPDATE matches SET reviewed_at = ?, no_lesson = ?, updated_at = ? WHERE id = ?")
-      .bind(reviewed ? (m.reviewed_at ?? now) : null, noLesson ? 1 : 0, now, m.id),
+      .prepare("UPDATE matches SET reviewed_at = ?, no_lesson = ?, updated_at = ? WHERE id = ? AND user_id = ?")
+      .bind(reviewed ? (m.reviewed_at ?? now) : null, noLesson ? 1 : 0, now, m.id, m.user_id),
   );
   await db.batch(stmts);
-  await reschedule(db, [...touched]);
+  await reschedule(db, m.user_id, [...touched]);
   await rescheduleGoals(db, checks.map((k) => k.goal_id));
   return lessonCueId;
 }
 
-async function reschedule(db, cueIds) {
+async function reschedule(db, userId, cueIds) {
   if (!cueIds.length) return;
   const stmts = [];
   for (const cueId of cueIds) {
@@ -506,8 +506,8 @@ async function reschedule(db, cueIds) {
     const s = replaySchedule(results, cue.state);
     stmts.push(
       db
-        .prepare("UPDATE cues SET interval_days = ?, ease = ?, automatic_streak = ?, due_at = ?, state = ?, updated_at = ? WHERE id = ?")
-        .bind(s.interval_days, s.ease, s.automatic_streak, s.due_at, s.state, nowIso(), cueId),
+        .prepare("UPDATE cues SET interval_days = ?, ease = ?, automatic_streak = ?, due_at = ?, state = ?, updated_at = ? WHERE id = ? AND user_id = ?")
+        .bind(s.interval_days, s.ease, s.automatic_streak, s.due_at, s.state, nowIso(), cueId, userId),
     );
   }
   if (stmts.length) await db.batch(stmts);

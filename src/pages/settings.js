@@ -373,7 +373,7 @@ export async function removeHandle(ctx) {
 export async function pickHandle(ctx) {
   const a = await own(ctx);
   const f = await readForm(ctx.request);
-  if (!(await pickProfile(ctx.db, a, String(f.get("blizzard_id") ?? "")))) throw new HttpError(400, "That profile isn't in the list.");
+  if (!(await pickProfile(ctx.db, ctx.user.id, a, String(f.get("blizzard_id") ?? "")))) throw new HttpError(400, "That profile isn't in the list.");
   if (ctx.gameModule?.profileSource === "overfast") await refreshAccount(ctx.db, await getAccount(ctx.db, a.id), fetchOpts(ctx));
   return redirect(settingsUrl("accounts", "picked"));
 }

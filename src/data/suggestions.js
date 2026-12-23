@@ -106,7 +106,7 @@ export async function acceptSuggestion(db, userId, id, now = nowIso()) {
       await db.batch(made.stmts);
     }
   }
-  await db.prepare("UPDATE suggestions SET status = 'accepted', resolved_at = ? WHERE id = ?").bind(now, id).run();
+  await db.prepare("UPDATE suggestions SET status = 'accepted', resolved_at = ? WHERE id = ? AND to_id = ?").bind(now, id, userId).run();
   return result;
 }
 
@@ -114,7 +114,7 @@ export async function acceptSuggestion(db, userId, id, now = nowIso()) {
 export async function dismissSuggestion(db, userId, id, { mute = false, now = nowIso() } = {}) {
   const s = await mine(db, userId, id);
   if (!s) return false;
-  const stmts = [db.prepare("UPDATE suggestions SET status = 'dismissed', resolved_at = ? WHERE id = ?").bind(now, id)];
+  const stmts = [db.prepare("UPDATE suggestions SET status = 'dismissed', resolved_at = ? WHERE id = ? AND to_id = ?").bind(now, id, userId)];
   if (mute) {
     stmts.push(db.prepare("INSERT OR IGNORE INTO suggestion_mutes (user_id, muted_id) VALUES (?, ?)").bind(userId, s.from_id));
     stmts.push(db.prepare("UPDATE suggestions SET status = 'dismissed', resolved_at = ?3 WHERE to_id = ?1 AND from_id = ?2 AND status = 'pending'").bind(userId, s.from_id, now));
