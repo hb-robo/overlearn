@@ -87,3 +87,21 @@ test("review: goal tallies, the lesson box and the Mark reviewed gate", async ()
   assert.deepEqual({ ...counts }, { correct: 2, total: 2 });
   assert.deepEqual(errors, []);
 });
+
+test("cue form: the searchable picker filters, picks and sets the real select", async () => {
+  await page.goto(`${app.origin}/cues/new`);
+  const root = page.locator("[data-pick]").first();
+  const select = root.locator("select");
+  assert.equal(await select.isHidden(), true, "the native select is hidden behind the picker");
+  await root.locator(".sp-btn").click();
+  await root.locator(".sp-q").fill("d.va");
+  const shown = await root.locator(".sp-o:not([hidden])").allInnerTexts();
+  assert.ok(shown.length > 0 && shown.every((t) => /d\.?\s?va/i.test(t)), `search narrows to D.Va: ${shown}`);
+  await root.locator(".sp-q").press("Enter");
+  assert.match(await select.evaluate((s) => s.selectedOptions[0].textContent), /D\.?Va/i, "Enter picks the top match");
+  assert.match(await root.locator(".sp-btn").innerText(), /D\.?Va/i, "the button shows the pick");
+  assert.equal(await root.locator(".sp-pop").isHidden(), false, "a multi picker stays open for the next pick");
+  await root.locator(".sp-q").press("Enter");
+  assert.equal(await select.evaluate((s) => s.selectedOptions.length), 0, "picking it again unticks it");
+  assert.deepEqual(errors, []);
+});

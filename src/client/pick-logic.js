@@ -25,3 +25,11 @@ export function finishTyped(text, list, { keepUnmatched }) {
   const best = matchNames(text, list)[0];
   return best ? best.name : keepUnmatched ? t : null;
 }
+
+// A picker's search: both sides lower-cased, accents, dots, spaces, quotes and
+// hyphens dropped, so "d.va", "Dva" and "d va" all find D.Va.
+export const normKey = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f.\s'-]/g, "");
+export const matchesQuery = (key, q) => !q || key.includes(q);
+
+// Arrow keys in a picker stop at the ends. i is the active row, -1 for none.
+export const stepClamped = (i, n, dir) => (dir > 0 ? Math.min(i + 1, n - 1) : Math.max(i - 1, 0));
