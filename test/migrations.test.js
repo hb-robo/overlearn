@@ -1003,3 +1003,54 @@ test("0072 moves lessons onto cues, goals and cue_revisions", () => {
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cue_revisions").get().n, 2, "only the edits made outside a review remain");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cues").get().n, 3);
 });
+
+// entities mirrors the ow_* reference tables (0073) so later steps can point
+// generic tables at one registry. Same ids, kept in step by triggers.
+function entityDrift(db) {
+  const q = (sql) => db.prepare(sql).all();
+  const missing = q(`
+    SELECT 'hero' AS kind, id FROM ow_heroes WHERE id NOT IN (SELECT id FROM entities)
+    UNION ALL SELECT 'map', id FROM ow_maps WHERE id NOT IN (SELECT id FROM entities)
+    UNION ALL SELECT 'part', id FROM ow_map_parts WHERE id NOT IN (SELECT id FROM entities)
+    UNION ALL SELECT 'role', id FROM ow_roles WHERE id NOT IN (SELECT id FROM entities)
+    UNION ALL SELECT 'subrole', id FROM ow_subroles WHERE id NOT IN (SELECT id FROM entities)`);
+  const extra = q(`
+    SELECT id FROM entities WHERE id NOT IN (
+      SELECT id FROM ow_heroes UNION SELECT id FROM ow_maps UNION SELECT id FROM ow_map_parts
+      UNION SELECT id FROM ow_roles UNION SELECT id FROM ow_subroles)`);
+  const parents = q("SELECT COUNT(*) AS n FROM entity_parent WHERE parent_id IN (SELECT id FROM ow_maps)")[0].n;
+  return { missing, extra, parents, parts: q("SELECT COUNT(*) AS n FROM ow_map_parts")[0].n };
+}
+
+test("entities is backfilled from every ow_* reference table", () => {
+  const db = migrated();
+  const d = entityDrift(db);
+  assert.deepEqual(d.missing, []);
+  assert.deepEqual(d.extra, []);
+  assert.equal(d.parents, d.parts);
+  assert.ok(d.parts > 0);
+  assert.equal(db.prepare("SELECT kind FROM entities WHERE id = ?").get(heroId("Kiriko")).kind, "hero");
+});
+
+test("entities follow inserts, renames and deletes on the ow_* tables", () => {
+  const db = migrated();
+  addOtherGame(db);
+  assert.deepEqual(entityDrift(db).missing, []);
+  const part = () => db.prepare("SELECT slug, name, game_id FROM entities WHERE id = 'g2laning'").get();
+  assert.deepEqual({ ...part() }, { slug: "m/laning", name: "Laning", game_id: "g2" });
+  db.exec("UPDATE ow_maps SET slug = 'm2' WHERE id = 'g2map'; UPDATE ow_map_parts SET label = 'Lane' WHERE id = 'g2laning'");
+  assert.deepEqual({ ...part() }, { slug: "m2/laning", name: "Lane", game_id: "g2" });
+  db.exec("UPDATE ow_heroes SET name = 'Renamed' WHERE id = 'g2hero'");
+  assert.equal(db.prepare("SELECT name FROM entities WHERE id = 'g2hero'").get().name, "Renamed");
+  db.exec("DELETE FROM ow_map_parts WHERE id = 'g2laning'; DELETE FROM ow_heroes WHERE id = 'g2hero'");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entities WHERE id IN ('g2laning', 'g2hero')").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entity_parent WHERE entity_id = 'g2laning'").get().n, 0);
+  assert.deepEqual(entityDrift(db).extra, []);
+});
+
+test("game_slots has one focus subject per game, seeded for Overwatch", () => {
+  const db = migrated();
+  const slots = db.prepare("SELECT slot, is_focus_subject AS f FROM game_slots WHERE game_id = ? ORDER BY slot").all(ow).map((r) => `${r.slot}:${r.f}`);
+  assert.deepEqual(slots, ["ally:0", "enemy:0", "map:0", "me:1"]);
+  assert.throws(() => db.exec(`INSERT INTO game_slots (game_id, slot, is_focus_subject) VALUES ('${ow}', 'extra', 1)`));
+});
