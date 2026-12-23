@@ -208,6 +208,7 @@ Table game_slots {
   slot text [not null, note: 'OW: me | ally | enemy | map. Other games define their own']
   is_focus_subject integer [not null, default: 0, note: 'Exactly one per game at most: the pick a goal count hangs off']
   indexes { (game_id, slot) [pk] }
+}
 
 Table game_slot_kinds {
   game_id text [not null]
@@ -215,7 +216,6 @@ Table game_slot_kinds {
   kind text [not null, note: 'An entity kind, or hero_group / map_group for the two group columns until step 3']
   indexes { (game_id, slot, kind) [pk] }
   Note: 'Which kinds of pick a slot takes (0074). Overwatch: me/ally/enemy take hero, role, subrole, hero_group; map takes map, map_group.'
-}
 }
 
 // ───────────── Accounts, login and settings ─────────────
@@ -618,7 +618,6 @@ Table coach_profile_picks {
   entity_id text [not null, ref: > entities.id, note: 'A hero or role (an entity kind the game\'s focus slot accepts), 0074']
   position integer [not null]
   indexes { (user_id, entity_id) [unique, note: 'unique per user and pick'] }
-}
 }
 
 Table suggestions {
