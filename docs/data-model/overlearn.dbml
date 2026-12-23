@@ -504,15 +504,15 @@ Table cue_grade_gaps {
 Table cue_revisions {
   id text [pk]
   cue_id text [not null, ref: > cues.id]
-  match_id text [not null, ref: > matches.id]
-  before_if text [note: 'Wording before the review rewrote it']
+  match_id text [ref: > matches.id, note: 'The game whose review rewrote it; null for an edit made outside a review (history, not a lesson)']
+  before_if text [note: 'Wording before the rewrite or edit']
   before_then text
   created_at text [not null]
   indexes {
-    (match_id, cue_id) [unique]
+    (match_id, cue_id) [unique, note: 'one per game and cue; NULL match_id rows repeat']
     (cue_id, created_at) [name: 'cue_revisions_cue']
   }
-  Note: 'A cue a review rewrote: its old wording, once per game and cue. Replaces lessons (0072); a lesson is now cues/goals.made_in_match_id (made here) or a row here (rewritten here). A cue made in the game has no revision.'
+  Note: 'A cue\'s old wording. With match_id: a review rewrote it (a lesson), once per game and cue; a cue made in that game has none. Without: edited on the cue form. Replaces lessons (0072); a lesson is now cues/goals.made_in_match_id or a row here with a match_id.'
 }
 
 // ───────────── Mental check-ins ─────────────

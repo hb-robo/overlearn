@@ -998,6 +998,10 @@ test("new cue: the If comes from the pickers; a hero alone is a goal; older if t
   await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, then_text: "when Winston jumps the backline, hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), was_if: "Winston jumps the backline" } });
   assert.deepEqual({ ...db.prepare("SELECT if_text, then_text FROM cues WHERE id = ?").get(id) }, { if_text: "As Ana, vs. Winston", then_text: "when Winston jumps the backline, hold sleep" });
   assert.doesNotMatch((await req("/plan?h=*")).text, /typed before the pickers/);
+  // The edit kept the old wording as history, with no game: it is not a lesson.
+  assert.deepEqual(db.prepare("SELECT match_id, before_then FROM cue_revisions WHERE cue_id = ?").all(id).map((x) => ({ ...x })).length, 1);
+  assert.equal(db.prepare("SELECT match_id FROM cue_revisions WHERE cue_id = ?").get(id).match_id, null);
+  assert.match((await req(`/cues/${id}`)).text, /Wording history[\s\S]*Edited/);
   r = await setup().req("/");
   const ifThen = [...r.text.matchAll(/<div class="cue-demo"><span class="k">(If|Then)<\/span><span>(.*?)<\/span><\/div>/g)].map((x) => `${x[1]}: ${x[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim()}`);
   assert.deepEqual(ifThen, ["If: As Cassidy, vs. Tracer", "Then: flashbang to prevent her from blinking away"], "home example cue shows If and Then lines, the If built from pickers");

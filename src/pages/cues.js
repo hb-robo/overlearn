@@ -123,8 +123,8 @@ ${h.gaps.length ? html`<h2>Owed grades</h2><table><tbody>${h.gaps.map((g) => htm
 ${h.grades.length ? html`<table><tbody>${h.grades.map((g) => html`<tr>
   ${whenCell(g.played_at, tz, `/games/${g.match_id}`)}<td>${ref.name(g.map_id)}</td><td class="r">${gradeTag(g.grade)}</td></tr>`)}</tbody></table>`
   : html`<p class="faint">Not graded yet.</p>`}
-${h.lessons.length ? html`<h2>Lessons</h2><table><tbody>${h.lessons.map((l) => html`<tr>
-  ${whenCell(l.played_at, tz, `/games/${l.match_id}`)}<td>${l.kind === "new" ? "Written" : "Rewritten"}</td>
+${h.lessons.length ? html`<h2>Wording history</h2><table><tbody>${h.lessons.map((l) => html`<tr>
+  ${whenCell(l.played_at, tz, l.match_id ? `/games/${l.match_id}` : null)}<td>${l.kind === "new" ? "Written" : l.match_id ? "Rewritten in review" : "Edited"}</td>
   <td class="muted">${l.before_if ? `was: ${l.before_if} → ${l.before_then}` : ""}</td></tr>`)}</tbody></table>` : ""}`;
   return page(ctx, { title: "Cue", heading: "Cue", crumb: [["/plan", "Plan"]], actions: ctx.signedIn && html`<a class="btn" href="/cues/${c.id}/edit">Edit</a>`, body });
 }

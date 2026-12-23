@@ -991,6 +991,8 @@ test("0072 moves lessons onto cues, goals and cue_revisions", () => {
   assert.deepEqual({ ...db.prepare("SELECT cue_id, match_id, before_if, before_then FROM cue_revisions").get() }, { cue_id: "rewritten", match_id: "m", before_if: "old if", before_then: "old then" });
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'lessons'").get().n, 0);
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  // An edit outside a review has no game; it is history, never a lesson.
+  db.exec("INSERT INTO cue_revisions (id, cue_id, before_if, before_then) VALUES ('e1', 'plain', 'a', 'b'), ('e2', 'plain', 'b', 'c')");
   // A rewrite is recorded once per game and cue, and the made-in game must be the cue's game.
   assert.throws(() => db.exec("INSERT INTO cue_revisions (id, cue_id, match_id) VALUES ('r2', 'rewritten', 'm')"), /UNIQUE/);
   db.exec("INSERT INTO games (id, slug, name) VALUES ('g3', 'third', 'Third')");
@@ -998,6 +1000,6 @@ test("0072 moves lessons onto cues, goals and cue_revisions", () => {
   // Deleting the game clears the marks and the revisions; the cue and goal stay.
   db.exec("DELETE FROM matches WHERE id = 'm'");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cues WHERE made_in_match_id IS NOT NULL").get().n, 0);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cue_revisions").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cue_revisions").get().n, 2, "only the edits made outside a review remain");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cues").get().n, 3);
 });

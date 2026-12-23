@@ -2,7 +2,9 @@
 -- review made (kind new / goal) or to a cue its review rewrote (kind sharpen,
 -- the only kind with data of its own: the old wording).
 --   made here   -> cues.made_in_match_id / goals.made_in_match_id
---   rewritten   -> cue_revisions (the old wording, one row per game and cue)
+--   rewritten   -> cue_revisions (the old wording). A rewrite made in a review
+--                  has its match_id (one row per game and cue); an edit made
+--                  outside a review has none, so it is history but no lesson.
 -- A deleted game clears made_in_match_id and drops its revisions, as it
 -- dropped its lessons; the cue or goal stays.
 
@@ -14,7 +16,7 @@ CREATE INDEX goals_made_in ON goals (made_in_match_id) WHERE made_in_match_id IS
 CREATE TABLE cue_revisions (
   id TEXT PRIMARY KEY,
   cue_id TEXT NOT NULL REFERENCES cues (id) ON DELETE CASCADE,
-  match_id TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+  match_id TEXT REFERENCES matches (id) ON DELETE CASCADE,
   before_if TEXT,
   before_then TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
@@ -60,7 +62,8 @@ BEGIN
   SELECT RAISE(ABORT, 'goals: made in a match of another game');
 END;
 CREATE TRIGGER cue_revisions_game_ins BEFORE INSERT ON cue_revisions
-FOR EACH ROW WHEN (SELECT game_id FROM cues WHERE id = NEW.cue_id) IS NOT (SELECT game_id FROM matches WHERE id = NEW.match_id)
+FOR EACH ROW WHEN NEW.match_id IS NOT NULL
+    AND (SELECT game_id FROM cues WHERE id = NEW.cue_id) IS NOT (SELECT game_id FROM matches WHERE id = NEW.match_id)
 BEGIN
   SELECT RAISE(ABORT, 'cue_revisions: cue is from another game than the match');
 END;
