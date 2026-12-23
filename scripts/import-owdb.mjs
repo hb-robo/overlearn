@@ -70,7 +70,7 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
   const emit = (table, row, update) => { out.push(upsert(table, row, update)); count(table); };
   // Where a cue applies: one item_scope row per pick.
   const emitScope = (cueId, picks) => {
-    for (const [slot, ref] of Object.entries(picks)) if (ref) emit("item_scope", { cue_id: cueId, slot, [slot === "map" ? "map_id" : "hero_id"]: ref, position: 0 }, null);
+    for (const [slot, ref] of Object.entries(picks)) if (ref) emit("item_scope", { cue_id: cueId, slot, entity_id: ref, position: 0 }, null);
   };
   const stamp = isoUtc(now);
   const game = gameId(); // ow-db only ever held Overwatch 2
@@ -124,8 +124,8 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
       target_pct: i.goal_pct, status: "live", position: ++position, source: SOURCE,
     }, null);
     // A hero or a role; no row = any hero.
-    if (i.hero_id) emit("item_scope", { goal_id: goalId(i.id), slot: "me", hero_id: hero(i.hero_id), position: 0 }, null);
-    else if (i.role) emit("item_scope", { goal_id: goalId(i.id), slot: "me", role_id: roleGroupId(i.role), position: 0 }, null);
+    if (i.hero_id) emit("item_scope", { goal_id: goalId(i.id), slot: "me", entity_id: hero(i.hero_id), position: 0 }, null);
+    else if (i.role) emit("item_scope", { goal_id: goalId(i.id), slot: "me", entity_id: roleGroupId(i.role), position: 0 }, null);
   }
 
   // ---- cues (cards) ----

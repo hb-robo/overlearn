@@ -32,7 +32,7 @@ function scopeOfCue(db, id) {
   return out;
 }
 function putScope(db, cueId, slot, ...refs) {
-  const kinds = [["hero_id", "ow_heroes"], ["role_id", "ow_roles"], ["subrole_id", "ow_subroles"], ["group_id", "custom_hero_groups"], ["map_id", "ow_maps"], ["map_group_id", "map_groups"]];
+  const kinds = [["entity_id", "entities"], ["group_id", "custom_hero_groups"], ["map_group_id", "map_groups"]];
   refs.forEach((ref, i) =>
     db
       .prepare(`INSERT INTO item_scope (cue_id, slot, position, ${kinds.map(([c]) => c).join(", ")}) SELECT ?, ?, ?, ${kinds.map(([, t]) => `(SELECT id FROM ${t} WHERE id = ?)`).join(", ")}`)
@@ -367,7 +367,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.match(r.text, /<section class="rv-sec" id="lessons">/);
   assert.match(r.text, /<details open/);
   assert.equal((r.text.match(/class="lesson-now"/g) ?? []).length, 3);
-  const asGoal = db.prepare("SELECT 'goal' AS kind, NULL AS cue_id, s.hero_id, g.title, g.status FROM goals g JOIN item_scope s ON s.goal_id = g.id WHERE g.made_in_match_id IS NOT NULL").get();
+  const asGoal = db.prepare("SELECT 'goal' AS kind, NULL AS cue_id, s.entity_id AS hero_id, g.title, g.status FROM goals g JOIN item_scope s ON s.goal_id = g.id WHERE g.made_in_match_id IS NOT NULL").get();
   assert.deepEqual({ ...asGoal }, { kind: "goal", cue_id: null, hero_id: heroId("Wuyang"), title: "Roll to cover, never into open ground", status: "live" });
   // A role picked from the select, alone, is a group goal.
   r = await req(`/games/${gameId}/review`, {
@@ -375,7 +375,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
     form: { ...base, [`g_${cueId}`]: "automatic", if_me_more: roleGroupId("Support"), then: "call cooldowns", action: "lesson" },
   });
   assert.equal(r.status, 303, r.text);
-  const groupGoal = db.prepare("SELECT s.role_id FROM goals g JOIN item_scope s ON s.goal_id = g.id WHERE g.title = 'Call cooldowns'").get();
+  const groupGoal = db.prepare("SELECT s.entity_id AS role_id FROM goals g JOIN item_scope s ON s.goal_id = g.id WHERE g.title = 'Call cooldowns'").get();
   assert.deepEqual({ ...groupGoal }, { role_id: roleGroupId("Support") });
   r = await req(`/games/${gameId}`);
   // Lessons sit in the cue list as new and sharpened cues. No separate
@@ -1575,7 +1575,7 @@ test("first run: handle, first goal from an example, first log asks about win/lo
   r = await req("/start", { method: "POST", form: { title: "Healbot during first peeks and power spikes", scope: roleGroupId("Support"), target_pct: "80", success_text: "healing when it hit", failure_text: "" } });
   assert.equal(r.location, "/");
   const goal = db.prepare("SELECT * FROM goals WHERE user_id = ?").get(uid);
-  assert.equal(db.prepare("SELECT role_id FROM item_scope WHERE goal_id = ?").get(goal.id).role_id, roleGroupId("Support"));
+  assert.equal(db.prepare("SELECT entity_id FROM item_scope WHERE goal_id = ?").get(goal.id).entity_id, roleGroupId("Support"));
   assert.equal(goal.status, "live");
   r = await req("/");
   assert.match(r.text, /Healbot during first peeks and power spikes · on Support/);
@@ -2073,7 +2073,7 @@ test("coaching: coach profile in Settings, on the profile and the invite page", 
   assert.equal(cp.rank_low, "gold", "a reversed range is put in order");
   assert.equal(cp.rank_high, "master");
   assert.equal(cp.links, "https://twitch.tv/wrencoaches");
-  assert.deepEqual(s.db.prepare("SELECT COALESCE(hero_id, role_id) AS scope_ref FROM coach_profile_picks ORDER BY position").all().map((x) => x.scope_ref), [tank, support, kiriko, ana]);
+  assert.deepEqual(s.db.prepare("SELECT entity_id AS scope_ref FROM coach_profile_picks ORDER BY position").all().map((x) => x.scope_ref), [tank, support, kiriko, ana]);
 
   r = await s.req("/profile/coaching");
   assert.match(r.text, /Support main since 2019\./);
