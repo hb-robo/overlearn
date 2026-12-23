@@ -9,6 +9,7 @@
 import { GOAL_GAMES } from "./goals.js";
 import { replaySchedule } from "./schedule.js";
 import { localDay } from "../lib/time.js";
+import { scopeJson, withScopes } from "./cue-scope.js";
 
 export const MIN_GAMES = 5;
 // A goal is completed when its last GOAL_WINDOW counted games pool at or
@@ -49,8 +50,8 @@ export async function loadProgress(db, userId, gameId) {
          WHERE c.user_id = ? AND c.game_id = ? ORDER BY m.played_at, g.graded_at`,
       )
       .bind(userId, gameId),
-    db.prepare("SELECT * FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'suggested' ORDER BY created_at").bind(userId, gameId),
-    db.prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status = 'active' ORDER BY queue_pos, created_at").bind(userId, gameId),
+    db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'library' ORDER BY created_at`).bind(userId, gameId),
+    db.prepare("SELECT g.*, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = ? AND g.game_id = ? AND g.archived_at IS NULL AND g.status = 'active' ORDER BY g.queue_pos, g.created_at").bind(userId, gameId),
     db
       .prepare(
         `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM ${GOAL_GAMES} r
@@ -62,7 +63,7 @@ export async function loadProgress(db, userId, gameId) {
     db.prepare("SELECT queue, rank_tier, rank_division, taken_at FROM rank_snapshots WHERE user_id = ? AND game_id = ? ORDER BY taken_at").bind(userId, gameId),
   ]);
   return {
-    matches: matches.results, heroes: heroes.results, enemies: enemies.results, grades: grades.results, cues: cues.results,
+    matches: matches.results, heroes: heroes.results, enemies: enemies.results, grades: grades.results, cues: withScopes(cues.results),
     goals: goals.results, results: results.results, ranks: ranks.results,
   };
 }
@@ -123,10 +124,10 @@ const SEEN = ["missed", "late", "applied", "automatic"];
 // The cue's most specific slot: what the player has to notice to know the
 // cue applies.
 export function cueScopeKind(c) {
-  if (c.enemy_ref) return "enemy";
-  if (c.ally_ref) return "ally";
-  if (c.part_id || c.map_id || c.map_ref) return "map";
-  if (c.me_ref) return "me";
+  if (c.scope.enemy.length) return "enemy";
+  if (c.scope.ally.length) return "ally";
+  if (c.part_id || c.scope.map.length) return "map";
+  if (c.scope.me.length) return "me";
   return "any";
 }
 export const SCOPE_KINDS = [

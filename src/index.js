@@ -10,6 +10,7 @@
 //   games, goals, cues or check-ins are shown signed out.
 import { GAMES } from "./games/index.js";
 import { currentUser } from "./lib/auth.js";
+import { loadSettings, SETTING_DEFAULTS } from "./data/user-settings.js";
 import { html } from "./lib/html.js";
 import { HttpError, redirect, sameOrigin } from "./lib/http.js";
 import { currentGame, loadRef } from "./data/ref.js";
@@ -142,6 +143,7 @@ const ROUTES = [
   ["POST", "/plan/activate", plan.activate, "user"],
   ["POST", "/plan/focus", plan.focus, "user"],
   ["POST", "/plan/cue", plan.cueAction, "user"],
+  ["POST", "/plan/goal", plan.goalAction, "user"],
   ["GET", `/coach/plan/${ID}`, plan.show, "user"],
   ["POST", `/coach/plan/${ID}/move`, plan.move, "user"],
   ["POST", `/coach/plan/${ID}/activate`, plan.activate, "user"],
@@ -207,6 +209,8 @@ const ROUTES = [
   ["POST", `/goals/${ID}/edit`, goals.save, "user"],
   ["POST", `/goals/${ID}/done`, goals.done, "user"],
   ["POST", `/goals/${ID}/activate`, goals.activate, "user"],
+  ["POST", `/goals/${ID}/library`, goals.toLibrary, "user"],
+  ["POST", `/goals/${ID}/plan`, goals.toPlan, "user"],
   ["GET", "/sources", sources.list, "user"],
   ["GET", "/sources/new", sources.form, "user"],
   ["POST", "/sources/new", sources.save, "user"],
@@ -278,6 +282,8 @@ export default {
 
     const signed = await currentUser(request, env);
     const ctx = { request, env, url, params, db: env.DB, signedIn: !!signed, user: signed, waitUntil: exec?.waitUntil?.bind(exec) };
+    // Settings and one-time flags of the signed-in user (defaults when signed out).
+    Object.assign(ctx, signed ? await loadSettings(env.DB, signed.id) : { settings: { ...SETTING_DEFAULTS }, flags: {} });
 
     try {
       if (route.access !== "public" && !signed) {

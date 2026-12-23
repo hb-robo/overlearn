@@ -2,6 +2,7 @@
 // order: the goals to take into the next game, then the games waiting for
 // a review. The pitch stays on the signed-out home and /methods.
 import { html } from "../lib/html.js";
+import { memberAt } from "../lib/member-at.js";
 import { goalCounts, preQueue } from "../data/goals.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/progress.js";
 import { scopePicker } from "./form-bits.js";
@@ -28,7 +29,7 @@ export async function nextUp(ctx) {
   if (pick && ref.byId.has(pick)) {
     const at = new Date().toISOString();
     prequeue.recentHeroes = isGroup
-      ? [...new Set(ref.members.filter((m) => m.group_id === pick && !m.only_when && m.valid_from <= at).map((m) => m.hero_id))]
+      ? [...new Set(ref.members.filter((m) => m.group_id === pick && !m.only_when && memberAt(m, at)).map((m) => m.hero_id))]
       : [pick];
   }
   const breaks = await queueBreaks(ctx, queue);

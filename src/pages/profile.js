@@ -207,7 +207,7 @@ export const cuesPage = planLens("cues");
 // or the owner-only "checkins" / "coaching" pages.
 export async function ownProfile(ctx, tab = "home") {
   const base = ownBase(ctx);
-  const withCheckins = !!ctx.user.track_checkins;
+  const withCheckins = !!ctx.settings.track_checkins;
   if (tab === "checkins" && !withCheckins) return redirect(base);
   if (tab === "coaching" && !ctx.user.is_coach) return redirect(base);
   const [account, badges, cp, ref, fc] = await Promise.all([

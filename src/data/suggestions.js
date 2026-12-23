@@ -1,9 +1,13 @@
 // Player-to-player suggestions (Hayden, 2026-12-10). A suggestion is a pending
 // row until the recipient accepts (a goal at the back of their queue, or a cue
-// in their Backlog, tagged "From @name") or dismisses it. Nothing here touches
+// in their library, tagged "From @name") or dismisses it. Nothing here touches
 // a plan before then. Coach assignment (coaching.js) is separate.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
+import { scopeJson, withScopes } from "./cue-scope.js";
+import { hasTwinCue, newCue } from "./cues.js";
+import { newGoal } from "./goals.js";
+import { originOf } from "./provenance.js";
 import { notifySuggested } from "./notifications.js";
 
 export const SUGGEST_MODES = ["following", "mutual", "any", "nobody"];
@@ -19,7 +23,7 @@ export async function suggestBlock(db, fromId, toId) {
         EXISTS (SELECT 1 FROM follows WHERE follower_id = ?2 AND followee_id = ?1) AS they_follow_sender,
         EXISTS (SELECT 1 FROM follows WHERE follower_id = ?1 AND followee_id = ?2) AS sender_follows_them,
         EXISTS (SELECT 1 FROM suggestion_mutes WHERE user_id = ?2 AND muted_id = ?1) AS muted
-      FROM users u WHERE u.id = ?2`)
+      FROM user_settings u WHERE u.user_id = ?2`)
     .bind(fromId, toId)
     .first();
   if (!r || r.muted || r.mode === "nobody") return "This player isn't taking suggestions.";
@@ -32,7 +36,7 @@ export async function limitBlock(db, fromId, toId, now = nowIso()) {
   const day = new Date(Date.parse(now) - 86400000).toISOString();
   const r = await db
     .prepare(`SELECT (SELECT COUNT(*) FROM suggestions WHERE from_id = ?1 AND created_at > ?3) AS today,
-        (SELECT COUNT(*) FROM suggestions WHERE from_id = ?1 AND to_id = ?2 AND status = 'pending') AS pending`)
+        (SELECT COUNT(*) FROM suggestions x LEFT JOIN goals g ON g.id = x.goal_id LEFT JOIN cues c ON c.id = x.cue_id WHERE x.from_id = ?1 AND x.to_id = ?2 AND x.status = 'pending' AND COALESCE(g.archived_at, c.archived_at) IS NULL) AS pending`)
     .bind(fromId, toId, day)
     .first();
   if (r.today >= DAILY_LIMIT) return `You've sent ${DAILY_LIMIT} suggestions in the last day. Try again tomorrow.`;
@@ -40,45 +44,51 @@ export async function limitBlock(db, fromId, toId, now = nowIso()) {
   return "";
 }
 
-// item: a goal { scope_kind, scope_ref, title, success_text, failure_text, target_pct }
-// or a cue { if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref }.
-export async function createSuggestion(db, { fromId, toId, gameId, kind, item, note }) {
+// A suggestion points at one of the sender's own goals or cues: goalId or
+// cueId. The item itself lives in goals / cues; nothing is copied here.
+export async function createSuggestion(db, { fromId, toId, gameId, goalId = null, cueId = null, note }) {
   const id = ulid();
-  const g = kind === "goal" ? item : {};
-  const c = kind === "cue" ? item : {};
   await db
-    .prepare(`INSERT INTO suggestions (id, game_id, from_id, to_id, kind, scope_kind, scope_ref, title, success_text, failure_text, target_pct,
-        if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref, note)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(id, gameId, fromId, toId, kind, g.scope_kind ?? null, g.scope_ref ?? null, g.title ?? null, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? null,
-      c.if_text ?? null, c.then_text ?? null, c.me_ref ?? null, c.map_id ?? null, c.map_ref ?? null, c.part_id ?? null, c.ally_ref ?? null, c.enemy_ref ?? null, note || null)
+    .prepare("INSERT INTO suggestions (id, game_id, from_id, to_id, goal_id, cue_id, note) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, gameId, fromId, toId, goalId, cueId, note || null)
     .run();
-  await notifySuggested(db, { toId, fromId, gameId, kind });
+  await notifySuggested(db, { toId, fromId, gameId, kind: goalId ? "goal" : "cue" });
   return id;
 }
 
+// The live version of what was suggested, with the sender's name. An item the
+// sender has since archived is not offered any more.
+const LIVE = `SELECT s.id, s.game_id, s.from_id, s.note, s.created_at, u.username AS from_name,
+    CASE WHEN s.goal_id IS NOT NULL THEN 'goal' ELSE 'cue' END AS kind,
+    g.scope_kind, g.scope_ref, g.title, g.success_text, g.failure_text, g.target_pct,
+    g.id AS goal_id, c.id AS cue_id, c.if_text, c.then_text, c.part_id, ${scopeJson("c")}
+  FROM suggestions s JOIN users u ON u.id = s.from_id
+  LEFT JOIN goals g ON g.id = s.goal_id LEFT JOIN cues c ON c.id = s.cue_id
+  WHERE s.to_id = ? AND s.status = 'pending' AND COALESCE(g.archived_at, c.archived_at) IS NULL`;
+
 export async function pendingFor(db, userId, gameId) {
-  const { results } = await db
-    .prepare(`SELECT s.*, u.username AS from_name FROM suggestions s JOIN users u ON u.id = s.from_id
-      WHERE s.to_id = ? AND s.game_id = ? AND s.status = 'pending' ORDER BY s.created_at DESC, s.id DESC`)
-    .bind(userId, gameId)
-    .all();
-  return results;
+  const { results } = await db.prepare(`${LIVE} AND s.game_id = ? ORDER BY s.created_at DESC, s.id DESC`).bind(userId, gameId).all();
+  return withScopes(results);
 }
 
 async function mine(db, userId, id) {
-  return db.prepare("SELECT * FROM suggestions WHERE id = ? AND to_id = ? AND status = 'pending'").bind(id, userId).first();
+  const row = await db.prepare(`${LIVE} AND s.id = ?`).bind(userId, id).first();
+  return row && withScopes([row])[0];
 }
 
 // A goal joins the back of the queue (never ahead of the active goal in its
 // scope; if the scope is free it becomes that scope's goal). A cue goes to the
-// Backlog as 'suggested'; Start there makes it live. Duplicates of something
+// Library as 'library'; Start there makes it live. Duplicates of something
 // the player already has are skipped. Returns "goal" | "cue" | null (gone) |
 // "duplicate".
 export async function acceptSuggestion(db, userId, id, now = nowIso()) {
   const s = await mine(db, userId, id);
   if (!s) return null;
   let result = s.kind;
+  // The copy keeps the sender's author and source (a credit becomes the
+  // recipient's own); the tag says it came from the sender.
+  const origin = await originOf(db, s.kind, s.kind === "goal" ? s.goal_id : s.cue_id, s.from_id);
+  const prov = { kind: "player", from: s.from_id, ...origin.source };
   if (s.kind === "goal") {
     const has = await db
       .prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND scope_kind = ? AND scope_ref IS ? AND lower(title) = lower(?)")
@@ -86,29 +96,14 @@ export async function acceptSuggestion(db, userId, id, now = nowIso()) {
       .first();
     if (has) result = "duplicate";
     else {
-      const covered = await db
-        .prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status = 'active' AND scope_kind = ? AND scope_ref IS ?")
-        .bind(userId, s.game_id, s.scope_kind, s.scope_ref)
-        .first();
-      await db
-        .prepare(`INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos, suggested_by)
-          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, (SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3), ?11)`)
-        .bind(ulid(), userId, s.game_id, s.scope_kind, s.scope_ref, s.title, s.success_text, s.failure_text, s.target_pct ?? 80, covered ? "queued" : "active", s.from_id)
-        .run();
+      const { stmts } = await newGoal(db, { userId, gameId: s.game_id, scope_kind: s.scope_kind, scope_ref: s.scope_ref, title: s.title, success_text: s.success_text, failure_text: s.failure_text, target_pct: s.target_pct, authorId: origin.authorId, prov });
+      await db.batch(stmts);
     }
   } else {
-    const has = await db
-      .prepare(`SELECT 1 AS y FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND lower(then_text) = lower(?)
-        AND me_ref IS ? AND map_id IS ? AND map_ref IS ? AND part_id IS ? AND ally_ref IS ? AND enemy_ref IS ?`)
-      .bind(userId, s.game_id, s.then_text, s.me_ref, s.map_id, s.map_ref, s.part_id, s.ally_ref, s.enemy_ref)
-      .first();
-    if (has) result = "duplicate";
+    if (await hasTwinCue(db, userId, s.game_id, s)) result = "duplicate";
     else {
-      await db
-        .prepare(`INSERT INTO cues (id, user_id, author_id, suggested_by, game_id, if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref, state)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'suggested')`)
-        .bind(ulid(), userId, userId, s.from_id, s.game_id, s.if_text, s.then_text, s.me_ref, s.map_id, s.map_ref, s.part_id, s.ally_ref, s.enemy_ref)
-        .run();
+      const made = newCue(db, { userId, gameId: s.game_id, if_text: s.if_text, then_text: s.then_text, part_id: s.part_id, scope: s.scope, state: "library", authorId: origin.authorId, prov });
+      await db.batch(made.stmts);
     }
   }
   await db.prepare("UPDATE suggestions SET status = 'accepted', resolved_at = ? WHERE id = ?").bind(now, id).run();

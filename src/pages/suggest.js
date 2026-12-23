@@ -1,12 +1,15 @@
 // Player-to-player suggestions (Hayden, 2026-12-10): the sender's forms on
 // /u/<name>/suggest, the recipient's list on the Practice plan, and the
 // Settings choice of who may suggest. Data rules live in data/suggestions.js.
+import { updateSettings } from "../data/user-settings.js";
 import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
 import { mayView, playerByUsername } from "../data/profile.js";
 import { acceptSuggestion, createSuggestion, dismissSuggestion, limitBlock, SUGGEST_MODES, suggestBlock } from "../data/suggestions.js";
 import { suggestedEmail } from "../lib/assigned-email.js";
+import { saveCue } from "../data/cues.js";
+import { newGoal } from "../data/goals.js";
 import { cueLine } from "./cue-bits.js";
 import { readCueForm, readGoalForm, renderGive, resolvePick } from "./give.js";
 import { page } from "./layout.js";
@@ -38,8 +41,10 @@ async function render(ctx, to, kind, { v, errors, why } = {}) {
   return renderGive(ctx, { base: `${back}/suggest`, title, backHref: back, backName: `@${to.username}`, kind, intro, noun: "Suggest", starter: false, v, errors });
 }
 
-async function finish(ctx, to, kind, item, note) {
-  await createSuggestion(ctx.db, { fromId: ctx.user.id, toId: to.id, gameId: ctx.game.id, kind, item, note });
+// goalId / cueId: the sender's own item the suggestion points at.
+async function finish(ctx, to, { goalId = null, cueId = null }, note) {
+  const kind = goalId ? "goal" : "cue";
+  await createSuggestion(ctx.db, { fromId: ctx.user.id, toId: to.id, gameId: ctx.game.id, goalId, cueId, note });
   if (ctx.waitUntil) ctx.waitUntil(suggestedEmail(ctx, { toId: to.id, from: ctx.user, kind }));
   else await suggestedEmail(ctx, { toId: to.id, from: ctx.user, kind });
   return redirect(`/u/${to.username}?suggested=1`);
@@ -53,7 +58,7 @@ export async function sendPick(ctx) {
   const ref = await ctx.ref();
   const picked = await resolvePick(ctx, ref, (await readForm(ctx.request)).get("pick"), { starter: false });
   if (!picked) return render(ctx, to, "goal", { errors: ["Search and pick one of yours first."] });
-  return finish(ctx, to, picked.kind, picked.item, "");
+  return finish(ctx, to, picked.kind === "goal" ? { goalId: picked.item.id } : { cueId: picked.item.id }, "");
 }
 
 export async function send(ctx) {
@@ -69,11 +74,19 @@ export async function send(ctx) {
     ({ v, errors, goal: item } = readGoalForm(ref, f));
   } else {
     ({ v, errors } = readCueForm(ref, f, { isNew: true, suggest: true }));
-    item = Object.fromEntries(["if_text", "then_text", "me_ref", "map_id", "map_ref", "part_id", "ally_ref", "enemy_ref"].map((k) => [k, v[k] || null]));
+    item = { if_text: v.if_text, then_text: v.then_text, part_id: v.part_id || null, state: "library", scope: v.scope };
   }
   v.note = note;
   if (errors.length) return render(ctx, to, kind, { v, errors });
-  return finish(ctx, to, kind, item, note);
+  // A new one is saved as the sender's own goal or cue first, in their library
+  // (not in their plan); the suggestion points at it.
+  const own = { userId: ctx.user.id, gameId: ctx.game.id };
+  if (kind === "goal") {
+    const made = await newGoal(ctx.db, { ...own, ...item }, { library: true });
+    await ctx.db.batch(made.stmts);
+    return finish(ctx, to, { goalId: made.id }, note);
+  }
+  return finish(ctx, to, { cueId: await saveCue(ctx.db, { ...own, cue: item }) }, note);
 }
 
 // ---- Recipient ----
@@ -90,7 +103,7 @@ export function suggestionsSection(ref, rows, tz) {
       <span class="small muted sg-from">from <a href="/u/${s.from_name}">@${s.from_name}</a> · ${fmtDate(s.created_at, tz)}</span>
       ${s.note ? html`<span class="small muted sg-note">${s.note}</span>` : ""}</span>
     <span class="act">
-      <form method="post" action="/suggestions/${s.id}/accept"><button class="btn sm accent">${s.kind === "goal" ? "Add to queue" : "Add to backlog"}</button></form>
+      <form method="post" action="/suggestions/${s.id}/accept"><button class="btn sm accent">${s.kind === "goal" ? "Add to queue" : "Add to library"}</button></form>
       <form method="post" action="/suggestions/${s.id}/dismiss"><button class="btn sm">Dismiss</button></form>
       <form method="post" action="/suggestions/${s.id}/mute"><button class="linkish" title="Dismiss and stop @${s.from_name} suggesting to you">Dismiss and mute</button></form>
     </span></div>`)}</div>
@@ -121,9 +134,9 @@ const MODES = {
   nobody: ["Nobody", "Hides the Suggest button on your profile. A coach can still assign you goals and cues."],
 };
 
-export const settingsSection = (u) => html`<form class="panel" method="post" action="/settings/suggestions" id="suggestions">
+export const settingsSection = (s) => html`<form class="panel" method="post" action="/settings/suggestions" id="suggestions">
   <div class="panel-h"><h2>Suggestions from players</h2><span class="aside">Goals and cues other players suggest wait on your Practice plan until you accept or dismiss them.</span></div>
-  ${SUGGEST_MODES.map((m) => html`<label class="opt"><input type="radio" name="suggest_from" value="${m}"${(u.suggest_from ?? "following") === m ? html` checked` : ""}><span><b>${MODES[m][0]}</b><span class="small muted">${MODES[m][1]}</span></span></label>`)}
+  ${SUGGEST_MODES.map((m) => html`<label class="opt"><input type="radio" name="suggest_from" value="${m}"${(s.suggest_from ?? "following") === m ? html` checked` : ""}><span><b>${MODES[m][0]}</b><span class="small muted">${MODES[m][1]}</span></span></label>`)}
   <p class="small muted">Dismissing a suggestion is silent to the sender. "Dismiss and mute" also stops that player from suggesting again.</p>
   <div><button class="btn">Save</button></div>
 </form>`;
@@ -131,6 +144,6 @@ export const settingsSection = (u) => html`<form class="panel" method="post" act
 export async function saveSettings(ctx) {
   const f = await readForm(ctx.request);
   const m = f.get("suggest_from");
-  if (SUGGEST_MODES.includes(m)) await ctx.db.prepare("UPDATE users SET suggest_from = ? WHERE id = ?").bind(m, ctx.user.id).run();
+  if (SUGGEST_MODES.includes(m)) await updateSettings(ctx.db, ctx.user.id, { suggest_from: m }).run();
   return redirect("/settings/privacy?saved=suggestions#suggestions");
 }

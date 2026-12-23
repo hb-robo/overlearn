@@ -84,7 +84,7 @@ test("field mapping", () => {
   const get = (q, ...a) => ({ ...db.prepare(q).get(...a) });
   const all = (q, ...a) => db.prepare(q).all(...a).map((r) => ({ ...r }));
 
-  assert.equal(get("SELECT track_results, tz FROM users WHERE id = ?", userId).track_results, 1);
+  assert.equal(get("SELECT track_results FROM user_settings WHERE user_id = ?", userId).track_results, 1);
 
   // Scopes: hero, role group, all.
   assert.deepEqual(all("SELECT scope_kind, scope_ref FROM goals ORDER BY title"), [
@@ -112,12 +112,12 @@ test("field mapping", () => {
   const busan = get("SELECT * FROM cues WHERE then_text = 'Play the left flank'");
   assert.equal(busan.state, "learning");
   assert.equal(busan.if_text, "On Busan");
-  assert.equal(busan.map_id, mapId("Busan"));
+  assert.equal(get("SELECT ref_id FROM item_scope WHERE cue_id = ? AND slot = 'map'", busan.id).ref_id, mapId("Busan"));
   assert.equal(busan.due_at, null);
   assert.equal(busan.interval_days, 1);
   const orisa = get("SELECT * FROM cues WHERE then_text = 'Wait out javelin'");
   assert.equal(orisa.state, "learning");
-  assert.equal(orisa.enemy_ref, heroId("Orisa"));
+  assert.equal(get("SELECT ref_id FROM item_scope WHERE cue_id = ? AND slot = 'enemy'", orisa.id).ref_id, heroId("Orisa"));
   assert.equal(get("SELECT if_text FROM cues WHERE then_text = 'Breathe between fights'").if_text, "Playing Kiriko");
 
   // Gaps: game 6 matches both Wuyang cards and has no grades. The Busan card
@@ -136,7 +136,7 @@ test("field mapping", () => {
   assert.deepEqual(all("SELECT c.then_text FROM lessons l JOIN cues c ON c.id = l.cue_id").map((r) => r.then_text), ["Play the left flank"]);
 
   // Unreviewed note -> suggested cues; the reviewed note (match 2) gets none.
-  assert.deepEqual(all("SELECT if_text, then_text FROM cues WHERE state = 'suggested' ORDER BY if_text"), [
+  assert.deepEqual(all("SELECT if_text, then_text FROM cues WHERE state = 'library' ORDER BY if_text"), [
     { if_text: "On Numbani", then_text: "hold high ground" },
     { if_text: "Vs Orisa", then_text: "don't wave into her" },
   ]);

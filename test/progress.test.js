@@ -6,7 +6,7 @@ import worker from "../src/index.js";
 import { startSession } from "../src/lib/auth.js";
 import { cueFlags, cueLadder, goalPace, gradeMix, learnedAt, rankSeries, reviewHabit, sessionCurve, slipContexts, timeToAutomatic } from "../src/data/progress.js";
 import ow2 from "../src/games/ow2.js";
-import { d1, migratedDb } from "./helpers/d1.js";
+import { d1, migratedDb, onboard } from "./helpers/d1.js";
 
 const TZ = "America/New_York";
 const day = (d, h = 20) => `2026-11-${String(d).padStart(2, "0")}T${String(h).padStart(2, "0")}:00:00Z`;
@@ -46,11 +46,13 @@ test("grade mix groups games in order and leaves out Didn't come up", () => {
   assert.deepEqual(mix.groups.map((b) => [b.missed, b.automatic, b.n]), [[5, 0, 5], [5, 0, 5], [0, 5, 5], [0, 5, 5]]);
 });
 
+const none = { me: [], ally: [], enemy: [], map: [] };
+
 test("time to automatic groups learned cues by their most specific slot", () => {
   const cues = [
-    { id: "a", state: "learned", created_at: day(1), enemy_ref: "x", me_ref: "y" },
-    { id: "b", state: "learned", created_at: day(1), me_ref: "y" },
-    { id: "c", state: "learning", created_at: day(1) },
+    { id: "a", state: "learned", created_at: day(1), scope: { ...none, me: ["y"], enemy: ["x"] } },
+    { id: "b", state: "learned", created_at: day(1), scope: { ...none, me: ["y"] } },
+    { id: "c", state: "learning", created_at: day(1), scope: none },
   ];
   const grades = ["a", "b"].flatMap((id) => [2, 4, 6].map((d) => ({ cue_id: id, grade: "automatic", graded_at: day(d), played_at: day(d), match_id: `${id}${d}` })));
   const t = timeToAutomatic(cueLadder(cues, grades));
@@ -85,7 +87,8 @@ test("rank series: one per queue, ordered by tier and division, starting point c
 test("the Progress page is gone: old URLs land on Games", async () => {
   const db = migratedDb();
   const uid = "01JZERO0000000000000000000";
-  db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at, start_seen_at, results_asked_at, log_hints_left, first_loop_at) VALUES (?, 'z@example.com', 'Zero', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, '2026-01-01T00:00:00Z')").run(uid, TZ);
+  db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at) VALUES (?, 'z@example.com', 'Zero', ?, '2026-01-01T00:00:00Z')").run(uid, TZ);
+  onboard(db, uid);
   const env = { DB: d1(db) };
   const cookie = (await startSession(env, uid)).split(";")[0];
   for (const path of ["/progress", "/profile/progress"]) {
@@ -98,12 +101,12 @@ const G = (cue_id, grade, d, match_id = `m${d}`) => ({ cue_id, grade, played_at:
 
 test("cues to look at: slipped (with a recent patch), stuck, and rarely comes up from Didn't come up answers", () => {
   const cues = [
-    { id: "slip", state: "learning", created_at: day(1) },
-    { id: "stuck", state: "learning", created_at: day(1) },
-    { id: "rare", state: "learning", created_at: day(1) },
-    { id: "fine", state: "learning", created_at: day(1) },
-    { id: "few", state: "learning", created_at: day(1) },
-    { id: "done", state: "learned", created_at: day(1) },
+    { id: "slip", state: "learning", created_at: day(1), scope: none },
+    { id: "stuck", state: "learning", created_at: day(1), scope: none },
+    { id: "rare", state: "learning", created_at: day(1), scope: none },
+    { id: "fine", state: "learning", created_at: day(1), scope: none },
+    { id: "few", state: "learning", created_at: day(1), scope: none },
+    { id: "done", state: "learned", created_at: day(1), scope: none },
   ];
   const grades = [
     G("slip", "automatic", 2), G("slip", "automatic", 3), G("slip", "automatic", 4), G("slip", "missed", 20),
@@ -180,7 +183,8 @@ test("analysis: conditions per role bucket by sitting, time, mode and group", as
 test("Analysis lives on History (/games?view=analysis); /analysis redirects there", async () => {
   const db = migratedDb();
   const uid = "01JZERO0000000000000000000";
-  db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at, start_seen_at, results_asked_at, log_hints_left, first_loop_at) VALUES (?, 'z@example.com', 'Zero', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, '2026-01-01T00:00:00Z')").run(uid, TZ);
+  db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at) VALUES (?, 'z@example.com', 'Zero', ?, '2026-01-01T00:00:00Z')").run(uid, TZ);
+  onboard(db, uid);
   const env = { DB: d1(db) };
   const cookie = (await startSession(env, uid)).split(";")[0];
   const get = (path) => worker.fetch(new Request("https://overlearn.test" + path, { headers: { cookie }, redirect: "manual" }), env);

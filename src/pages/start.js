@@ -2,13 +2,14 @@
 // and 8): /start is the first goal (the normal goal form plus examples at
 // different scopes, skippable), /start/done is shown once after the first
 // review. Home shows the "Your first game" steps in between (about.js).
+import { setFlag } from "../data/user-settings.js";
 import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
-import { nowIso } from "../lib/time.js";
 import { saveGoal } from "../data/goals.js";
 import { cueSentence } from "./cue-bits.js";
 import { scopePicker } from "./form-bits.js";
 import { errorBox, meter, page, slotFace } from "./layout.js";
+import { scopeJson, withScope } from "../data/cue-scope.js";
 
 // An example's scope as a goal scope id ("" = every hero), or null when
 // this game has no such hero or group.
@@ -98,7 +99,7 @@ export async function skip(ctx) {
   return redirect("/");
 }
 
-const seen = (ctx) => ctx.db.prepare("UPDATE users SET start_seen_at = COALESCE(start_seen_at, ?) WHERE id = ?").bind(nowIso(), ctx.user.id).run();
+const seen = (ctx) => setFlag(ctx.db, ctx.user.id, "start_seen").run();
 
 // Shown once, right after the first review is marked done.
 export async function done(ctx) {
@@ -114,11 +115,13 @@ export async function done(ctx) {
       WHERE mh.match_id = ? ORDER BY mh.ordinal`)
     .bind(m.id)
     .all();
-  const cue = await ctx.db
-    .prepare("SELECT * FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL ORDER BY created_at DESC LIMIT 1")
-    .bind(ctx.user.id, ctx.game.id)
-    .first();
-  if (!ctx.user.first_loop_at) await ctx.db.prepare("UPDATE users SET first_loop_at = ? WHERE id = ?").bind(nowIso(), ctx.user.id).run();
+  const cue = withScope(
+    await ctx.db
+      .prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE user_id = ? AND game_id = ? AND archived_at IS NULL ORDER BY created_at DESC LIMIT 1`)
+      .bind(ctx.user.id, ctx.game.id)
+      .first(),
+  );
+  if (!ctx.flags.first_loop) await setFlag(ctx.db, ctx.user.id, "first_loop").run();
   const body = html`<div class="start-cols">
   <div class="loop">
     <p class="sub lg" style="margin:0">Nice work. From here every game follows the same three steps. Here's what you've set up:</p>
@@ -131,7 +134,7 @@ export async function done(ctx) {
   <aside class="first-notes">
     <h2>Worth setting up later</h2>
     <p><b>BattleTag</b> for your banner and ranks. <a href="/settings#accounts">Settings</a></p>
-    ${ctx.user.track_checkins ? html`<p><b>Check-ins.</b> Two taps a game to notice tilt. On now; off in <a href="/settings/log#tracking">Settings</a>.</p>` : ""}
+    ${ctx.settings.track_checkins ? html`<p><b>Check-ins.</b> Two taps a game to notice tilt. On now; off in <a href="/settings/log#tracking">Settings</a>.</p>` : ""}
   </aside>
 </div>`;
   return page(ctx, { title: "That's one full loop", heading: "That's one full loop", eyebrow: `${ref.name(m.map_id)} reviewed`, body });

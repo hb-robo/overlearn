@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { groupsSeedSql, partsSeedSql, referenceSeedSql } from "../scripts/gen-reference-seed.mjs";
+import { groupsSeedSql, partsSeedSql, referenceSeedSql, rolesSeedSql } from "../scripts/gen-reference-seed.mjs";
 import { slugify } from "../scripts/lib/ref.mjs";
 
 test("committed seed migration matches the generator", () => {
@@ -29,4 +29,9 @@ test("slugify", () => {
   assert.equal(slugify("Soldier: 76"), "soldier-76");
   assert.equal(slugify("Watchpoint: Gibraltar"), "watchpoint-gibraltar");
   assert.equal(slugify("Lúcio"), "lucio");
+});
+
+test("committed roles migration matches the generator", () => {
+  const committed = readFileSync(new URL("../migrations/0057_ow_roles.sql", import.meta.url), "utf8");
+  assert.equal(committed, rolesSeedSql(), "re-run: node scripts/gen-reference-seed.mjs --roles > migrations/0057_ow_roles.sql");
 });

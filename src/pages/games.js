@@ -275,7 +275,7 @@ export async function show(ctx) {
 <div class="row small muted"><span><span class="num">${fmtDateTime(m.played_at, tz)}</span> · ${queueMeta(ref, m)}</span> ${statusTags(m, st, tz)}</div>
 <div class="grid2">
   <section class="panel"><dl class="kv">
-    ${ctx.user.track_results && m.result ? html`<dt>Result</dt><dd>${m.result}</dd>` : ""}
+    ${ctx.settings.track_results && m.result ? html`<dt>Result</dt><dd>${m.result}</dd>` : ""}
     <dt>Replay</dt><dd class="rp-dd">${m.replay_code ? html`<span class="mono">${m.replay_code}</span>` : html`<span class="faint">no code</span>`}${line}</dd>
     ${m.reviewed_at && html`<dt>Reviewed</dt><dd>${fmtDateTime(m.reviewed_at, tz)}</dd>`}
   </dl></section>

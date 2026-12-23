@@ -1,7 +1,7 @@
 // The Practice plan: what a player is working on for one hero (or Any
 // hero), from their goals and cues. Reads only; the queue rules that
 // change goals are in goals.js.
-import { goalCounts, goalOverlaps, listGoals } from "./goals.js";
+import { goalCounts, goalOverlaps, listGoals, listLibraryGoals } from "./goals.js";
 import { nowIso } from "../lib/time.js";
 import { listCues, sortByProgress } from "./cues.js";
 import { goalProgress } from "./progress.js";
@@ -79,11 +79,12 @@ export async function loadPlan(db, { userId, gameId, ref, scope: asked, tz, cp =
   // "*" = Everything: every cue (the goals lens lists its own).
   const every = asked === "*";
   const scope = every ? "" : asked;
-  const [goals, counts, cues, shares] = await Promise.all([
+  const [goals, counts, cues, shares, libraryAll] = await Promise.all([
     listGoals(db, userId, gameId),
     goalCounts(db, userId, gameId),
     listCues(db, userId, gameId),
     heroShares(db, userId, gameId),
+    listLibraryGoals(db, userId, gameId),
   ]);
   const fits = (g) => (scope ? goalOverlaps(ref, g, scope) : g.scope_kind === "all");
   const items = goalProgress(goals.filter((g) => g.status !== "done" && fits(g)), counts, tz);
@@ -93,11 +94,11 @@ export async function loadPlan(db, { userId, gameId, ref, scope: asked, tz, cp =
   const rankedGoals = scope ? rankGoals(goals, ref, scope, null) : goals.filter((g) => g.status !== "done" && !g.archived_at && g.scope_kind === "all").sort(compareGoals);
   const ranked = rankedGoals.map((g) => byId.get(g.id) ?? { goal: g, rows: [], pace: null });
 
-  const mine = (c) => every || (scope ? !c.me_ref || refsOverlap(ref, scope, c.me_ref) : !c.me_ref);
+  const mine = (c) => every || (scope ? !c.scope.me.length || refsOverlap(ref, scope, c.scope.me) : !c.scope.me.length);
   const scoped = cues.filter(mine);
   // Live cues in the Cues tab's order: closest to learned first.
-  const live = sortByProgress(scoped.filter((c) => c.state !== "suggested"));
-  const backlog = scoped.filter((c) => c.state === "suggested");
+  const live = sortByProgress(scoped.filter((c) => c.state !== "library"));
+  const backlog = scoped.filter((c) => c.state === "library");
   const page = (list, n) => {
     const pages = Math.max(1, Math.ceil(list.length / PLAN_PAGE));
     const at = Math.min(Math.max(1, n), pages);
@@ -109,13 +110,13 @@ export async function loadPlan(db, { userId, gameId, ref, scope: asked, tz, cp =
   // then those with a goal or cue, then the rest.
   const planned = [];
   for (const g of goals) if (g.scope_kind === "hero" && g.status !== "done" && !planned.includes(g.scope_ref)) planned.push(g.scope_ref);
-  for (const c of cues) if (c.me_ref && ref.heroes.some((h) => h.id === c.me_ref) && !planned.includes(c.me_ref)) planned.push(c.me_ref);
+  for (const c of cues) for (const id of c.scope.me) if (ref.heroes.some((h) => h.id === id) && !planned.includes(id)) planned.push(id);
   const recent = shares.map((h) => h.id);
   const tabs = [...recent, ...planned.filter((id) => !recent.includes(id))].slice(0, TAB_HEROES);
   const pick = {
     recent: shares,
     planned: planned.filter((id) => !recent.includes(id)),
   };
-  return { ranked, live: page(live, cp), backlog: page(backlog, bp), tabs, pick };
+  return { ranked, live: page(live, cp), backlog: page(backlog, bp), libraryGoals: libraryAll.filter((g) => every || fits(g)), tabs, pick };
 }
 

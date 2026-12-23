@@ -10,17 +10,21 @@ import { goalForm, librarySections, readGoalForm } from "./goals.js";
 import { ANY_HERO_FACE, goalFace } from "./goal-bits.js";
 import { itemPicker } from "./form-bits.js";
 import { mapThumb, slotFace } from "./layout.js";
-import { cueMap, splitRefs } from "../lib/refs.js";
+import { scopeOf } from "../lib/refs.js";
 
 const GOAL_KEYS = ["scope_kind", "scope_ref", "title", "success_text", "failure_text", "target_pct"];
-const CUE_KEYS = ["if_text", "then_text", "me_ref", "map_id", "map_ref", "part_id", "ally_ref", "enemy_ref"];
-const pickGoal = (g) => ({ kind: "goal", item: Object.fromEntries(GOAL_KEYS.map((k) => [k, g[k] ?? null])) });
-const pickCue = (c) => ({ kind: "cue", item: { ...Object.fromEntries(CUE_KEYS.map((k) => [k, c[k] ?? null])), id: c.id } });
+const pickGoal = (g) => ({ kind: "goal", item: { ...Object.fromEntries(GOAL_KEYS.map((k) => [k, g[k] ?? null])), id: g.id ?? null } });
+const pickCue = (c) => ({ kind: "cue", item: { if_text: c.if_text ?? null, then_text: c.then_text ?? null, part_id: c.part_id ?? null, scope: scopeOf(c), id: c.id } });
 
 const scopeName = (ref, g) => (g.scope_ref ? ref.name(g.scope_ref) : "Any hero");
-const cueHint = (ref, c) =>
-  [c.me_ref && ref.name(c.me_ref), cueMap(c) && ref.name(cueMap(c)), c.ally_ref && `with ${ref.name(c.ally_ref)}`, c.enemy_ref && `vs ${ref.name(c.enemy_ref)}`].filter(Boolean).join(" · ") || "Any hero";
-const cueFace = (ref, c) => (cueMap(c) ? mapThumb(ref, splitRefs(cueMap(c))[0]) : slotFace(ref, splitRefs(c.me_ref || c.ally_ref || c.enemy_ref)[0], "", { tip: false }) ?? ANY_HERO_FACE);
+const cueHint = (ref, c) => {
+  const s = scopeOf(c);
+  return [s.me.length && ref.name(s.me), s.map.length && ref.name(s.map), s.ally.length && `with ${ref.name(s.ally)}`, s.enemy.length && `vs ${ref.name(s.enemy)}`].filter(Boolean).join(" · ") || "Any hero";
+};
+const cueFace = (ref, c) => {
+  const s = scopeOf(c);
+  return s.map.length ? mapThumb(ref, s.map[0]) : slotFace(ref, [...s.me, ...s.ally, ...s.enemy][0], "", { tip: false }) ?? ANY_HERO_FACE;
+};
 
 // What the search offers for this tab, grouped for the picker.
 async function searchItems(ctx, ref, kind, { starter }) {

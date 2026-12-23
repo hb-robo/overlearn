@@ -149,7 +149,7 @@ const TOPICS = [
 // Signed in and before the first full loop: three steps instead of the
 // pitch (accounts and first-run plan, screen 5). Gone after the first review.
 async function firstRun(ctx) {
-  if (!ctx.signedIn || ctx.user.first_loop_at || !ctx.game) return null;
+  if (!ctx.signedIn || ctx.flags.first_loop || !ctx.game) return null;
   const db = ctx.db;
   const ids = [ctx.user.id, ctx.game.id];
   const [goal, counts, toReview] = await Promise.all([
@@ -208,7 +208,7 @@ const SIX_MONTH_RATES = Array.from({ length: 40 }, (_, i) => Math.min(13, 8 + Ma
 function sixMonths(art) {
   const ref = art.ref;
   const cass = art.id(ref.heroes, "cassidy");
-  const cues = SIX_MONTH_CUES.map((c) => ({ me_ref: cass, enemy_ref: art.id(ref.heroes, c.enemy), then_text: c.then_text }));
+  const cues = SIX_MONTH_CUES.map((c) => ({ scope: { me: [cass], enemy: [art.id(ref.heroes, c.enemy)] }, then_text: c.then_text }));
   return html`<div class="goal-panel six-mo">
   <div class="six-goal">${focusGoal(ref, cass, SIX_MONTH_RATES)}</div>
   <div class="six-sec"><span class="small muted">Now automatic</span>
@@ -221,7 +221,7 @@ function sixMonths(art) {
 // wording as the hero card.
 const EX_GOAL = "Dodge roll towards cover, not to advance";
 const exGoal = (art, stats = {}) => ({ title: EX_GOAL, scope_kind: "hero", scope_ref: art.id(art.ref.heroes, "cassidy"), target_pct: 80, ...stats });
-const exCue = (art) => ({ me_ref: art.id(art.ref.heroes, "cassidy"), enemy_ref: art.id(art.ref.heroes, "tracer"), then_text: SIX_MONTH_CUES[0].then_text });
+const exCue = (art) => ({ scope: { me: [art.id(art.ref.heroes, "cassidy")], enemy: [art.id(art.ref.heroes, "tracer")] }, then_text: SIX_MONTH_CUES[0].then_text });
 
 // Step 2's example: one row of the Games table, through gamesTable itself.
 function exGame(art) {
@@ -316,7 +316,7 @@ export async function home(ctx) {
       <p>Players you follow can suggest a goal or cue for you to accept or dismiss, and you can suggest them to other players. Everything that isn't self-made is tagged with where it came from, whether that's a coach, a player or a guide's link.</p>
       <div class="demo">
         <span class="eyebrow">Example</span>
-        ${art.ref && html`<div class="cue-ex">${cueLine(art.ref, { ...exCue(art), then_text: SIX_MONTH_CUES[1].then_text, enemy_ref: art.id(art.ref.heroes, "winston") })}</div><div>${originTag({ suggested_by: "x", coach_name: "sage" })}</div>`}
+        ${art.ref && html`<div class="cue-ex">${cueLine(art.ref, { ...exCue(art), then_text: SIX_MONTH_CUES[1].then_text, scope: { ...exCue(art).scope, enemy: [art.id(art.ref.heroes, "winston")] } })}</div><div>${originTag({ suggested_by: "x", coach_name: "sage" })}</div>`}
       </div>
     </div>
   </div>

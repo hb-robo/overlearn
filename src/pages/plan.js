@@ -1,6 +1,6 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { activateGoal, goalCounts, goalOverlaps, listGoals, moveGoal, pinGoal } from "../data/goals.js";
+import { activateGoal, addToPlan, goalCounts, goalOverlaps, listGoals, moveGoal, pinGoal } from "../data/goals.js";
 import { listCues, removeCue, sortByProgress, startCue } from "../data/cues.js";
 import { loadPlan, PLAN_PAGE } from "../data/plan.js";
 import { goalTier } from "../data/matches.js";
@@ -16,7 +16,7 @@ import { pendingFor } from "../data/suggestions.js";
 import { suggestionsSection } from "./suggest.js";
 
 // The Practice plan (Hayden, 2026-12-10): one page per hero with the goals
-// in play, the cues that are live, and a backlog of suggested cues. A
+// in play, the cues that are live, and a library of goals and cues kept out of the plan. A
 // player edits their own; a coach edits a student's from /coach/plan/<link>.
 // Queue rules live in src/data/goals.js.
 
@@ -98,12 +98,12 @@ async function lists(ctx, sub, scope) {
     listCues(ctx.db, sub.userId, ctx.game.id, {}),
     listCues(ctx.db, sub.userId, ctx.game.id, { archived: true }),
   ]);
-  const mine = (c) => every || (scope ? !c.me_ref || refsOverlap(ref, scope, c.me_ref) : !c.me_ref);
+  const mine = (c) => every || (scope ? !c.scope.me.length || refsOverlap(ref, scope, c.scope.me) : !c.scope.me.length);
   const goalsHere = cur.filter(fitsGoal);
   const shown = gt === "archived" ? arch.filter(fitsGoal) : goalsHere.filter((g) => (gt === "done" ? g.status === "done" : g.status !== "done"));
   const goalItems = sortByProjection(goalProgress(shown, gt === "archived" ? archCounts : curCounts, ctx.user.tz));
   const flagged = (c) => needsReview(c) || (!c.archived_at && !!olderIf(ref, c));
-  const live = cues.filter((c) => c.state !== "suggested" && mine(c));
+  const live = cues.filter((c) => c.state !== "library" && mine(c));
   const active = Object.fromEntries(Object.entries(readCueFilters(ref, q)).filter(([k]) => k !== "me"));
   const pool = ct === "archived" ? archCues.filter(mine) : ct === "review" ? live.filter(flagged) : live;
   const cueRows = sortByProgress(filterCues(ref, pool, active));
@@ -196,10 +196,10 @@ ${suggestionsSection(ref, sugg, ctx.user.tz)}
   ${pager(ctx, sub, L.cueRows, "cp")}
 </section>
 
-<section class="pp-sec">
-  <h2>Backlog <span class="count">${p.backlog.total}</span></h2>
-  <p class="lead">Suggested cues you haven't started. Nothing here comes up in a review until you start it.</p>
-  <div>${p.backlog.rows.length ? p.backlog.rows.map((c) => html`<div class="pp-cue"><span class="a">${stateTag(c.state)}</span><span class="tx">${cueLine(ref, c)}</span><span class="act">${own && html`${post("/plan/cue", { c: c.id, do: "start", h: hq(scope) }, "Start")}${post("/plan/cue", { c: c.id, do: "remove", h: hq(scope) }, "Remove")}`}</span></div>`) : html`<p class="faint">Nothing waiting.</p>`}</div>
+<section class="pp-sec" id="library">
+  <h2>Library <span class="count">${p.backlog.total + p.libraryGoals.length}</span></h2>
+  <p class="lead">Goals and cues you've kept but aren't practicing. Nothing here counts in a game or comes up in a review until you add it to your plan.</p>
+  <div>${p.libraryGoals.map((g) => html`<div class="pp-cue"><span class="a"><span class="tag accent">Goal</span></span><span class="tx"><a href="/goals/${g.id}">${g.title}</a> <span class="muted">· ${g.scope_ref ? ref.name(g.scope_ref) : "Any hero"} · ${g.target_pct}%</span></span><span class="act">${own && post("/plan/goal", { g: g.id, do: "add", h: hq(scope) }, "Add to plan")}</span></div>`)}${p.backlog.rows.map((c) => html`<div class="pp-cue"><span class="a">${stateTag(c.state)}</span><span class="tx">${cueLine(ref, c)}</span><span class="act">${own && html`${post("/plan/cue", { c: c.id, do: "start", h: hq(scope) }, "Add to plan")}${post("/plan/cue", { c: c.id, do: "remove", h: hq(scope) }, "Remove")}`}</span></div>`)}${p.libraryGoals.length || p.backlog.rows.length ? "" : html`<p class="faint">Nothing kept.</p>`}</div>
   ${pager(ctx, sub, p.backlog, "bp")}
 </section>
 
@@ -252,7 +252,15 @@ export async function activate(ctx) {
   return back(sub, f.get("h"));
 }
 
-// Backlog cue actions are the player's own.
+// Library actions are the player's own.
+export async function goalAction(ctx) {
+  if (ctx.params.id) throw new HttpError(404, "Not found");
+  const f = await readForm(ctx.request);
+  if (f.get("do") === "add") await addToPlan(ctx.db, ctx.user.id, ctx.game.id, f.get("g"));
+  return back({ base: "/plan" }, f.get("h"));
+}
+
+// Library cue actions are the player's own.
 export async function cueAction(ctx) {
   if (ctx.params.id) throw new HttpError(404, "Not found");
   const f = await readForm(ctx.request);

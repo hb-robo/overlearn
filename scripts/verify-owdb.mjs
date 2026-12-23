@@ -26,7 +26,7 @@ export function verifyImport(oldDb, newDb, userId, tz = LEGACY_TZ) {
   check("matches", one(oldDb, "SELECT COUNT(*) FROM matches"), one(newDb, `SELECT COUNT(*) FROM matches WHERE ${mine}`));
   check("match_heroes", one(oldDb, "SELECT COUNT(*) FROM matches"), one(newDb, `SELECT COUNT(*) FROM match_heroes WHERE match_id IN (${myMatches})`));
   check("goals", one(oldDb, "SELECT COUNT(*) FROM practice_items"), one(newDb, `SELECT COUNT(*) FROM goals WHERE ${mine}`));
-  check("cues from cards", one(oldDb, "SELECT COUNT(*) FROM cards"), one(newDb, `SELECT COUNT(*) FROM cues WHERE ${mine} AND state != 'suggested'`));
+  check("cues from cards", one(oldDb, "SELECT COUNT(*) FROM cards"), one(newDb, `SELECT COUNT(*) FROM cues WHERE ${mine} AND state != 'library'`));
   check("cue_grades", one(oldDb, "SELECT COUNT(*) FROM card_reviews"), one(newDb, `SELECT COUNT(*) FROM cue_grades WHERE match_id IN (${myMatches})`));
   check("match_others", one(oldDb, "SELECT COUNT(*) FROM match_opponents"), one(newDb, `SELECT COUNT(*) FROM match_others WHERE match_id IN (${myMatches})`));
   check("goal_results", one(oldDb, "SELECT COUNT(*) FROM matches WHERE focus_total IS NOT NULL"),

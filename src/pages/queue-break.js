@@ -13,7 +13,7 @@ export const DEFAULT_REVIEW_LIMIT = 5;
 
 export async function queueBreaks(ctx, queue) {
   const out = [];
-  const limit = ctx.user.queue_break_reviews ?? DEFAULT_REVIEW_LIMIT;
+  const limit = ctx.settings.queue_break_reviews ?? DEFAULT_REVIEW_LIMIT;
   if (limit > 0 && queue.total >= limit) {
     const id = await oldestToReviewId(ctx.db, ctx.user.id, ctx.game.id);
     out.push({
@@ -23,7 +23,7 @@ export async function queueBreaks(ctx, queue) {
       action: id ? { href: `/games/${id}/review`, label: "Review oldest game →" } : null,
     });
   }
-  if (ctx.user.queue_break_tilt ?? 1) {
+  if (ctx.settings.queue_break_tilt ?? 1) {
     const d = await tiltDrift(ctx.db, ctx.user.id, ctx.game.id);
     if (d) {
       out.push({

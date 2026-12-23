@@ -5,6 +5,7 @@ import { FIRST_CHECK_DAYS, replayGoalChecks } from "./schedule.js";
 import { refMatches } from "./ref.js";
 import { goalTier } from "./matches.js";
 import { filterSql } from "./summary.js";
+import { provJoin, provSelect, provenanceStmts, setCredit } from "./provenance.js";
 
 // goal_results has one row per hero played, so a game with two heroes that
 // share a goal has two rows for it. A game counts once: pool them per
@@ -18,15 +19,51 @@ export const GOAL_GAMES = `(SELECT MIN(gr.id) AS id, gr.goal_id, SUM(gr.correct)
 export async function listGoals(db, userId, gameId, { archived = false } = {}) {
   const { results } = await db
     .prepare(
-      `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(g.assigned_by, g.suggested_by)) AS coach_name, (SELECT s.title FROM sources s WHERE s.id = g.source_id) AS source_title, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
-       FROM goals g LEFT JOIN ${GOAL_GAMES} r ON r.goal_id = g.id
-       WHERE g.user_id = ? AND g.game_id = ? AND (g.archived_at IS NULL) = ?
+      `SELECT g.*, ${provSelect}, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
+       FROM goals g ${provJoin("goal", "g")} LEFT JOIN ${GOAL_GAMES} r ON r.goal_id = g.id
+       WHERE g.user_id = ? AND g.game_id = ? AND (g.archived_at IS NULL) = ? AND g.status <> 'library'
        GROUP BY g.id
        ORDER BY CASE g.status WHEN 'active' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END, g.queue_pos, g.created_at`,
     )
     .bind(userId, gameId, archived ? 0 : 1)
     .all();
   return results;
+}
+
+// Goals kept in the library: they exist but are in no queue, never count in a
+// game and are never a focus. Add to plan joins the queue; Move to library
+// takes one out of it.
+export async function listLibraryGoals(db, userId, gameId) {
+  const { results } = await db
+    .prepare(
+      `SELECT g.*, ${provSelect}
+       FROM goals g ${provJoin("goal", "g")} WHERE g.user_id = ? AND g.game_id = ? AND g.status = 'library' AND g.archived_at IS NULL ORDER BY g.created_at DESC, g.id`,
+    )
+    .bind(userId, gameId)
+    .all();
+  return results;
+}
+
+// A library goal joins the plan like a new goal: it takes its scope when
+// nothing else is active there, otherwise it queues at the back. Returns the
+// status it got, or null if there was nothing to add.
+export async function addToPlan(db, userId, gameId, id, now = nowIso()) {
+  const g = await db.prepare(`${WITH_ORIGIN} WHERE g.id = ? AND g.user_id = ? AND g.game_id = ?`).bind(id, userId, gameId).first();
+  if (!g || g.status !== "library" || g.archived_at) return null;
+  await db.prepare(`UPDATE goals SET status = 'queued', queue_pos = ${backPos}, updated_at = ? WHERE id = ?`).bind(userId, gameId, now, id).run();
+  await settleGoal(db, id, now);
+  return (await db.prepare("SELECT status FROM goals WHERE id = ?").bind(id).first()).status;
+}
+
+// Take a goal out of the plan without losing it. A coach's goal can't be taken
+// out by the player, and a done goal has its own spot checks. If it was the
+// active goal in its scope, the next one in line takes over.
+export async function moveToLibrary(db, userId, gameId, id, now = nowIso()) {
+  const g = await db.prepare(`${WITH_ORIGIN} WHERE g.id = ? AND g.user_id = ? AND g.game_id = ?`).bind(id, userId, gameId).first();
+  if (!g || g.archived_at || g.origin === "coach" || !["active", "queued"].includes(g.status)) return false;
+  await db.prepare("UPDATE goals SET status = 'library', queue_pos = NULL, pinned_at = NULL, rank_pos = NULL, updated_at = ? WHERE id = ?").bind(now, id).run();
+  if (g.status === "active") await promoteScope(db, userId, gameId, g.scope_kind, g.scope_ref, now);
+  return true;
 }
 
 // Every counted game of the player's goals (current or archived), oldest
@@ -53,7 +90,7 @@ export function goalOverlaps(ref, goal, scope) {
 }
 
 export async function getGoal(db, userId, id) {
-  return db.prepare("SELECT g.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(g.assigned_by, g.suggested_by)) AS coach_name, (SELECT s.title FROM sources s WHERE s.id = g.source_id) AS source_title FROM goals g WHERE g.id = ? AND g.user_id = ?").bind(id, userId).first();
+  return db.prepare(`SELECT g.*, ${provSelect} FROM goals g ${provJoin("goal", "g")} WHERE g.id = ? AND g.user_id = ?`).bind(id, userId).first();
 }
 
 export async function goalResults(db, goalId, limit = 100) {
@@ -74,7 +111,8 @@ export async function goalResults(db, goalId, limit = 100) {
 // on their own. Coach goals sit ahead of the player's own (assignGoals).
 
 const inScope = (g) => [g.user_id, g.game_id, g.scope_kind, g.scope_ref];
-const ACTIVE_IN_SCOPE = "SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND status = 'active' AND archived_at IS NULL AND scope_kind = ? AND scope_ref IS ?";
+const WITH_ORIGIN = "SELECT g.*, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id";
+const ACTIVE_IN_SCOPE = `${WITH_ORIGIN} WHERE g.user_id = ? AND g.game_id = ? AND g.status = 'active' AND g.archived_at IS NULL AND g.scope_kind = ? AND g.scope_ref IS ?`;
 
 // Give every queued goal a distinct queue_pos, keeping the current order
 // (NULLs, from goals made before the queue existed, go last by age).
@@ -112,7 +150,7 @@ const backPos = "(SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_i
 async function settleGoal(db, id, now) {
   const g = await db.prepare("SELECT * FROM goals WHERE id = ?").bind(id).first();
   if (!g || g.archived_at || g.status === "done") return;
-  const other = await db.prepare(`${ACTIVE_IN_SCOPE} AND id != ? LIMIT 1`).bind(...inScope(g), id).first();
+  const other = await db.prepare(`${ACTIVE_IN_SCOPE} AND g.id != ? LIMIT 1`).bind(...inScope(g), id).first();
   if (g.status === "active" && other) {
     await db.prepare(`UPDATE goals SET status = 'queued', queue_pos = ${backPos}, updated_at = ? WHERE id = ?`).bind(g.user_id, g.game_id, now, id).run();
   } else if (g.status === "queued" && !other) {
@@ -124,10 +162,10 @@ async function settleGoal(db, id, now) {
 // goes to the front of the line. A player can't replace a coach's goal.
 // Returns false when it isn't allowed.
 export async function activateGoal(db, userId, gameId, id, { coach = false, now = nowIso() } = {}) {
-  const g = await db.prepare("SELECT * FROM goals WHERE id = ? AND user_id = ? AND game_id = ?").bind(id, userId, gameId).first();
+  const g = await db.prepare(`${WITH_ORIGIN} WHERE g.id = ? AND g.user_id = ? AND g.game_id = ?`).bind(id, userId, gameId).first();
   if (!g || g.status !== "queued" || g.archived_at) return false;
   const cur = await db.prepare(`${ACTIVE_IN_SCOPE} LIMIT 1`).bind(...inScope(g)).first();
-  if (cur && cur.assigned_by && !coach) return false;
+  if (cur && cur.origin === "coach" && !coach) return false;
   const stmts = [];
   if (cur) stmts.push(db.prepare(`UPDATE goals SET status = 'queued', pinned_at = NULL, queue_pos = ${frontPos}, updated_at = ? WHERE id = ?`).bind(userId, gameId, now, cur.id));
   stmts.push(db.prepare("UPDATE goals SET status = 'active', updated_at = ? WHERE id = ?").bind(now, id));
@@ -139,8 +177,8 @@ export async function activateGoal(db, userId, gameId, id, { coach = false, now 
 // unpinned goals (below the coach's), newest pin first. unpin clears it.
 // A coach's own goals are already first and can't be pinned.
 export async function pinGoal(db, userId, gameId, id, { unpin = false, now = new Date().toISOString() } = {}) {
-  const g = await db.prepare("SELECT * FROM goals WHERE id = ? AND user_id = ? AND game_id = ?").bind(id, userId, gameId).first();
-  if (!g || g.archived_at || g.status === "done" || g.assigned_by) return false;
+  const g = await db.prepare(`${WITH_ORIGIN} WHERE g.id = ? AND g.user_id = ? AND g.game_id = ?`).bind(id, userId, gameId).first();
+  if (!g || g.archived_at || g.status === "done" || g.origin === "coach") return false;
   if (unpin) await db.prepare("UPDATE goals SET pinned_at = NULL, updated_at = ? WHERE id = ?").bind(now, id).run();
   else await db.prepare("UPDATE goals SET pinned_at = ?, rank_pos = NULL, updated_at = ? WHERE id = ?").bind(now, now, id).run();
   return true;
@@ -153,7 +191,7 @@ export async function pinGoal(db, userId, gameId, id, { unpin = false, now = new
 // order shown. A player can't move a coach's goals; a coach can.
 export async function moveGoal(db, userId, gameId, id, dir, visible, { coach = false } = {}) {
   const { results } = await db
-    .prepare("SELECT * FROM goals WHERE user_id = ? AND game_id = ? AND status != 'done' AND archived_at IS NULL")
+    .prepare(`${WITH_ORIGIN} WHERE g.user_id = ? AND g.game_id = ? AND g.status IN ('active', 'queued') AND g.archived_at IS NULL`)
     .bind(userId, gameId)
     .all();
   const by = new Map(results.map((g) => [g.id, g]));
@@ -184,12 +222,13 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
     const before = await getGoal(db, userId, id);
     await db
       .prepare(
-        `UPDATE goals SET scope_kind = ?, scope_ref = ?, title = ?, success_text = ?, failure_text = ?, target_pct = ?, credit_text = ?, credit_url = ?,
+        `UPDATE goals SET scope_kind = ?, scope_ref = ?, title = ?, success_text = ?, failure_text = ?, target_pct = ?,
            archived_at = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(archived_at, ?) END, updated_at = ?
          WHERE id = ? AND user_id = ?`,
       )
-      .bind(goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, goal.credit_text ?? null, goal.credit_url ?? null, archived, archived, now, id, userId)
+      .bind(goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, archived, archived, now, id, userId)
       .run();
+    if (goal.credit_text !== undefined) await setCredit(db, { itemKind: "goal", itemId: id, userId, gameId, credit: { text: goal.credit_text, url: goal.credit_url } });
     // Archiving or moving an active goal to another scope frees its old
     // scope; a goal brought back or moved into a taken scope queues.
     if (before && before.status !== "done") {
@@ -200,33 +239,54 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
     }
     return id;
   }
-  const newId = ulid();
-  const taken = await db.prepare(`${ACTIVE_IN_SCOPE} LIMIT 1`).bind(userId, gameId, goal.scope_kind, goal.scope_ref).first();
-  const makeActive = !taken || goal.makeActive;
-  const stmts = [];
-  if (taken && goal.makeActive) stmts.push(db.prepare(`UPDATE goals SET status = 'queued', pinned_at = NULL, queue_pos = ${frontPos}, updated_at = ? WHERE id = ?`).bind(userId, gameId, now, taken.id));
-  stmts.push(
-    db
-      .prepare(
-        `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos, archived_at, credit_text, credit_url, source_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ${makeActive ? "NULL" : "(SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3)"}, ?11, ?12, ?13, ?14)`,
-      )
-      .bind(newId, userId, gameId, goal.scope_kind, goal.scope_ref, goal.title, goal.success_text, goal.failure_text, goal.target_pct, makeActive ? "active" : "queued", archived, goal.credit_text ?? null, goal.credit_url ?? null, goal.source_id ?? null),
-  );
+  const prov = goal.source_id ? { kind: "source", sourceId: goal.source_id } : goal.credit_text ? { credit: { text: goal.credit_text, url: goal.credit_url } } : null;
+  const { id: newId, stmts } = await newGoal(db, { userId, gameId, ...goal, prov, archived_at: archived }, { makeActive: goal.makeActive, now });
   await db.batch(stmts);
   return newId;
 }
 
+// The one way a goal joins a plan. It takes its scope when nothing else is
+// active there, otherwise it joins the back of the queue; makeActive takes the
+// scope anyway and sends the active goal to the front of the line; queue always
+// joins the line (a goal adopted from a source or written as a lesson waits its
+// turn, Hayden's rule); library keeps it out of the plan altogether (no queue,
+// never a focus, nothing counted) until addToPlan. Returns the
+// new id, the status it got and the statements to run (in a batch with
+// whatever else the caller is saving). Active goals have no queue_pos.
+// fields: userId, gameId, scope_kind, scope_ref, title, success_text,
+// failure_text, target_pct, and optionally archived_at, authorId (who wrote
+// it, default the owner) and prov (how it got here, see provenanceStmts).
+export async function newGoal(db, g, { makeActive = false, queue = false, library = false, now = nowIso() } = {}) {
+  const taken = await db.prepare(`${ACTIVE_IN_SCOPE} LIMIT 1`).bind(g.userId, g.gameId, g.scope_kind, g.scope_ref ?? null).first();
+  const active = !library && (makeActive || (!taken && !queue));
+  const status = library ? "library" : active ? "active" : "queued";
+  const id = ulid();
+  const stmts = [];
+  if (taken && makeActive && !library) stmts.push(db.prepare(`UPDATE goals SET status = 'queued', pinned_at = NULL, queue_pos = ${frontPos}, updated_at = ? WHERE id = ?`).bind(g.userId, g.gameId, now, taken.id));
+  stmts.push(
+    db
+      .prepare(
+        `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos,
+           archived_at, author_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ${active || library ? "NULL" : "(SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3)"}, ?11, ?12)`,
+      )
+      .bind(id, g.userId, g.gameId, g.scope_kind, g.scope_ref ?? null, g.title, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? 80, status,
+        g.archived_at ?? null, g.authorId ?? g.userId),
+    ...provenanceStmts(db, { itemKind: "goal", itemId: id, userId: g.userId, gameId: g.gameId, prov: g.prov }),
+  );
+  return { id, status, stmts };
+}
+
 // Goals with their counts over the last PREQUEUE_GAMES counted games
 // (?1 user, ?2 game, ?3 games), for picking the one furthest along.
-const COUNTED_GOALS = `SELECT g.*, (SELECT u.username FROM users u WHERE u.id = COALESCE(g.assigned_by, g.suggested_by)) AS coach_name, (SELECT s.title FROM sources s WHERE s.id = g.source_id) AS source_title, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
-         FROM goals g LEFT JOIN (
+const COUNTED_GOALS = `SELECT g.*, ${provSelect}, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
+         FROM goals g ${provJoin("goal", "g")} LEFT JOIN (
            SELECT r.id, r.goal_id, r.correct, r.total,
              ROW_NUMBER() OVER (PARTITION BY r.goal_id ORDER BY m.played_at DESC) AS n
            FROM ${GOAL_GAMES} r JOIN match_heroes mh ON mh.id = r.match_hero_id JOIN matches m ON m.id = mh.match_id
            WHERE r.total > 0
          ) r ON r.goal_id = g.id AND r.n <= ?3
-         WHERE g.user_id = ?1 AND g.game_id = ?2 AND g.archived_at IS NULL`;
+         WHERE g.user_id = ?1 AND g.game_id = ?2 AND g.archived_at IS NULL AND g.status <> 'library'`;
 
 export async function goalsForPicking(db, userId, gameId) {
   const { results } = await db
@@ -392,17 +452,8 @@ export async function addStarterGoals(db, { userId, gameId, goals }) {
       skipped++;
       continue;
     }
-    const covered = await db
-      .prepare("SELECT 1 AS y FROM goals WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND status = 'active' AND scope_kind = ? AND scope_ref IS ?")
-      .bind(userId, gameId, g.scope_kind, g.scope_ref)
-      .first();
-    await db
-      .prepare(
-        `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, queue_pos, origin)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 80, ?9, (SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3), 'starter')`,
-      )
-      .bind(ulid(), userId, gameId, g.scope_kind, g.scope_ref, g.title, g.success_text ?? null, g.failure_text ?? null, covered ? "queued" : "active")
-      .run();
+    const { stmts } = await newGoal(db, { userId, gameId, ...g, target_pct: 80, prov: { kind: "starter" } });
+    await db.batch(stmts);
     added++;
   }
   return { added, skipped };

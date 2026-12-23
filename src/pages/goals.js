@@ -2,10 +2,11 @@ import { logEvent } from "../data/sources.js";
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { activateGoal, getGoal, goalCheckHistory, goalResults, listGoals, markDone, saveGoal, addStarterGoals } from "../data/goals.js";
+import { activateGoal, addToPlan, getGoal, goalCheckHistory, goalResults, listGoals, markDone, moveToLibrary, saveGoal, addStarterGoals } from "../data/goals.js";
 import { GOAL_WINDOW, goalPace } from "../data/progress.js";
 import { fmtDate } from "../lib/time.js";
-import { originTag } from "./origin-bits.js";
+import { originLine, originTag } from "./origin-bits.js";
+import { creditEditable, creditOf } from "../data/provenance.js";
 import { linkedSource } from "./sources.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
@@ -44,6 +45,7 @@ export async function show(ctx) {
   const body = html`
 ${notice}
 <p class="sub">${goalScopeCell(ref, g)} · target ${g.target_pct}% · <span class="tag">${g.status}</span>${g.archived_at ? html` <span class="tag">archived</span>` : ""} ${originTag(g)}</p>
+${originLine(g)}
 ${stands}
 <div class="grid2">
   <section class="panel"><dl class="kv">
@@ -72,7 +74,7 @@ ${checks.map((r) => {
   <td class="gcount">${r.total ? html`${met ? html`<span class="met-k" title="Held the ${g.target_pct}% target">${raw(GRADE_ICONS.applied)}<span class="vh">Held</span></span>` : ""}${meter(r.correct, r.total, g.target_pct)}` : html`<span class="faint">didn't come up</span>`}</td>
 </tr>`;
 })}</tbody></table>` : ""}`;
-  return page(ctx, { title: g.title, heading: g.title, crumb: [["/plan", "Plan"]], actions: ctx.signedIn && html`${g.status === "queued" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/activate" class="inline-form"><button class="btn">Make active</button></form>`}<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
+  return page(ctx, { title: g.title, heading: g.title, crumb: [["/plan", "Plan"]], actions: ctx.signedIn && html`${g.status === "queued" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/activate" class="inline-form"><button class="btn">Make active</button></form>`}${g.status === "library" && !g.archived_at && html`<form method="post" action="/goals/${g.id}/plan" class="inline-form"><button class="btn solid">Add to plan</button></form>`}${["active", "queued"].includes(g.status) && !g.archived_at && !g.assigned_by && html`<form method="post" action="/goals/${g.id}/library" class="inline-form"><button class="btn">Move to library</button></form>`}<a class="btn" href="/goals/${g.id}/edit">Edit</a>`, body });
 }
 
 // New and edit goal: the same one-panel layout as /log. "For" shows the
@@ -93,7 +95,7 @@ ${errorBox(errors)}
     <label class="fpick"><span class="fpick-k">Correct when</span><textarea class="field" name="success_text" placeholder="On high ground before the first shot">${v.success_text}</textarea></label>
     <label class="fpick"><span class="fpick-k">A miss when</span><textarea class="field" name="failure_text" placeholder="Took the fight from the low ground">${v.failure_text}</textarea></label>
   </div>`)}
-  ${suggest ? "" : creditRow(v)}
+  ${suggest || v.credit_editable === false ? "" : creditRow(v)}
   ${suggest ? (suggest.noNote ? "" : noteRow(v)) : formRow(editing ? "State" : "Queue", null, html`<div class="row" style="gap:10px 20px">
     ${editing ? html`<span class="tag">${v.status}</span>` : html`<label class="check small"><input type="checkbox" name="make_active" value="1"${v.make_active ? raw(" checked") : ""}>Make this the active goal now</label>`}
     ${editing && html`<label class="check small"><input type="checkbox" name="archived" value="1"${v.archived ? raw(" checked") : ""}>Archived</label>`}</div>
@@ -108,7 +110,7 @@ export async function form(ctx) {
   const ref = await ctx.ref();
   if (ctx.params.id) {
     const g = await load(ctx);
-    const v = { ...g, scope: g.scope_ref ?? "", success_text: g.success_text ?? "", failure_text: g.failure_text ?? "", archived: !!g.archived_at, credit_text: g.credit_text ?? "", credit_url: g.credit_url ?? "" };
+    const v = { ...g, scope: g.scope_ref ?? "", success_text: g.success_text ?? "", failure_text: g.failure_text ?? "", archived: !!g.archived_at, ...creditOf(g), credit_editable: creditEditable(g) };
     return goalForm(ctx, { ref, v, action: `/goals/${g.id}/edit`, title: "Edit goal" });
   }
   // ?scope= prefills "For" (the pre-queue panel links here for a hero
@@ -163,6 +165,19 @@ export async function activate(ctx) {
   const g = await load(ctx);
   const ok = await activateGoal(ctx.db, ctx.user.id, ctx.game.id, g.id);
   return redirect(ctx.url.searchParams.get("back") === "plan" ? `/plan${ctx.url.searchParams.get("h") ? `?h=${encodeURIComponent(ctx.url.searchParams.get("h"))}` : ""}` : `/goals/${g.id}${ok ? "" : "?notice=coach"}`);
+}
+
+// Library: keep a goal without practicing it, or put it in the plan.
+export async function toLibrary(ctx) {
+  const g = await load(ctx);
+  await moveToLibrary(ctx.db, ctx.user.id, ctx.game.id, g.id);
+  return redirect(`/goals/${g.id}`);
+}
+
+export async function toPlan(ctx) {
+  const g = await load(ctx);
+  await addToPlan(ctx.db, ctx.user.id, ctx.game.id, g.id);
+  return redirect(`/goals/${g.id}`);
 }
 
 // One click from the goal page or the Progress tab.

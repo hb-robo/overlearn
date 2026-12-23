@@ -25,6 +25,31 @@ export default {
   ranks: { tiers: ["bronze", "silver", "gold", "platinum", "diamond", "master", "grandmaster", "champion"], divisions: 5 },
   // Role queue names; heroes join them through role hero_groups.
   roles: ["Tank", "Damage", "Support"],
+  // Blizzard's sub-roles and which hero has which, by hero slug (checked
+  // against Blizzard's heroes page and theloadout.com, Season 5, 2026-12-22;
+  // Hudson per his hero page). Written by scripts/gen-reference-seed.mjs
+  // --roles into migration 0057 (ow_roles, ow_subroles, ow_hero_roles). A
+  // later hero or a role change goes in a new migration with a new valid_from.
+  subroles: {
+    Tank: {
+      Bruiser: ["mauga", "orisa", "roadhog", "zarya"],
+      Initiator: ["dva", "doomfist", "hazard", "winston", "wrecking-ball"],
+      Stalwart: ["d-mon", "domina", "junker-queen", "ramattra", "reinhardt", "sigma"],
+    },
+    Damage: {
+      Flanker: ["anran", "genji", "reaper", "shion", "tracer", "vendetta", "venture"],
+      Recon: ["echo", "freja", "pharah", "sierra"],
+      Sharpshooter: ["ashe", "cassidy", "hanzo", "sojourn", "widowmaker"],
+      Specialist: ["bastion", "emre", "junkrat", "mei", "soldier-76", "symmetra", "torbjorn", "hudson"],
+    },
+    Support: {
+      Medic: ["kiriko", "lifeweaver", "mercy", "moira"],
+      Survivor: ["brigitte", "doctrine", "illari", "juno", "mizuki", "wuyang"],
+      Tactician: ["ana", "baptiste", "jetpack-cat", "lucio", "sombra", "zenyatta"],
+    },
+  },
+  // Heroes added after the legacy seed (their own migrations).
+  laterHeroes: ["hudson"],
   modes: ["escort", "hybrid", "control", "push", "flashpoint", "clash", "stadium"],
   formats: [
     { slug: "5v5_role", name: "5v5 role queue" },

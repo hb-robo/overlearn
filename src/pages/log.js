@@ -4,6 +4,7 @@
 // after the game. Check-ins fold into one optional row at the end. Works
 // without JavaScript; /app.js adds shorthand suggestions, hero chips, the
 // swapped-hero rows and the tilt prompt.
+import { setFlag } from "../data/user-settings.js";
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
@@ -106,7 +107,7 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
   const sections = [];
   // Check-ins are skipped when editing (they have their own page) and when
   // the player has turned them off.
-  const moods = !editing && !!ctx.user.track_checkins;
+  const moods = !editing && !!ctx.settings.track_checkins;
   // The queue usually stays the same all session, so once there's a last
   // game it shows as one line with Change, like Played below.
   const queueText = [QUEUES.find((q) => q.value === v.queue)?.label, formats.find((f) => f.value === v.format_id)?.label, stackName(Number(v.stack_size) || 1)].filter(Boolean).join(" · ");
@@ -127,13 +128,13 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
   // the scoreboard (heroes, lobby, check-ins).
   // The first log asks once whether to track win/loss; the answer becomes
   // the setting. Without JavaScript both seg rows show.
-  if (!editing && !ctx.user.results_asked_at) {
+  if (!editing && !ctx.flags.results_asked) {
     sections.push(panel("Result", "asked once", html`<div class="ask-results">
   <p class="small muted" style="margin:0">Track wins and losses? Some players find the score pulls focus from the goal; others want it for their own notes. It never shows in game lists either way, and Settings changes it later.</p>
   ${seg("track_results", [{ value: "1", label: "Track it" }, { value: "0", label: "Don't track" }], v.trackChoice, { label: "Track wins and losses" })}
   <div class="if-tracked">${seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })}</div>
 </div>`));
-  } else if (ctx.user.track_results) {
+  } else if (ctx.settings.track_results) {
     sections.push(panel("Result", "optional, never shown in lists",
       seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })));
   }
@@ -154,7 +155,7 @@ export function logForm(ctx, { ref, v, errors = [], editing = null, back = null,
   // Cues that fit this game, graded while it's fresh. Filled in by the page
   // as the heroes, map and lobby change (POST /log/cues); empty without
   // JavaScript, where the review page grades them instead.
-  if (!editing && gradesAtLog(ctx.user)) {
+  if (!editing && gradesAtLog(ctx.settings)) {
     sections.push(panel("Cues", "optional · grade while it's fresh", html`<div data-log-cues data-url="/log/cues" hidden></div>
 <span class="tiny faint" data-log-cues-hint hidden>Only the ones that fit this game's heroes, map and lobby. Skip any and grade them in the review.</span>`));
   }
@@ -199,7 +200,7 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 <p class="hint nojs">Shorthand works: kr, gib, nqs for maps; rein, jpc, cass for heroes.</p>
 </form>`;
 
-  const hints = !editing && ctx.user.log_hints_left > 0 && html`<div class="first-notes">
+  const hints = !editing && ctx.settings.log_hints_left > 0 && html`<div class="first-notes">
   <h2>First log</h2>
   <p><b>Only map and hero are required.</b> The rest makes reviews and cues sharper, so add what you remember.</p>
   <p><b>Shorthand works.</b> "kr" is King's Row, "rein" is Reinhardt. Enter saves from any field.</p>
@@ -225,7 +226,7 @@ ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
 // ---------- cues at log time ----------
 
 // Does this player grade cues in the log (setting: log or both)?
-export const gradesAtLog = (u) => u.cue_grading === "log" || u.cue_grading === "both";
+export const gradesAtLog = (s) => s.cue_grading === "log" || s.cue_grading === "both";
 
 // The game as typed so far, shaped like a saved one, so the same scope
 // matching decides which cues fit.
@@ -243,7 +244,7 @@ function draftMatch(ctx, ref, v) {
 export async function cueRows(ctx) {
   const ref = await ctx.ref();
   const v = readValues(await readForm(ctx.request), false);
-  const m = gradesAtLog(ctx.user) ? draftMatch(ctx, ref, v) : null;
+  const m = gradesAtLog(ctx.settings) ? draftMatch(ctx, ref, v) : null;
   const cues = m ? await surfacedCues(ctx.db, ref, m) : [];
   const body = cues.map((c) => {
     const partial = partialOnly(ref, c, m);
@@ -336,7 +337,7 @@ function matchFields(ctx, ref, v, map, errors) {
     competitive: v.queue === "competitive" ? 1 : v.queue === "quickplay" ? 0 : null,
     stack_size: Number.isInteger(Number(v.stack_size)) && v.stack_size >= 1 && v.stack_size <= (ctx.gameModule?.maxStack ?? 6) ? Number(v.stack_size) : null,
     replay_code: null,
-    result: ctx.user.track_results && ["win", "loss", "draw"].includes(v.result) ? v.result : null,
+    result: ctx.settings.track_results && ["win", "loss", "draw"].includes(v.result) ? v.result : null,
   };
 }
 
@@ -381,8 +382,8 @@ export async function save(ctx) {
   const errors = [];
   const { map, heroes, others } = resolveAll(ref, v, errors);
   // First log: the win/loss answer applies to this game too.
-  const answered = !ctx.user.results_asked_at && (v.trackChoice === "1" || v.trackChoice === "0");
-  if (answered) ctx.user.track_results = Number(v.trackChoice);
+  const answered = !ctx.flags.results_asked && (v.trackChoice === "1" || v.trackChoice === "0");
+  if (answered) ctx.settings.track_results = Number(v.trackChoice);
   const match = matchFields(ctx, ref, v, map, errors);
   if (errors.length) {
     const at = match.played_at ? Date.parse(match.played_at) : Date.now();
@@ -395,28 +396,28 @@ export async function save(ctx) {
   // The carry-over is worked out again for the time the game was played,
   // so changing Played picks up the check-in from around then.
   let carried = null;
-  if (ctx.user.track_checkins && !v.start && !v.startSkip) {
+  if (ctx.settings.track_checkins && !v.start && !v.startSkip) {
     const c = await carriedAt(ctx, Date.parse(match.played_at));
     carried = c && { valence: c.valence, arousal: c.arousal };
   }
-  const start = ctx.user.track_checkins ? (v.start ?? carried) : null;
-  if (!ctx.user.track_checkins) v.now = null;
+  const start = ctx.settings.track_checkins ? (v.start ?? carried) : null;
+  if (!ctx.settings.track_checkins) v.now = null;
   const checkins = [];
   if (start) checkins.push({ phase: "coming_in", ...start, created_at: match.played_at });
   // Kept so an edited Played time never fills a Coming in left blank on purpose.
-  match.coming_in_skipped = ctx.user.track_checkins && !v.start && v.startSkip;
+  match.coming_in_skipped = ctx.settings.track_checkins && !v.start && v.startSkip;
   if (v.now) {
     const tilt = isSpike(start, v.now);
     checkins.push({ phase: "now", ...v.now, in_control: CONTROL.some((c) => c.value === v.ctrl) ? v.ctrl : null, tilt_flag: tilt, created_at: match.played_at });
   }
   const id = await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, match, heroes: rows, others, checkins });
-  if (answered || ctx.user.log_hints_left > 0) {
-    await ctx.db
-      .prepare("UPDATE users SET track_results = ?, results_asked_at = COALESCE(results_asked_at, ?), log_hints_left = MAX(0, log_hints_left - 1) WHERE id = ?")
-      .bind(ctx.user.track_results, answered ? nowIso() : null, ctx.user.id)
-      .run();
+  if (answered || ctx.settings.log_hints_left > 0) {
+    await ctx.db.batch([
+      ctx.db.prepare("UPDATE user_settings SET track_results = ?, log_hints_left = MAX(0, log_hints_left - 1) WHERE user_id = ?").bind(ctx.settings.track_results, ctx.user.id),
+      ...(answered ? [setFlag(ctx.db, ctx.user.id, "results_asked")] : []),
+    ]);
   }
-  if (gradesAtLog(ctx.user)) await saveLogGrades(ctx, ref, f, id);
+  if (gradesAtLog(ctx.settings)) await saveLogGrades(ctx, ref, f, id);
   // Reviewing right away (replay open, game fresh) skips the log's landing.
   if (f.get("next") === "review") return redirect(`/games/${id}/review`);
   return redirect(`/log?saved=${id}`);
@@ -449,7 +450,7 @@ export async function editSave(ctx) {
   const match = matchFields(ctx, ref, v, map, errors);
   if (!v.played_at) match.played_at = m.played_at;
   match.replay_code = m.replay_code;
-  if (!ctx.user.track_results) match.result = m.result;
+  if (!ctx.settings.track_results) match.result = m.result;
   const back = ctx.url.searchParams.get("back");
   if (errors.length) return logForm(ctx, { ref, v, errors: [...new Set(errors)], editing: m, back });
   const goals = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);

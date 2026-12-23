@@ -3,8 +3,10 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { mapMatches, partialMembers, refMatches } from "./ref.js";
 import { cueMap } from "../lib/refs.js";
+import { scopeJson, scopeStmts, withScopes } from "./cue-scope.js";
 import { replaySchedule } from "./schedule.js";
-import { rescheduleGoals } from "./goals.js";
+import { newCue } from "./cues.js";
+import { newGoal, rescheduleGoals } from "./goals.js";
 
 export const PAGE = 50;
 
@@ -62,13 +64,13 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
     // cues that came up, and how many lessons of each kind it saved.
     const ids = rows.map((r) => r.id);
     const [{ results: grades }, { results: lessons }] = await Promise.all([
-      db.prepare(`SELECT cg.match_id, cg.grade, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref, c.part_id, c.ally_ref, c.enemy_ref FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
+      db.prepare(`SELECT cg.match_id, cg.grade, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
            WHERE cg.match_id IN (${marks}) AND cg.grade <> 'not_seen' ORDER BY cg.graded_at`).bind(...ids).all(),
       db.prepare(`SELECT match_id, kind, COUNT(*) AS n FROM lessons WHERE match_id IN (${marks}) GROUP BY match_id, kind`).bind(...ids).all(),
     ]);
     for (const r of rows) {
       r.heroes = heroes.filter((h) => h.match_id === r.id);
-      r.grades = grades.filter((g) => g.match_id === r.id);
+      r.grades = withScopes(grades.filter((g) => g.match_id === r.id));
       r.lesson_counts = Object.fromEntries(lessons.filter((l) => l.match_id === r.id).map((l) => [l.kind, l.n]));
     }
   }
@@ -98,20 +100,20 @@ export async function getMatch(db, userId, id) {
     db.prepare("SELECT * FROM match_others WHERE match_id = ? ORDER BY side, created_at").bind(id),
     db
       .prepare(
-        `SELECT cg.*, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref, c.part_id, c.ally_ref, c.enemy_ref FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
+        `SELECT cg.*, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
          WHERE cg.match_id = ? ORDER BY cg.graded_at`,
       )
       .bind(id),
     db
       .prepare(
-        `SELECT g.*, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref, c.part_id, c.ally_ref, c.enemy_ref,
+        `SELECT g.*, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id,
            EXISTS (SELECT 1 FROM cue_grades x WHERE x.cue_id = g.cue_id AND x.match_id = g.match_id) AS closed
          FROM cue_grade_gaps g JOIN cues c ON c.id = g.cue_id WHERE g.match_id = ?`,
       )
       .bind(id),
     db
       .prepare(
-        `SELECT l.*, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref, c.part_id, c.ally_ref, c.enemy_ref, g.title AS goal_title, g.scope_ref AS goal_hero, g.status AS goal_status
+        `SELECT l.*, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id, g.title AS goal_title, g.scope_ref AS goal_hero, g.status AS goal_status
          FROM lessons l LEFT JOIN cues c ON c.id = l.cue_id LEFT JOIN goals g ON g.id = l.goal_id WHERE l.match_id = ?
          ORDER BY l.created_at, l.id`,
       )
@@ -120,9 +122,9 @@ export async function getMatch(db, userId, id) {
   m.heroes = heroes.results;
   for (const h of m.heroes) h.parts = parts.results.filter((p) => p.match_hero_id === h.id).map((p) => p.part_id);
   m.others = others.results;
-  m.grades = grades.results;
-  m.gaps = gaps.results;
-  m.lessons = lesson.results;
+  m.grades = withScopes(grades.results);
+  m.gaps = withScopes(gaps.results);
+  m.lessons = withScopes(lesson.results);
   return m;
 }
 
@@ -218,10 +220,12 @@ async function gradedCueIds(db, matchId) {
 // the cue is learning or due by the time the game was played. Suggested
 // and archived cues never surface.
 export async function surfacedCues(db, ref, m) {
-  const { results } = await db
-    .prepare("SELECT * FROM cues WHERE user_id = ? AND game_id = ? AND archived_at IS NULL AND state != 'suggested' ORDER BY created_at")
+  let { results } = await db
+    .prepare(`SELECT c.*, ${scopeJson("c")}, p.kind AS origin FROM cues c LEFT JOIN item_provenance p ON p.cue_id = c.id
+      WHERE c.user_id = ? AND c.game_id = ? AND c.archived_at IS NULL AND c.state != 'library' ORDER BY c.created_at`)
     .bind(m.user_id, m.game_id)
     .all();
+  results = withScopes(results);
   // A cue this game's review wrote isn't graded on the game it came from.
   const made = new Set((m.lessons ?? []).filter((l) => l.kind === "new").map((l) => l.cue_id));
   return results.filter((c) => !made.has(c.id) && (c.state === "learning" || !c.due_at || c.due_at <= m.played_at) && scopeMatches(ref, c, m));
@@ -239,9 +243,9 @@ export function scopeMatches(ref, c, m, opts = {}) {
   const s = sides(m);
   const parts = [...m.heroes.flatMap((h) => h.parts ?? []), ...m.others.map((o) => o.part_id).filter(Boolean)];
   return (
-    refMatches(ref, c.me_ref, s.me, m.played_at, opts) &&
-    refMatches(ref, c.ally_ref, s.ally, m.played_at, opts) &&
-    refMatches(ref, c.enemy_ref, s.enemy, m.played_at, opts) &&
+    refMatches(ref, c.scope.me, s.me, m.played_at, opts) &&
+    refMatches(ref, c.scope.ally, s.ally, m.played_at, opts) &&
+    refMatches(ref, c.scope.enemy, s.enemy, m.played_at, opts) &&
     mapMatches(ref, cueMap(c), m.map_id) &&
     (!c.part_id || parts.includes(c.part_id))
   );
@@ -255,7 +259,7 @@ export function partialOnly(ref, c, m) {
   if (!scopeMatches(ref, c, m) || scopeMatches(ref, c, m, { full: true })) return [];
   const s = sides(m);
   return ["me", "ally", "enemy"].flatMap((k) =>
-    refMatches(ref, c[`${k}_ref`], s[k], m.played_at, { full: true }) ? [] : partialMembers(ref, c[`${k}_ref`], s[k], m.played_at),
+    refMatches(ref, c.scope[k], s[k], m.played_at, { full: true }) ? [] : partialMembers(ref, c.scope[k], s[k], m.played_at),
   );
 }
 
@@ -344,8 +348,8 @@ export async function cueRates(db, cueIds, matchId, { ref = null, cues = [] } = 
     .bind(...cueIds, matchId)
     .all();
   const out = Object.fromEntries(results.map((r) => [r.cue_id, { shown: r.shown, cameUp: r.came_up ?? 0 }]));
-  const hasPartial = (id) => id && ref?.members.some((x) => x.group_id === id && x.only_when);
-  const touchy = cues.filter((c) => cueIds.includes(c.id) && out[c.id] && [c.me_ref, c.ally_ref, c.enemy_ref].some(hasPartial));
+  const hasPartial = (id) => ref?.members.some((x) => x.group_id === id && x.only_when);
+  const touchy = cues.filter((c) => cueIds.includes(c.id) && out[c.id] && [c.scope.me, c.scope.ally, c.scope.enemy].some((l) => l.some(hasPartial)));
   if (!touchy.length) return out;
   const { results: unseen } = await db
     .prepare(
@@ -384,7 +388,7 @@ export function reviewGaps(m, surfaced, grades, lesson, checks = []) {
 //   goals:   [{ match_hero_id, goal_id, correct, total, note }]
 //   grades:  { cueId: grade | "" }
 //   lesson:  { kind: "new", cue: {...new cue fields} }
-//                 | { kind: "sharpen", cue_id, then_text, scope?: { if_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref } }
+//                 | { kind: "sharpen", cue_id, then_text, scope?: { if_text, part_id, scope: { me, ally, enemy, map } } }
 //                 | { kind: "goal", goal: { scope_kind?, scope_ref, title, status } }
 //                 | { kind: "keep" }
 export async function saveReview(db, { m, replay_code, goals = [], grades = {}, lesson = { kind: "keep" }, reviewed, noLesson = false, checks = [] }) {
@@ -445,20 +449,12 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   }
   let lessonCueId = null;
   if (lesson?.kind === "new") {
-    lessonCueId = ulid();
     const c = lesson.cue;
+    const made = newCue(db, { userId: m.user_id, gameId: m.game_id, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope });
+    lessonCueId = made.id;
     stmts.push(
-      db
-        .prepare(
-          `INSERT INTO cues (id, user_id, author_id, game_id, if_text, then_text, me_ref, map_id, map_ref, part_id, ally_ref, enemy_ref, state)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'learning')`,
-        )
-        .bind(lessonCueId, m.user_id, m.user_id, m.game_id, c.if_text, c.then_text, c.me_ref, c.map_id, c.map_ref, c.part_id, c.ally_ref, c.enemy_ref),
-      db
-        .prepare(
-          "INSERT INTO lessons (id, match_id, cue_id, kind) VALUES (?, ?, ?, 'new')",
-        )
-        .bind(ulid(), m.id, lessonCueId),
+      ...made.stmts,
+      db.prepare("INSERT INTO lessons (id, match_id, cue_id, kind) VALUES (?, ?, ?, 'new')").bind(ulid(), m.id, lessonCueId),
     );
   } else if (lesson?.kind === "sharpen") {
     // Keep the old wording on the lesson, then rewrite the cue. A cue that
@@ -478,27 +474,18 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
     if (sc) {
       stmts.push(
         db
-          .prepare("UPDATE cues SET if_text = ?, me_ref = ?, map_id = ?, map_ref = ?, part_id = ?, ally_ref = ?, enemy_ref = ? WHERE id = ?")
-          .bind(sc.if_text, sc.me_ref, sc.map_id, sc.map_ref ?? null, sc.part_id, sc.ally_ref, sc.enemy_ref, lesson.cue_id),
+          .prepare("UPDATE cues SET if_text = ?, part_id = ? WHERE id = ?")
+          .bind(sc.if_text, sc.part_id, lesson.cue_id),
+        ...scopeStmts(db, lesson.cue_id, sc.scope),
       );
     }
   } else if (lesson?.kind === "goal") {
     // A hero-only lesson becomes a hero goal at the back of the queue.
-    const goalId = ulid();
     const g = lesson.goal;
+    const made = await newGoal(db, { userId: m.user_id, gameId: m.game_id, scope_kind: g.scope_kind ?? "hero", scope_ref: g.scope_ref, title: g.title }, { queue: g.queue });
     stmts.push(
-      db
-        .prepare(
-          `INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos)
-           VALUES (?1, ?2, ?3, ?7, ?4, ?5, 80, ?6,
-             (SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM goals WHERE user_id = ?2 AND game_id = ?3))`,
-        )
-        .bind(goalId, m.user_id, m.game_id, g.scope_ref, g.title, g.status, g.scope_kind ?? "hero"),
-      db
-        .prepare(
-          "INSERT INTO lessons (id, match_id, goal_id, kind) VALUES (?, ?, ?, 'goal')",
-        )
-        .bind(ulid(), m.id, goalId),
+      ...made.stmts,
+      db.prepare("INSERT INTO lessons (id, match_id, goal_id, kind) VALUES (?, ?, ?, 'goal')").bind(ulid(), m.id, made.id),
     );
   }
   stmts.push(
@@ -559,7 +546,7 @@ export async function carriedCheckin(db, userId, gameId, nowMs = Date.now(), exc
 export async function fillComingIn(db, userId, gameId, matchId) {
   const m = await db
     .prepare(
-      `SELECT m.played_at FROM matches m JOIN users u ON u.id = m.user_id
+      `SELECT m.played_at FROM matches m JOIN user_settings u ON u.user_id = m.user_id
        WHERE m.id = ? AND m.user_id = ? AND m.game_id = ? AND m.coming_in_skipped = 0 AND u.track_checkins = 1
          AND NOT EXISTS (SELECT 1 FROM checkins x WHERE x.match_id = m.id AND x.phase = 'coming_in')`,
     )
@@ -652,7 +639,7 @@ export function onePerScope(goals, { more = false } = {}) {
 // supports) isn't in the group for a whole game, so a group goal never fits it.
 const KIND_RANK = { all: 0, group: 1, hero: 2 };
 const byManual = (a, b) => (a.rank_pos != null && b.rank_pos != null ? a.rank_pos - b.rank_pos : a.rank_pos != null ? -1 : b.rank_pos != null ? 1 : 0);
-export const goalTier = (g) => (g.assigned_by ? 0 : g.pinned_at ? 1 : 2);
+export const goalTier = (g) => (g.origin === "coach" ? 0 : g.pinned_at ? 1 : 2);
 export function compareGoals(a, b) {
   const ta = goalTier(a), tb = goalTier(b);
   if (ta !== tb) return ta - tb;

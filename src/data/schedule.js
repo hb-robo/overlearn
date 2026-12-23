@@ -21,7 +21,7 @@ export function replaySchedule(grades, startState = "learning") {
   let ease = 2.5;
   let streak = 0;
   let lastAutoDay = null;
-  let state = startState === "suggested" ? "suggested" : "learning";
+  let state = startState === "library" ? "library" : "learning";
   let dueMs = null;
   const sorted = [...grades].sort((a, b) => (a.graded_at < b.graded_at ? -1 : a.graded_at > b.graded_at ? 1 : 0));
   for (const { grade, graded_at } of sorted) {

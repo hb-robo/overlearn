@@ -8,7 +8,7 @@ import { startSession } from "../src/lib/auth.js";
 import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replayGoalChecks, replaySchedule } from "../src/data/schedule.js";
-import { d1, migratedDb } from "./helpers/d1.js";
+import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
 const ORIGIN = "https://overlearn.test";
@@ -18,13 +18,23 @@ const ORIGIN = "https://overlearn.test";
 // an empty patch list.
 function clearPatches(db) {
   db.prepare("UPDATE matches SET patch_id = NULL").run();
-  db.prepare("DELETE FROM game_patches").run();
+  db.prepare("DELETE FROM ow_game_patches").run();
+}
+// A cue's picks, read back from item_scope as { me: [...], enemy: [...] }.
+function scopeOfCue(db, id) {
+  const out = { me: [], ally: [], enemy: [], map: [] };
+  for (const r of db.prepare("SELECT slot, ref_id FROM item_scope WHERE cue_id = ? ORDER BY position").all(id)) out[r.slot].push(r.ref_id);
+  return out;
+}
+function putScope(db, cueId, slot, ...refs) {
+  refs.forEach((ref, i) => db.prepare("INSERT INTO item_scope (cue_id, slot, ref_id, position) VALUES (?, ?, ?, ?)").run(cueId, slot, ref, i));
 }
 function setup(extraEnv = {}) {
   const db = migratedDb();
-  db.prepare("INSERT INTO users (id, email, display_name, tz, track_results, is_admin, setup_at, start_seen_at, results_asked_at, log_hints_left, first_loop_at) VALUES (?, ?, ?, ?, ?, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0, '2026-01-01T00:00:00Z')").run(
-    "01JZERO0000000000000000000", "zero@example.com", "Zero", "America/New_York", 0,
+  db.prepare("INSERT INTO users (id, email, display_name, tz, is_admin, setup_at) VALUES (?, ?, ?, ?, 1, '2026-01-01T00:00:00Z')").run(
+    "01JZERO0000000000000000000", "zero@example.com", "Zero", "America/New_York",
   );
+  onboard(db, "01JZERO0000000000000000000");
   const env = { DB: d1(db), ...extraEnv };
   let cookie = "";
   const signIn = async (id) => (cookie = (await startSession(env, id)).split(";")[0]);
@@ -263,8 +273,10 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   const done = db.prepare("SELECT reviewed_at, replay_code FROM matches WHERE id = ?").get(gameId);
   assert.ok(done.reviewed_at);
   assert.equal(done.replay_code, "AB12CD");
-  const lesson = db.prepare("SELECT l.kind, c.if_text, c.then_text, c.me_ref, c.map_id, c.enemy_ref, c.state FROM lessons l JOIN cues c ON c.id = l.cue_id").get();
-  assert.deepEqual({ ...lesson }, { kind: "new", if_text: "As Wuyang, on Busan, vs. Kiriko", then_text: "hold sleep for her TP", me_ref: heroId("Wuyang"), map_id: mapId("Busan"), enemy_ref: heroId("Kiriko"), state: "learning" });
+  const lesson = db.prepare("SELECT l.kind, l.cue_id, c.if_text, c.then_text, c.state FROM lessons l JOIN cues c ON c.id = l.cue_id").get();
+  const { cue_id: lessonCue, ...lessonRow } = lesson;
+  assert.deepEqual({ ...lessonRow }, { kind: "new", if_text: "As Wuyang, on Busan, vs. Kiriko", then_text: "hold sleep for her TP", state: "learning" });
+  assert.deepEqual(scopeOfCue(db, lessonCue), { me: [heroId("Wuyang")], ally: [], enemy: [heroId("Kiriko")], map: [mapId("Busan")] });
   const cue = db.prepare("SELECT * FROM cues WHERE id = ?").get(cueId);
   assert.equal(cue.automatic_streak, 1);
 
@@ -303,14 +315,15 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
     form: { ...base, [`g_${cueId}`]: "automatic", lesson_mode: "sharpen", sharpen_cue: cueId, if_me: heroId("Wuyang"), if_enemy_more: roleGroupId("Tank"), then: "wait out the tank's cooldown", action: "lesson" },
   });
   assert.equal(r.status, 303);
-  assert.equal(db.prepare("SELECT enemy_ref FROM cues WHERE id = ?").get(cueId).enemy_ref, heroId("Orisa"));
+  assert.deepEqual(scopeOfCue(db, cueId).enemy, [heroId("Orisa")]);
   r = await req(`/games/${gameId}/review`, {
     method: "POST",
     form: { ...base, [`g_${cueId}`]: "automatic", lesson_mode: "sharpen", sharpen_cue: cueId, sharpen_from: cueId, if_me: heroId("Wuyang"), if_enemy_more: roleGroupId("Tank"), then: "wait out the tank's cooldown", action: "lesson" },
   });
   assert.equal(r.status, 303);
-  const widened = db.prepare("SELECT if_text, then_text, me_ref, enemy_ref FROM cues WHERE id = ?").get(cueId);
-  assert.deepEqual({ ...widened }, { if_text: "As Wuyang, vs. Tank", then_text: "wait out the tank's cooldown", me_ref: heroId("Wuyang"), enemy_ref: roleGroupId("Tank") });
+  const widened = db.prepare("SELECT if_text, then_text FROM cues WHERE id = ?").get(cueId);
+  assert.deepEqual({ ...widened }, { if_text: "As Wuyang, vs. Tank", then_text: "wait out the tank's cooldown" });
+  assert.deepEqual(scopeOfCue(db, cueId), { me: [heroId("Wuyang")], ally: [], enemy: [roleGroupId("Tank")], map: [] });
   assert.equal(db.prepare("SELECT before_if FROM lessons WHERE kind = 'sharpen'").get().before_if, "As Wuyang, vs. Orisa", "the first wording stays on the lesson");
   // Sharpening down to a hero alone is refused: that's a goal.
   r = await req(`/games/${gameId}/review`, {
@@ -323,7 +336,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM lessons WHERE match_id = ?").get(gameId).n, 2);
 
   // The Kiriko cue this review wrote isn't asked for a grade on its own game.
-  const kiriCue = db.prepare("SELECT id FROM cues WHERE enemy_ref = ?").get(heroId("Kiriko")).id;
+  const kiriCue = db.prepare("SELECT cue_id AS id FROM item_scope WHERE slot = 'enemy' AND ref_id = ?").get(heroId("Kiriko")).id;
   r = await req(`/games/${gameId}/review`);
   assert.doesNotMatch(r.text, new RegExp(`name="g_${kiriCue}"`));
   assert.match(r.text, /Add another lesson/);
@@ -397,12 +410,12 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   clearPatches(db);
   r = await req(`/games/${gameId}`);
   assert.doesNotMatch(r.text, /class="rp-warn/, "a replay with no wipe ahead needs no warning");
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) SELECT 'P9', game_id, '2099-01-05T19:00:00Z', '2099-01-05', 'Season 99', 1, 0 FROM matches WHERE id = ?").run(gameId);
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) SELECT 'P9', game_id, '2099-01-05T19:00:00Z', '2099-01-05', 'Season 99', 1, 0 FROM matches WHERE id = ?").run(gameId);
   r = await req(`/games/${gameId}`);
   // The game page keeps it short (reviewed, so it's not a to-do); the full
   // sentence is the tooltip.
   assert.match(r.text, /<span class="rp-warn muted" title="Review by [^"]*5 Jan[^"]*, when Season 99 is expected to wipe replays\.">.*?Wipes 5 Jan[^<(]*<\/span>/);
-  db.prepare("UPDATE game_patches SET released_at = '2026-12-04T19:00:00Z', version = '2026-12-04', confirmed = 1 WHERE id = 'P9'").run();
+  db.prepare("UPDATE ow_game_patches SET released_at = '2026-12-04T19:00:00Z', version = '2026-12-04', confirmed = 1 WHERE id = 'P9'").run();
   r = await req(`/games/${gameId}`);
   assert.match(r.text, /<span class="rp-warn bad" title="Wiped by Season 99 on 4 Dec( 2026)?\.">.*?Wiped 4 Dec( 2026)?<\/span>/);
   r = await req("/plan?h=*");
@@ -532,7 +545,7 @@ test("review hints: repeated note mentions, narrow cues; widening a cue reopens 
   db.prepare("UPDATE matches SET replay_code = 'LIVE01' WHERE id = ?").run(kiriGame);
   db.prepare("UPDATE matches SET replay_code = 'DEAD01' WHERE id = ?").run(deadGame);
   clearPatches(db);
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, wipes_replays) SELECT 'P1', game_id, '2026-12-05T05:00:00Z', 'x', 1 FROM matches WHERE id = ?").run(deadGame);
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, wipes_replays) SELECT 'P1', game_id, '2026-12-05T05:00:00Z', 'x', 1 FROM matches WHERE id = ?").run(deadGame);
   db.prepare("UPDATE matches SET played_at = '2026-12-05T06:00:00Z' WHERE id = ?").run(kiriGame);
   r = await req(`/cues/${anaCue}/edit`, {
     method: "POST",
@@ -636,7 +649,8 @@ test("D.Va is spelled right, dva still resolves, and old wording is migrated", a
   // Re-running the rename migration on old wording fixes the text.
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('C1', '01JZERO0000000000000000000', ?, 'I''m Dva on Busan', 'boost to high ground')").run(game);
-  db.exec(readFileSync(new URL("../migrations/0014_dva_name.sql", import.meta.url), "utf8"));
+  // 0014 predates the ow_* rename (0056): its hero UPDATE now has to hit the table.
+  db.exec(readFileSync(new URL("../migrations/0014_dva_name.sql", import.meta.url), "utf8").replace("UPDATE heroes", "UPDATE ow_heroes"));
   assert.equal(db.prepare("SELECT if_text FROM cues WHERE id = 'C1'").get().if_text, "I'm D.Va on Busan");
 });
 
@@ -749,7 +763,7 @@ test("header: Play, History, Plan, Quick log and the account chip (Methods in it
 
 test("settings: username, banner goal and Twitch are checked; tracking saves both toggles", async () => {
   const { req, db } = await signedIn();
-  const user = () => db.prepare("SELECT username, banner_goal, twitch, track_checkins, track_results FROM users").get();
+  const user = () => db.prepare("SELECT u.username, u.banner_goal, u.twitch, s.track_checkins, s.track_results FROM users u JOIN user_settings s ON s.user_id = u.id").get();
   let r = await req("/settings");
   assert.equal(r.status, 200);
   assert.match(r.text, /name="bg_rank"/);
@@ -894,7 +908,7 @@ test("an older If folds into a pick when it only names one, else into the Then",
   assert.deepEqual(foldOlderIf(ref, { then_text: "x" }, "against dive."), { picks: { enemy_ref: "g-dive" } });
   assert.deepEqual(foldOlderIf(ref, { then_text: "x" }, "on Busan"), { picks: { map_id: "m-bus" } });
   // A slot already holding someone else isn't overwritten: the text goes to the Then.
-  assert.deepEqual(foldOlderIf(ref, { enemy_ref: "h-ori", then_text: "Hold sleep" }, "Vs Winston"), { then: "when vs Winston, hold sleep" });
+  assert.deepEqual(foldOlderIf(ref, { scope: { enemy: ["h-ori"] }, then_text: "Hold sleep" }, "Vs Winston"), { then: "when vs Winston, hold sleep" });
   assert.deepEqual(foldOlderIf(ref, { then_text: "Wait it out behind cover" }, "Orisa has javelin up"), { then: "when Orisa has javelin up, wait it out behind cover" });
   assert.deepEqual(foldOlderIf(ref, { then_text: "Orisa: bait it" }, "When Enemy dives"), { then: "when enemy dives, Orisa: bait it" });
 });
@@ -1093,8 +1107,8 @@ test("the watcher records new patches, updates expected ones and leaves confirme
   const { db, env } = setup();
   clearPatches(db);
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PEXPECT', ?, '2026-11-16T18:00:00Z', '2026-11-16', 'Season 6', 1, 0)").run(game);
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed, replay_note) VALUES ('PKEEP', ?, '2026-11-10T19:00:00Z', '2026-11-10', 'Bug fix', 0, 1, 'hand-checked')").run(game);
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PEXPECT', ?, '2026-11-16T18:00:00Z', '2026-11-16', 'Season 6', 1, 0)").run(game);
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed, replay_note) VALUES ('PKEEP', ?, '2026-11-10T19:00:00Z', '2026-11-10', 'Bug fix', 0, 1, 'hand-checked')").run(game);
   const urls = [];
   env.FETCH = async (url) => {
     urls.push(url);
@@ -1166,9 +1180,9 @@ test("a coming wipe shows over the review queue and on games to review", async (
   r = await req("/log", { method: "POST", form: logForm({ played_at: "2026-12-04T20:00" }) });
   const fresh = r.location.split("saved=")[1];
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PPAST', ?, '2026-12-03T19:00:00Z', '2026-12-03', 'Bug fix update', 1, 1)").run(game);
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PPAST', ?, '2026-12-03T19:00:00Z', '2026-12-03', 'Bug fix update', 1, 1)").run(game);
   const soon = new Date(Date.now() + 2 * 86400000).toISOString().replace(/\.\d+Z$/, "Z");
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PSOON', ?, ?, ?, 'Season 6', 1, 0)").run(game, soon, soon.slice(0, 10));
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PSOON', ?, ?, ?, 'Season 6', 1, 0)").run(game, soon, soon.slice(0, 10));
   r = await req("/log");
   assert.match(r.text, /<div class="notice due" role="status">Season 6 \(expected\) wipes replays [^<]+\. 1 game to review is still watchable until then\.<\/div>/);
   assert.match(r.text, /replay wiped/);
@@ -1283,7 +1297,8 @@ test("group size: logged, carried to the next log, shown with queue and format",
 // A second account, signed in straight through a session row.
 async function asOther(s) {
   const { startSession } = await import("../src/lib/auth.js");
-  s.db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at, first_loop_at, results_asked_at, log_hints_left) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0)").run("01JOTHER000000000000000000", "other@example.com", "Other", "UTC");
+  s.db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z')").run("01JOTHER000000000000000000", "other@example.com", "Other", "UTC");
+  onboard(s.db, "01JOTHER000000000000000000", { flags: ["first_loop", "results_asked"] });
   const cookie = (await startSession(s.env, "01JOTHER000000000000000000")).split(";")[0];
   const send = async (path, { method = "GET", form } = {}) => {
     const headers = { cookie };
@@ -1337,7 +1352,7 @@ test("only admins edit the patch list; custom hero groups stay with their owner"
   assert.equal((await other("/reference/patches", { method: "POST", form: { version: "2030-01-01", title: "x" } })).status, 404);
   assert.doesNotMatch((await other("/reference/patches")).text, /action="\/reference\/patches"/);
   const gameId = s.db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  s.db.prepare("INSERT INTO hero_groups (id, owner_id, game_id, kind, name) VALUES (?, ?, ?, 'custom', ?)").run("01JGROUP000000000000000000", "01JZERO0000000000000000000", gameId, "Zero's dive picks");
+  s.db.prepare("INSERT INTO custom_hero_groups (id, owner_id, game_id, kind, name) VALUES (?, ?, ?, 'custom', ?)").run("01JGROUP000000000000000000", "01JZERO0000000000000000000", gameId, "Zero's dive picks");
   assert.match((await s.req("/goals/new")).text, /Zero&#39;s dive picks/);
   assert.doesNotMatch((await other("/goals/new")).text, /Zero&#39;s dive picks/);
 });
@@ -1523,9 +1538,9 @@ test("first run: handle, first goal from an example, first log asks about win/lo
   r = await req("/log", { method: "POST", form: { ...logForm({ hero: "kiri", result: "win" }), track_results: "1" } });
   assert.equal(r.status, 303);
   const gameId = r.location.split("saved=")[1];
-  let u = db.prepare("SELECT * FROM users WHERE id = ?").get(uid);
+  let u = db.prepare("SELECT * FROM user_settings WHERE user_id = ?").get(uid);
   assert.equal(u.track_results, 1);
-  assert.ok(u.results_asked_at);
+  assert.ok(db.prepare("SELECT at FROM user_flags WHERE user_id = ? AND key = 'results_asked'").get(uid));
   assert.equal(u.log_hints_left, 2);
   assert.equal(db.prepare("SELECT result FROM matches WHERE id = ?").get(gameId).result, "win");
   r = await req("/log");
@@ -1543,8 +1558,7 @@ test("first run: handle, first goal from an example, first log asks about win/lo
   assert.match(r.text, /That&#39;s one full loop/);
   assert.match(r.text, /6\/9/);
   assert.match(r.text, /As Kiriko, vs\. Orisa, stand near a wall I can climb\./);
-  u = db.prepare("SELECT * FROM users WHERE id = ?").get(uid);
-  assert.ok(u.first_loop_at);
+  assert.ok(db.prepare("SELECT at FROM user_flags WHERE user_id = ? AND key = 'first_loop'").get(uid));
   r = await req("/");
   assert.doesNotMatch(r.text, /Your first game/);
   assert.match(r.text, /over·learn, verb/);
@@ -1909,7 +1923,7 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
     r = await s.req(`${L}/pick`, { method: "POST", form: { pick } });
     assert.equal(r.location, pick === "s:all:0" ? "/coach?saved=already" : "/coach?saved=assigned");
   }
-  const rows = s.db.prepare("SELECT title, status, origin, assigned_by, queue_pos FROM goals WHERE user_id = '01JOTHER000000000000000000' ORDER BY queue_pos").all();
+  const rows = s.db.prepare("SELECT g.title, g.status, p.kind AS origin, p.from_user_id, g.author_id, g.queue_pos FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = '01JOTHER000000000000000000' ORDER BY g.queue_pos").all();
   // "Team check..." is the student's already (skipped). The coach's first goal
   // is active, the second queues behind it, ahead of the student's own.
   assert.deepEqual(rows.map((x) => [x.title, x.status, x.origin]), [
@@ -1919,9 +1933,9 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
     ["Team check before every engagement", "queued", null],
   ]);
   assert.equal(new Set(rows.map((x) => x.queue_pos)).size, 4);
-  assert.equal(rows[0].assigned_by, "01JZERO0000000000000000000");
-  const cue = s.db.prepare("SELECT * FROM cues WHERE user_id = '01JOTHER000000000000000000'").get();
-  assert.deepEqual([cue.origin, cue.author_id, cue.source_cue_id, cue.state, cue.then_text], ["coach", "01JZERO0000000000000000000", myCue, "learning", "hold sleep for the dive"]);
+  assert.deepEqual([rows[0].from_user_id, rows[0].author_id], ["01JZERO0000000000000000000", "01JZERO0000000000000000000"]);
+  const cue = s.db.prepare("SELECT c.*, p.kind AS origin, p.from_user_id FROM cues c JOIN item_provenance p ON p.cue_id = c.id WHERE c.user_id = '01JOTHER000000000000000000'").get();
+  assert.deepEqual([cue.origin, cue.from_user_id, cue.author_id, cue.state, cue.then_text], ["coach", "01JZERO0000000000000000000", "01JZERO0000000000000000000", "learning", "hold sleep for the dive"]);
   // Again: nothing doubled.
   for (const pick of [`g:${myGoal}`, `c:${myCue}`]) assert.equal((await s.req(`${L}/pick`, { method: "POST", form: { pick } })).location, "/coach?saved=already");
   // Or write a new goal right there: assigned, not added to the coach's own list.
@@ -2055,7 +2069,7 @@ test("log: Save and review now goes straight to the review; Enter keeps the revi
 test("log: check-ins off in Settings hides the Check-in row entirely", async () => {
   const { req, db } = await signedIn();
   assert.match((await req("/log")).text, /<h2>Check-in<\/h2>/);
-  db.prepare("UPDATE users SET track_checkins = 0").run();
+  db.prepare("UPDATE user_settings SET track_checkins = 0").run();
   const page = (await req("/log")).text;
   assert.doesNotMatch(page, /Check-in|name="start"|name="now"|Coming in/);
 });
@@ -2109,7 +2123,8 @@ test("migration 0028 backfills an empty Coming in from the check-in before each 
   db.prepare("INSERT INTO checkins (id, user_id, match_id, game_id, phase, valence, arousal, created_at) VALUES ('x', '01JZERO0000000000000000000', ?, ?, 'coming_in', 0, 0, '2026-12-04T02:20:00Z')").run(had, game);
   db.prepare("INSERT INTO checkins (id, user_id, game_id, phase, valence, arousal, created_at) VALUES ('c1', '01JZERO0000000000000000000', ?, 'now', -1, 1, '2026-12-04T02:00:00Z')").run(game);
   const sql = readFileSync(new URL("../migrations/0028_coming_in_backfill.sql", import.meta.url), "utf8");
-  db.exec(sql.slice(sql.indexOf("INSERT INTO checkins")));
+  // 0028 reads users.track_checkins, which moved to user_settings in 0065/0066.
+  db.exec(sql.slice(sql.indexOf("INSERT INTO checkins")).replace("JOIN users u ON u.id = m.user_id", "JOIN user_settings u ON u.user_id = m.user_id"));
   const rows = (id) => db.prepare("SELECT valence, arousal, created_at FROM checkins WHERE match_id = ? AND phase = 'coming_in'").all(id).map((r) => ({ ...r }));
   assert.deepEqual(rows(near), [{ valence: -1, arousal: 1, created_at: "2026-12-04T02:15:00Z" }]);
   assert.deepEqual(rows(far), [], "nothing within 30 minutes");
@@ -2141,7 +2156,7 @@ test("Optional review leaves out Quick Play games whose replay has been wiped", 
   const fresh = (await req("/log", { method: "POST", form: logForm({ queue: "quickplay", played_at: "2026-12-06T20:15" }) })).location.split("saved=")[1];
   const game = db.prepare("SELECT game_id FROM matches WHERE id = ?").get(old).game_id;
   assert.match((await req("/games?f=optional")).text, new RegExp(`/games/${old}`), "before a wipe both are listed");
-  db.prepare("INSERT INTO game_patches (id, game_id, released_at, version, wipes_replays, confirmed) VALUES ('PW', ?, '2026-12-05T05:00:00Z', 'x', 1, 1)").run(game);
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, wipes_replays, confirmed) VALUES ('PW', ?, '2026-12-05T05:00:00Z', 'x', 1, 1)").run(game);
   const list = (await req("/games?f=optional")).text;
   assert.doesNotMatch(list, new RegExp(`/games/${old}`), "the wiped game can't be reviewed any more");
   assert.match(list, new RegExp(`/games/${fresh}`));
@@ -2336,7 +2351,7 @@ test("goal order: soonest first, no projection, completed, then uncounted", asyn
 test("cue order: closest to learned first, then learned, then never seen", async () => {
   const { sortByProgress } = await import("../src/pages/cues.js");
   const c = (n, state, seen, streak = 0, automatic = 0) => ({ n, state, seen, automatic_streak: streak, automatic });
-  const out = sortByProgress([c("new", "learning", 0), c("done", "learned", 9, 3, 6), c("far", "learning", 4, 0, 0), c("sugg", "suggested", 0), c("near", "learning", 6, 2, 3)]).map((x) => x.n);
+  const out = sortByProgress([c("new", "learning", 0), c("done", "learned", 9, 3, 6), c("far", "learning", 4, 0, 0), c("sugg", "library", 0), c("near", "learning", 6, 2, 3)]).map((x) => x.n);
   assert.deepEqual(out, ["near", "far", "done", "new", "sugg"]);
 });
 
@@ -2366,18 +2381,19 @@ test("Cues tab: Suggested and Needs review tabs show only when something is in t
   const { req, db } = await signedIn();
   await req("/cues/new", { method: "POST", form: { then_text: "hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
   let t = (await req("/plan?h=*")).text;
-  assert.doesNotMatch(t, /Needs review <span/); assert.match(t, /<h2>Backlog <span class="count">0</);
+  assert.doesNotMatch(t, /Needs review <span/); assert.match(t, /<h2>Library <span class="count">0</);
   const id = db.prepare("SELECT id FROM cues").get().id;
   // Hero-only cues come from imports; the form refuses them.
-  db.prepare("UPDATE cues SET state = 'suggested' WHERE id = ?").run(id);
+  db.prepare("UPDATE cues SET state = 'library' WHERE id = ?").run(id);
   t = (await req("/plan?h=*")).text;
-  assert.match(t, /<h2>Backlog <span class="count">1</, "suggested cues wait in the Backlog");
-  db.prepare("UPDATE cues SET state = 'learning', enemy_ref = NULL WHERE id = ?").run(id);
+  assert.match(t, /<h2>Library <span class="count">1</, "library cues wait in the Library");
+  db.prepare("UPDATE cues SET state = 'learning' WHERE id = ?").run(id);
+  db.prepare("DELETE FROM item_scope WHERE cue_id = ? AND slot = 'enemy'").run(id);
   t = (await req("/plan?h=*")).text;
   assert.match(t, /Needs review <span class="faint">1</); assert.match(t, /tag late[^>]*>needs review/);
   t = (await req("/plan?h=*&cues=review")).text;
   assert.match(t, /hold sleep/);
-  db.prepare("UPDATE cues SET enemy_ref = ? WHERE id = ?").run(heroId("Winston"), id);
+  putScope(db, id, "enemy", heroId("Winston"));
   t = (await req("/plan?h=*&cues=review")).text;
   assert.doesNotMatch(t, /hold sleep/);
 });
@@ -2469,7 +2485,7 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   await s.req("/goals/new", { method: "POST", form: { title: "Mine", scope: "", target_pct: "80", status: "active" } });
   r = await s.req("/goals/library", { method: "POST", form: [["g", "all:0"], ["g", "Support:0"], ["g", "Support:1"]] });
   assert.match(r.location, /^\/goals\/library\?added=/);
-  const rows = s.db.prepare("SELECT title, scope_kind, status, origin FROM goals ORDER BY created_at, queue_pos").all();
+  const rows = s.db.prepare("SELECT g.title, g.scope_kind, g.status, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id ORDER BY g.created_at, g.queue_pos").all();
   assert.equal(rows.length, 4);
   const by = Object.fromEntries(rows.map((x) => [x.title, x]));
   assert.equal(by["Team check before every engagement"].origin, "starter");
@@ -2484,16 +2500,16 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   // The tag shows in the Goals tab and on the goal page, not on the hand-made one.
   r = await s.req("/plan?h=*");
   assert.equal((r.text.match(/class="tag origin"/g) ?? []).length, 3);
-  const id = s.db.prepare("SELECT id FROM goals WHERE origin = 'starter' LIMIT 1").get().id;
+  const id = s.db.prepare("SELECT goal_id AS id FROM item_provenance WHERE kind = 'starter' LIMIT 1").get().id;
   assert.match((await s.req(`/goals/${id}`)).text, /Starter pack/);
   // A coach-assigned goal names the coach.
   s.db.prepare("INSERT INTO users (id, email, display_name, username, tz) VALUES ('01JCOACH0000000000000000000', 'c@e.com', 'C', 'tale', 'UTC')").run();
-  s.db.prepare("UPDATE goals SET origin = 'coach', assigned_by = '01JCOACH0000000000000000000' WHERE id = ?").run(id);
+  s.db.prepare("UPDATE item_provenance SET kind = 'coach', from_user_id = '01JCOACH0000000000000000000' WHERE goal_id = ?").run(id);
   assert.match((await s.req(`/goals/${id}`)).text, /From coach @tale/);
   // And a cue does too.
   await s.req("/cues/new", { method: "POST", form: { then_text: "hold sleep", me_ref: heroId("Ana"), enemy_ref: heroId("Genji"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
   const cid = s.db.prepare("SELECT id FROM cues LIMIT 1").get().id;
-  s.db.prepare("UPDATE cues SET origin = 'coach', author_id = '01JCOACH0000000000000000000' WHERE id = ?").run(cid);
+  s.db.prepare("INSERT INTO item_provenance (cue_id, kind, from_user_id) VALUES (?, 'coach', '01JCOACH0000000000000000000')").run(cid);
   assert.match((await s.req(`/cues/${cid}`)).text, /From coach @tale/);
   assert.match((await s.req("/plan?h=*")).text, /From coach @tale/);
 });
@@ -2556,7 +2572,8 @@ test("Following: button on a profile, recent games on Next up, hidden profiles a
   const { req, db } = await signedIn();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const map = db.prepare("SELECT id, mode_id FROM maps LIMIT 1").get();
-  db.prepare("INSERT INTO users (id, email, display_name, tz, username, setup_at, track_results) VALUES ('01JFOLLOW000000000000000A', 'f@example.com', 'Fol', 'UTC', 'fol_low', '2026-01-01T00:00:00Z', 1)").run();
+  db.prepare("INSERT INTO users (id, email, display_name, tz, username, setup_at) VALUES ('01JFOLLOW000000000000000A', 'f@example.com', 'Fol', 'UTC', 'fol_low', '2026-01-01T00:00:00Z')").run();
+  db.prepare("UPDATE user_settings SET track_results = 1 WHERE user_id = '01JFOLLOW000000000000000A'").run();
   db.prepare("INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id, result) VALUES ('FM1', '01JFOLLOW000000000000000A', ?, '2026-12-05T20:00:00Z', ?, ?, 'win')").run(game, map.id, map.mode_id);
   db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('FMH1', 'FM1', (SELECT id FROM heroes WHERE slug = 'ana'))").run();
   assert.doesNotMatch((await req("/")).text, /players you follow/, "nothing until you follow someone");
@@ -2680,11 +2697,16 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   r = await req(`/plan?h=${heroId("Kiriko")}`);
   assert.match(r.text, /class="pa-focus"[^]*Say the ult out loud/, "unpinned, the widest goal is the focus again");
   // 13 live cues for Kiriko and one suggested: 10 per page.
-  const ins = db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, me_ref, state) VALUES (?, ?, ?, 'As Kiriko', ?, ?, ?)");
+  const ins = db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, state) VALUES (?, ?, ?, 'As Kiriko', ?, ?)");
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const uid = db.prepare("SELECT user_id FROM goals LIMIT 1").get().user_id;
-  for (let i = 1; i <= 13; i++) ins.run(`01JCUE${String(i).padStart(21, "0")}`, uid, gid, `then number ${String(i).padStart(2, "0")}`, heroId("Kiriko"), "learning");
-  ins.run("01JCUESUG0000000000000000A", uid, gid, "suggested one", heroId("Kiriko"), "suggested");
+  for (let i = 1; i <= 13; i++) {
+    const id = `01JCUE${String(i).padStart(21, "0")}`;
+    ins.run(id, uid, gid, `then number ${String(i).padStart(2, "0")}`, "learning");
+    putScope(db, id, "me", heroId("Kiriko"));
+  }
+  ins.run("01JCUESUG0000000000000000A", uid, gid, "suggested one", "library");
+  putScope(db, "01JCUESUG0000000000000000A", "me", heroId("Kiriko"));
   r = await req(`/plan?h=${heroId("Kiriko")}`);
   assert.match(r.text, /Showing 1–10 of 13/);
   assert.equal((r.text.match(/then number/g) ?? []).length, 10);
@@ -2693,7 +2715,7 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   r = await req(`/plan?h=${heroId("Kiriko")}&cp=2`);
   assert.match(r.text, /Showing 11–13 of 13/);
   assert.match(r.text, /then number 13/);
-  // Backlog: Start makes it live.
+  // Library: Add to plan makes it live.
   await req("/plan/cue", { method: "POST", form: { c: "01JCUESUG0000000000000000A", do: "start", h: heroId("Kiriko") } });
   assert.equal(db.prepare("SELECT state FROM cues WHERE id = '01JCUESUG0000000000000000A'").get().state, "learning");
   // The Any hero tab shows only Any hero goals.
@@ -2710,11 +2732,14 @@ test("Practice plan for a student: the coach edits it, the student can't move co
   await s.req("/admin/users/coach", { method: "POST", form: { user_id: "01JZERO0000000000000000000", on: "1" } });
   const gid = s.db.prepare("SELECT id FROM games LIMIT 1").get().id;
   s.db.prepare("INSERT INTO coach_students (id, coach_id, student_id, game_id, status, started_at) VALUES ('01JLINK0000000000000000001', '01JZERO0000000000000000000', '01JOTHER000000000000000000', ?, 'active', '2026-12-01T00:00:00Z')").run(gid);
-  const ins = s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos, assigned_by) VALUES (?, '01JOTHER000000000000000000', ?, 'all', NULL, ?, 80, ?, ?, ?)");
-  ins.run("01JGOAL0000000000000000001", gid, "Coach active", "active", 1, "01JZERO0000000000000000000");
-  ins.run("01JGOAL0000000000000000002", gid, "Coach next", "queued", 2, "01JZERO0000000000000000000");
-  ins.run("01JGOAL0000000000000000003", gid, "Own queued", "queued", 3, null);
-  ins.run("01JGOAL0000000000000000004", gid, "Own queued two", "queued", 4, null);
+  const ins = s.db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES (?, '01JOTHER000000000000000000', ?, 'all', NULL, ?, 80, ?, ?)");
+  const byCoach = s.db.prepare("INSERT INTO item_provenance (goal_id, kind, from_user_id) VALUES (?, 'coach', ?)");
+  ins.run("01JGOAL0000000000000000001", gid, "Coach active", "active", 1);
+  ins.run("01JGOAL0000000000000000002", gid, "Coach next", "queued", 2);
+  byCoach.run("01JGOAL0000000000000000001", "01JZERO0000000000000000000");
+  byCoach.run("01JGOAL0000000000000000002", "01JZERO0000000000000000000");
+  ins.run("01JGOAL0000000000000000003", gid, "Own queued", "queued", 3);
+  ins.run("01JGOAL0000000000000000004", gid, "Own queued two", "queued", 4);
   const C = (n) => `01JGOAL000000000000000000${n}`;
   const order = async (get, q = "/plan?h=all&all=1") => {
     const t = (await get(q)).text;
@@ -2819,7 +2844,9 @@ test("Practice plan: tabs follow what you play, the selector lists every hero, c
   // Cues use the Cues tab's table: Automatic days and the grade bar.
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const uid = db.prepare("SELECT id FROM users LIMIT 1").get().id;
-  db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, me_ref, enemy_ref, state, automatic_streak) VALUES ('01JCUEGR000000000000000001', ?, ?, 'x', 'wait for the dive', ?, ?, 'learning', 2)").run(uid, gid, heroId("Wuyang"), heroId("Genji"));
+  db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, state, automatic_streak) VALUES ('01JCUEGR000000000000000001', ?, ?, 'x', 'wait for the dive', 'learning', 2)").run(uid, gid);
+  putScope(db, "01JCUEGR000000000000000001", "me", heroId("Wuyang"));
+  putScope(db, "01JCUEGR000000000000000001", "enemy", heroId("Genji"));
   r = await req(`/plan?h=${heroId("Wuyang")}`);
   assert.match(r.text, /<th>Automatic days<\/th>[^]*<th[^>]*>Grades<\/th>/);
   assert.match(r.text, /2 of 3 days/);
@@ -2865,7 +2892,11 @@ test("Practice plan: live cues in the Cues tab's order; the focus goal is the la
   const uid = db.prepare("SELECT id FROM users LIMIT 1").get().id;
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const game = (await req("/log", { method: "POST", form: logForm({ hero: "wu", played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1];
-  const cue = (id, then, streak, state = "learning") => db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, me_ref, enemy_ref, state, automatic_streak) VALUES (?, ?, ?, 'x', ?, ?, ?, ?, ?)").run(id, uid, gid, then, heroId("Wuyang"), heroId("Genji"), state, streak);
+  const cue = (id, then, streak, state = "learning") => {
+    db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, state, automatic_streak) VALUES (?, ?, ?, 'x', ?, ?, ?)").run(id, uid, gid, then, state, streak);
+    putScope(db, id, "me", heroId("Wuyang"));
+    putScope(db, id, "enemy", heroId("Genji"));
+  };
   cue("01JCUE0000000000000000000A", "never seen cue", 0);
   cue("01JCUE0000000000000000000B", "furthest along cue", 2);
   cue("01JCUE0000000000000000000C", "learned cue", 3, "learned");
@@ -2932,18 +2963,26 @@ test("Player suggestions: who may send, accept lands in plan tagged, dismiss and
   // A cue needs a context, like any new cue.
   assert.equal((await other("/u/zero/suggest/cue", { method: "POST", form: { me_ref: "", then_text: "x" } })).status, 400);
   assert.equal((await other("/u/zero/suggest/cue", { method: "POST", form: { map_id: mapId, then_text: "check high ground" } })).location, "/u/zero?suggested=1");
-  const [g, c] = db.prepare("SELECT id, kind FROM suggestions ORDER BY created_at, id").all().map((x) => x.id);
-  // Accept the goal: a tagged goal in the queue; accept the cue: Backlog, not live.
+  const [g, c] = db.prepare("SELECT id FROM suggestions ORDER BY created_at, id").all().map((x) => x.id);
+  // The suggestion holds no copy: it points at the sender's own goal and cue.
+  assert.deepEqual(db.prepare("SELECT g.user_id AS goal_owner, c.user_id AS cue_owner, c.state FROM suggestions s LEFT JOIN goals g ON g.id = s.goal_id LEFT JOIN cues c ON c.id = s.cue_id ORDER BY s.created_at, s.id").all().map((x) => ({ ...x })), [{ goal_owner: O, cue_owner: null, state: null }, { goal_owner: null, cue_owner: O, state: "library" }]);
+  // Written for a suggestion, it sits in the sender's library, not in their plan.
+  assert.equal(db.prepare("SELECT g.status, g.queue_pos FROM goals g JOIN suggestions s ON s.goal_id = g.id ORDER BY s.created_at LIMIT 1").get().status, "library");
+  // The recipient sees the live version: an edit by the sender shows up before accepting.
+  db.prepare("UPDATE goals SET title = 'Call ult economy early' WHERE id = (SELECT goal_id FROM suggestions WHERE id = ?)").run(g);
+  assert.match((await req("/plan")).text, /Call ult economy early/);
+  // Accept the goal: a tagged goal in the queue; accept the cue: Library, not live.
   assert.equal((await req(`/suggestions/${g}/accept`, { method: "POST" })).location, "/plan");
-  const goal = db.prepare("SELECT status, suggested_by, assigned_by, origin FROM goals WHERE user_id = ?").get(Z);
-  assert.deepEqual({ ...goal }, { status: "active", suggested_by: O, assigned_by: null, origin: null }, "free scope: it is that scope's goal; never a coach goal");
+  const goal = db.prepare("SELECT g.status, p.from_user_id, p.kind, g.author_id FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = ?").get(Z);
+  assert.deepEqual({ ...goal }, { status: "active", from_user_id: O, kind: "player", author_id: O }, "free scope: it is that scope's goal, from a player; never a coach goal");
   await req(`/suggestions/${c}/accept`, { method: "POST" });
-  assert.equal(db.prepare("SELECT state FROM cues WHERE user_id = ?").get(Z).state, "suggested");
+  assert.equal(db.prepare("SELECT state FROM cues WHERE user_id = ?").get(Z).state, "library");
   t = (await req("/plan")).text;
   assert.match(t, /From @oth_er/);
   assert.doesNotMatch(t, /id="suggestions"/, "answered suggestions leave the list");
   assert.equal((await req(`/suggestions/${g}/accept`, { method: "POST" })).status, 303, "a second accept is a no-op");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = ?").get(Z).n, 1);
+  assert.equal(db.prepare("SELECT title FROM goals WHERE user_id = ?").get(Z).title, "Call ult economy early", "accepting copies the live version");
   // Limits: five a day per sender; three waiting per recipient.
   db.prepare("UPDATE suggestions SET created_at = '2026-01-01T00:00:00Z'").run();
   for (const n of [1, 2, 3]) await other("/u/zero/suggest/goal", { method: "POST", form: { title: `Goal ${n}`, scope: "", target_pct: "70" } });
@@ -2972,7 +3011,50 @@ test("Player suggestions: who may send, accept lands in plan tagged, dismiss and
   assert.equal((await other("/u/zero/suggest/pick", { method: "POST", form: { pick: "g:01JNOTMINE00000000000000000" } })).status, 400);
   assert.equal((await other("/u/zero/suggest/pick", { method: "POST", form: { pick: "s:all:0" } })).status, 400, "starter goals are for coaches");
   assert.equal((await other("/u/zero/suggest/pick", { method: "POST", form: { pick: "g:01JPICK00000000000000000A1" } })).location, "/u/zero?suggested=1");
-  assert.deepEqual({ ...db.prepare("SELECT kind, title, target_pct, status FROM suggestions WHERE status = 'pending'").get() }, { kind: "goal", title: "Peel for the tank", target_pct: 75, status: "pending" });
+  assert.deepEqual({ ...db.prepare("SELECT goal_id, cue_id, status FROM suggestions WHERE status = 'pending'").get() }, { goal_id: "01JPICK00000000000000000A1", cue_id: null, status: "pending" });
+  // If the sender archives it before the recipient answers, it is no longer offered.
+  assert.match((await req("/plan")).text, /Peel for the tank/);
+  db.prepare("UPDATE goals SET archived_at = '2026-12-01T00:00:00Z' WHERE id = '01JPICK00000000000000000A1'").run();
+  assert.doesNotMatch((await req("/plan")).text, /Peel for the tank/);
+});
+
+test("goal library: Move to library frees the scope, Add to plan queues or takes it, library goals never count", async () => {
+  const s = await signedIn();
+  const { req, db } = s;
+  const Z = "01JZERO0000000000000000000";
+  const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const ins = db.prepare("INSERT INTO goals (id, user_id, game_id, scope_kind, scope_ref, title, target_pct, status, queue_pos) VALUES (?, ?, ?, 'all', NULL, ?, 80, ?, ?)");
+  ins.run("01JLIB0000000000000000000A", Z, gid, "First goal", "active", null);
+  ins.run("01JLIB0000000000000000000B", Z, gid, "Second goal", "queued", 1);
+  const status = (id) => db.prepare("SELECT status, queue_pos, pinned_at FROM goals WHERE id = ?").get(id);
+  // Taking the active goal out of the plan hands its scope to the next in line.
+  let r = await req("/goals/01JLIB0000000000000000000A/library", { method: "POST" });
+  assert.equal(r.status, 303);
+  assert.equal(status("01JLIB0000000000000000000A").status, "library");
+  assert.equal(status("01JLIB0000000000000000000A").queue_pos, null);
+  assert.equal(status("01JLIB0000000000000000000B").status, "active", "the next goal takes over");
+  // It shows in the Library and nowhere in the plan's goals, and a review can't pick it.
+  let t = (await req("/plan?h=all")).text;
+  assert.match(t, /<h2>Library <span class="count">1</);
+  assert.match(t, /First goal/);
+  const { goalsForPicking, listGoals } = await import("../src/data/goals.js");
+  assert.deepEqual((await goalsForPicking(s.env.DB, Z, gid)).map((g) => g.id), ["01JLIB0000000000000000000B"]);
+  assert.deepEqual((await listGoals(s.env.DB, Z, gid)).map((g) => g.id), ["01JLIB0000000000000000000B"]);
+  // Adding it back: its scope is taken, so it queues behind the active goal.
+  await req("/plan/goal", { method: "POST", form: { g: "01JLIB0000000000000000000A", do: "add", h: "all" } });
+  assert.deepEqual({ ...status("01JLIB0000000000000000000A") }, { status: "queued", queue_pos: 2, pinned_at: null });
+  // With the scope free it takes it.
+  await req("/goals/01JLIB0000000000000000000B/library", { method: "POST" });
+  assert.equal(status("01JLIB0000000000000000000A").status, "active");
+  await req("/goals/01JLIB0000000000000000000A/library", { method: "POST" });
+  await req("/goals/01JLIB0000000000000000000A/plan", { method: "POST" });
+  assert.equal(status("01JLIB0000000000000000000A").status, "active", "free scope: Add to plan makes it active");
+  // A coach's goal can't be put away by the player.
+  db.prepare("INSERT INTO item_provenance (goal_id, kind, from_user_id) VALUES ('01JLIB0000000000000000000A', 'coach', ?)").run(Z);
+  await req("/goals/01JLIB0000000000000000000A/library", { method: "POST" });
+  assert.equal(status("01JLIB0000000000000000000A").status, "active");
+  // The database refuses a second active goal in a scope.
+  assert.throws(() => db.prepare("UPDATE goals SET status = 'active' WHERE id = '01JLIB0000000000000000000B'").run(), /UNIQUE/);
 });
 
 // Hero, group and map pickers are one component (form-bits.js scopePicker /
@@ -3050,9 +3132,10 @@ test("no-email sign-up: handle + password, no mail, login, throttle, settings", 
   assert.equal(r.status, 303);
   assert.match(r.location, /^\/welcome/);
   const u = db.prepare("SELECT * FROM users WHERE username = 'quiet_one'").get();
-  assert.match(u.email, /@no-email\.invalid$/);
+  assert.equal(u.email, null);
   assert.match(u.password_hash, /^pbkdf2\$100000\$/);
   assert.equal(db.prepare("SELECT badge FROM user_badges WHERE user_id = ?").get(u.id).badge, "pilot");
+  assert.deepEqual({ ...db.prepare("SELECT notify_email, track_checkins, log_hints_left FROM user_settings WHERE user_id = ?").get(u.id) }, { notify_email: 0, track_checkins: 1, log_hints_left: 3 }, "a new user gets a settings row with defaults; no email to send to");
   assert.equal(box.sent.length, 0);
   assert.equal((await req("/signup", { method: "POST", form: { ...form, username: "QUIET_one" } })).status, 400, "handle taken");
   // Welcome is prefilled and finishes the account.
@@ -3083,7 +3166,7 @@ test("no-email login: right password signs in, wrong ones don't and get throttle
 });
 
 test("credit for someone with no account shows as a tag, with a safe link", async () => {
-  const { req } = await signedIn();
+  const { req, db } = await signedIn();
   const url = "https://publish.obsidian.md/oncetoldtale/notes";
   const base = { title: "Avoid doubling up", scope: "", target_pct: "70" };
   let r = await req("/goals/new", { method: "POST", form: { ...base, credit_text: "From Tale's VOD review", credit_url: url } });
@@ -3101,6 +3184,20 @@ test("credit for someone with no account shows as a tag, with a safe link", asyn
   r = await req("/cues/new", { method: "POST", form: { then_text: "Overclock", me_ref: heroId("Wuyang"), enemy_ref: heroId("Orisa"), map_id: "", ally_ref: "", part_id: "", state: "learning", credit_text: "From Tale's VOD review" } });
   assert.equal(r.status, 303, r.text);
   assert.match((await req(r.location)).text, /From Tale&#39;s VOD review/);
+  // A credit is a source with no page: one shared by both items, listed nowhere, never a feed event.
+  const credits = db.prepare("SELECT id, listed FROM sources WHERE title = 'From Tale''s VOD review'").all();
+  assert.equal(credits.length, 2, "one per distinct text + link: the first has a link, the cue does not");
+  assert.deepEqual(credits.map((c) => c.listed), [0, 0]);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM source_events").get().n, 0);
+  assert.equal((await req(`/sources/${credits[0].id}`)).status, 404, "a credit has no page");
+  assert.doesNotMatch((await req("/games")).text, /From Tale/, "and no row in the History feed");
+  // Retyping the credit on one item swaps its source; the unused one is pruned.
+  const gid = db.prepare("SELECT goal_id AS id FROM item_provenance p JOIN sources s ON s.id = p.source_id WHERE s.url IS NOT NULL").get().id;
+  await req(`/goals/${gid}/edit`, { method: "POST", form: { ...base, credit_text: "From a stream review" } });
+  assert.deepEqual(db.prepare("SELECT title FROM sources WHERE listed = 0 ORDER BY title").all().map((r) => r.title), ["From Tale's VOD review", "From a stream review"].sort());
+  await req(`/goals/${gid}/edit`, { method: "POST", form: { ...base } });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM item_provenance WHERE goal_id = ?").get(gid).n, 0, "clearing the credit clears the tag");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sources WHERE title = 'From a stream review'").get().n, 0, "nobody uses it, so it is removed");
 });
 
 test("queue break: review banner at the limit (default 5, adjustable, 0 off); tilt-drift break banner for 30 minutes", async () => {
@@ -3121,7 +3218,7 @@ test("queue break: review banner at the limit (default 5, adjustable, 0 off); ti
   await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "2", queue_break_tilt: "1" } });
   assert.match((await req("/")).text, /data-intervention="reviews"/, "lowered limit");
   await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "99", queue_break_tilt: "" } });
-  assert.equal(db.prepare("SELECT queue_break_reviews AS n, queue_break_tilt AS t FROM users").get().n, 50, "clamped to 50");
+  assert.equal(db.prepare("SELECT queue_break_reviews AS n, queue_break_tilt AS t FROM user_settings").get().n, 50, "clamped to 50");
   await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "0", queue_break_tilt: "1" } });
   assert.doesNotMatch((await req("/")).text, /data-intervention="reviews"/, "0 turns it off");
 
@@ -3211,9 +3308,9 @@ test("link sign-in methods: password onto an email account, email onto a passwor
   assert.equal((await req(`/settings/email/code?c=${id}`)).status, 200);
   const wrong = codeIn(box.sent.at(-1)) === "000000" ? "111111" : "000000";
   assert.equal((await req("/settings/email/code", { method: "POST", form: { c: id, code: wrong } })).status, 400);
-  assert.match(db.prepare("SELECT email FROM users WHERE id = ?").get(q.id).email, /@no-email\.invalid$/);
+  assert.equal(db.prepare("SELECT email FROM users WHERE id = ?").get(q.id).email, null);
   assert.match((await req("/settings/email/code", { method: "POST", form: { c: id, code: codeIn(box.sent.at(-1)) } })).location, /saved=email_added/);
-  const after = db.prepare("SELECT email, notify_email FROM users WHERE id = ?").get(q.id);
+  const after = db.prepare("SELECT u.email, s.notify_email FROM users u JOIN user_settings s ON s.user_id = u.id WHERE u.id = ?").get(q.id);
   assert.equal(after.email, "quiet.three@example.com");
   assert.equal(after.notify_email, 1);
   assert.doesNotMatch((await req("/settings")).text, /Add an email/);
@@ -3243,7 +3340,7 @@ test("devlog: admins write and publish; everyone reads the page and the Atom fee
 
   r = await req("/admin/devlog", { method: "POST", form: { title: "Draft <b>", body: "secret", action: "draft" } });
   assert.equal(r.location, "/admin/devlog");
-  r = await req("/admin/devlog", { method: "POST", form: { title: "Devlog added", body: "Now live.\n\n- one <script>\n- two https://example.com/x.", action: "publish" } });
+  r = await req("/admin/devlog", { method: "POST", form: { title: "Devlog added", body: "Now live **bold**.\n\n- one <script>\n- two https://example.com/x\n\n[bad](javascript:alert(1)) [rel](/plan) ![i](/media/a.png)", action: "publish" } });
   assert.equal(r.status, 303);
   const rows = db.prepare("SELECT * FROM changelog_entries ORDER BY created_at, id").all();
   assert.equal(rows.length, 2);
@@ -3255,7 +3352,9 @@ test("devlog: admins write and publish; everyone reads the page and the Atom fee
   assert.match(pub.text, /Devlog added/);
   assert.doesNotMatch(pub.text, /secret|Draft/);
   assert.match(pub.text, /<li>one &lt;script&gt;<\/li>/);
-  assert.match(pub.text, /<a href="https:\/\/example.com\/x" rel="noopener">https:\/\/example.com\/x<\/a>\./);
+  assert.match(pub.text, /<a href="https:\/\/example.com\/x" rel="noopener">https:\/\/example.com\/x<\/a>/);
+  assert.match(pub.text, /<strong>bold<\/strong>/);
+  assert.doesNotMatch(pub.text, /href="javascript:/);
   assert.match(pub.text, /rel="alternate" type="application\/atom\+xml"/);
   assert.equal((await anon.req(`/devlog/${live.id}`)).status, 200);
   const draft = rows.find((x) => x.title !== "Devlog added");
@@ -3267,6 +3366,8 @@ test("devlog: admins write and publish; everyone reads the page and the Atom fee
   assert.match(feed.text, /<feed xmlns="http:\/\/www.w3.org\/2005\/Atom">/);
   assert.match(feed.text, /<title>Devlog added<\/title>/);
   assert.doesNotMatch(feed.text, /secret/);
+  assert.match(feed.text, new RegExp(`href=&quot;${ORIGIN}/plan&quot;`), "feed links are absolute");
+  assert.match(feed.text, new RegExp(`src=&quot;${ORIGIN}/media/a.png&quot;`));
   assert.match(feed.text, new RegExp(`<id>[^<]*/devlog/${live.id}</id>`));
 
   // Unpublish, edit, delete.
@@ -3379,7 +3480,8 @@ test("patch check button: admin-only, runs the watcher now and reports what it f
 test("sources: goals, cues and notes hang off a linked resource, tags link back, followers see it and can copy", async () => {
   const { db, req, signIn } = await signedIn();
   db.prepare("UPDATE users SET username = 'zero' WHERE id = '01JZERO0000000000000000000'").run();
-  db.prepare("INSERT INTO users (id, email, display_name, username, tz, setup_at, first_loop_at) VALUES ('01JANA00000000000000000000', 'ana@example.com', 'Ana', 'anaplays', 'UTC', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')").run();
+  db.prepare("INSERT INTO users (id, email, display_name, username, tz, setup_at) VALUES ('01JANA00000000000000000000', 'ana@example.com', 'Ana', 'anaplays', 'UTC', '2026-01-01T00:00:00Z')").run();
+  onboard(db, "01JANA00000000000000000000", { flags: ["first_loop"], settings: {} });
   const bad = await req("/sources/new", { method: "POST", form: { title: "x", url: "javascript:alert(1)" } });
   assert.equal(bad.status, 400);
   const made = await req("/sources/new", { method: "POST", form: { title: "Tale's VOD review", url: "https://example.com/vod" } });
@@ -3397,10 +3499,10 @@ test("sources: goals, cues and notes hang off a linked resource, tags link back,
   // Link an existing goal, add and remove a note.
   const loose = db.prepare("SELECT id FROM goals WHERE title = 'Not linked'").get().id;
   await req(`/sources/${sid}/link`, { method: "POST", form: { pick: `goal:${loose}` } });
-  assert.equal(db.prepare("SELECT source_id FROM goals WHERE id = ?").get(loose).source_id, sid);
+  assert.equal(db.prepare("SELECT source_id FROM item_provenance WHERE goal_id = ?").get(loose).source_id, sid);
   await req(`/sources/${sid}/note`, { method: "POST", form: { body: "High ground was the real issue" } });
   assert.match((await req(`/sources/${sid}`)).text, /High ground was the real issue/);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JZERO0000000000000000000' AND source_id IS NOT NULL").get().n, 2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = '01JZERO0000000000000000000' AND p.source_id IS NOT NULL").get().n, 2);
 
   // Ana follows zero: the feed shows the source, and she can copy a goal.
   db.prepare("INSERT INTO follows (follower_id, followee_id, source) VALUES ('01JANA00000000000000000000', '01JZERO0000000000000000000', 'self')").run();
@@ -3412,8 +3514,9 @@ test("sources: goals, cues and notes hang off a linked resource, tags link back,
   const gid = db.prepare("SELECT id FROM goals WHERE title = 'Dodge roll towards cover'").get().id;
   await req(`/sources/${sid}/adopt`, { method: "POST", form: { kind: "goal", item: gid } });
   await req(`/sources/${sid}/adopt`, { method: "POST", form: { kind: "goal", item: gid } });
-  const copies = db.prepare("SELECT status, source_id FROM goals WHERE user_id = '01JANA00000000000000000000'").all().map((r) => ({ ...r }));
-  assert.deepEqual(copies, [{ status: "queued", source_id: sid }], "copied once, to the queue, still tagged");
+  const copies = db.prepare("SELECT g.status, p.source_id, g.author_id FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = '01JANA00000000000000000000'").all().map((r) => ({ ...r }));
+  assert.deepEqual(copies, [{ status: "queued", source_id: sid, author_id: "01JZERO0000000000000000000" }], "copied once, to the queue, still tagged, still by the original author");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE p.source_id = ?").get(sid).n, 3, "two of Zero's and Ana's copy");
   assert.equal((await req(`/sources/${sid}/delete`, { method: "POST", form: {} })).status, 404, "only the owner deletes");
 
   // Hidden profile: not visible to others. Owner delete keeps the goals.
@@ -3423,8 +3526,11 @@ test("sources: goals, cues and notes hang off a linked resource, tags link back,
   assert.equal((await req(`/sources/${sid}`)).status, 404);
   await signIn("01JZERO0000000000000000000");
   await req(`/sources/${sid}/delete`, { method: "POST", form: {} });
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JZERO0000000000000000000' AND source_id IS NOT NULL").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = '01JZERO0000000000000000000'").get().n, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id = '01JZERO0000000000000000000'").get().n, 2);
+  // Ana's copy keeps a tag: a source of her own with the same title and no page.
+  const kept = db.prepare("SELECT s.title, s.listed, s.user_id FROM item_provenance p JOIN goals g ON g.id = p.goal_id JOIN sources s ON s.id = p.source_id WHERE g.user_id = '01JANA00000000000000000000'").get();
+  assert.deepEqual({ ...kept }, { title: "Tale's VOD review", listed: 0, user_id: "01JANA00000000000000000000" });
 });
 
 test("cues take several heroes and maps at once, and map groups (each game mode is one)", async () => {
@@ -3442,15 +3548,14 @@ test("cues take several heroes and maps at once, and map groups (each game mode 
   let r = await req("/cues/new", { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: `${heroId("Winston")},${heroId("Reinhardt")}`, map_id: `${escort.id},${mapId("Busan")}` } });
   assert.equal(r.status, 303, r.text);
   const id = r.location.split("/").pop();
-  const row = db.prepare("SELECT if_text, enemy_ref, map_id, map_ref FROM cues WHERE id = ?").get(id);
+  const row = db.prepare("SELECT if_text FROM cues WHERE id = ?").get(id);
   assert.equal(row.if_text, "As Ana, on Escort or Busan, vs. Winston or Reinhardt");
-  assert.equal(row.map_id, null, "several maps live in map_ref");
-  assert.equal(row.map_ref, `${escort.id},${mapId("Busan")}`);
-  // The edit form shows the picks again, and a single plain map goes back to map_id.
+  assert.deepEqual(scopeOfCue(db, id), { me: [heroId("Ana")], ally: [], enemy: [heroId("Winston"), heroId("Reinhardt")], map: [escort.id, mapId("Busan")] });
+  // The edit form shows the picks again.
   r = await req(`/cues/${id}/edit`);
   assert.match(r.text, new RegExp(`<select[^>]*name="map_id" multiple[^>]*>[^]*<option value="${escort.id}" selected>`));
   await req(`/cues/${id}/edit`, { method: "POST", form: { ...base, me_ref: heroId("Ana"), enemy_ref: heroId("Winston"), map_id: mapId("Busan") } });
-  assert.deepEqual({ ...db.prepare("SELECT map_id, map_ref FROM cues WHERE id = ?").get(id) }, { map_id: mapId("Busan"), map_ref: null });
+  assert.deepEqual(scopeOfCue(db, id).map, [mapId("Busan")]);
   // Unknown ids are refused.
   r = await req("/cues/new", { method: "POST", form: { ...base, enemy_ref: "nope,nada", map_id: "zzz" } });
   assert.equal(r.status, 400);
@@ -3502,6 +3607,7 @@ test("grading cues in the log: panel follows the typed game, grades save with it
   r = await req("/settings/tracking", { method: "POST", form: { track_checkins: "1", cue_grading: "review" } });
   assert.equal(r.status, 303, r.text);
   assert.doesNotMatch((await req("/log")).text, /data-log-cues/);
+  assert.match((await req("/settings/log")).text, /name="cue_grading" value="review" checked/, "the settings page shows the saved choice");
   r = await req("/log", { method: "POST", form: { ...logForm({ enemies: "kiri" }), [`g_${cueId}`]: "applied" } });
   const g2 = r.location.split("saved=")[1];
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cue_grades WHERE match_id = ?").get(g2).n, 0);
@@ -3581,4 +3687,60 @@ test("source preview image is proxied from our own address, raster only", async 
   assert.equal(ok.headers.get("content-type"), "image/jpeg");
   type = "image/svg+xml";
   assert.equal((await req(`/sources/${sid}/preview`)).status, 404, "SVG is refused");
+});
+
+test("provenance chain: written by player 2 from a source, suggested to a coach, assigned to player 1", async () => {
+  const { db, env } = await signedIn();
+  const { newCue } = await import("../src/data/cues.js");
+  const { createSuggestion, acceptSuggestion } = await import("../src/data/suggestions.js");
+  const { assignCues } = await import("../src/data/coaching.js");
+  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
+  const [P2, COACH, P1] = ["01JPLAYERTWO000000000000000", "01JCOACH0000000000000000000", "01JPLAYERONE00000000000000"];
+  for (const [id, name] of [[P2, "player2"], [COACH, "thecoach"], [P1, "player1"]]) {
+    db.prepare("INSERT INTO users (id, email, display_name, username, tz) VALUES (?, ?, ?, ?, 'UTC')").run(id, `${name}@e.com`, name, name);
+  }
+  const scope = { me: [heroId("Ana")], ally: [], enemy: [], map: [] };
+  const run = async (kind, withCredit) => {
+    // Player 2 writes a cue from a source with a page, or with a credit.
+    db.prepare("DELETE FROM cues").run();
+    db.prepare("INSERT OR REPLACE INTO sources (id, user_id, game_id, title, url, created_at, updated_at) VALUES ('S1', ?, ?, 'A guide', 'https://example.com/g', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')").run(P2, game);
+    const prov = withCredit ? { credit: { text: "Tale review", url: "https://example.com/t" } } : { kind: "source", sourceId: "S1" };
+    const made = newCue(env.DB, { userId: P2, gameId: game, if_text: "if", then_text: `${kind} chain cue`, scope, prov });
+    await env.DB.batch(made.stmts);
+    // Suggested to the coach, who accepts.
+    const sid = await createSuggestion(env.DB, { fromId: P2, toId: COACH, gameId: game, cueId: made.id });
+    await acceptSuggestion(env.DB, COACH, sid);
+    const coachCue = db.prepare("SELECT id FROM cues WHERE user_id = ?").get(COACH).id;
+    // The coach assigns it to player 1.
+    await assignCues(env.DB, { coachId: COACH, studentId: P1, gameId: game, cues: [{ id: coachCue, if_text: "if", then_text: `${kind} chain cue`, scope }] });
+    const row = (user) => ({ ...db.prepare(`SELECT p.kind, p.from_user_id AS "from", c.author_id AS author, s.title, s.listed, s.user_id AS source_owner
+      FROM cues c JOIN item_provenance p ON p.cue_id = c.id LEFT JOIN sources s ON s.id = p.source_id WHERE c.user_id = ?`).get(user) });
+    return { coach: row(COACH), one: row(P1) };
+  };
+  const a = await run("page", false);
+  assert.deepEqual(a.coach, { kind: "player", from: P2, author: P2, title: "A guide", listed: 1, source_owner: P2 });
+  assert.deepEqual(a.one, { kind: "coach", from: COACH, author: P2, title: "A guide", listed: 1, source_owner: P2 }, "delivery is the coach; origin is player 2's source");
+  // Player 2 leaves: the coach and player 1 keep their tags, with credits of their own.
+  const { deleteAccount } = await import("../src/data/account.js");
+  await deleteAccount(env.DB, { id: P2, email: "player2@e.com" });
+  const left = db.prepare("SELECT p.kind, p.from_user_id AS \"from\", s.title, s.listed, c.user_id AS owner, s.user_id AS source_owner FROM cues c JOIN item_provenance p ON p.cue_id = c.id JOIN sources s ON s.id = p.source_id ORDER BY c.user_id").all().map((r) => ({ ...r }));
+  assert.deepEqual(left, [
+    { kind: "coach", from: COACH, title: "A guide", listed: 0, owner: P1, source_owner: P1 },
+    { kind: "player", from: null, title: "A guide", listed: 0, owner: COACH, source_owner: COACH },
+  ].sort((x, y) => (x.owner < y.owner ? -1 : 1)));
+  db.prepare("INSERT INTO users (id, email, display_name, username, tz) VALUES (?, 'player2@e.com', 'player2', 'player2', 'UTC')").run(P2);
+  db.prepare("DELETE FROM cues").run();
+  db.prepare("DELETE FROM suggestions").run();
+  const b = await run("credit", true);
+  // A credit belongs to whoever typed it: each copy gets one of its own.
+  assert.deepEqual(b.coach, { kind: "player", from: P2, author: P2, title: "Tale review", listed: 0, source_owner: COACH });
+  assert.deepEqual(b.one, { kind: "coach", from: COACH, author: P2, title: "Tale review", listed: 0, source_owner: P1 });
+  // Retyping or clearing the credit changes only the source; the coach tag stays.
+  const { setCredit } = await import("../src/data/provenance.js");
+  const cue1 = db.prepare("SELECT id FROM cues WHERE user_id = ?").get(P1).id;
+  await setCredit(env.DB, { itemKind: "cue", itemId: cue1, userId: P1, gameId: game, credit: { text: "Another review", url: null } });
+  assert.deepEqual({ ...db.prepare("SELECT p.kind, s.title FROM item_provenance p JOIN sources s ON s.id = p.source_id WHERE p.cue_id = ?").get(cue1) }, { kind: "coach", title: "Another review" });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sources WHERE user_id = ? AND title = 'Tale review'").get(P1).n, 0, "the old credit is pruned");
+  await setCredit(env.DB, { itemKind: "cue", itemId: cue1, userId: P1, gameId: game, credit: null });
+  assert.deepEqual({ ...db.prepare("SELECT kind, source_id FROM item_provenance WHERE cue_id = ?").get(cue1) }, { kind: "coach", source_id: null });
 });

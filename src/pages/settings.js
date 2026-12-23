@@ -1,11 +1,16 @@
 // /settings: the game accounts shown on the profile, the profile's own
 // fields (@username, banner goal, Twitch), and what the log asks for.
+import { setFlag, updateSettings } from "../data/user-settings.js";
 import { standaloneIcon } from "../lib/svg-icon.js";
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
 import { addAccount, getAccount, listAccounts, parseBattleTag, pickProfile, refreshAccount, removeAccount, showAccount } from "../data/accounts.js";
+<<<<<<< HEAD
 import { checkBannerGoal, checkTwitchName, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.ts";
+=======
+import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
+>>>>>>> 210162ecae70411c0b35028bebb9853833ed4b3c
 import { settingsBox } from "./private-bits.js";
 import { settingsSection as settingsSuggestions } from "./suggest.js";
 import { scopePicker } from "./form-bits.js";
@@ -107,6 +112,7 @@ function coachForm(ctx, ref, cp) {
 
 async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, tab = "account" } = {}) {
   const u = ctx.user;
+  const s = ctx.settings;
   const [accounts, coaches, cp, ref] = await Promise.all([
     listAccounts(ctx.db, u.id, ctx.game.id),
     listCoaches(ctx.db, u.id, ctx.game.id),
@@ -184,27 +190,27 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
 `;
   const sTracking = html`<form class="panel" id="tracking" method="post" action="/settings/tracking">
   <div class="panel-h"><h2>Check-ins and logging</h2><span class="aside">What the log asks you for. Turn off anything you'd rather not be asked.</span></div>
-  <label class="opt"><input type="checkbox" name="track_checkins" value="1"${u.track_checkins ? raw(" checked") : ""}><span><b>Check-ins</b><span class="small muted">The coming-in and after-game mood grids. Off hides them from the log and hides Check-ins on your profile. Past check-ins are kept.</span></span></label>
-  <label class="opt"><input type="checkbox" name="track_results" value="1"${u.track_results ? raw(" checked") : ""}><span><b>Win/loss</b><span class="small muted">Adds a result field to the log. Results never show in game lists.</span></span></label>
+  <label class="opt"><input type="checkbox" name="track_checkins" value="1"${s.track_checkins ? raw(" checked") : ""}><span><b>Check-ins</b><span class="small muted">The coming-in and after-game mood grids. Off hides them from the log and hides Check-ins on your profile. Past check-ins are kept.</span></span></label>
+  <label class="opt"><input type="checkbox" name="track_results" value="1"${s.track_results ? raw(" checked") : ""}><span><b>Win/loss</b><span class="small muted">Adds a result field to the log. Results never show in game lists.</span></span></label>
   <fieldset class="fields"><legend><b>Grading cues</b></legend>
     <span class="small muted">When you grade the cues that came up. Right after the game it's fresh and needs no replay; in the review you can watch the VOD first.</span>
-    ${[["log", "In the log", "Cues that fit appear in the log form."], ["review", "In the review", "Only on the review page."], ["both", "Either", "Grade in the log if you like, and change it in the review."]].map(([v, t, d]) => html`<label class="opt"><input type="radio" name="cue_grading" value="${v}"${(u.cue_grading ?? "both") === v ? raw(" checked") : ""}><span><b>${t}</b><span class="small muted">${d}</span></span></label>`)}
+    ${[["log", "In the log", "Cues that fit appear in the log form."], ["review", "In the review", "Only on the review page."], ["both", "Either", "Grade in the log if you like, and change it in the review."]].map(([v, t, d]) => html`<label class="opt"><input type="radio" name="cue_grading" value="${v}"${(s.cue_grading ?? "both") === v ? raw(" checked") : ""}><span><b>${t}</b><span class="small muted">${d}</span></span></label>`)}
   </fieldset>
   <div><button class="primary">Save changes</button></div>
 </form>
 `;
   const sQueueBreak = html`<form class="panel" id="queue-break" method="post" action="/settings/queue-break">
   <div class="panel-h"><h2>Queue break</h2><span class="aside">When Play asks you to stop before queueing.</span></div>
-  <label class="fields">Reviews waiting before Play asks you to review<input class="inp mono" type="number" name="queue_break_reviews" min="0" max="50" value="${u.queue_break_reviews ?? 5}" style="max-width:100px"><span class="small faint">Competitive games only. Default 5. 0 turns it off.</span></label>
-  <label class="opt"><input type="checkbox" name="queue_break_tilt" value="1"${(u.queue_break_tilt ?? 1) ? raw(" checked") : ""}><span><b>Tilt break</b><span class="small muted">When a session's check-ins drift down (feeling 2+ steps below where you started, or two tilt games), Home recommends a 30 minute break. Uses your check-ins, so it needs them on.</span></span></label>
+  <label class="fields">Reviews waiting before Play asks you to review<input class="inp mono" type="number" name="queue_break_reviews" min="0" max="50" value="${s.queue_break_reviews ?? 5}" style="max-width:100px"><span class="small faint">Competitive games only. Default 5. 0 turns it off.</span></label>
+  <label class="opt"><input type="checkbox" name="queue_break_tilt" value="1"${(s.queue_break_tilt ?? 1) ? raw(" checked") : ""}><span><b>Tilt break</b><span class="small muted">When a session's check-ins drift down (feeling 2+ steps below where you started, or two tilt games), Home recommends a 30 minute break. Uses your check-ins, so it needs them on.</span></span></label>
   <div><button class="primary">Save changes</button></div>
 </form>
 `;
-  const sSuggestions = settingsSuggestions(u);
+  const sSuggestions = settingsSuggestions(ctx.settings);
   const sNotifications = html`<form class="panel" id="notifications" method="post" action="/settings/notifications">
   <div class="panel-h"><h2>Notifications</h2><span class="aside">They always show under <a href="/notifications">Notifications</a>.</span></div>
   ${hasEmail(u)
-    ? html`<label class="opt"><input type="checkbox" name="notify_email" value="1"${u.notify_email ? raw(" checked") : ""}><span><b>Email me too</b><span class="small muted">When a coach assigns you goals or cues, or a player suggests one, send an email to ${u.email} as well.</span></span></label>
+    ? html`<label class="opt"><input type="checkbox" name="notify_email" value="1"${s.notify_email ? raw(" checked") : ""}><span><b>Email me too</b><span class="small muted">When a coach assigns you goals or cues, or a player suggests one, send an email to ${u.email} as well.</span></span></label>
   <div><button class="primary">Save notifications</button></div>`
     : html`<p class="small muted">This account has no email, so notifications only show here.</p>`}
 </form>
@@ -301,7 +307,7 @@ export async function saveProfile(ctx) {
   const format = formats.includes(f.get("bg_format")) ? f.get("bg_format") : "";
   const v = { username: f.get("username"), banner_goal: f.get("banner_goal"), twitch: f.get("twitch"), bg_rank: rank, bg_scope: scope, bg_format: format };
   const line = rank ? composeBannerGoal(ref, { rank, scope, format }) : v.banner_goal;
-  const checks = { username: checkUsername(v.username), banner_goal: checkBannerGoal(line), twitch: checkTwitchName(v.twitch) };
+  const checks = { username: checkUsername(v.username), banner_goal: checkBannerGoal(line), twitch: checkTwitch(v.twitch) };
   const errors = Object.values(checks).map((c) => c.error).filter(Boolean);
   if (!errors.length && checks.username.value) {
     const taken = await ctx.db.prepare("SELECT 1 FROM users WHERE username = ? COLLATE NOCASE AND id <> ?").bind(checks.username.value, ctx.user.id).first();
@@ -323,10 +329,11 @@ export async function saveVisibility(ctx) {
 
 export async function saveTracking(ctx) {
   const f = await readForm(ctx.request);
-  await ctx.db
-    .prepare("UPDATE users SET track_checkins = ?, track_results = ?, cue_grading = ?, updated_at = ? WHERE id = ?")
-    .bind(f.get("track_checkins") === "1" ? 1 : 0, f.get("track_results") === "1" ? 1 : 0, ["log", "review", "both"].includes(f.get("cue_grading")) ? f.get("cue_grading") : "both", nowIso(), ctx.user.id)
-    .run();
+  await updateSettings(ctx.db, ctx.user.id, {
+    track_checkins: f.get("track_checkins") === "1" ? 1 : 0,
+    track_results: f.get("track_results") === "1" ? 1 : 0,
+    cue_grading: ["log", "review", "both"].includes(f.get("cue_grading")) ? f.get("cue_grading") : "both",
+  }).run();
   return redirect(settingsUrl("tracking", "tracking"));
 }
 
@@ -334,10 +341,7 @@ export async function saveQueueBreak(ctx) {
   const f = await readForm(ctx.request);
   const n = Math.round(Number(f.get("queue_break_reviews")));
   const limit = Number.isFinite(n) ? Math.min(50, Math.max(0, n)) : 5;
-  await ctx.db
-    .prepare("UPDATE users SET queue_break_reviews = ?, queue_break_tilt = ?, updated_at = ? WHERE id = ?")
-    .bind(limit, f.get("queue_break_tilt") === "1" ? 1 : 0, nowIso(), ctx.user.id)
-    .run();
+  await updateSettings(ctx.db, ctx.user.id, { queue_break_reviews: limit, queue_break_tilt: f.get("queue_break_tilt") === "1" ? 1 : 0 }).run();
   return redirect(settingsUrl("queue-break", "queue-break"));
 }
 
@@ -379,7 +383,7 @@ export async function pickHandle(ctx) {
 }
 
 export async function dismissPrivateNotice(ctx) {
-  await ctx.db.prepare("UPDATE users SET private_notice_dismissed_at = COALESCE(private_notice_dismissed_at, ?) WHERE id = ?").bind(nowIso(), ctx.user.id).run();
+  await setFlag(ctx.db, ctx.user.id, "private_notice_dismissed").run();
   return redirect("/profile");
 }
 

@@ -1,15 +1,16 @@
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { modeIcon, slotFace, tok } from "./layout.js";
-import { cueMap, splitRefs } from "../lib/refs.js";
+import { scopeOf, splitRefs } from "../lib/refs.js";
 
 // "as Ana · on Busan (ATT) · with Zarya · vs Orisa"; "any" slots are left out.
 export function cueScope(ref, c) {
+  const s = scopeOf(c);
   const bits = [];
-  if (c.me_ref) bits.push(`as ${ref.name(c.me_ref) ?? "?"}`);
-  if (cueMap(c)) bits.push(`on ${ref.name(cueMap(c)) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`);
-  if (c.ally_ref) bits.push(`with ${ref.name(c.ally_ref) ?? "?"}`);
-  if (c.enemy_ref) bits.push(`vs ${ref.name(c.enemy_ref) ?? "?"}`);
+  if (s.me.length) bits.push(`as ${ref.name(s.me) ?? "?"}`);
+  if (s.map.length) bits.push(`on ${ref.name(s.map) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`);
+  if (s.ally.length) bits.push(`with ${ref.name(s.ally) ?? "?"}`);
+  if (s.enemy.length) bits.push(`vs ${ref.name(s.enemy) ?? "?"}`);
   return bits.length ? bits.join(" · ") : "any game";
 }
 
@@ -18,15 +19,16 @@ export function cueScope(ref, c) {
 // The situation itself ("when he jumps the backline") lives in the then.
 // null when the cue covers any game.
 export function scopePhrase(ref, c) {
+  const s = scopeOf(c);
   const bits = [
-    c.me_ref && `as ${ref.name(c.me_ref) ?? "?"}`,
-    cueMap(c) && `on ${ref.name(cueMap(c)) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`,
-    c.ally_ref && `with ${ref.name(c.ally_ref) ?? "?"}`,
-    c.enemy_ref && `vs. ${ref.name(c.enemy_ref) ?? "?"}`,
+    s.me.length && `as ${ref.name(s.me) ?? "?"}`,
+    s.map.length && `on ${ref.name(s.map) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`,
+    s.ally.length && `with ${ref.name(s.ally) ?? "?"}`,
+    s.enemy.length && `vs. ${ref.name(s.enemy) ?? "?"}`,
   ].filter(Boolean);
   if (!bits.length) return null;
-  const s = bits.join(", ");
-  return s[0].toUpperCase() + s.slice(1);
+  const text = bits.join(", ");
+  return text[0].toUpperCase() + text.slice(1);
 }
 
 // A map inline in a cue: its mode's icon (Escort, Control...) in the same
@@ -44,12 +46,13 @@ const anyOf = (list, mk) => {
   return ids.length === 1 ? mk(ids[0]) : html`${ids.map((id, i) => html`${i ? " or " : ""}${mk(id)}`)}`;
 };
 export function scopeArt(ref, c) {
+  const s = scopeOf(c);
   const face = (id) => slotFace(ref, id, "xxs");
   const bits = [
-    c.me_ref && ["as", anyOf(c.me_ref, (id) => tok(face(id), ref.name(id) ?? "?"))],
-    cueMap(c) && ["on", anyOf(cueMap(c), (id) => tok(mapFace(ref, id), `${ref.name(id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`))],
-    c.ally_ref && ["with", anyOf(c.ally_ref, (id) => tok(face(id), ref.name(id) ?? "?"))],
-    c.enemy_ref && ["vs.", anyOf(c.enemy_ref, (id) => tok(face(id), ref.name(id) ?? "?"))],
+    s.me.length && ["as", anyOf(s.me, (id) => tok(face(id), ref.name(id) ?? "?"))],
+    s.map.length && ["on", anyOf(s.map, (id) => tok(mapFace(ref, id), `${ref.name(id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`))],
+    s.ally.length && ["with", anyOf(s.ally, (id) => tok(face(id), ref.name(id) ?? "?"))],
+    s.enemy.length && ["vs.", anyOf(s.enemy, (id) => tok(face(id), ref.name(id) ?? "?"))],
   ].filter(Boolean);
   if (!bits.length) return null;
   return html`${bits.map(([w, t], i) => html`${i ? ", " : ""}${i ? w : w[0].toUpperCase() + w.slice(1)} ${t}`)}`;
@@ -66,12 +69,13 @@ export function scopeIcons(ref, c, size = "sm") {
     const face = slotFace(ref, id, size);
     return face ? html`<span class="if-pic" title="${name}">${face}<span class="vh">${name}</span></span>` : html`<span class="if-name">${name}</span>`;
   };
+  const s = scopeOf(c);
   const pics = (list) => html`${splitRefs(list).map((id, i) => html`${i ? html`<span class="if-w">or</span>` : ""}${pic(id)}`)}`;
   const bits = [
-    c.me_ref && ["", pics(c.me_ref)],
-    c.ally_ref && ["with", pics(c.ally_ref)],
-    c.enemy_ref && ["vs.", pics(c.enemy_ref)],
-    cueMap(c) && ["on", anyOf(cueMap(c), (id) => tok(mapFace(ref, id, size), `${ref.name(id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`))],
+    s.me.length && ["", pics(s.me)],
+    s.ally.length && ["with", pics(s.ally)],
+    s.enemy.length && ["vs.", pics(s.enemy)],
+    s.map.length && ["on", anyOf(s.map, (id) => tok(mapFace(ref, id, size), `${ref.name(id) ?? "?"}${c.part_id ? ` (${ref.name(c.part_id)})` : ""}`))],
   ].filter(Boolean);
   if (!bits.length) return null;
   return html`<span class="if-icons">${bits.map(([w, t]) => html`${w ? html`<span class="if-w">${w}</span>` : ""}${t}`)}</span>`;
@@ -106,14 +110,15 @@ function ifIsScope(ref, c) {
   const typed = String(c.if_text ?? "").trim();
   if (!typed || typed === scopePhrase(ref, c) || typed === oldPhrase(ref, c)) return true;
   const m = /^(On|Vs|Playing) (.+)$/.exec(typed);
-  const slot = m && { On: cueMap(c), Vs: c.enemy_ref, Playing: c.me_ref }[m[1]];
+  const sc = scopeOf(c);
+  const slot = m && { On: sc.map, Vs: sc.enemy, Playing: sc.me }[m[1]];
   return !!slot && ref.name(slot) === m[2];
 }
 
 // The builder's older wording ("I'm Ana on Busan vs Winston"), so cues it
 // wrote aren't shown as having extra if text.
-const oldPhrase = (ref, c) =>
-  [c.me_ref && `I'm ${ref.name(c.me_ref)}`, cueMap(c) && `on ${ref.name(cueMap(c))}${c.part_id ? ` ${ref.name(c.part_id)}` : ""}`, c.ally_ref && `with ${ref.name(c.ally_ref)}`, c.enemy_ref && `vs ${ref.name(c.enemy_ref)}`]
+const oldPhrase = (ref, c, s = scopeOf(c)) =>
+  [s.me.length && `I'm ${ref.name(s.me)}`, s.map.length && `on ${ref.name(s.map)}${c.part_id ? ` ${ref.name(c.part_id)}` : ""}`, s.ally.length && `with ${ref.name(s.ally)}`, s.enemy.length && `vs ${ref.name(s.enemy)}`]
     .filter(Boolean).join(" ").replace(/^./, (x) => x.toUpperCase());
 
 // What the If column shows: the scope, plus any if text typed by hand (or
@@ -140,6 +145,8 @@ export function olderIf(ref, c) {
 // ("Vs Winston", "On Busan") and that slot is free, it becomes the pick.
 // Otherwise it's a situation, which belongs in the Then:
 // "Orisa has javelin up" + "wait it out" -> "when Orisa has javelin up, wait it out".
+// Form field name -> scope slot.
+const SLOT_KEYS = { me_ref: "me", map_id: "map", ally_ref: "ally", enemy_ref: "enemy" };
 const SLOT_WORDS = { as: "me_ref", playing: "me_ref", "i'm": "me_ref", on: "map_id", with: "ally_ref", vs: "enemy_ref", "vs.": "enemy_ref", against: "enemy_ref" };
 export function foldOlderIf(ref, c, older) {
   const text = String(older).trim().replace(/[.,\s]+$/, "");
@@ -149,7 +156,8 @@ export function foldOlderIf(ref, c, older) {
     const name = m[2].toLowerCase();
     const pool = slot === "map_id" ? [...ref.maps, ...(ref.mapGroups ?? [])] : [...ref.heroes, ...ref.groups];
     const hit = pool.find((x) => x.name.toLowerCase() === name);
-    if (hit && (!(slot === "map_id" ? cueMap(c) : c[slot]) || (slot === "map_id" ? cueMap(c) : c[slot]) === hit.id)) return { picks: { [slot]: hit.id } };
+    const have = scopeOf(c)[SLOT_KEYS[slot]];
+    if (hit && (!have.length || (have.length === 1 && have[0] === hit.id))) return { picks: { [slot]: hit.id } };
   }
   // Keep a capital only where a hero or map name starts the phrase.
   const named = (s) => [...ref.heroes, ...ref.maps].some((x) => s.toLowerCase().startsWith(x.name.toLowerCase()));
@@ -171,7 +179,7 @@ export function cueSentence(c) {
 }
 
 const SOURCE = { owdb: "imported", app: "self" };
-export const cueSource = (c) => (c.author_id && c.author_id !== c.user_id ? "coach" : SOURCE[c.source] ?? "self");
+export const cueSource = (c) => (c.origin === "coach" ? "coach" : SOURCE[c.source] ?? "self");
 
 const GRADE_TAG = { missed: "bad", late: "late", applied: "", automatic: "good", not_seen: "" };
 const GRADE_LABEL = { missed: "Missed", late: "Late", applied: "Applied", automatic: "Automatic", not_seen: "Didn't come up" };
@@ -194,7 +202,7 @@ export function gradeBar(c, { legend = false, icons = false, count = true } = {}
 export const streakDots = (n) => html`<span class="streak" aria-hidden="true">${[0, 1, 2].map((i) => html`<i${i < n ? raw(' class="on"') : ""}></i>`)}</span>`;
 
 export const gradeTag = (g) => html`<span class="tag ${GRADE_TAG[g] ?? ""}">${GRADE_LABEL[g] ?? g}</span>`;
-export const stateTag = (s) => html`<span class="tag ${s === "learned" ? "good" : s === "suggested" ? "info" : ""}">${s}</span>`;
+export const stateTag = (s) => html`<span class="tag ${s === "learned" ? "good" : s === "library" ? "info" : ""}">${s}</span>`;
 
 // The lesson a review left: a new cue, a sharpened cue (with its old
 // wording), or a hero-only lesson saved as a goal.
@@ -216,7 +224,7 @@ export function lessonSummary(ref, l) {
 
 // A "hero or group" select's options, grouped: roles, then curated and
 // your own hero groups, then every hero. "" is the any/none option.
-export const GROUP_KINDS = [["role", "Roles"], ["curated", "Hero groups"], ["custom", "Your groups"]];
+export const GROUP_KINDS = [["role", "Roles"], ["subrole", "Sub-roles"], ["curated", "Hero groups"], ["custom", "Your groups"]];
 export function scopeSelectOptions(ref, anyLabel, selected) {
   const opt = (value, label) => html`<option value="${value}"${String(value) === String(selected ?? "") ? raw(" selected") : ""}>${label}</option>`;
   return html`${opt("", anyLabel)}${GROUP_KINDS.map(([kind, label]) => {
