@@ -132,17 +132,16 @@ ALTER TABLE ow_matches_new RENAME TO ow_matches;
 -- 6. Read-only views, so readers keep their shape.
 -- Every old column of matches (the map is the match's map pick).
 CREATE VIEW ow_match_log AS
-SELECT m.id, m.user_id, m.game_id, m.played_at,
-  (SELECT p.entity_id FROM match_picks p WHERE p.match_id = m.id AND p.slot = 'map' ORDER BY p.ordinal LIMIT 1) AS map_id,
-  o.mode_id, m.result, m.replay_code, o.patch_id, m.reviewed_at,
-  m.created_at, m.updated_at, o.format_id, o.competitive, o.stack_size, m.legacy_note, m.source, m.coming_in_skipped, m.no_lesson
+SELECT m.id, m.user_id, m.game_id, m.played_at, o.mode_id, m.result, m.replay_code, o.patch_id, m.reviewed_at,
+  m.created_at, m.updated_at, o.format_id, o.competitive, o.stack_size, m.legacy_note, m.source, m.coming_in_skipped, m.no_lesson,
+  (SELECT p.entity_id FROM match_picks p WHERE p.match_id = m.id AND p.slot = 'map' ORDER BY p.ordinal LIMIT 1) AS map_id
 FROM matches m INNER JOIN ow_matches o ON o.match_id = m.id;
 -- The three old pick tables as they were (Overwatch's slots).
 CREATE VIEW match_heroes AS
 SELECT id, match_id, entity_id AS hero_id, goal_id, ordinal, created_at FROM match_picks WHERE slot = 'me';
 CREATE VIEW match_others AS
-SELECT p.id, p.match_id, p.slot AS side, p.entity_id AS hero_id,
-  (SELECT pp.part_id FROM ow_pick_parts pp WHERE pp.pick_id = p.id ORDER BY pp.part_id LIMIT 1) AS part_id, p.created_at
+SELECT p.id, p.match_id, p.slot AS side, p.entity_id AS hero_id, p.created_at,
+  (SELECT pp.part_id FROM ow_pick_parts pp WHERE pp.pick_id = p.id ORDER BY pp.part_id LIMIT 1) AS part_id
 FROM match_picks p WHERE p.slot IN ('ally', 'enemy');
 CREATE VIEW match_hero_parts AS
 SELECT pp.pick_id AS match_hero_id, pp.part_id
