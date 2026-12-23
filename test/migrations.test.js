@@ -825,3 +825,16 @@ test("0070 stops when a coach pick is neither a hero nor a role", () => {
   assert.throws(() => db.exec(readFileSync(new URL("0070_typed_scope_refs.sql", dir), "utf8")), /NOT NULL/);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM coach_profile_picks").get().n, 3);
 });
+
+// D1 refuses a compound SELECT of more than five terms ("too many terms in
+// compound SELECT"), which node:sqlite lets through. 0070 shipped a six-term view
+// and failed on staging. Keep every statement at five terms or fewer.
+test("no migration statement has more than five UNION terms (D1's limit)", () => {
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
+    const text = readFileSync(new URL(f, dir), "utf8").replace(/--[^\n]*/g, "");
+    for (const stmt of text.split(";")) {
+      const terms = (stmt.match(/\bUNION\b/gi) ?? []).length + 1;
+      assert.ok(terms <= 5 || !/\bUNION\b/i.test(stmt), `${f}: a statement has ${terms} compound terms: ${stmt.trim().slice(0, 60)}`);
+    }
+  }
+});

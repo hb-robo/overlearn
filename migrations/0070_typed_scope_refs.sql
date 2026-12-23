@@ -22,27 +22,23 @@
 -- A new game adds a column per fact table it owns (dl_heroes, dl_roles ...) and
 -- a rebuild of item_scope; SQLite can't change a CHECK in place.
 
--- Which table holds each id, for sorting the old picks into columns. An id in
--- two of them would duplicate rows, and one in none would lose the pick, so
--- both stop the migration before anything changes.
-CREATE VIEW _scope_pick_kinds AS
-SELECT id, 'hero' AS kind FROM ow_heroes
-UNION ALL SELECT id, 'role' FROM ow_roles
-UNION ALL SELECT id, 'subrole' FROM ow_subroles
-UNION ALL SELECT id, 'group' FROM custom_hero_groups
-UNION ALL SELECT id, 'map' FROM ow_maps
-UNION ALL SELECT id, 'map_group' FROM map_groups;
-
+-- Before anything changes, every pick must sit in exactly one of the tables it
+-- can now point at (an id in two would be ambiguous, one in none would lose the
+-- pick), in a slot that fits (map picks are maps or map groups, the rest are
+-- hero-side), and every coach pick must be a hero or a role. D1 rejects a
+-- compound SELECT of more than five terms, so each table is tested on its own.
 CREATE TABLE _check (ok INTEGER NOT NULL);
 INSERT INTO _check (ok)
 SELECT CASE WHEN
-      NOT EXISTS (SELECT 1 FROM _scope_pick_kinds GROUP BY id HAVING COUNT(*) > 1)
+      NOT EXISTS (
+        SELECT 1 FROM item_scope s
+        WHERE (EXISTS (SELECT 1 FROM ow_heroes x WHERE x.id = s.ref_id) + EXISTS (SELECT 1 FROM ow_roles x WHERE x.id = s.ref_id)
+             + EXISTS (SELECT 1 FROM ow_subroles x WHERE x.id = s.ref_id) + EXISTS (SELECT 1 FROM custom_hero_groups x WHERE x.id = s.ref_id)
+             + EXISTS (SELECT 1 FROM ow_maps x WHERE x.id = s.ref_id) + EXISTS (SELECT 1 FROM map_groups x WHERE x.id = s.ref_id)) <> 1
+          OR (s.slot = 'map') <> (EXISTS (SELECT 1 FROM ow_maps x WHERE x.id = s.ref_id) OR EXISTS (SELECT 1 FROM map_groups x WHERE x.id = s.ref_id)))
   AND NOT EXISTS (
-    SELECT 1 FROM item_scope s LEFT JOIN _scope_pick_kinds k ON k.id = s.ref_id
-    WHERE k.kind IS NULL OR (s.slot = 'map') <> (k.kind IN ('map', 'map_group')))
-  AND NOT EXISTS (
-    SELECT 1 FROM coach_profile_picks p LEFT JOIN _scope_pick_kinds k ON k.id = p.scope_ref
-    WHERE k.kind IS NULL OR k.kind NOT IN ('hero', 'role'))
+        SELECT 1 FROM coach_profile_picks p
+        WHERE (EXISTS (SELECT 1 FROM ow_heroes x WHERE x.id = p.scope_ref) + EXISTS (SELECT 1 FROM ow_roles x WHERE x.id = p.scope_ref)) <> 1)
   THEN 1 END;
 DROP TABLE _check;
 
@@ -88,13 +84,10 @@ CREATE INDEX item_scope_map_group ON item_scope (map_group_id) WHERE map_group_i
 
 INSERT INTO item_scope (goal_id, cue_id, slot, position, hero_id, role_id, subrole_id, group_id, map_id, map_group_id)
 SELECT s.goal_id, s.cue_id, s.slot, s.position,
-  CASE k.kind WHEN 'hero' THEN s.ref_id END,
-  CASE k.kind WHEN 'role' THEN s.ref_id END,
-  CASE k.kind WHEN 'subrole' THEN s.ref_id END,
-  CASE k.kind WHEN 'group' THEN s.ref_id END,
-  CASE k.kind WHEN 'map' THEN s.ref_id END,
-  CASE k.kind WHEN 'map_group' THEN s.ref_id END
-FROM _stash_item_scope s JOIN _scope_pick_kinds k ON k.id = s.ref_id;
+  (SELECT x.id FROM ow_heroes x WHERE x.id = s.ref_id), (SELECT x.id FROM ow_roles x WHERE x.id = s.ref_id),
+  (SELECT x.id FROM ow_subroles x WHERE x.id = s.ref_id), (SELECT x.id FROM custom_hero_groups x WHERE x.id = s.ref_id),
+  (SELECT x.id FROM ow_maps x WHERE x.id = s.ref_id), (SELECT x.id FROM map_groups x WHERE x.id = s.ref_id)
+FROM _stash_item_scope s;
 
 -- The pick belongs to the item's game: the foreign key proves the row exists,
 -- not that it is the same game's.
@@ -112,16 +105,16 @@ CREATE TRIGGER goals_scope_ins AFTER INSERT ON goals
 FOR EACH ROW WHEN NEW.scope_kind <> 'all'
 BEGIN
   INSERT INTO item_scope (goal_id, slot, position, hero_id, role_id, subrole_id, group_id)
-  VALUES (NEW.id, 'me', 0, (SELECT id FROM ow_heroes WHERE id = NEW.scope_ref), (SELECT id FROM ow_roles WHERE id = NEW.scope_ref),
-    (SELECT id FROM ow_subroles WHERE id = NEW.scope_ref), (SELECT id FROM custom_hero_groups WHERE id = NEW.scope_ref));
+  VALUES (NEW.id, 'me', 0, (SELECT x.id FROM ow_heroes x WHERE x.id = NEW.scope_ref), (SELECT x.id FROM ow_roles x WHERE x.id = NEW.scope_ref),
+    (SELECT x.id FROM ow_subroles x WHERE x.id = NEW.scope_ref), (SELECT x.id FROM custom_hero_groups x WHERE x.id = NEW.scope_ref));
 END;
 CREATE TRIGGER goals_scope_upd AFTER UPDATE OF scope_kind, scope_ref ON goals
 FOR EACH ROW WHEN NEW.scope_kind IS NOT OLD.scope_kind OR NEW.scope_ref IS NOT OLD.scope_ref
 BEGIN
   DELETE FROM item_scope WHERE goal_id = NEW.id;
   INSERT INTO item_scope (goal_id, slot, position, hero_id, role_id, subrole_id, group_id)
-  SELECT NEW.id, 'me', 0, (SELECT id FROM ow_heroes WHERE id = NEW.scope_ref), (SELECT id FROM ow_roles WHERE id = NEW.scope_ref),
-    (SELECT id FROM ow_subroles WHERE id = NEW.scope_ref), (SELECT id FROM custom_hero_groups WHERE id = NEW.scope_ref)
+  SELECT NEW.id, 'me', 0, (SELECT x.id FROM ow_heroes x WHERE x.id = NEW.scope_ref), (SELECT x.id FROM ow_roles x WHERE x.id = NEW.scope_ref),
+    (SELECT x.id FROM ow_subroles x WHERE x.id = NEW.scope_ref), (SELECT x.id FROM custom_hero_groups x WHERE x.id = NEW.scope_ref)
   WHERE NEW.scope_kind <> 'all';
 END;
 
@@ -135,8 +128,8 @@ CREATE TABLE coach_profile_picks (
 );
 CREATE UNIQUE INDEX coach_profile_picks_pick ON coach_profile_picks (user_id, COALESCE(hero_id, role_id));
 INSERT INTO coach_profile_picks (user_id, hero_id, role_id, position)
-SELECT p.user_id, CASE k.kind WHEN 'hero' THEN p.scope_ref END, CASE k.kind WHEN 'role' THEN p.scope_ref END, p.position
-FROM _stash_coach_profile_picks p JOIN _scope_pick_kinds k ON k.id = p.scope_ref;
+SELECT p.user_id, (SELECT x.id FROM ow_heroes x WHERE x.id = p.scope_ref), (SELECT x.id FROM ow_roles x WHERE x.id = p.scope_ref), p.position
+FROM _stash_coach_profile_picks p;
 
 CREATE TABLE _check (ok INTEGER NOT NULL);
 INSERT INTO _check (ok)
@@ -149,6 +142,5 @@ SELECT CASE WHEN
   THEN 1 END;
 DROP TABLE _check;
 
-DROP VIEW _scope_pick_kinds;
 DROP TABLE _stash_item_scope;
 DROP TABLE _stash_coach_profile_picks;
