@@ -116,13 +116,16 @@ export function buildImport(db, { email, name, tz = LEGACY_TZ, userId, replace =
 
   // ---- goals (practice_items) ----
   const goalId = (id) => stableUlid(0, `${SOURCE}:practice_items:${id}`);
+  let position = 0;
   for (const i of all("SELECT * FROM practice_items ORDER BY id")) {
-    const scope = i.hero_id ? ["hero", hero(i.hero_id)] : i.role ? ["group", roleGroupId(i.role)] : ["all", null];
     emit("goals", {
-      id: goalId(i.id), user_id: userId, game_id: game, scope_kind: scope[0], scope_ref: scope[1],
+      id: goalId(i.id), user_id: userId, game_id: game,
       title: i.title, success_text: i.success_def, failure_text: i.failure_def,
-      target_pct: i.goal_pct, status: "active", source: SOURCE,
+      target_pct: i.goal_pct, status: "live", position: ++position, source: SOURCE,
     }, null);
+    // A hero or a role; no row = any hero.
+    if (i.hero_id) emit("item_scope", { goal_id: goalId(i.id), slot: "me", hero_id: hero(i.hero_id), position: 0 }, null);
+    else if (i.role) emit("item_scope", { goal_id: goalId(i.id), slot: "me", role_id: roleGroupId(i.role), position: 0 }, null);
   }
 
   // ---- cues (cards) ----

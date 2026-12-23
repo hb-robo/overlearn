@@ -213,7 +213,7 @@ export function lessonSummary(ref, l) {
   const tag = (t) => html`<span class="small u-cue-key">${t}</span>`;
   if (l.kind === "goal") {
     return html`<div class="lesson-now"><div class="u-col2">
-  ${tag(`new goal · ${l.goal_status === "queued" ? "queued" : l.goal_status}`)}
+  ${tag(`new goal · ${l.goal_status}`)}
   <span>${ref.name(l.goal_hero) ?? "?"}: <a href="/goals/${l.goal_id}" class="u-c-text">${l.goal_title}</a></span>
   <a class="small" href="/goals/${l.goal_id}/edit">Add success and failure criteria →</a>
 </div></div>`;

@@ -43,7 +43,7 @@ const ACCOUNT = {
 
 // The focus goal, drawn by the same planActiveRow as a real profile.
 // Rows are one made-up game each, rate climbing from ~62% to ~82%.
-const GOAL = { id: "example", title: "Dodge roll towards cover, not to advance", scope_kind: "hero", status: "active", target_pct: 80 };
+const GOAL = { id: "example", title: "Dodge roll towards cover, not to advance", scope_kind: "hero", status: "live", target_pct: 80 };
 const RATES = [5, 6, 5, 7, 6, 8, 7, 8, 9, 8, 9, 10, 9, 11, 10, 12, 11, 12, 13, 12];
 
 export function focusGoal(ref, ana, rates = RATES) {

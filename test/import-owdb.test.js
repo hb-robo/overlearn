@@ -87,10 +87,10 @@ test("field mapping", () => {
   assert.equal(get("SELECT track_results FROM user_settings WHERE user_id = ?", userId).track_results, 1);
 
   // Scopes: hero, role group, all.
-  assert.deepEqual(all("SELECT scope_kind, scope_ref FROM goals ORDER BY title"), [
-    { scope_kind: "all", scope_ref: null },
-    { scope_kind: "hero", scope_ref: heroId("Wuyang") },
-    { scope_kind: "group", scope_ref: roleGroupId("Support") },
+  assert.deepEqual(all("SELECT s.hero_id, s.role_id FROM goals g LEFT JOIN item_scope s ON s.goal_id = g.id ORDER BY g.title"), [
+    { hero_id: null, role_id: null },
+    { hero_id: heroId("Wuyang"), role_id: null },
+    { hero_id: null, role_id: roleGroupId("Support") },
   ]);
 
   // played_at: sheet games at noon New York (EST = UTC-5), same-day logs keep their time.

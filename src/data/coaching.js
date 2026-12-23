@@ -259,9 +259,9 @@ export async function assignGoals(db, { coachId, studentId, gameId, goals }) {
     await db.batch([
       ...shift,
       db
-        .prepare(`INSERT INTO goals (id, user_id, author_id, game_id, scope_kind, scope_ref, title, success_text, failure_text, target_pct, status, position)
-          VALUES (?3, ?1, ?4, ?2, CASE WHEN ?5 IS NULL THEN 'all' ELSE (SELECT kind FROM scope_refs WHERE id = ?5) END, ?5, ?6, ?7, ?8, ?9, 'active', ?10)`)
-        .bind(studentId, gameId, id, origin.authorId ?? coachId, ids[0] ?? null, g.title, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? 80, pos),
+        .prepare(`INSERT INTO goals (id, user_id, author_id, game_id, title, success_text, failure_text, target_pct, status, position)
+          VALUES (?3, ?1, ?4, ?2, ?5, ?6, ?7, ?8, 'live', ?9)`)
+        .bind(studentId, gameId, id, origin.authorId ?? coachId, g.title, g.success_text ?? null, g.failure_text ?? null, g.target_pct ?? 80, pos),
       ...goalScopeStmts(db, id, ids),
       ...provenanceStmts(db, { itemKind: "goal", itemId: id, userId: studentId, gameId, prov: { kind: "coach", from: coachId, ...origin.source } }),
     ]);

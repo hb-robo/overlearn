@@ -78,17 +78,12 @@ export async function save(ctx) {
   if (!v.title) errors.push("The goal needs a title.");
   const pct = Number(v.target_pct);
   if (!Number.isInteger(pct) || pct < 1 || pct > 100) errors.push("Target is a whole number from 1 to 100.");
-  let scope_kind = "all";
-  if (v.scope) {
-    if (ref.heroes.some((h) => h.id === v.scope)) scope_kind = "hero";
-    else if (ref.groups.some((g) => g.id === v.scope)) scope_kind = "group";
-    else errors.push("Unknown hero or group.");
-  }
+  if (v.scope && !ref.heroes.some((h) => h.id === v.scope) && !ref.groups.some((g) => g.id === v.scope)) errors.push("Unknown hero or group.");
   if (errors.length) return render(ctx, { ref, v, errors, status: 400 });
   await saveGoal(ctx.db, {
     userId: ctx.user.id,
     gameId: ctx.game.id,
-    goal: { title: v.title, status: "active", target_pct: pct, scope_kind, scope_ref: v.scope || null, success_text: v.success_text.trim() || null, failure_text: v.failure_text.trim() || null, archived: false },
+    goal: { title: v.title, target_pct: pct, scope_ref: v.scope || null, success_text: v.success_text.trim() || null, failure_text: v.failure_text.trim() || null, archived: false },
   });
   await seen(ctx);
   return redirect("/");

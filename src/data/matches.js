@@ -7,6 +7,7 @@ import { scopeJson, scopeStmts, withScopes } from "./cue-scope.js";
 import { replaySchedule } from "./schedule.js";
 import { newCue } from "./cues.js";
 import { newGoal, rescheduleGoals } from "./goals.js";
+import { goalScopeText } from "./goal-scope.js";
 
 const PAGE = 50;
 
@@ -124,7 +125,7 @@ export async function getMatches(db, userId, ids) {
       .bind(...own),
     db
       .prepare(
-        `SELECT l.*, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id, g.title AS goal_title, g.scope_ref AS goal_hero, g.status AS goal_status
+        `SELECT l.*, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id, g.title AS goal_title, ${goalScopeText("g")} AS goal_hero, g.status AS goal_status
          FROM lessons l LEFT JOIN cues c ON c.id = l.cue_id LEFT JOIN goals g ON g.id = l.goal_id WHERE l.match_id IN (${ownMarks})
          ORDER BY l.created_at, l.id`,
       )
@@ -414,7 +415,7 @@ export function reviewGaps(m, surfaced, grades, lesson, checks = []) {
 //   grades:  { cueId: grade | "" }
 //   lesson:  { kind: "new", cue: {...new cue fields} }
 //                 | { kind: "sharpen", cue_id, then_text, scope?: { if_text, part_id, scope: { me, ally, enemy, map } } }
-//                 | { kind: "goal", goal: { scope_kind?, scope_ref, title, status } }
+//                 | { kind: "goal", goal: { scope_ref, title, status } }
 //                 | { kind: "keep" }
 export async function saveReview(db, { m, replay_code, goals = [], grades = {}, lesson = { kind: "keep" }, reviewed, noLesson = false, checks = [] }) {
   const existing = new Map(m.grades.map((g) => [g.cue_id, g.grade]));
@@ -504,7 +505,7 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   } else if (lesson?.kind === "goal") {
     // A hero-only lesson becomes a hero goal at the back of the queue.
     const g = lesson.goal;
-    const made = await newGoal(db, { userId: m.user_id, gameId: m.game_id, scope_kind: g.scope_kind ?? "hero", scope_ref: g.scope_ref, title: g.title }, { queue: g.queue });
+    const made = await newGoal(db, { userId: m.user_id, gameId: m.game_id, scope: g.scope_ref, title: g.title }, { queue: g.queue });
     stmts.push(
       ...made.stmts,
       db.prepare("INSERT INTO lessons (id, match_id, goal_id, kind) VALUES (?, ?, ?, 'goal')").bind(ulid(), m.id, made.id),
@@ -655,7 +656,7 @@ export const goalProgress = (g) => (g.total > 0 ? g.correct / g.total / ((g.targ
 // in the group for a whole game, so a group goal never fits it.
 const KIND_RANK = { all: 0, group: 1, hero: 2 };
 export const goalTier = (g) => (g.origin === "coach" ? 0 : g.pinned_at ? 1 : 2);
-export const isLive = (g) => (g.status === "active" || g.status === "queued") && !g.archived_at;
+export const isLive = (g) => g.status === "live" && !g.archived_at;
 export function compareGoals(a, b) {
   const ta = goalTier(a), tb = goalTier(b);
   if (ta !== tb) return ta - tb;
