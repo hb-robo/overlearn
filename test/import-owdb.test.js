@@ -68,7 +68,7 @@ test("import applies, verifies, and is idempotent", () => {
   const failed = verifyImport(old, db, userId).filter((c) => !c.ok);
   assert.deepEqual(failed, []);
 
-  const tables = ["users", "goals", "cues", "matches", "match_heroes", "goal_results", "match_others", "cue_grades", "cue_grade_gaps", "lessons"];
+  const tables = ["users", "goals", "cues", "matches", "match_heroes", "goal_counts", "match_others", "cue_grades", "cue_grade_gaps", "lessons"];
   const counts = () => Object.fromEntries(tables.map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n]));
   const before = counts();
   db.exec(sql);
@@ -103,10 +103,10 @@ test("field mapping", () => {
   assert.equal(played["2026-11-12T17:00:00Z"].stack_size, 2);
   assert.equal(played["2026-11-26T02:30:00Z"].competitive, 0);
 
-  // Counted focus -> goal_results; uncounted focus -> goal on match_heroes only.
-  assert.equal(get("SELECT COUNT(*) AS n FROM goal_results").n, 3);
+  // Counted focus -> goal_counts; uncounted focus -> goal on match_heroes only.
+  assert.equal(get("SELECT COUNT(*) AS n FROM goal_counts").n, 3);
   assert.equal(get("SELECT COUNT(*) AS n FROM match_heroes WHERE goal_id IS NOT NULL").n, 4);
-  assert.equal(get("SELECT note FROM goal_results WHERE correct = 177").note, "good day");
+  assert.equal(get("SELECT note FROM goal_counts WHERE correct = 177").note, "good day");
 
   // Cards: all learning, even one the old tracker graduated (applied on two play days).
   const busan = get("SELECT * FROM cues WHERE then_text = 'Play the left flank'");
@@ -154,13 +154,15 @@ test("complete imported games count as reviewed", () => {
   assert.deepEqual(reviewed(), [{ played_at: "2026-11-26T02:30:00Z", reviewed_at: "2026-11-26T02:31:00Z" }]);
 
   // Migration 0022 does the same for games imported before the importer did.
-  const backfill = readFileSync(new URL("../migrations/0022_reviewed_imports.sql", import.meta.url), "utf8");
+  // (0022 was written against goal_results; point it at where the counts live now.)
+  const backfill = readFileSync(new URL("../migrations/0022_reviewed_imports.sql", import.meta.url), "utf8")
+    .replace("LEFT JOIN goal_results r ON r.match_hero_id = mh.id", "LEFT JOIN goal_counts r ON r.match_hero_id = mh.id AND r.kind = 'focus'");
   db.exec("UPDATE matches SET reviewed_at = NULL");
   db.exec(backfill);
   assert.deepEqual(reviewed(), [{ played_at: "2026-11-26T02:30:00Z", reviewed_at: "2026-11-26T02:31:00Z" }]);
 
   // Without its goal counts, the same game still owes a review.
-  db.exec("UPDATE matches SET reviewed_at = NULL; DELETE FROM goal_results WHERE correct = 9");
+  db.exec("UPDATE matches SET reviewed_at = NULL; DELETE FROM goal_counts WHERE correct = 9");
   db.exec(backfill);
   assert.deepEqual(reviewed(), []);
 });

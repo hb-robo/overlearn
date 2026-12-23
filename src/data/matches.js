@@ -53,7 +53,7 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
            (SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM match_hero_parts hp JOIN map_parts p ON p.id = hp.part_id
               WHERE hp.match_hero_id = mh.id ORDER BY p.ordinal)) AS parts
          FROM match_heroes mh
-         LEFT JOIN goal_results gr ON gr.match_hero_id = mh.id
+         LEFT JOIN goal_counts gr ON gr.match_hero_id = mh.id AND gr.kind = 'focus'
          LEFT JOIN goals g ON g.id = mh.goal_id
          WHERE mh.match_id IN (${marks}) ORDER BY mh.ordinal`,
       )
@@ -85,7 +85,7 @@ export async function getMatch(db, userId, id) {
       .prepare(
         `SELECT mh.*, hz.name AS hero_name, gr.id AS result_id, gr.correct, gr.total, gr.note, g.title AS goal_title, g.target_pct
          FROM match_heroes mh JOIN heroes hz ON hz.id = mh.hero_id
-         LEFT JOIN goal_results gr ON gr.match_hero_id = mh.id
+         LEFT JOIN goal_counts gr ON gr.match_hero_id = mh.id AND gr.kind = 'focus'
          LEFT JOIN goals g ON g.id = mh.goal_id
          WHERE mh.match_id = ? ORDER BY mh.ordinal`,
       )
@@ -132,7 +132,7 @@ export async function getMatch(db, userId, id) {
 const PATCH_AT = "(SELECT id FROM game_patches WHERE game_id = ?1 AND released_at <= ?2 ORDER BY released_at DESC LIMIT 1)";
 
 // Create or replace a match from a validated form. Heroes and allies/enemies
-// are rewritten whole: deleting match_heroes cascades their goal_results,
+// are rewritten whole: deleting match_heroes cascades their focus counts,
 // and the new rows are inserted in the same batch (one transaction).
 export async function saveMatch(db, { userId, gameId, id = null, match, heroes, others, checkins = [] }) {
   const stmts = [];
@@ -176,8 +176,8 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
     if (h.goal_id && h.total != null) {
       stmts.push(
         db
-          .prepare("INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total, note) VALUES (?, ?, ?, ?, ?, ?)")
-          .bind(ulid(), mhId, h.goal_id, h.correct, h.total, h.note),
+          .prepare("INSERT INTO goal_counts (id, match_id, match_hero_id, goal_id, kind, correct, total, note) VALUES (?, ?, ?, ?, 'focus', ?, ?, ?)")
+          .bind(ulid(), matchId, mhId, h.goal_id, h.correct, h.total, h.note),
       );
     }
   });
@@ -204,7 +204,7 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
 export async function deleteMatch(db, userId, id) {
   // Cascades to heroes, results, grades, gaps, lesson; check-ins too.
   const cues = await gradedCueIds(db, id);
-  const { results: checked } = await db.prepare("SELECT goal_id FROM goal_checks WHERE match_id = ?").bind(id).all();
+  const { results: checked } = await db.prepare("SELECT goal_id FROM goal_counts WHERE kind = 'check' AND match_id = ?").bind(id).all();
   await db.prepare("DELETE FROM matches WHERE id = ? AND user_id = ?").bind(id, userId).run();
   await reschedule(db, cues);
   await rescheduleGoals(db, checked.map((k) => k.goal_id));
@@ -324,9 +324,9 @@ export async function owedAfterWidening(db, ref, game, before, after) {
 export async function recentGoalNotes(db, goalId, matchId, limit = 5) {
   const { results } = await db
     .prepare(
-      `SELECT gr.note, m.played_at, m.id AS match_id FROM goal_results gr
+      `SELECT gr.note, m.played_at, m.id AS match_id FROM goal_counts gr
        JOIN match_heroes mh ON mh.id = gr.match_hero_id JOIN matches m ON m.id = mh.match_id
-       WHERE gr.goal_id = ? AND m.id != ? ORDER BY m.played_at DESC LIMIT ?`,
+       WHERE gr.kind = 'focus' AND gr.goal_id = ? AND m.id != ? ORDER BY m.played_at DESC LIMIT ?`,
     )
     .bind(goalId, matchId, limit)
     .all();
@@ -405,30 +405,27 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
       stmts.push(
         db
           .prepare(
-            `INSERT INTO goal_results (id, match_hero_id, goal_id, correct, total, note) VALUES (?, ?, ?, ?, ?, ?)
-             ON CONFLICT (match_hero_id) DO UPDATE SET goal_id = excluded.goal_id, correct = excluded.correct,
+            `INSERT INTO goal_counts (id, match_id, match_hero_id, goal_id, kind, correct, total, note) VALUES (?, ?, ?, ?, 'focus', ?, ?, ?)
+             ON CONFLICT (match_hero_id) WHERE kind = 'focus' DO UPDATE SET goal_id = excluded.goal_id, correct = excluded.correct,
                total = excluded.total, note = excluded.note`,
           )
-          .bind(ulid(), g.match_hero_id, g.goal_id, g.correct, g.total, g.note),
+          .bind(ulid(), m.id, g.match_hero_id, g.goal_id, g.correct, g.total, g.note),
       );
     } else {
-      stmts.push(db.prepare("DELETE FROM goal_results WHERE match_hero_id = ?").bind(g.match_hero_id));
+      stmts.push(db.prepare("DELETE FROM goal_counts WHERE kind = 'focus' AND match_hero_id = ?").bind(g.match_hero_id));
     }
   }
-  // Spot checks on done goals: a count (total 0 = didn't come up), or
-  // nothing yet.
+  // Spot checks on done goals, one per hero it was asked about: a count
+  // (total 0 = didn't come up for that hero), or nothing yet. A check from
+  // before heroes were recorded has hero_id null.
   for (const k of checks) {
+    stmts.push(db.prepare("DELETE FROM goal_counts WHERE kind = 'check' AND match_id = ? AND goal_id = ? AND hero_id IS ?").bind(m.id, k.goal_id, k.hero_id ?? null));
     if (k.answered) {
       stmts.push(
         db
-          .prepare(
-            `INSERT INTO goal_checks (id, match_id, goal_id, correct, total) VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT (match_id, goal_id) DO UPDATE SET correct = excluded.correct, total = excluded.total`,
-          )
-          .bind(ulid(), m.id, k.goal_id, k.correct, k.total),
+          .prepare("INSERT INTO goal_counts (id, match_id, hero_id, goal_id, kind, correct, total) VALUES (?, ?, ?, ?, 'check', ?, ?)")
+          .bind(ulid(), m.id, k.hero_id ?? null, k.goal_id, k.correct, k.total),
       );
-    } else {
-      stmts.push(db.prepare("DELETE FROM goal_checks WHERE match_id = ? AND goal_id = ?").bind(m.id, k.goal_id));
     }
   }
   for (const [cueId, grade] of Object.entries(grades)) {

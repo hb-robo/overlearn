@@ -150,7 +150,7 @@ export async function lastGames(db, userId, gameId, filter, n = 10, { now = nowI
   const [heroes, lessons] = await Promise.all([
     db.prepare(
       `SELECT mh.match_id, mh.hero_id, g.id AS goal_id, g.title AS goal_title, g.target_pct, gr.correct, gr.total, gr.note
-       FROM match_heroes mh LEFT JOIN goals g ON g.id = mh.goal_id LEFT JOIN goal_results gr ON gr.match_hero_id = mh.id
+       FROM match_heroes mh LEFT JOIN goals g ON g.id = mh.goal_id LEFT JOIN goal_counts gr ON gr.match_hero_id = mh.id AND gr.kind = 'focus'
        WHERE mh.match_id IN (${marks}) ORDER BY mh.ordinal`,
     ).bind(...ids).all(),
     db.prepare(

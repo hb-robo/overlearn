@@ -8,12 +8,12 @@ import { goalScopeKey, goalScopeSql, goalScopeStmts, scopeIds, withGoalScope, wi
 import { filterSql } from "./summary.js";
 import { provJoin, provSelect, provenanceStmts, setCredit } from "./provenance.js";
 
-// goal_results has one row per hero played, so a game with two heroes that
+// goal_counts (kind 'focus') has one row per hero played, so a game with two heroes that
 // share a goal has two rows for it. A game counts once: pool them per
 // (goal, match). Use as a table: FROM ${GOAL_GAMES} r ... (r.id = a result id).
 export const GOAL_GAMES = `(SELECT MIN(gr.id) AS id, gr.goal_id, SUM(gr.correct) AS correct, SUM(gr.total) AS total, MIN(gr.note) AS note,
     mh.match_id, MIN(mh.hero_id) AS hero_id, MIN(mh.id) AS match_hero_id
-  FROM goal_results gr JOIN match_heroes mh ON mh.id = gr.match_hero_id GROUP BY gr.goal_id, mh.match_id)`;
+  FROM goal_counts gr JOIN match_heroes mh ON mh.id = gr.match_hero_id WHERE gr.kind = 'focus' GROUP BY gr.goal_id, mh.match_id)`;
 
 // Goals with their all-time counts. Aggregates only; per-game rows are on
 // the goal page.
@@ -343,7 +343,10 @@ export async function markDone(db, userId, id, now = nowIso()) {
   return null;
 }
 
-// Replay each done goal's spot checks. A check below target sends the goal
+// Replay each done goal's spot checks. A game counts once however many heroes
+// were asked (their counts are pooled, as for a shared focus goal), so two heroes
+// never move the schedule twice or lapse it on one after a pass on the other.
+// A check below target sends the goal
 // back into the order, at the front of the goals as wide as it is.
 export async function rescheduleGoals(db, goalIds) {
   const now = nowIso();
@@ -351,7 +354,7 @@ export async function rescheduleGoals(db, goalIds) {
     const g = await db.prepare("SELECT * FROM goals WHERE id = ?").bind(id).first();
     if (!g || g.status !== "done" || !g.done_at) continue;
     const { results } = await db
-      .prepare("SELECT k.correct, k.total, m.played_at FROM goal_checks k JOIN matches m ON m.id = k.match_id WHERE k.goal_id = ?")
+      .prepare("SELECT SUM(k.correct) AS correct, SUM(k.total) AS total, m.played_at FROM goal_counts k JOIN matches m ON m.id = k.match_id WHERE k.kind = 'check' AND k.goal_id = ? GROUP BY k.match_id")
       .bind(id)
       .all();
     const s = replayGoalChecks(g.done_at, results, g.target_pct);
@@ -378,24 +381,33 @@ export function goalFits(ref, g, m) {
   return refMatches(ref, g.scope_ref, m.heroes.map((h) => h.hero_id), m.played_at, { full: true });
 }
 
-// The spot checks a review asks for: any this game already has, plus at
-// most one more, the most overdue done goal that fits the game, was done
-// before it was played, and was due by then. Goals carried in this game
-// are never spot-checked in it.
+// The spot checks a review asks for: any this game already has, plus, when
+// it has none, the most overdue done goal that fits the game (was done before
+// it was played, and was due by then), asked once for each hero played that
+// fits it. Each is its own count, so a hero the goal didn't come up for can be
+// skipped. Goals carried in this game are never spot-checked in it. A row's
+// id is goal + hero: that is its form field and what the review saves under.
+const checkKey = (goalId, heroId) => `${goalId}_${heroId ?? ""}`;
 export async function checksFor(db, ref, m) {
   const [done, saved] = await db.batch([
     db
       .prepare(`SELECT g.*, ${goalScopeSql("g")} FROM goals g WHERE g.user_id = ? AND g.game_id = ? AND g.status = 'done' AND g.archived_at IS NULL AND g.done_at IS NOT NULL ORDER BY g.check_due_at`)
       .bind(m.user_id, m.game_id),
     db
-      .prepare(`SELECT k.*, g.title, ${goalScopeSql("g")}, g.scope_kind, g.scope_ref, g.target_pct, g.success_text, g.failure_text, g.done_at FROM goal_checks k JOIN goals g ON g.id = k.goal_id WHERE k.match_id = ? ORDER BY k.created_at`)
+      .prepare(`SELECT k.hero_id, k.correct, k.total, k.goal_id, g.title, ${goalScopeSql("g")}, g.scope_kind, g.scope_ref, g.target_pct, g.success_text, g.failure_text, g.done_at FROM goal_counts k JOIN goals g ON g.id = k.goal_id WHERE k.kind = 'check' AND k.match_id = ? ORDER BY k.created_at`)
       .bind(m.id),
   ]);
   const carried = new Set(m.heroes.map((h) => h.goal_id).filter(Boolean));
-  const out = saved.results.map((k) => ({ ...withGoalScope(k), id: k.goal_id, saved: true }));
+  const out = saved.results.map((k) => ({ ...withGoalScope(k), id: checkKey(k.goal_id, k.hero_id), saved: true }));
   if (!out.length) {
-    const due = withGoalScopes(done.results).find((g) => !carried.has(g.id) && g.done_at < m.played_at && g.check_due_at <= m.played_at && goalFits(ref, g, m));
-    if (due) out.push({ ...due, saved: false });
+    const heroesFor = (g) => [...new Set(m.heroes.map((h) => h.hero_id))].filter((heroId) => goalFits(ref, g, { ...m, heroes: [{ hero_id: heroId }] }));
+    for (const g of withGoalScopes(done.results)) {
+      if (carried.has(g.id) || !(g.done_at < m.played_at && g.check_due_at <= m.played_at)) continue;
+      const fits = heroesFor(g);
+      if (!fits.length) continue;
+      out.push(...fits.map((heroId) => ({ ...g, goal_id: g.id, hero_id: heroId, id: checkKey(g.id, heroId), saved: false })));
+      break;
+    }
   }
   return out;
 }
@@ -404,8 +416,8 @@ export async function checksFor(db, ref, m) {
 export async function goalCheckHistory(db, goalId) {
   const { results } = await db
     .prepare(
-      `SELECT k.correct, k.total, m.id AS match_id, m.played_at, m.map_id FROM goal_checks k JOIN matches m ON m.id = k.match_id
-       WHERE k.goal_id = ? ORDER BY m.played_at DESC`,
+      `SELECT k.correct, k.total, k.hero_id, m.id AS match_id, m.played_at, m.map_id FROM goal_counts k JOIN matches m ON m.id = k.match_id
+       WHERE k.kind = 'check' AND k.goal_id = ? ORDER BY m.played_at DESC`,
     )
     .bind(goalId)
     .all();
