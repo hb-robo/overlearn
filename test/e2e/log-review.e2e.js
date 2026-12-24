@@ -184,8 +184,8 @@ test("log form: side toggles follow the map from the server, keep ticks, and a f
   await page.locator("#map").fill("hollywood");
   await page.locator("#map").blur();
   await toggles(0).first().waitFor();
-  assert.equal(await toggles(0).count(), 3, "sides for the first hero");
-  assert.equal(await toggles(1).count(), 3, "and the swapped hero");
+  assert.equal(await toggles(0).count(), 6, "three sections and the sides and OT for the first hero");
+  assert.equal(await toggles(1).count(), 6, "and the swapped hero");
 
   // Ticks stay when the choices don't change (same map confirmed again).
   await toggles(0).first().evaluate((e) => e.scrollIntoView({ block: "center" })); // clear of the sticky Save bar
