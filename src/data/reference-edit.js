@@ -93,7 +93,7 @@ export async function saveModes(db, gameId, modes, formats, newModes, newFormats
     ...modes.map((m) => db.prepare("UPDATE ow_game_modes SET name = ?, art_key = ? WHERE id = ? AND game_id = ?").bind(m.name, m.art_key ?? null, m.id, gameId)),
     ...formats.map((f) => db.prepare("UPDATE ow_game_formats SET name = ? WHERE id = ? AND game_id = ?").bind(f.name, f.id, gameId)),
     ...newModes.map((m) => db.prepare("INSERT INTO ow_game_modes (id, game_id, slug, name) VALUES (?, ?, ?, ?)").bind(ulid(), gameId, m.slug, m.name)),
-    ...newFormats.map((f) => db.prepare("INSERT INTO ow_game_formats (id, game_id, slug, name) VALUES (?, ?, ?, ?)").bind(ulid(), gameId, f.slug, f.name)),
+    ...newFormats.map((f) => db.prepare("INSERT INTO ow_game_formats (id, game_id, slug, name, team_size, queue) VALUES (?, ?, ?, ?, ?, ?)").bind(ulid(), gameId, f.slug, f.name, /^(\d+)v\d+/.exec(f.slug)?.[1] ? Number(/^(\d+)v\d+/.exec(f.slug)[1]) : null, /_role$/.test(f.slug) ? "role" : /_open$/.test(f.slug) ? "open" : null)),
   ];
   await db.batch(stmts);
 }

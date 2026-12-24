@@ -34,8 +34,8 @@ export const filterSql = (f, { alias = "m", skip = [] } = {}) => {
     if (f.q === "stadium") sql.push(stadium);
   }
   if (f.f !== "all") {
-    sql.push(`(${a}format_id IS NULL OR ${a}format_id IN (SELECT id FROM game_formats WHERE game_id = ${a}game_id AND slug LIKE ?))`);
-    args.push(`${f.f}%`);
+    sql.push(`(${a}format_id IS NULL OR ${a}format_id IN (SELECT id FROM game_formats WHERE game_id = ${a}game_id AND team_size = ?))`);
+    args.push(Number.parseInt(f.f, 10));
   }
   if (f.s === "solo") sql.push(`(${a}stack_size IS NULL OR ${a}stack_size <= 1)`);
   if (f.s === "stacked") sql.push(`${a}stack_size > 1`);
@@ -155,9 +155,9 @@ export async function lastGames(db, userId, gameId, filter, n = 10, { now = nowI
        WHERE mh.match_id IN (${marks}) ORDER BY mh.ordinal`,
     ).bind(...ids).all(),
     db.prepare(
-      `SELECT l.match_id, l.kind, c.id AS cue_id, c.if_text, c.then_text, ${scopeJson("c")}, c.part_id
-       FROM (${lessonRows(marks)}) l JOIN cues c ON c.id = l.cue_id WHERE l.kind IN ('new', 'sharpen') ORDER BY l.created_at`,
-    ).bind(...ids, ...ids, ...ids).all(),
+      `SELECT l.match_id, l.kind, c.id AS cue_id, c.if_text, c.then_text, ${scopeJson("c")}
+       FROM (${lessonRows()}) l JOIN cues c ON c.id = l.cue_id WHERE l.kind IN ('new', 'sharpen') ORDER BY l.created_at`,
+    ).bind(JSON.stringify(ids)).all(),
   ]);
   return ms.map((m) => ({
     ...m,

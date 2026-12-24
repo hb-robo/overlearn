@@ -27,7 +27,15 @@ const QUEUES = [
 // Group size: who you queued with, by party size. Max from the game module.
 const STACK_NAMES = { 1: "Solo", 2: "Duo", 3: "Trio" };
 export const stackName = (n) => STACK_NAMES[n] ?? `${n}-stack`;
-const stacks = (max) => Array.from({ length: max }, (_, i) => ({ value: i + 1, label: stackName(i + 1) }));
+// Six-stack only exists in a 6v6 format; the form keeps its radio so picking one shows it.
+// Solo, Duo, Trio... on desktop; on a phone the bar shows 2 to 6 so all six fit (Solo stays Solo).
+// The full name is the tooltip and what the folded queue line shows.
+const stacks = (max, sixOk) => Array.from({ length: max }, (_, i) => ({
+  value: i + 1,
+  label: i ? html`<span class="n-s">${String(i + 1)}</span><span class="n-l">${stackName(i + 1)}</span>` : "Solo",
+  title: stackName(i + 1),
+  hidden: i + 1 === 6 && !sixOk,
+}));
 const shortFormat = (name) => name.replace(/ role queue$/i, " RQ").replace(/ open queue$/i, " OQ");
 // How a carried-over Coming in is described, relative to the game's time.
 function carriedNote(carried, atMs = Date.now()) {
@@ -43,7 +51,7 @@ async function carriedAt(ctx, atMs) {
 }
 
 // Hero and map lists for the browser's suggestions, in the page as JSON.
-function refData(ref) {
+export function refData(ref) {
   const json = JSON.stringify({
     heroes: ref.heroEntries.map(({ id, name, tag, aliases }) => ({ name, tag, aliases, pic: "heroes", slug: ref.byId.get(id)?.slug })),
     maps: ref.mapEntries.map(({ id, name, tag, aliases }) => ({ name, tag, aliases, pic: "maps", slug: ref.byId.get(id)?.slug })),
@@ -52,14 +60,63 @@ function refData(ref) {
 }
 
 
-// Sides, sub-maps or rounds a hero was played on, as toggles. All start on;
-// pv_<i> marks that the toggles were shown, so none ticked means none.
-function partChips(i, available, picked) {
+// Every map but Stadium's rounds logs in steps that open as they are needed.
+// First the match: which places it visited (sections, sub-maps or points; a
+// full game is not a full map) and, in Quick Play on a map with sides, which
+// side was played, since Quick Play is one side all game. Then per hero: on
+// for the full game unless the player says "Some of game", and only then do the
+// chips show (the places the match visited, the sides, OT). Competitive plays
+// both sides, so its chips include them. Push has no places and no sides, so
+// there is nothing to pick. Stadium keeps its round toggles.
+const toggled = (queue) => queue !== "stadium";
+const isSided = (available) => available.some((p) => p.situation);
+const isSide = (p) => p.situation && p.kind === "side";
+// The chips a queue offers.
+const shownParts = (available, queue) => (queue === "quickplay" ? available.filter((p) => !isSide(p)) : available);
+// What the browser compares to know whether to swap the toggles in: the chips
+// on offer and, on a map with sides, whether the queue changes how they work.
+const partsKey = (available, queue) => `${shownParts(available, queue).map((p) => p.slug).join(",")}${isSided(available) ? `|${queue === "quickplay" ? "qp" : "all"}` : ""}`;
+// The stages of a map (sections, sub-maps, points) as the places a match can visit.
+const stagesOf = (available) => available.filter((p) => !p.situation);
+const hasPlaces = (available, queue) => toggled(queue) && stagesOf(available).length > 1;
+const chipTag = (p) => (p.kind === "swap" ? html`<span title="Swapped to this hero in round clutch time">OT</span>` : partTag(p.label));
+
+// Sides, sections, sub-maps or rounds a hero was played on, as toggles.
+// Elsewhere all start on; pv_<i> marks that the toggles were shown, so none
+// ticked means none. On a map with sides, pm_<i> is "full" or "some" and
+// the toggles start off: nothing ticked under "Some of game" is the full game.
+function partChips(i, available, picked, { queue = "competitive", mode = null, places = null } = {}) {
   if (!available.length) return "";
+  const shown = shownParts(available, queue);
+  if (toggled(queue)) {
+    const some = mode === "some" || (picked?.length ?? 0) > 0;
+    const on = (p) => Array.isArray(picked) && picked.includes(p.slug);
+    // Chips for places the match did not visit stay out of the way.
+    const out = (p) => !p.situation && places?.length && !places.includes(p.slug);
+    return html`<div class="parts-pick" data-parts>
+  <div class="seg sub-seg parts-mode" role="radiogroup" aria-label="How much of the game this hero played"><label><input type="radio" name="pm_${i}" value="full"${some ? "" : raw(" checked")}>Full game</label><label><input type="radio" name="pm_${i}" value="some"${some ? raw(" checked") : ""}>Some of game</label></div>
+  <div class="seg sub-seg parts-chips" role="group" aria-label="Which parts of the game">${shown.map((p) => html`<label${p.situation ? "" : raw(` data-place="${p.slug}"`)}${out(p) ? raw(" hidden") : ""}><input type="checkbox" name="parts_${i}" value="${p.slug}"${on(p) && !out(p) ? raw(" checked") : ""}>${chipTag(p)}</label>`)}</div>
+</div>`;
+  }
   const on = (p) => (picked == null || picked === ALL_PARTS ? true : picked.includes(p.slug));
-  return html`<div class="seg sub-seg" role="group" aria-label="Sides or rounds played on this hero" data-parts><input type="hidden" name="pv_${i}" value="1">${available.map(
+  return html`<div class="seg sub-seg" role="group" aria-label="Sub-maps or rounds played on this hero" data-parts><input type="hidden" name="pv_${i}" value="1">${shown.map(
     (p) => html`<label><input type="checkbox" name="parts_${i}" value="${p.slug}"${on(p) ? raw(" checked") : ""}>${partTag(p.label)}</label>`,
   )}</div>`;
+}
+
+// Quick Play on a map with sides is one side all game: asked once per match.
+function sideChoice(available, queue, side) {
+  if (!isSided(available) || queue !== "quickplay") return "";
+  const sides = available.filter(isSide);
+  return html`<div class="seg sub-seg side-choice" role="radiogroup" aria-label="Your side"><span class="seg-k">Your side</span>${sides.map((p) => html`<label><input type="radio" name="side" value="${p.slug}" required${side === p.slug ? raw(" checked") : ""}>${p.label}</label>`)}</div>`;
+}
+
+// Which places the match visited (sections, sub-maps or points). Empty means
+// not recorded, and every place is then offered to each hero.
+function placesBlock(available, queue, places) {
+  if (!hasPlaces(available, queue)) return "";
+  const stages = stagesOf(available);
+  return html`<div class="seg sub-seg places" role="group" aria-label="Places this match visited" data-places data-places-key="${stages.map((p) => p.slug).join(",")}"><span class="seg-k">Places played</span>${stages.map((p) => html`<label><input type="checkbox" name="place" value="${p.slug}"${places?.includes(p.slug) ? raw(" checked") : ""}>${partTag(p.label)}</label>`)}<span class="hint">tick what the match reached. Cues for a section, sub-map or point can't come up without it, for a hero on the full game</span></div>`;
 }
 
 // The portrait of the hero a row's text resolves to, or an empty square.
@@ -72,16 +129,16 @@ const rowFace = (ref, text) => {
 // which one to fix, not only that something is wrong.
 const flag = (invalid, name) => (invalid?.has(name) ? raw(' aria-invalid="true"') : "");
 
-function heroRow(ref, i, row, available, { spare = false, first = false, invalid = null } = {}) {
+function heroRow(ref, i, row, available, { spare = false, first = false, invalid = null, queue = "competitive", places = null } = {}) {
   return html`<div class="row${spare ? " spare" : ""}" data-hero-row>
   ${rowFace(ref, row.text)}
   <div class="grow u-fb220"><input class="field" name="hero_${i}" value="${row.text}" placeholder="${first ? "Kiriko, or kiri" : "swapped to…"}" aria-label="Hero played" autocomplete="off" data-combo="heroes"${flag(invalid, `hero_${i}`)}></div>
-  <div data-parts-slot>${partChips(i, available, row.parts)}</div>
+  <div data-parts-slot>${partChips(i, available, row.parts, { queue, mode: row.mode, places })}</div>
   <button type="button" class="icon-btn jsonly" aria-label="Remove hero" data-remove-row>×</button>
 </div>`;
 }
 
-function sideBlock(id, title, value, hint, invalid = null) {
+export function sideBlock(id, title, value, hint, invalid = null) {
   return html`<div class="side" data-chips>
   <label class="lbl" for="${id}">${title}</label>
   <div class="grow"><input class="field" id="${id}" name="${id}" value="${value}" placeholder="hero, Enter to add" autocomplete="off" data-combo="heroes"${flag(invalid, id)}></div>
@@ -111,10 +168,11 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
   // The queue usually stays the same all session, so once there's a last
   // game it shows as one line with Change, like Played below.
   const queueText = [QUEUES.find((q) => q.value === v.queue)?.label, formats.find((f) => f.value === v.format_id)?.label, stackName(Number(v.stack_size) || 1)].filter(Boolean).join(" · ");
-  const queueSegs = html`<div class="row">
+  const sixOk = /6v6/i.test(ref.formats.find((f) => f.id === v.format_id)?.name ?? "") || Number(v.stack_size) === 6;
+  const queueSegs = html`<div class="queue-segs">
   ${seg("queue", QUEUES, v.queue, { label: "Queue" })}
   ${seg("format_id", formats, v.format_id, { label: "Format" })}
-  ${seg("stack_size", stacks(ctx.gameModule?.maxStack ?? 6), v.stack_size, { label: "Group" })}
+  ${seg("stack_size", stacks(ctx.gameModule?.maxStack ?? 6, sixOk), v.stack_size, { label: "Group" })}
 </div>`;
   sections.push(panel("Queue", null, queueKnown && !errors.length
     ? html`<details class="q-d"><summary><span data-queue-text>${queueText}</span> <span class="btn sm">Change</span></summary>${queueSegs}</details>`
@@ -139,16 +197,33 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
       seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })));
   }
 
-  sections.push(panel("Time", null, html`<details${v.played_at ? raw(" open") : ""} class="row played-d u-gap10">
-    <summary class="row u-gap10"><span class="mono">${v.played_at ? "" : "now, when you save"}</span><span class="btn sm">Change</span></summary>
+  const detail = [];
+  let checkin = "";
+  // Just now (saved as the moment of saving, played_at blank) or Earlier: a
+  // few quick picks, or an exact time. Without JavaScript only the time field
+  // shows, blank meaning now.
+  const earlier = !!v.played_at;
+  const ago = (m) => html`<button type="button" data-ago="${m}" aria-pressed="false" title="${m} minutes ago">${m < 60 ? `${m} min` : `${m / 60} h`}</button>`;
+  detail.push(panel("Time", null, html`<div class="time-row" data-time>
+  <div class="seg jsonly" role="group" aria-label="When it was played">
+    <button type="button" data-when="now" aria-pressed="${earlier ? "false" : "true"}">Just now</button>
+    <button type="button" data-when="earlier" aria-pressed="${earlier ? "true" : "false"}">Earlier</button>
+  </div>
+  <div class="time-earlier" data-earlier>
+    <div class="seg jsonly seg-ago" role="group" aria-label="How long ago">${[15, 30, 60, 120].map(ago)}</div>
+    <span class="small muted jsonly"><span data-time-text></span> <button type="button" class="linkish" data-time-pick>pick another time</button></span>
     <input class="field sm" type="datetime-local" name="played_at" data-tz="${tz}" value="${v.played_at}" max="${toLocalInput(nowIso(), tz)}" aria-label="When this game was played"${flag(invalid, "played_at")}>
-  </details>`));
-  sections.push(panel("Played", null, html`<div class="u-col10" data-hero-rows data-parts-key="${available.map((p) => p.slug).join(",")}">
-  ${heroes.map((h, i) => heroRow(ref, i, h, available, { first: i === 0, invalid }))}
-  ${Array.from({ length: spares }, (_, k) => heroRow(ref, heroes.length + k, { text: "", parts: null }, available, { spare: true, invalid }))}
+    <span class="small faint nojs">Leave it blank for now.</span>
+  </div>
+</div>`));
+  sections.push(panel("Played", null, html`<div class="u-col10" data-hero-rows data-parts-key="${partsKey(available, v.queue)}">
+  <div data-side-slot>${sideChoice(available, v.queue, v.side)}</div>
+  <div data-places-slot>${placesBlock(available, v.queue, v.places)}</div>
+  ${heroes.map((h, i) => heroRow(ref, i, h, available, { first: i === 0, invalid, queue: v.queue, places: v.places }))}
+  ${Array.from({ length: spares }, (_, k) => heroRow(ref, heroes.length + k, { text: "", parts: null }, available, { spare: true, invalid, queue: v.queue, places: v.places }))}
   <button type="button" class="btn dashed jsonly u-self-start" data-add-row>+ Swapped hero</button>
 </div>`));
-  sections.push(panel("Lobby", null, html`<div class="u-grid-240">
+  detail.push(panel("Lobby", "optional · without it, cues about who you played with or against can't come up", html`<div class="u-grid-240">
   ${sideBlock("allies", "Played with", v.allies, "allies your cues care about; add their swaps too", invalid)}
   ${sideBlock("enemies", "Played against", v.enemies, "every enemy hero seen, swaps included", invalid)}
 </div>`));
@@ -166,7 +241,7 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
     const startShown = start && !v.startSkip;
     // One label per grid, the picked state under it. A Coming in carried
     // from the last game is outlined and says so.
-    sections.push(panel("Check-in", html`optional · <a href="/settings/log#tracking">off in Settings</a>`, html`<div class="ci-grids">
+    const ciBody = html`<div class="ci-grids">
   <div class="ci-col">
     <h3 class="ci-h">Coming in</h3>
     ${moodGrid({ name: "start", value: v.start, was: !v.start && carried ? { valence: carried.valence, arousal: carried.arousal } : null, label: "How you felt coming in" })}
@@ -184,14 +259,29 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
     </div>
   </div>
 </div>
-<span class="tiny faint">Tap a selected square again to clear it.</span>
-<input type="hidden" name="carried" value="${carried ? `${carried.valence},${carried.arousal}` : ""}" data-carried-url="/log/carried">`));
+<span class="tiny faint">Tap a selected square again to clear it. <a href="/settings/log#tracking">Check-ins are off in Settings</a> if you'd rather not.</span>
+<input type="hidden" name="carried" value="${carried ? `${carried.valence},${carried.arousal}` : ""}" data-carried-url="/log/carried">`;
+    // Its own fold, apart from Add detail: unlike the lobby, a mood can't be
+    // recalled at review time or from a VOD, so it's now or never.
+    const ciOpen = v.start || v.now || v.startSkip || v.ctrl;
+    checkin = html`<details class="lp-more lp-ci"${ciOpen ? raw(" open") : ""}>
+  <summary><b>Check-in</b> <span class="faint">how you felt coming in and now</span><span class="faint lp-more-hint">Optional. A mood can't be recalled in the review or from a VOD, so this is the moment to log it.</span></summary>
+  <div class="lp-row ci-row"><div class="lp-v">${ciBody}</div></div>
+</details>`;
   }
+  // Time and who you played with and against are optional, so they fold under
+  // one row. It opens when there is something in it (an edit, a typed lobby,
+  // a picked time) or an error to show.
+  const filled = !!(v.played_at || v.allies || v.enemies);
+  const more = html`<details class="lp-more"${editing || filled || errors.length ? raw(" open") : ""}>
+  <summary><b>Add detail</b> <span class="faint">time and lobby</span><span class="faint lp-more-hint">Without the lobby, cues about who you played with or against can't come up.</span></summary>
+  ${detail}
+</details>`;
   const form = html`<form class="main" method="post" action="${action}" data-log>
 ${errorBox(errors)}
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
-<div class="lp">${sections}</div>
-<div class="row u-gap14">
+<div class="lp">${sections}${more}${checkin}</div>
+<div class="row u-gap14 savebar">
   <button class="btn big">${editing ? "Save changes" : "Save, review later"}</button>
   ${!editing && html`<button class="btn big ghost" name="next" value="review">Save and review now</button>`}
   ${editing && html`<a class="btn" href="${leave}">Cancel</a>`}
@@ -266,7 +356,8 @@ export async function partsRows(ctx) {
   const map = f.get("map") ? ref.findMap(f.get("map")) : null;
   const available = map ? ref.partsFor(map.id, f.get("queue") === "stadium") : [];
   const n = Math.min(Math.max(Math.trunc(Number(f.get("rows"))) || 1, 1), 8);
-  const body = html`<div data-parts-key="${available.map((p) => p.slug).join(",")}">${Array.from({ length: n }, (_, i) => html`<div data-row-parts="${i}">${partChips(i, available, null)}</div>`)}</div>`;
+  const queue = f.get("queue");
+  const body = html`<div data-parts-key="${partsKey(available, queue)}"><div data-side>${sideChoice(available, queue, null)}</div><div data-places-wrap>${placesBlock(available, queue, null)}</div>${Array.from({ length: n }, (_, i) => html`<div data-row-parts="${i}">${partChips(i, available, null, { queue })}</div>`)}</div>`;
   return new Response(String(body), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
@@ -295,16 +386,16 @@ function readHeroes(f) {
     const i = /^hero_(\d+)$/.exec(k)?.[1];
     const text = i == null ? "" : f.get(k);
     if (!text) continue;
-    rows.push({ i: Number(i), text, parts: all ? ALL_PARTS : f.has(`pv_${i}`) ? f.getAll(`parts_${i}`) : null });
+    rows.push({ i: Number(i), text, parts: all ? ALL_PARTS : f.has(`pv_${i}`) || f.has(`pm_${i}`) ? f.getAll(`parts_${i}`) : null, mode: f.get(`pm_${i}`) });
   }
   rows.sort((a, b) => a.i - b.i);
   for (const text of f.getAll("hero")) if (text.trim()) rows.push({ text: text.trim(), parts: null });
-  return rows.map(({ text, parts }) => ({ text, parts }));
+  return rows.map(({ text, parts, mode }) => ({ text, parts, mode }));
 }
 
 function readValues(f, editing) {
   return {
-    queue: f.get("queue"), format_id: f.get("format_id"), stack_size: f.get("stack_size"), map: f.get("map"),
+    queue: f.get("queue"), format_id: f.get("format_id"), stack_size: f.get("stack_size"), map: f.get("map"), side: f.get("side"), places: f.getAll("place"),
     heroes: readHeroes(f), allies: f.get("allies"), enemies: f.get("enemies"),
     start: editing ? null : parseMood(f.get("start")), startSkip: f.get("start_skip") === "1",
     now: parseMood(f.get("now")), ctrl: f.get("ctrl"), result: f.get("result"), played_at: f.get("played_at"),
@@ -315,27 +406,46 @@ function readValues(f, editing) {
 // An errors list that also remembers which fields the messages are about.
 const withFields = (list) => Object.assign(list, { fields: new Set() });
 
-function resolveAll(ref, v, errors) {
-  const map = v.map ? ref.findMap(v.map) : null;
-  if (!map) { errors.push(v.map ? `No map matches "${v.map}".` : "Add a map."); errors.fields?.add("map"); }
-  const available = map ? ref.partsFor(map.id, v.queue === "stadium") : [];
-  const heroes = [];
-  for (const [idx, row] of v.heroes.entries()) {
-    const h = ref.findHero(row.text);
-    if (!h) { errors.push(`No hero matches "${row.text}".`); errors.fields?.add(`hero_${idx}`); }
-    else heroes.push({ ...h, parts: available.filter((p) => row.parts === ALL_PARTS || (row.parts ?? []).includes(p.slug)).map((p) => p.id) });
-  }
-  if (!v.heroes.length) errors.push("Add at least one hero.");
+// "Played with" and "Played against" text as the picks to store; unknown
+// names are errors on the field they were typed in.
+export function lobbyOthers(ref, allies, enemies, errors) {
   const others = [];
   for (const side of ["ally", "enemy"]) {
-    const text = side === "ally" ? v.allies : v.enemies;
+    const text = side === "ally" ? allies : enemies;
     for (const name of text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)) {
       const h = ref.findHero(name);
       if (!h) { errors.push(`No hero matches "${name}".`); errors.fields?.add(side === "ally" ? "allies" : "enemies"); }
       else if (!others.some((o) => o.side === side && o.hero_id === h.id)) others.push({ side, hero_id: h.id });
     }
   }
-  return { map, heroes, others };
+  return others;
+}
+
+function resolveAll(ref, v, errors) {
+  const map = v.map ? ref.findMap(v.map) : null;
+  if (!map) { errors.push(v.map ? `No map matches "${v.map}".` : "Add a map."); errors.fields?.add("map"); }
+  const available = map ? ref.partsFor(map.id, v.queue === "stadium") : [];
+  const heroes = [];
+  // On a map with sides a hero is on for the full game (no parts saved) unless
+  // "Some of game" was picked, and Quick Play's one side goes on every hero.
+  const sided = isSided(available);
+  const shown = shownParts(available, v.queue);
+  const side = sided && v.queue === "quickplay" ? available.find((p) => isSide(p) && p.slug === v.side) : null;
+  if (sided && v.queue === "quickplay" && !side) { errors.push("Pick your side: Quick Play is one side all game."); errors.fields?.add("side"); }
+  // The places the match visited; a hero's chips only offer those.
+  const places = hasPlaces(available, v.queue) ? stagesOf(available).filter((p) => (v.places ?? []).includes(p.slug)) : [];
+  const visited = new Set(places.map((p) => p.slug));
+  for (const [idx, row] of v.heroes.entries()) {
+    const h = ref.findHero(row.text);
+    if (!h) { errors.push(`No hero matches "${row.text}".`); errors.fields?.add(`hero_${idx}`); continue; }
+    const picked = toggled(v.queue)
+      ? (row.mode === "some" && row.parts !== ALL_PARTS ? shown.filter((p) => (row.parts ?? []).includes(p.slug) && (p.situation || !visited.size || visited.has(p.slug))) : [])
+      : available.filter((p) => row.parts === ALL_PARTS || (row.parts ?? []).includes(p.slug));
+    heroes.push({ ...h, parts: [...picked, ...(side ? [side] : [])].map((p) => p.id) });
+  }
+  if (!v.heroes.length) errors.push("Add at least one hero.");
+  const others = lobbyOthers(ref, v.allies, v.enemies, errors);
+  return { map, heroes, others, places: places.map((p) => p.id) };
 }
 
 function matchFields(ctx, ref, v, map, errors) {
@@ -400,7 +510,7 @@ export async function save(ctx) {
   const f = await readForm(ctx.request);
   const v = readValues(f, false);
   const errors = withFields([]);
-  const { map, heroes, others } = resolveAll(ref, v, errors);
+  const { map, heroes, others, places } = resolveAll(ref, v, errors);
   // First log: the win/loss answer applies to this game too.
   const answered = !ctx.flags.results_asked && (v.trackChoice === "1" || v.trackChoice === "0");
   if (answered) ctx.settings.track_results = Number(v.trackChoice);
@@ -430,7 +540,7 @@ export async function save(ctx) {
     const tilt = isSpike(start, v.now);
     checkins.push({ phase: "now", ...v.now, in_control: CONTROL.some((c) => c.value === v.ctrl) ? v.ctrl : null, tilt_flag: tilt, created_at: match.played_at });
   }
-  const id = await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, match, heroes: rows, others, checkins });
+  const id = await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, match, heroes: rows, others, places, checkins });
   if (answered || ctx.settings.log_hints_left > 0) {
     await ctx.db.batch([
       ctx.db.prepare("UPDATE user_settings SET track_results = ?, log_hints_left = MAX(0, log_hints_left - 1) WHERE user_id = ?").bind(ctx.settings.track_results, ctx.user.id),
@@ -453,10 +563,31 @@ export async function editForm(ctx) {
   const names = (side) => m.others.filter((o) => o.side === side).map((o) => ref.name(o.hero_id)).join(", ");
   const v = {
     queue: stadium && m.mode_id === stadium.id ? "stadium" : m.competitive === 0 ? "quickplay" : "competitive",
-    format_id: m.format_id ?? "", stack_size: m.stack_size ?? "", map: ref.name(m.map_id), heroes: m.heroes.map((h) => ({ text: h.hero_name, parts: h.parts.map((id) => ref.byId.get(id)?.slug).filter(Boolean) })),
+    format_id: m.format_id ?? "", stack_size: m.stack_size ?? "", map: ref.name(m.map_id), ...editParts(ref, m),
     allies: names("ally"), enemies: names("enemy"), result: m.result ?? "", played_at: toLocalInput(m.played_at, ctx.user.tz),
   };
   return logForm(ctx, { ref, v, editing: m, back: ctx.url.searchParams.get("back") });
+}
+
+// The saved parts as the form shows them. On a map with sides, a Quick Play
+// game's one side is the match's "Your side", not a chip, and a hero with no
+// other parts was on for the full game.
+function editParts(ref, m) {
+  const heroes = m.heroes.map((h) => ({ text: h.hero_name, parts: h.parts.map((id) => ref.byId.get(id)).filter(Boolean) }));
+  const sided = heroes.some((h) => h.parts.some((p) => p.situation));
+  const qp = m.competitive === 0 && !ref.modes.some((x) => x.slug === "stadium" && x.id === m.mode_id);
+  let side = null;
+  if (sided && qp) {
+    side = heroes.flatMap((h) => h.parts).find((p) => isSide(p))?.slug ?? null;
+  }
+  return {
+    side,
+    places: (m.places ?? []).map((id) => ref.byId.get(id)?.slug).filter(Boolean),
+    heroes: heroes.map((h) => {
+      const parts = h.parts.filter((p) => !(sided && qp && isSide(p))).map((p) => p.slug);
+      return { text: h.text, parts, mode: parts.length ? "some" : "full" };
+    }),
+  };
 }
 
 export async function editSave(ctx) {
@@ -466,7 +597,7 @@ export async function editSave(ctx) {
   const f = await readForm(ctx.request);
   const v = readValues(f, true);
   const errors = withFields([]);
-  const { map, heroes, others } = resolveAll(ref, v, errors);
+  const { map, heroes, others, places } = resolveAll(ref, v, errors);
   const match = matchFields(ctx, ref, v, map, errors);
   if (!v.played_at) match.played_at = m.played_at;
   match.replay_code = m.replay_code;
@@ -481,7 +612,7 @@ export async function editSave(ctx) {
     if (old) return { hero_id: h.id, parts: h.parts, goal_id: old.goal_id, correct: old.correct, total: old.total, note: old.note };
     return { hero_id: h.id, parts: h.parts, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null };
   });
-  await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: m.id, match, heroes: rows, others });
+  await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: m.id, match, heroes: rows, others, places });
   // An empty Coming in (not left blank) takes the carry-over at the new time.
   await fillComingIn(ctx.db, ctx.user.id, ctx.game.id, m.id);
   return redirect(back === "review" ? `/games/${m.id}/review?edited=1` : `/games/${m.id}`);

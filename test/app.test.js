@@ -450,9 +450,18 @@ test("POST /log/parts draws the side toggles per hero row for the map and queue 
   const post = (form) => req("/log/parts", { method: "POST", form });
 
   let r = await post({ queue: "competitive", map: "hollywood", rows: "3" });
-  assert.match(r.text, /data-parts-key="attack,defense,ot"/);
-  for (const i of [0, 1, 2]) assert.match(r.text, new RegExp(`data-row-parts="${i}".*name="parts_${i}" value="attack" checked`, "s"));
+  assert.match(r.text, /data-parts-key="1st,2nd,3rd,attack,defense,ot\|all"/, "three sections, then the sides and the clutch-time swap");
+  // Every hero starts on the full game with the chips unticked.
+  for (const i of [0, 1, 2]) assert.match(r.text, new RegExp(`data-row-parts="${i}".*name="pm_${i}" value="full" checked.*name="parts_${i}" value="attack">`, "s"));
   assert.doesNotMatch(r.text, /data-row-parts="3"/);
+  assert.doesNotMatch(r.text, /name="side"/, "Competitive plays both sides: no side to pick");
+
+  // Quick Play is one side all game: asked once, and the side chips are gone.
+  r = await post({ queue: "quickplay", map: "hollywood", rows: "2" });
+  assert.match(r.text, /data-parts-key="1st,2nd,3rd,ot\|qp"/);
+  assert.match(r.text, /name="side" value="attack"/);
+  assert.match(r.text, /name="side" value="defense"/);
+  assert.doesNotMatch(r.text, /name="parts_0" value="(attack|defense)"/);
 
   r = await post({ queue: "stadium", map: "hollywood", rows: "1" });
   assert.match(r.text, /value="r1" checked/, "Stadium shows rounds, not sides");
@@ -469,7 +478,7 @@ test("POST /log/parts draws the side toggles per hero row for the map and queue 
   r = await req("/log");
   assert.match(r.text, /data-hero-rows data-parts-key=""/);
 
-  // A save that couldn't refresh its toggles sends parts_all: every side counts.
+  // A save that couldn't refresh its toggles sends parts_all: the hero counts as on for the full game.
   const pairs = (o) => Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]]));
   const base = logForm({ map: "hollywood", allies: "", enemies: "" });
   delete base.hero;
@@ -477,7 +486,7 @@ test("POST /log/parts draws the side toggles per hero row for the map and queue 
   assert.equal(r.status, 303, r.text);
   const id = r.location.split("saved=")[1];
   const n = db.prepare("SELECT COUNT(*) AS n FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id = ?").get(id).n;
-  assert.equal(n, 3, "every side of the map saved, not the stale slug");
+  assert.equal(n, 0, "the full game saves no parts, not the stale slug");
 });
 
 test("heroes carry several parts; cues match any part played; Stadium uses rounds", async () => {
@@ -489,27 +498,28 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   // The form shows side chips once the map is known (here: after an error).
   let r = await req("/log", { method: "POST", form: pairs({ ...base, hero_0: "Qqqqzz" }) });
   assert.equal(r.status, 400);
-  assert.match(r.text, /name="parts_0" value="attack" checked>ATT/);
+  assert.match(r.text, /name="pm_0" value="full" checked/);
+  assert.match(r.text, /name="parts_0" value="attack">/);
   assert.doesNotMatch(r.text, /value="r1"/, "rounds only show in Stadium");
 
   r = await req("/log", {
     method: "POST",
-    form: pairs({ ...base, hero_0: "cass", pv_0: "1", parts_0: ["attack"], hero_1: "soj", pv_1: "1", parts_1: ["attack", "defense", "ot", "r3", "nope"], hero_2: "" }),
+    form: pairs({ ...base, hero_0: "cass", pm_0: "full", parts_0: ["attack"], hero_1: "soj", pm_1: "some", parts_1: ["attack", "defense", "ot", "r3", "nope"], hero_2: "" }),
   });
   assert.equal(r.status, 303, r.text);
   const gameId = r.location.split("saved=")[1];
   const parts = db
     .prepare(
-      `SELECT h.name AS hero, (SELECT group_concat(slug, ' ') FROM (SELECT p.slug FROM match_hero_parts hp
-         JOIN map_parts p ON p.id = hp.part_id WHERE hp.match_hero_id = mh.id ORDER BY p.ordinal)) AS parts
+      `SELECT h.name AS hero, (SELECT group_concat(slug, ' ') FROM (SELECT COALESCE((SELECT slug FROM ow_map_parts WHERE id = hp.part_id), (SELECT slug FROM ow_situations WHERE id = hp.part_id)) AS slug
+         FROM match_hero_parts hp JOIN ow_part_order o ON o.id = hp.part_id WHERE hp.match_hero_id = mh.id ORDER BY o.ordinal)) AS parts
        FROM match_heroes mh JOIN heroes h ON h.id = mh.hero_id WHERE mh.match_id = ? ORDER BY mh.ordinal`,
     )
     .all(gameId)
     .map((x) => ({ ...x }));
-  assert.deepEqual(parts, [{ hero: "Cassidy", parts: "attack" }, { hero: "Sojourn", parts: "attack defense ot" }], "unknown and round slugs are dropped");
+  assert.deepEqual(parts, [{ hero: "Cassidy", parts: null }, { hero: "Sojourn", parts: "attack defense ot" }], "the full game saves no parts; unknown and round slugs are dropped");
 
   // A cue scoped to Hollywood defense surfaces because Sojourn played it.
-  const defense = db.prepare("SELECT p.id FROM map_parts p WHERE p.map_id = ? AND p.slug = 'defense'").get(mapId("Hollywood")).id;
+  const defense = db.prepare("SELECT id FROM ow_situations WHERE slug = 'defense'").get().id;
   r = await req("/cues/new", {
     method: "POST",
     form: { then_text: "hold the hotel", me_ref: "", map_id: mapId("Hollywood"), part_id: defense, ally_ref: "", enemy_ref: "", state: "learning" },
@@ -522,7 +532,8 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   // Editing shows the saved picks and keeps them.
   r = await req(`/games/${gameId}/edit`);
   assert.match(r.text, /name="hero_0" value="Cassidy"/);
-  assert.match(r.text, /name="parts_0" value="defense">DEF/);
+  assert.match(r.text, /name="pm_0" value="full" checked/);
+  assert.match(r.text, /name="pm_1" value="some" checked/);
   assert.match(r.text, /name="parts_1" value="defense" checked>DEF/);
 
   // A database trigger refuses a part from another map.
@@ -534,6 +545,98 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   r = await req("/log", { method: "POST", form: pairs({ ...base, queue: "stadium", hero_0: "Qqqqzz" }) });
   assert.match(r.text, /name="parts_0" value="r1" checked>R1/);
   assert.doesNotMatch(r.text, /value="attack"/);
+});
+
+test("Quick Play on an Escort map is one side for every hero; editing shows it as the side, not a chip", async () => {
+  const { req, db } = await signedIn();
+  const pairs = (o) => Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]]));
+  const base = { ...logForm({ map: "hollywood", queue: "quickplay", allies: "", enemies: "" }) };
+  delete base.hero;
+  // The side chips are refused server-side too, and "Some of game" keeps the sections ticked.
+  let r = await req("/log", { method: "POST", form: pairs({ ...base, side: "defense", hero_0: "cass", pm_0: "some", parts_0: ["2nd", "attack"], hero_1: "soj", pm_1: "full" }) });
+  assert.equal(r.status, 303, r.text);
+  const id = r.location.split("saved=")[1];
+  const slugs = (hero) =>
+    db.prepare(`SELECT group_concat(COALESCE((SELECT slug FROM ow_map_parts WHERE id = hp.part_id), (SELECT slug FROM ow_situations WHERE id = hp.part_id)), ' ') AS s
+       FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN heroes h ON h.id = mh.hero_id WHERE mh.match_id = ? AND h.name = ?`).get(id, hero).s;
+  assert.equal(slugs("Cassidy").split(" ").sort().join(" "), "2nd defense", "the picked section plus the match's side; the stale attack chip is dropped");
+  assert.equal(slugs("Sojourn"), "defense", "a full-game hero still carries the side");
+  r = await req(`/games/${id}/edit`);
+  assert.match(r.text, /name="side" value="defense" required checked/);
+  assert.match(r.text, /name="pm_0" value="some" checked/);
+  assert.match(r.text, /name="parts_0" value="2nd" checked/);
+  assert.match(r.text, /name="pm_1" value="full" checked/);
+  assert.doesNotMatch(r.text, /name="parts_0" value="defense"/);
+  // Saving the edit unchanged keeps everything.
+  r = await req(`/games/${id}/edit`, { method: "POST", form: pairs({ ...base, side: "defense", hero_0: "cass", pm_0: "some", parts_0: ["2nd"], hero_1: "soj", pm_1: "full" }) });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(slugs("Cassidy").split(" ").sort().join(" "), "2nd defense");
+});
+
+test("places played: a match records the sections, sub-maps or points it visited, and heroes only offer those", async () => {
+  const { req, db } = await signedIn();
+  const pairs = (o) => Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]]));
+  const base = { ...logForm({ map: "suravasa", queue: "competitive", allies: "", enemies: "" }) };
+  delete base.hero;
+  // The form asks for the places, with the five Flashpoint points by name.
+  let r = await req("/log/parts", { method: "POST", form: { map: "suravasa", queue: "competitive", rows: "1" } });
+  assert.match(r.text, /name="place" value="market"/);
+  assert.match(r.text, /name="place" value="ruins"/);
+  assert.match(r.text, /name="pm_0" value="full" checked/);
+  // Push has no places and no toggle.
+  r = await req("/log/parts", { method: "POST", form: { map: "colosseo", queue: "competitive", rows: "1" } });
+  assert.doesNotMatch(r.text, /name="place"|name="pm_0"/);
+  // Places and a hero on one of them; a chip for a place not visited is dropped.
+  r = await req("/log", { method: "POST", form: pairs({ ...base, place: ["market", "temple"], hero_0: "cass", pm_0: "some", parts_0: ["temple", "ruins"], hero_1: "soj", pm_1: "full" }) });
+  assert.equal(r.status, 303, r.text);
+  const id = r.location.split("saved=")[1];
+  const placesOf = () => db.prepare("SELECT group_concat(slug, ' ') AS s FROM (SELECT p.slug FROM ow_match_parts mp JOIN ow_map_parts p ON p.id = mp.part_id WHERE mp.match_id = ? ORDER BY p.ordinal)").get(id).s;
+  assert.equal(placesOf(), "market temple");
+  const cass = db.prepare("SELECT group_concat(p.slug, ' ') AS s FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN ow_map_parts p ON p.id = hp.part_id WHERE mh.match_id = ? AND mh.hero_id = (SELECT id FROM heroes WHERE name = 'Cassidy')").get(id).s;
+  assert.equal(cass, "temple");
+  // Editing shows the places ticked and hides the chips for the others.
+  r = await req(`/games/${id}/edit`);
+  assert.match(r.text, /name="place" value="market" checked/);
+  assert.match(r.text, /name="place" value="temple" checked/);
+  assert.match(r.text, /data-place="ruins" hidden/);
+  // Changing them on edit replaces the rows.
+  r = await req(`/games/${id}/edit`, { method: "POST", form: pairs({ ...base, place: ["market"], hero_0: "cass", pm_0: "full", hero_1: "soj", pm_1: "full" }) });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(placesOf(), "market");
+  // Cues scoped to a place come up for a hero on the full game only through Places played.
+  const temple = db.prepare("SELECT id FROM ow_map_parts WHERE slug = 'temple'").get().id;
+  const market = db.prepare("SELECT id FROM ow_map_parts WHERE slug = 'market'").get().id;
+  for (const [text, part] of [["take temple early", temple], ["market first", market]]) {
+    r = await req("/cues/new", { method: "POST", form: { then_text: text, me_ref: "", map_id: mapId("Suravasa"), part_id: part, ally_ref: "", enemy_ref: "", state: "learning" } });
+    assert.equal(r.status, 303, r.text);
+  }
+  r = await req("/log", { method: "POST", form: pairs({ ...base, place: ["market", "temple"], hero_0: "cass", pm_0: "full" }) });
+  let review = await req(`/games/${r.location.split("saved=")[1]}/review`);
+  assert.match(review.text, /take temple early/);
+  assert.match(review.text, /market first/);
+  r = await req("/log", { method: "POST", form: pairs({ ...base, place: ["market"], hero_0: "cass", pm_0: "full" }) });
+  review = await req(`/games/${r.location.split("saved=")[1]}/review`);
+  assert.match(review.text, /market first/);
+  assert.doesNotMatch(review.text, /take temple early/, "a place the match did not visit");
+  r = await req("/log", { method: "POST", form: pairs({ ...base, hero_0: "cass", pm_0: "full" }) });
+  review = await req(`/games/${r.location.split("saved=")[1]}/review`);
+  assert.doesNotMatch(review.text, /market first/, "without Places played the place can't be known");
+  // Both sides come up on a full game in Competitive.
+  const hol = { ...logForm({ map: "hollywood", queue: "competitive", allies: "", enemies: "" }) };
+  delete hol.hero;
+  const defense = db.prepare("SELECT id FROM ow_situations WHERE slug = 'defense'").get().id;
+  r = await req("/cues/new", { method: "POST", form: { then_text: "hold the hotel", me_ref: "", map_id: mapId("Hollywood"), part_id: defense, ally_ref: "", enemy_ref: "", state: "learning" } });
+  r = await req("/log", { method: "POST", form: pairs({ ...hol, hero_0: "cass", pm_0: "full" }) });
+  review = await req(`/games/${r.location.split("saved=")[1]}/review`);
+  assert.match(review.text, /hold the hotel/);
+
+  // Quick Play on a map with sides cannot be saved without the side.
+  const qp = { ...logForm({ map: "hollywood", queue: "quickplay", allies: "", enemies: "" }) };
+  delete qp.hero;
+  r = await req("/log", { method: "POST", form: pairs({ ...qp, hero_0: "cass" }) });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /Pick your side/);
+  assert.match(r.text, /name="side" value="attack" required/);
 });
 
 test("review hints: repeated note mentions, narrow cues; widening a cue reopens live-replay games", async () => {
@@ -783,11 +886,24 @@ test("old profile tab URLs forward to the pages that replaced them, query kept",
   for (const [tab, to] of [["goals", "/plan"], ["cues", "/plan"], ["games", "/games"], ["progress", "/games"]]) assert.equal((await req(`/u/zero/${tab}`, { raw: true })).location, to);
 });
 
+test("log form: time, lobby and check-in fold under Add detail, with Save in a sticky bar", async () => {
+  const { req } = await signedIn();
+  const r = await req("/log");
+  assert.match(r.text, /<details class="lp-more">\s*<summary><b>Add detail<\/b>/, "closed on a fresh log");
+  const fold = r.text.slice(r.text.indexOf('class="lp-more"'));
+  assert.match(fold, /Time[\s\S]*Lobby/, "time and lobby sit inside the fold");
+  const before = r.text.slice(0, r.text.indexOf('class="lp-more"'));
+  assert.match(before, /Map[\s\S]*Played/, "map and hero stay above it");
+  assert.doesNotMatch(before, /name="allies"/, "lobby is not above the fold");
+  assert.match(r.text, /class="row u-gap14 savebar"/);
+});
+
 test("header: Play, History, Plan, Quick log and the account chip (Methods in its menu)", async () => {
   const { req, db } = await signedIn();
-  let r = await req("/games");
-  assert.match(r.text, /<a href="\/"[^>]*>Play<\/a><a href="\/games" class="on" aria-current="page">History<\/a><a href="\/plan"[^>]*>Plan<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
+  let r = await req("/plan");
+  assert.match(r.text, /<a href="\/"[^>]*>Play<\/a><a href="\/games"[^>]*>History<\/a><a href="\/plan" class="on" aria-current="page">Plan<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log" aria-label="Log a game" title="Log a game"><span aria-hidden="true">\+<\/span><span class="q-l"> Quick log/s);
   assert.doesNotMatch(r.text, />Profile<\/a>\s*<a class="btn solid qlog"/, "no Profile tab when signed in");
+  for (const path of ["/", "/games", "/log"]) assert.doesNotMatch((await req(path)).text, /class="btn solid qlog"/, `${path} has its own log button`);
   // No BattleTag yet: the chip falls back to the @handle and its initial.
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
   assert.match(r.text, /<details class="gear">[\s\S]*<b>zero<\/b><span>@zero<\/span>[\s\S]*href="\/profile">My profile[\s\S]*href="\/methods">Methods[\s\S]*href="\/settings">Settings[\s\S]*action="\/logout"/);
@@ -1331,12 +1447,12 @@ test("group size: logged, carried to the next log, shown with queue and format",
   const { req, db } = await signedIn();
   let r = await req("/log");
   assert.match(r.text, /<input type="radio" name="stack_size" value="1" checked>Solo/, "solo by default");
-  assert.match(r.text, /value="6">6-stack/);
+  assert.match(r.text, /value="6"><span class="n-s">6<\/span><span class="n-l">6-stack<\/span>/);
   const fmt = db.prepare("SELECT id FROM game_formats WHERE slug = '5v5_role'").get().id;
   r = await req("/log", { method: "POST", form: logForm({ stack_size: "3", format_id: fmt }) });
   assert.equal(r.status, 303, r.text);
   assert.equal(db.prepare("SELECT stack_size FROM ow_match_log").get().stack_size, 3);
-  assert.match((await req("/log")).text, /name="stack_size" value="3" checked>Trio/, "the last game's group carries over");
+  assert.match((await req("/log")).text, /name="stack_size" value="3" checked><span class="n-s">3<\/span><span class="n-l">Trio<\/span>/, "the last game's group carries over");
   r = await req("/games");
   assert.match(r.text, /<td class="when q-comp">.*?<em class="qn">Comp<\/em><\/td>/s, "queue colour and name on the Played cell");
   assert.match(r.text, /<i class="fmt">5v5 RQ<span class="fmt-n" title="Group of 3"><svg class="si"[\s\S]*?<\/svg>3<\/span><\/i>/, "format and group size badge on the map");
@@ -2120,7 +2236,7 @@ test("log: Save and review now goes straight to the review; Enter keeps the revi
 
 test("log: check-ins off in Settings hides the Check-in row entirely", async () => {
   const { req, db } = await signedIn();
-  assert.match((await req("/log")).text, /<h2>Check-in<\/h2>/);
+  assert.match((await req("/log")).text, /<details class="lp-more lp-ci">\s*<summary><b>Check-in<\/b>/, "the check-in is its own fold, apart from Add detail");
   db.prepare("UPDATE user_settings SET track_checkins = 0").run();
   const page = (await req("/log")).text;
   assert.doesNotMatch(page, /Check-in|name="start"|name="now"|Coming in/);
@@ -2517,11 +2633,12 @@ test("rank emblems: saved per tier from any refresh, served publicly, used in th
   const { db, env } = setup();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown) VALUES ('ACC1', '01JZERO0000000000000000000', ?, 'Zero#1234', 1)").run(game);
-  const summary = { avatar: "https://cdn.test/a.png", competitive: { pc: { season: 1, tank: { division: "Gold", tier: 4, rank_icon: "https://cdn.test/gold4.png" }, damage: { division: "Gold", tier: 2, rank_icon: "https://cdn.test/gold2.png" }, support: { division: "Bronze", tier: 3, rank_icon: "https://cdn.test/bronze3.png" } } } };
+  const summary = { avatar: "https://cdn.test/a.png", competitive: { pc: { season: 1, tank: { division: "Gold", tier: 4, rank_icon: "https://cdn.test/gold4.png", tier_icon: "https://cdn.test/div4.png" }, damage: { division: "Gold", tier: 2, rank_icon: "https://cdn.test/gold2.png" }, support: { division: "Bronze", tier: 3, rank_icon: "https://cdn.test/bronze3.png" } } } };
   const acc = db.prepare("SELECT * FROM game_accounts WHERE id = 'ACC1'").get();
   await refreshAccount(env.DB, acc, { gameId: game, fetchImpl: async () => new Response(JSON.stringify(summary), { status: 200 }) });
   const tiers = await emblemTiers(env.DB, game);
-  assert.deepEqual(tiers.map((t) => [t.division, t.icon_url]).sort(), [["bronze", "https://cdn.test/bronze3.png"], ["gold", "https://cdn.test/gold2.png"]], "one per tier, the best-numbered division");
+  assert.deepEqual(tiers.map((t) => [t.division, t.icon_url]).sort(), [["bronze", "https://cdn.test/bronze3.png"], ["gold", "https://cdn.test/gold2.png"]], "one image per rank");
+  assert.deepEqual(db.prepare("SELECT division, icon_url FROM ow_rank_divisions WHERE icon_url IS NOT NULL").all().map((r) => [r.division, r.icon_url]), [[4, "https://cdn.test/div4.png"]], "division image stored once per number");
   env.FETCH = async (url) => (url === "https://cdn.test/gold2.png" ? new Response("png", { status: 200, headers: { "content-type": "image/png" } }) : new Response("no", { status: 404 }));
   const anon = (path) => worker.fetch(new Request(ORIGIN + path), env);
   assert.equal((await anon("/media/ranks/gold")).status, 200);
@@ -3061,7 +3178,7 @@ test("Practice plan: live cues in the Cues tab's order; the focus goal is the la
   const q = await mk("Queued with counts", heroId("Wuyang"));
   const mh = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(game).id;
   addCount(db, "01JRQ00000000000000000000A", mh, q, 3, 5);
-  assert.match((await req(`/plan?h=${heroId("Wuyang")}`)).text, /class="pg pq"[^]*Queued with counts[^]*Last 10/);
+  assert.match((await req(`/plan?h=${heroId("Wuyang")}`)).text, /class="pg pq"[^]*Queued with counts[^]*(?:Last 10|So far)/);
   assert.ok(hero);
 });
 
@@ -3917,4 +4034,63 @@ test("a rejected log marks the field that caused it, and only that one", async (
   assert.ok(!/name="hero_0"[^>]*aria-invalid/.test(res.text), "the good hero is not flagged");
   const heroes = await req("/log", { method: "POST", form: { queue: "competitive", stack_size: "1", map: "Busan", hero_0: "Nobody" } });
   assert.match(heroes.text, /name="hero_0"[^>]*aria-invalid="true"/);
+});
+
+test("log: 6-stack only shows with a 6v6 format", async () => {
+  const { req, db } = await signedIn();
+  const five = db.prepare("SELECT id FROM game_formats WHERE slug = '5v5_role'").get().id;
+  let r = await req("/log");
+  assert.match(r.text, /<label hidden title="6-stack"><input type="radio" name="stack_size" value="6">/, "hidden on the default 5v5 format");
+  assert.match(r.text, /<label title="5-stack"><input type="radio" name="stack_size" value="5">/);
+  const six = db.prepare("SELECT id FROM game_formats WHERE name LIKE '6v6%' LIMIT 1").get();
+  assert.ok(six, "a 6v6 format is seeded");
+  r = await req("/log", { method: "POST", form: logForm({ stack_size: "6", format_id: six.id }) });
+  assert.equal(r.status, 303);
+  assert.match((await req("/log")).text, /<label title="6-stack"><input type="radio" name="stack_size" value="6" checked>/, "shown, and carried over, once the last game was 6v6");
+  assert.ok(five);
+});
+
+test("plan and play: no arrows for a lone goal, Show is a no-JS fallback, one bar while the window isn't full, a next step after joining a coach", async () => {
+  const { req, db } = await signedIn();
+  await req("/goals/new", { method: "POST", form: { title: "Dodge roll towards cover", scope: "", target_pct: "80", status: "active" } });
+  const plan = (await req("/plan")).text;
+  assert.doesNotMatch(plan, /class="mvb"/, "a single goal has nothing to move past");
+  assert.match(plan, /<button class="btn sm nojs">Show<\/button>/);
+  const goal = db.prepare("SELECT id FROM goals LIMIT 1").get().id;
+  const m = (await req("/log", { method: "POST", form: logForm() })).location.split("saved=")[1];
+  const pick = db.prepare("SELECT id FROM match_picks WHERE match_id = ? AND slot = 'me'").get(m).id;
+  addCount(db, "gc1", pick, goal, 2, 2);
+  const home = (await req("/")).text;
+  assert.match(home, /pb-l">So far</);
+  assert.doesNotMatch(home, /pb-l">All time</);
+  assert.match((await req("/settings/coaching?saved=coach_added")).text, /it goes first in your plan/);
+});
+
+test("review: adding the lobby saves who you played with and against, and the cues that match come up to grade", async () => {
+  const { req, db } = await signedIn();
+  await req("/goals/new", { method: "POST", form: { title: "Track cooldowns", scope: "", target_pct: "80", status: "active" } });
+  await req("/cues/new", { method: "POST", form: { then_text: "bait javelin first", me_ref: "", enemy_ref: heroId("Orisa"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
+  const id = (await req("/log", { method: "POST", form: logForm({ allies: "", enemies: "" }) })).location.split("saved=")[1];
+  let r = await req(`/games/${id}/review`);
+  assert.match(r.text, /<details class="rv-lobby" id="lobby">/);
+  assert.match(r.text, /Add lobby/);
+  assert.match(r.text, /cues about who you played with or against can't come up without it/);
+  assert.doesNotMatch(r.text, /bait javelin first/, "no enemies logged, so the Orisa cue can't surface");
+  r = await req(`/games/${id}/review`, { method: "POST", form: { action: "lobby", allies: "zar", enemies: "ori, kiri" } });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(r.location, `/games/${id}/review?lobby=1#lobby`);
+  const side = (s) => db.prepare("SELECT entity_id FROM match_picks WHERE match_id = ? AND slot = ? ORDER BY ordinal").all(id, s).map((x) => x.entity_id);
+  assert.deepEqual(side("enemy"), [heroId("Orisa"), heroId("Kiriko")]);
+  assert.deepEqual(side("ally"), [heroId("Zarya")]);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM match_picks WHERE match_id = ? AND slot = 'me'").get(id).n, 1, "the heroes played are untouched");
+  r = await req(`/games/${id}/review?lobby=1`);
+  assert.match(r.text, /Lobby saved\. 1 more cue came up/);
+  assert.match(r.text, /bait javelin first/);
+  assert.match(r.text, /Edit lobby/);
+  // An unknown hero is refused and nothing changes.
+  r = await req(`/games/${id}/review`, { method: "POST", form: { action: "lobby", allies: "", enemies: "nobody" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /No hero matches &quot;nobody&quot;|No hero matches "nobody"/);
+  assert.match(r.text, /id="enemies"[^>]*aria-invalid="true"/);
+  assert.equal(side("enemy").length, 2);
 });

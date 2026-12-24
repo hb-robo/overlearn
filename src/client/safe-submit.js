@@ -34,7 +34,8 @@ export function showFailure(form, err) {
     box.setAttribute("role", "alert");
     box.tabIndex = -1;
     box.dataset.saveFail = "";
-    const anchor = form.querySelector("[data-finish], button[type=submit], button:not([type])");
+    // The main save button, not the first button in document order (a fold above may hold another).
+    const anchor = form.querySelector("[data-finish]") ?? form.querySelector("button[type=submit], button:not([type])");
     (anchor?.closest(".row, .actions") ?? anchor ?? form.lastElementChild).before(box);
   }
   const why = err instanceof SaveFailed ? err.message : "Something went wrong.";

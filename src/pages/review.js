@@ -11,10 +11,11 @@ import { goalScopeCell } from "./goal-bits.js";
 import { listPatches, newerGames, replayState } from "../data/patches.js";
 import { replayLine } from "./patches.js";
 import { queueLine } from "./games.js";
-import { cueRates, getMatch, owedAfterWidening, partialOnly, pickGoal, recentGoalNotes, reviewGaps, saveReview, surfacedCues } from "../data/matches.js";
+import { cueRates, getMatch, owedAfterWidening, partialOnly, pickGoal, recentGoalNotes, reviewGaps, saveLobby, saveReview, surfacedCues } from "../data/matches.js";
 import { mentions } from "../lib/match.js";
 import { cueMap, scopeKey, toScope } from "../lib/refs.js";
 import { cueLine, cueScope, cueSentence, cueSource, ifParts, isScopeRef, lessonSummary, scopePhrase, scopeSelectOptions } from "./cue-bits.js";
+import { lobbyOthers, refData, sideBlock } from "./log.js";
 import { errorBox, mapThumb, page, partTags, portrait, tok } from "./layout.js";
 import { moodText } from "./mood.js";
 import { GRADE_ICONS } from "../icons.js";
@@ -84,7 +85,7 @@ async function cuesFor(ctx, ref, m) {
   const ids = [...new Set([...surfaced.map((c) => c.id), ...m.grades.map((g) => g.cue_id), ...m.gaps.map((g) => g.cue_id)])];
   const rows = [];
   if (ids.length) {
-    const { results } = await ctx.db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
+    const { results } = await ctx.db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ids)).all();
     for (const id of ids) {
       const c = withScopes(results).find((r) => r.id === id);
       if (c) rows.push(c);
@@ -150,7 +151,7 @@ const isNarrow = (r, grade, partial = false) => {
   return shown >= NARROW.min && (r?.cameUp ?? 0) / shown <= NARROW.rate;
 };
 
-function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], notice = null, justSaved = false, values = null, hints = { notes: {}, rates: {} } }) {
+function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], notice = null, justSaved = false, justLobby = false, values = null, hints = { notes: {}, rates: {} } }) {
   const tz = ctx.user.tz;
   const current = values?.grades ?? Object.fromEntries(m.grades.map((g) => [g.cue_id, g.grade]));
   const has = m.lessons.length > 0;
@@ -164,6 +165,8 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   const enemies = m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id);
   // Allies and enemies as faces, named on hover.
   const faces = (ids) => html`<span class="faces">${ids.map((id) => html`<span title="${ref.name(id)}" role="img" aria-label="${ref.name(id)}">${portrait(ref, id, "sm")}</span>`)}</span>`;
+  const names = (ids) => ids.map((id) => ref.name(id)).join(", ");
+  const lobbyErr = errors.fields ?? null;
   const goalOpts = [{ value: "", label: "No goal" }, ...goals.filter((g) => !g.archived_at).map((g) => ({ value: g.id, label: g.status === "live" ? g.title : `${g.title} (${g.status})` }))];
 
   // A. goals
@@ -265,15 +268,21 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   <div class="pick">${[...gradedHere, ...cues.filter((c) => !current[c.id])].map((c) => html`<label${current[c.id] ? "" : raw(" hidden")} data-sharpen-pick="${c.id}"><input type="radio" name="sharpen_cue" value="${c.id}" data-scope="${JSON.stringify(builderScope(c))}"${values?.sharpenCue === c.id ? raw(" checked") : ""}><span class="tiny" data-grade-label style="color:${gradeColor(current[c.id])}">${current[c.id] ? GRADES.find((g) => g.value === current[c.id]).label.toLowerCase() : ""}</span><span>${cueSentence(c)}</span></label>`)}</div>
   <input type="hidden" name="sharpen_from" value="${values?.sharpenFrom ?? ""}">
 </div>`;
+  // The If starts as one line (your hero, this map by default) with Change, so
+  // the page isn't a wall of chips; the line follows the picks (review-form.js).
+  const ifText = [d.me && `As ${ref.name(d.me)}`, d.map === "1" && `on ${ref.name(m.map_id)}`, d.ally && `with ${ref.name(d.ally)}`, d.enemy && `vs. ${ref.name(d.enemy)}`].filter(Boolean).join(", ") || "Pick your hero";
   const builder = html`<div class="builder">
   <div class="if-row"><b class="cue-k">If</b>
+  <details class="if-d">
+    <summary><span data-if-summary>${ifText}</span> <span class="btn sm">Change</span></summary>
   <div class="ifgroups chipsel" data-if>
     ${group("I'm playing", "pick one", slot("me", heroIds, "as", d.me))}
     ${group("On map", "optional", chip("if_map", "1", html`${mapThumb(ref, m.map_id, "xs")}on ${ref.name(m.map_id)}`, d.map === "1", { type: "checkbox" }))}
     ${parts.length ? group("Part", "optional", parts.map((p) => chip("if_part", p.id, p.label, d.part === p.id))) : ""}
     ${group("With", "optional", slot("ally", allies, "with", d.ally))}
     ${group("Against", "optional", slot("enemy", enemies, "vs", d.enemy))}
-  </div></div>
+  </div>
+  </details></div>
   <span class="tiny muted when-new">Pick your hero, then anything else the lesson depends on.</span>
   <div class="if-row"><label class="cue-k" for="rv-then">Then</label>
   <input class="field" id="rv-then" name="then" value="${d.then}" placeholder="clear the high ground on 1st attack" autocomplete="off"></div>
@@ -295,7 +304,7 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
 
   const mark = (ok, label) => html`<span class="${ok ? "ok" : ""}">${ok ? "✓" : "○"} ${label}</span>`;
   const legend = html`<ul class="glegend-list">${GRADES.map((g) => html`<li class="gr-${g.value}">${raw(GRADE_ICONS[g.value])}<span><b>${g.label}</b> ${GRADE_HINT[g.value]}</span></li>`)}</ul>`;
-  const body = html`<form class="review" id="rv-form" method="post" action="/games/${m.id}/review" data-review>
+  const body = html`${refData(ref)}<form class="review" id="rv-form" method="post" action="/games/${m.id}/review" data-review>
   <div class="rv-facts">
     <div class="rv-f rv-played"><span class="rv-k">Played</span><div class="rv-line"><span class="num">${fmtDateTime(m.played_at, tz)}</span><span class="muted">${queueLine(ref, m)}</span></div></div>
     <div class="rv-f rv-replay"><label class="rv-k" for="rv-code">Replay</label><div class="rv-line"><input class="field mono u-upper" id="rv-code" name="replay_code" value="${values?.replay ?? m.replay_code ?? ""}" placeholder="ABC123" autocomplete="off" >
@@ -303,30 +312,43 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
     <div class="rv-f"><span class="rv-k">As</span><div class="rv-line">${m.heroes.map((h, i) => html`${i ? html`<span class="faint">→</span>` : ""}${tok(portrait(ref, h.hero_id, "sm"), h.hero_name)}`)}</div></div>
     <div class="rv-f"><span class="rv-k">With</span><div class="rv-line">${allies.length ? faces(allies) : html`<span class="faint">not logged</span>`}</div></div>
     <div class="rv-f"><span class="rv-k">Against</span><div class="rv-line">${enemies.length ? faces(enemies) : html`<span class="faint">not logged</span>`}</div></div>
+    <details class="rv-lobby" id="lobby"${lobbyErr?.size || justLobby ? raw(" open") : ""}>
+      <summary><span class="btn sm">${allies.length || enemies.length ? "Edit lobby" : "Add lobby"}</span>${!allies.length && !enemies.length && html`<span class="small muted">optional · cues about who you played with or against can't come up without it</span>`}</summary>
+      <div class="lobby-box">
+        <p class="small muted u-m0">The replay shows both teams. Add who you saw, swaps included; cues that match them will come up to grade.</p>
+        <div class="lobby-cols">
+          ${sideBlock("allies", "Played with", values?.lobby?.allies ?? names(allies), "allies your cues care about; add their swaps too", lobbyErr)}
+          ${sideBlock("enemies", "Played against", values?.lobby?.enemies ?? names(enemies), "every enemy hero seen, swaps included", lobbyErr)}
+        </div>
+        <div class="row"><button class="btn" name="action" value="lobby">Save lobby</button><span class="small muted">Keeps the rest of the review as it is.</span></div>
+      </div>
+    </details>
   </div>
   <div class="rv-cols">
   <div class="rv-main">
   ${errorBox(errors)}
   ${notice && html`<div class="notice">${notice}</div>`}
+  ${!ctx.flags.first_loop && html`<div class="first-notes">
+    <h2>Your first review</h2>
+    <p><b>1.</b> Open the replay code in game. Free camera beats your own view: you see what you missed.</p>
+    <p><b>2.</b> Watch once for the goal only. Tap ✓ +1 or ✕ +1 each time it comes up.</p>
+    <p><b>3.</b> Pick the one moment you'd most like back. Write what to do next time that situation comes up. That's the lesson.</p>
+    <p class="tiny faint">No replay? Review from memory; counts are rougher but the lesson still works.</p>
+  </div>`}
   ${m.tilt && html`<div class="dashed"><span class="u-accent-b">Tilt game</span><span class="small">${m.tilt}</span><span class="tiny muted">Flagged automatically from your check-ins. Only shown here.</span></div>`}
   ${panel("Goals", null, html`<div class="rv-rows">${goalRows}</div>`)}
   ${checkRows.length ? panel("Spot check", "a goal you've marked done", html`<p class="small muted rv-note">You didn't carry this one into the game. Count it anyway: holding the target without thinking about it is how you know it stuck.</p><div class="rv-rows">${checkRows}</div>`) : ""}
   ${panel("Cues that came up", null, cueRows.length ? html`<div class="rv-rows">${cueRows}</div>` : ctx.flags.first_loop ? html`<span class="small muted">No cues match this game's heroes, map, allies or enemies yet.</span>` : html`<span class="small muted">None yet, which is expected. The lesson below becomes your first cue, and later reviews ask you to grade it whenever its situation shows up.</span>`)}
   ${panel("Lessons", "a new or rewritten cue, or a goal", lessonBody, "lessons")}
   <div class="finish">
-    <button class="btn big" name="action" value="finish" data-finish>Mark reviewed</button>
-    <button class="btn" name="action" value="save">Save for later</button>
     <span class="small muted" data-finish-hint aria-live="polite">${missing.length ? `Still needed: ${missing.join(", ")}.` : "Ready to save."}</span>
+    <div class="row u-gap14">
+      <button class="btn big" name="action" value="finish" data-finish>Mark reviewed</button>
+      <button class="btn" name="action" value="save">Save for later</button>
+    </div>
   </div>
   </div>
   <aside class="rv-side">
-    ${!ctx.flags.first_loop && html`<div class="first-notes">
-      <h2>Your first review</h2>
-      <p><b>1.</b> Open the replay code in game. Free camera beats your own view: you see what you missed.</p>
-      <p><b>2.</b> Watch once for the goal only. Tap ✓ +1 or ✕ +1 each time it comes up.</p>
-      <p><b>3.</b> Pick the one moment you'd most like back. Write what to do next time that situation comes up. That's the lesson.</p>
-      <p class="tiny faint">No replay? Review from memory; counts are rougher but the lesson still works.</p>
-    </div>`}
     <span class="eyebrow">Progress</span>
     <div class="marks">${mark(done.goals, "goal counts")}${mark(done.cues, "cues graded")}${mark(done.lesson, noLesson ? "nothing new this game" : "lesson")}${m.reviewed_at ? html`<span class="ok">reviewed ${fmtDateTime(m.reviewed_at, tz)}</span>` : ""}</div>
     <span class="eyebrow">Grades</span>
@@ -369,7 +391,8 @@ export async function form(ctx) {
   const sp = ctx.url.searchParams;
   const justSaved = sp.has("lesson");
   const owed = Number(sp.get("owed")) || 0;
-  const notice = owed > 0 ? `The rewritten If fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} that cue a grade.` : sp.has("saved") ? "Saved. Not marked reviewed yet." : sp.has("edited") ? "Game updated." : null;
+  const lobbyN = sp.has("lobby") ? Number(sp.get("lobby")) || 0 : null;
+  const notice = lobbyN !== null ? `Lobby saved. ${lobbyN > 0 ? `${lobbyN} more cue${lobbyN === 1 ? "" : "s"} came up for this game: grade ${lobbyN === 1 ? "it" : "them"} below.` : "No new cues matched."}` : owed > 0 ? `The rewritten If fits ${owed} earlier game${owed === 1 ? "" : "s"} whose replay you can still watch. ${owed === 1 ? "It owes" : "They owe"} that cue a grade.` : sp.has("saved") ? "Saved. Not marked reviewed yet." : sp.has("edited") ? "Game updated." : null;
   return render(ctx, { ref, m, surfaced, cues: rows, goals, checks, notice, justSaved, hints: await hintData(ctx, m, rows) });
 }
 
@@ -377,11 +400,24 @@ const lc = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
 export async function save(ctx) {
   const ref = await ctx.ref();
-  const m = await load(ctx);
+  let m = await load(ctx);
   const f = await readForm(ctx.request);
-  const { surfaced, rows } = await cuesFor(ctx, ref, m);
+  let { surfaced, rows } = await cuesFor(ctx, ref, m);
   const goalsList = await goalsForPicking(ctx.db, ctx.user.id, ctx.game.id);
-  const errors = [];
+  const errors = Object.assign([], { fields: new Set() });
+  // Save lobby: the Played with / against picks change first, so the cues
+  // that now match this game are the ones graded below.
+  let lobbyNew = 0;
+  if (f.get("action") === "lobby") {
+    const others = lobbyOthers(ref, f.get("allies"), f.get("enemies"), errors);
+    if (!errors.length) {
+      const before = surfaced.length;
+      await saveLobby(ctx.db, { userId: ctx.user.id, matchId: m.id, others });
+      m = await load(ctx);
+      ({ surfaced, rows } = await cuesFor(ctx, ref, m));
+      lobbyNew = Math.max(0, surfaced.length - before);
+    }
+  }
   const int = (s) => (s === "" ? null : /^\d+$/.test(s) ? Number(s) : NaN);
 
   // A. goal counts
@@ -487,7 +523,7 @@ export async function save(ctx) {
   if (f.get("action") === "lesson" && lesson.kind === "keep" && !errors.length) errors.push(mode === "sharpen" ? "Pick a cue to rewrite and write the new then." : "Write the lesson's then first.");
   if (errors.length) {
     m.tilt = await tiltLine(ctx, m);
-    return render(ctx, { ref, m, surfaced, cues: rows, goals: goalsList, checks, errors: [...new Set(errors)], values, hints: await hintData(ctx, m, rows) });
+    return render(ctx, { ref, m, surfaced, cues: rows, goals: goalsList, checks, errors: Object.assign([...new Set(errors)], { fields: errors.fields }), values, hints: await hintData(ctx, m, rows) });
   }
   const hasLesson = lesson.kind !== "keep" || m.lessons.length > 0;
   // A lesson, typed or saved, wins over "Nothing new this game".
@@ -503,6 +539,7 @@ export async function save(ctx) {
     const after = withScope(await ctx.db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE id = ?`).bind(lesson.cue_id).first());
     if (!after.archived_at) owed = await owedAfterWidening(ctx.db, ref, ctx.game, before, after);
   }
+  if (f.get("action") === "lobby") return redirect(`/games/${m.id}/review?lobby=${lobbyNew}#lobby`);
   if (f.get("action") === "lesson") return redirect(`/games/${m.id}/review?lesson=1${owed ? `&owed=${owed}` : ""}#lessons`);
   if (f.get("action") === "edit") return redirect(`/games/${m.id}/edit?back=review`);
   if (finish && !missing.length) return redirect(ctx.flags.first_loop ? `/games?f=to_review&reviewed=${m.id}` : "/start/done");

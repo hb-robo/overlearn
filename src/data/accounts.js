@@ -144,7 +144,7 @@ function summaryToProfile(s) {
   // division, so it can't be built from the name).
   const rank = (r) =>
     r && typeof r.division === "string"
-      ? { division: r.division.toLowerCase(), tier: Number.isInteger(r.tier) ? r.tier : null, ...(url(r.rank_icon) ? { icon: url(r.rank_icon) } : {}), ...(url(r.role_icon) ? { roleIcon: url(r.role_icon) } : {}) }
+      ? { division: r.division.toLowerCase(), tier: Number.isInteger(r.tier) ? r.tier : null, ...(url(r.rank_icon) ? { icon: url(r.rank_icon) } : {}), ...(url(r.tier_icon) ? { divisionIcon: url(r.tier_icon) } : {}), ...(url(r.role_icon) ? { roleIcon: url(r.role_icon) } : {}) }
       : null;
   const ranks = plat
     ? Object.fromEntries(["tank", "damage", "support", "open"].map((q) => [q, rank(plat[q])]).filter(([, r]) => r))
@@ -203,24 +203,23 @@ export async function refreshAccount(db, account, { fetchImpl = fetch, base = OV
   return status;
 }
 
-// Every emblem a refresh sees is kept per tier (migration 0031), so the
-// coach line can draw tiers the viewer has never been in.
+// Every rank and division image a refresh sees is kept (ow_ranks, ow_rank_divisions;
+// migration 0080), so the coach line can draw ranks the viewer has never been in.
+// Blizzard draws one image per rank and one per division number, so each is
+// stored once. A rank the ladder does not list (r.division unknown) is skipped.
 async function saveEmblems(db, gameId, ranks, at) {
-  const stmts = Object.values(ranks)
-    .filter((r) => r.icon && r.division)
-    .map((r) =>
-      db.prepare("INSERT INTO ow_rank_emblems (game_id, division, tier, icon_url, seen_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (game_id, division, tier) DO UPDATE SET icon_url = excluded.icon_url, seen_at = excluded.seen_at")
-        .bind(gameId, r.division, r.tier ?? 0, r.icon, at),
-    );
+  const stmts = [];
+  for (const r of Object.values(ranks)) {
+    if (r.icon && r.division) stmts.push(db.prepare("UPDATE ow_ranks SET icon_url = ?, icon_seen_at = ? WHERE game_id = ? AND slug = ?").bind(r.icon, at, gameId, r.division));
+    if (r.divisionIcon && r.tier) stmts.push(db.prepare("UPDATE ow_rank_divisions SET icon_url = ?, icon_seen_at = ? WHERE game_id = ? AND division = ?").bind(r.divisionIcon, at, gameId, r.tier));
+  }
   if (stmts.length) await db.batch(stmts);
 }
 
-// Tiers with a saved emblem; the best-numbered one (tier 1) stands for the
-// tier. [{ division, icon_url }]
+// Ranks with a saved image, lowest first. [{ division, icon_url }] (division is the rank's slug: "gold").
 export async function emblemTiers(db, gameId) {
-  const { results } = await db.prepare("SELECT division, icon_url FROM rank_emblems WHERE game_id = ? ORDER BY CASE tier WHEN 0 THEN 9 ELSE tier END").bind(gameId).all();
-  const seen = new Set();
-  return results.filter((r) => (seen.has(r.division) ? false : seen.add(r.division)));
+  const { results } = await db.prepare("SELECT slug AS division, icon_url FROM ow_ranks WHERE game_id = ? AND icon_url IS NOT NULL ORDER BY ordinal").bind(gameId).all();
+  return results;
 }
 
 // rank_snapshots (data plan): one row per queue whenever the rank changes,

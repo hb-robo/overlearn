@@ -7,6 +7,7 @@ test("rows are renumbered in the order they show", () => {
   assert.equal(renumber("hero_3", 1), "hero_1");
   assert.equal(renumber("parts_2", 0), "parts_0");
   assert.equal(renumber("pv_0", 2), "pv_2");
+  assert.equal(renumber("pm_3", 1), "pm_1");
   assert.equal(renumber("allies", 2), "allies", "other fields keep their names");
   assert.equal(renumber("hero_10x", 1), "hero_10x");
 });

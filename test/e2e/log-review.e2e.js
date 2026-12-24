@@ -45,6 +45,7 @@ test("log: pickers, chips and inline cue grading save a game", async () => {
   await page.getByRole("option", { name: /Wuyang/ }).first().click();
   assert.match(await page.locator("input[name=hero_0]").inputValue(), /Wuyang/);
 
+  await page.locator("summary", { hasText: "Add detail" }).click(); // the lobby folds away
   await page.locator("#enemies").fill("ori");
   await page.getByRole("option", { name: /Orisa/ }).first().click();
 
@@ -121,7 +122,9 @@ test("play page: the Log a game dialog opens the real form, and the reminder run
   await go.click();
   assert.equal(await go.innerText(), "Stop");
   assert.match(await page.locator("[data-r-title]").innerText(), /^\d+:\d\d$|Paused/, "the clock shows m:ss");
+  assert.equal(await page.locator("[data-r-goal]").innerText(), await page.locator(".gp-goals .ti a").first().innerText(), "the running card names the goal the panel shows");
   await go.click();
+  assert.match(await page.locator("[data-r-state]").innerText(), /^off · every 20 seconds$/);
   assert.equal(await go.innerText(), "Start beeping");
   assert.deepEqual(errors, []);
 });
@@ -156,7 +159,7 @@ test("review: the lesson builder previews the cue and a hero-only lesson saves a
   assert.equal(res.status, 303);
   const id = app.db.prepare("SELECT id FROM matches ORDER BY played_at DESC, id DESC LIMIT 1").get().id;
   await page.goto(`${app.origin}/games/${id}/review`);
-  await page.locator(".lesson details").evaluate((d) => (d.open = true));
+  await page.locator(".lesson > details").evaluate((d) => (d.open = true));
   await page.locator("input[name=lesson_mode][value=new]").check({ force: true });
   const preview = page.locator("[data-preview]");
   await page.locator("input[name=then]").fill("hold sleep");
@@ -164,7 +167,10 @@ test("review: the lesson builder previews the cue and a hero-only lesson saves a
   const chip = page.locator("input[name=if_me]").first();
   await chip.check({ force: true });
   assert.equal(await preview.innerText(), "As Wuyang, on Busan, hold sleep.", "the If reads like the server's scope phrase");
+  assert.equal(await page.locator("[data-if-summary]").innerText(), "As Wuyang, on Busan", "the folded If reads as one line");
+  await page.locator(".if-d summary").click(); // Change opens the chips
   await page.locator("label:has(input[name=if_map]:checked)").click();
+  assert.equal(await page.locator("[data-if-summary]").innerText(), "As Wuyang", "and follows the picks");
   assert.match(await preview.innerText(), /^New goal for Wuyang: hold sleep/, "only a hero set means it saves as a goal");
   assert.match(await page.locator("[data-finish]").innerText(), /Save as goal/);
   assert.deepEqual(errors, []);
@@ -177,27 +183,41 @@ test("log form: side toggles follow the map from the server, keep ticks, and a f
 
   await page.locator("#map").fill("hollywood");
   await page.locator("#map").blur();
-  await toggles(0).first().waitFor();
-  assert.equal(await toggles(0).count(), 3, "sides for the first hero");
-  assert.equal(await toggles(1).count(), 3, "and the swapped hero");
+  await toggles(0).first().waitFor({ state: "attached" });
+  assert.equal(await toggles(0).count(), 6, "three sections and the sides and OT for the first hero");
+  assert.equal(await toggles(1).count(), 6, "and the swapped hero");
+  // Escort and Hybrid start on the full game with the chips hidden; "Some of game" shows them.
+  assert.equal(await page.locator("input[name=pm_0][value=full]").isChecked(), true);
+  assert.equal(await toggles(0).first().isVisible(), false, "chips hidden for the full game");
+  await page.locator("input[name=pm_0][value=some]").evaluate((e) => e.scrollIntoView({ block: "center" })); // clear of the sticky Save bar
+  await page.locator("label:has(input[name=pm_0][value=some])").click();
+  assert.equal(await toggles(0).first().isVisible(), true, "Some of game shows the chips");
 
   // Ticks stay when the choices don't change (same map confirmed again).
-  await toggles(0).first().uncheck({ force: true });
+  await page.waitForTimeout(300);
+  await toggles(0).first().check({ force: true });
   await page.locator("#map").fill("Hollywood");
   await page.locator("#map").blur();
   await page.waitForTimeout(300);
-  assert.equal(await toggles(0).first().isChecked(), false, "an unticked side stays unticked");
+  assert.equal(await toggles(0).first().isChecked(), true, "a ticked section stays ticked");
+  assert.equal(await page.locator("input[name=pm_0][value=some]").isChecked(), true, "and Some of game stays picked");
+
+  // Quick Play is one side for the whole game: the side is asked once and the side chips go away.
+  await page.locator("details:has(input[name=queue])").evaluateAll((ds) => ds.forEach((d) => (d.open = true)));
+  await page.locator("label:has(input[name=queue][value=quickplay])").click();
+  await page.locator("input[name=side][value=attack]").waitFor({ state: "attached" });
+  assert.equal(await page.locator("input[name=parts_0][value=attack]").count(), 0, "no side chips in Quick Play");
 
   // New choices (Stadium rounds) start with every box on.
   await page.locator("details:has(input[name=queue])").evaluateAll((ds) => ds.forEach((d) => (d.open = true)));
   await page.locator("label:has(input[name=queue][value=stadium])").click();
-  await page.locator("input[name=parts_0][value=r1]").waitFor();
+  await page.locator("input[name=parts_0][value=r1]").waitFor({ state: "attached" });
   assert.equal(await page.locator("input[name=parts_0]:checked").count(), await toggles(0).count(), "rounds start all on");
   await page.locator("label:has(input[name=queue][value=competitive])").click();
-  await page.locator("input[name=parts_0][value=attack]").waitFor();
+  await page.locator("input[name=parts_0][value=attack]").waitFor({ state: "attached" });
 
   // The refresh fails right as the player saves: the old map's boxes must not
-  // be saved as "no sides"; every side of the new map counts.
+  // be saved; the hero counts for the full game.
   await page.route("**/log/parts", (r) => r.abort());
   await page.locator("#map").fill("busan");
   await page.locator("#map").blur();
@@ -210,7 +230,8 @@ test("log form: side toggles follow the map from the server, keep ticks, and a f
   const rows = app.db.prepare("SELECT id FROM matches").all();
   assert.equal(rows.length, before + 1);
   const saved = app.db.prepare("SELECT COUNT(*) AS n FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id = ?").get(rows.at(-1).id).n;
-  assert.ok(saved >= 2, `Busan's parts saved (${saved})`);
+  // Full game: the old map's ticked boxes (Hollywood's) are not carried onto Busan.
+  assert.equal(saved, 0, `Busan saved as the full game (${saved} parts)`);
 });
 
 test("a failed save keeps the log form as typed, and Save works once the server is back", async () => {
@@ -261,4 +282,68 @@ test("a failed review save keeps the review as entered", async () => {
   await p.locator("[data-save-fail]").waitFor();
   assert.equal(await p.locator("[data-no-lesson]").isChecked(), true, "the ticked box is still ticked");
   await ctx.close();
+});
+
+test("log form: Just now / Earlier time row, 6-stack only in 6v6, and sliding across a selector picks", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${app.origin}/log`);
+  await page.locator("summary", { hasText: "Add detail" }).click();
+  const played = page.locator("input[name=played_at]");
+  assert.equal(await played.inputValue(), "", "Just now saves with no time");
+  assert.equal(await played.isVisible(), false, "the field stays out of the way");
+  await page.getByRole("button", { name: "Earlier" }).click();
+  assert.match(await played.inputValue(), /^\d{4}-\d\d-\d\dT\d\d:\d\d$/, "Earlier starts at 30 minutes ago");
+  await page.getByRole("button", { name: "1 h", exact: true }).click();
+  const hourAgo = Date.parse(await played.inputValue());
+  await page.getByRole("button", { name: "15 min", exact: true }).click();
+  assert.ok(Date.parse(await played.inputValue()) > hourAgo, "a nearer quick pick is later");
+  await page.getByRole("button", { name: "pick another time" }).click();
+  assert.equal(await played.isVisible(), true, "the exact field opens");
+  await page.getByRole("button", { name: "Just now" }).click();
+  assert.equal(await played.inputValue(), "", "back to now clears it");
+
+  // Phone: the group bar shows numbers; 6 is hidden until a 6v6 format is picked.
+  await page.locator("details.q-d").evaluateAll((ds) => ds.forEach((d) => (d.open = true))); // the queue folds after a first game
+  const six = page.locator("input[name=stack_size][value='6']");
+  assert.equal(await six.locator("xpath=..").isVisible(), false);
+  await page.locator("label:has(input[name=format_id])").nth(1).click(); // 6v6
+  assert.equal(await six.locator("xpath=..").isVisible(), true);
+  // Slide from Solo across to the 4 and let go.
+  const bar = page.locator(".queue-segs .seg").nth(2);
+  const from = await bar.locator("label").first().boundingBox();
+  const to = await bar.locator("label").nth(3).boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
+  await page.mouse.up();
+  assert.equal(await page.locator("input[name=stack_size]:checked").inputValue(), "4", "sliding across picks");
+  await page.locator("label:has(input[name=format_id])").first().click(); // back to 5v5
+  assert.equal(await page.locator("input[name=stack_size]:checked").inputValue(), "4", "4 survives");
+});
+
+test("review: Add lobby opens the chip pickers, and Save lobby brings the matching cue up", async () => {
+  const loc = await post("/log", { queue: "competitive", stack_size: "1", map: "Busan", hero: "Wuyang", allies: "", enemies: "", played_at: "2026-12-05T20:00" });
+  const id = loc.split("saved=")[1];
+  await page.goto(`${app.origin}/games/${id}/review`);
+  assert.doesNotMatch(await page.locator("#rv-form").innerText(), /Wait it out/, "no enemy logged, so the cue isn't asked");
+  await page.locator(".rv-lobby summary").click();
+  await page.locator("#enemies").fill("ori");
+  await page.getByRole("option", { name: /Orisa/ }).first().click();
+  await page.locator("#allies").fill("zar");
+  await page.getByRole("option", { name: /Zarya/ }).first().click();
+  await page.getByRole("button", { name: "Save lobby" }).click();
+  await page.waitForURL(/lobby=1/);
+  assert.match(await page.locator(".notice").innerText(), /Lobby saved\. 1 more cue came up/);
+  assert.match(await page.locator("#rv-form").innerText(), /Wait it out/);
+  assert.equal(await page.locator(".rv-facts .faces").count(), 2, "both sides show as faces now");
+});
+
+test("play page: on a phone the reminder is one line until opened", async () => {
+  const p = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await p.goto(`${app.origin}/`);
+  assert.equal(await p.locator("[data-r-fold]").evaluate((d) => d.open), false, "folded on a phone");
+  assert.equal(await p.locator("[data-r-go]").isVisible(), false);
+  await p.locator("[data-r-fold] summary").click();
+  assert.equal(await p.locator("[data-r-go]").isVisible(), true, "opens to the controls");
+  await p.close();
 });

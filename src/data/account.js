@@ -11,6 +11,8 @@ const OWN = [
   ["matches", "SELECT m.*, o.mode_id, o.format_id, o.patch_id, o.competitive, o.stack_size FROM matches m LEFT JOIN ow_matches o ON o.match_id = m.id WHERE m.user_id = ?1 ORDER BY m.played_at"],
   ["match_picks", "SELECT p.* FROM match_picks p JOIN matches m ON m.id = p.match_id WHERE m.user_id = ?1 ORDER BY p.match_id, p.slot, p.ordinal"],
   ["ow_pick_parts", "SELECT pp.* FROM ow_pick_parts pp JOIN match_picks p ON p.id = pp.pick_id JOIN matches m ON m.id = p.match_id WHERE m.user_id = ?1"],
+  ["ow_pick_situations", "SELECT ps.* FROM ow_pick_situations ps JOIN match_picks p ON p.id = ps.pick_id JOIN matches m ON m.id = p.match_id WHERE m.user_id = ?1"],
+  ["ow_match_parts", "SELECT mp.* FROM ow_match_parts mp JOIN matches m ON m.id = mp.match_id WHERE m.user_id = ?1"],
   ["user_settings", "SELECT * FROM user_settings WHERE user_id = ?1"],
   ["user_flags", "SELECT * FROM user_flags WHERE user_id = ?1 ORDER BY key"],
   ["goals", "SELECT * FROM goals WHERE user_id = ?1 ORDER BY created_at"],

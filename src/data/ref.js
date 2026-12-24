@@ -15,7 +15,7 @@ import { memberAt } from "../lib/member-at.js";
 // groups.
 export async function loadRef(db, gameId, mod = {}, userId = null) {
   const q = (sql) => db.prepare(sql).bind(gameId);
-  const [heroes, maps, modes, formats, groups, members, parts, mapGroups, mapGroupMembers] = await db.batch([
+  const [heroes, maps, modes, formats, groups, members, parts, mapGroups, mapGroupMembers, situations] = await db.batch([
     q("SELECT id, slug, name, aliases, art_key FROM heroes WHERE game_id = ? ORDER BY name"),
     q("SELECT id, slug, name, mode_id, aliases, art_key FROM maps WHERE game_id = ? ORDER BY name"),
     q("SELECT id, slug, name, art_key FROM game_modes WHERE game_id = ? ORDER BY name"),
@@ -27,6 +27,7 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
        WHERE m.game_id = ? ORDER BY m.name, p.ordinal, p.label`),
     q("SELECT id, mode_id, name FROM map_groups WHERE game_id = ? AND archived_at IS NULL ORDER BY (mode_id IS NULL), name"),
     q("SELECT m.group_id, m.map_id FROM map_group_members m JOIN map_groups g ON g.id = m.group_id WHERE g.game_id = ?"),
+    q("SELECT id, slug, name, kind FROM ow_situations WHERE game_id = ? ORDER BY ordinal"),
   ]);
   const ref = {
     heroes: heroes.results,
@@ -38,6 +39,15 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
     parts: parts.results,
     mapGroups: mapGroups.results,
   };
+  // Sides and the clutch-time swap are game-wide (ow_situations), but a pick
+  // is logged and a cue scoped per map, so every map of a mode that has them
+  // lists them after its own parts. Those entries carry situation: true.
+  const sideModes = new Set(mod.situations?.modes ?? []);
+  const modeSlug = new Map(ref.modes.map((m) => [m.id, m.slug]));
+  for (const m of ref.maps) {
+    if (!sideModes.has(modeSlug.get(m.mode_id))) continue;
+    for (const s of situations.results) ref.parts.push({ id: s.id, map_id: m.id, slug: s.slug, label: s.name, situation: true, kind: s.kind });
+  }
   const seen = new Set(ref.groups.map((g) => g.id));
   ref.members = members.results.filter((m) => seen.has(m.group_id));
   ref.byId = new Map();

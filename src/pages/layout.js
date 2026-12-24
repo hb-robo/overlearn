@@ -258,13 +258,16 @@ export const partTags = (ref, parts = []) => parts.map((id) => html` <span class
 // Signed-in right side of the top bar. "chip": the account chip replaces the
 // gear; its icon + name open the profile, the caret (or a mouse hover) opens
 // the menu. "tab": the Profile tab carries the icon + name, gear unchanged.
+// Pages that already carry their own "Log a game" button skip the header one.
+const QUICK_LOG_HIDDEN = new Set(["/", "/games", "/log"]);
+
 function accountNav(ctx, path) {
   const m = me(ctx);
   const mine = ctx.user?.username ? `/u/${ctx.user.username}` : "/profile";
   const onProfile = under(path.toLowerCase(), mine.toLowerCase());
   const items = html`<a href="/methods">Methods</a><a href="/settings">Settings</a>${ctx.user?.is_admin ? html`<a href="/admin/users">Users</a><a href="/admin/devlog">Devlog</a>` : ""}<hr><form method="post" action="/logout"><button>Log out</button></form>`;
   const unread = ctx.unread ?? 0;
-  return html`<a class="notif-link${path === "/notifications" ? " on" : ""}" href="/notifications" aria-label="${unread > 0 ? `${unread} new notification${unread === 1 ? "" : "s"}` : "Notifications"}" title="Notifications">${raw(BELL)}${unread > 0 && html`<b>${unread}</b>`}</a><a class="btn solid qlog" href="/log">+ Quick log</a>
+  return html`<a class="notif-link${path === "/notifications" ? " on" : ""}" href="/notifications" aria-label="${unread > 0 ? `${unread} new notification${unread === 1 ? "" : "s"}` : "Notifications"}" title="Notifications">${raw(BELL)}${unread > 0 && html`<b>${unread}</b>`}</a>${QUICK_LOG_HIDDEN.has(path) ? "" : html`<a class="btn solid qlog" href="/log" aria-label="Log a game" title="Log a game"><span aria-hidden="true">+</span><span class="q-l"> Quick log</span></a>`}
   <div class="me-chip${onProfile ? " on" : ""}${path.startsWith("/settings") ? " set" : ""}">
     <a class="me-link" href="${mine}"${onProfile ? html` aria-current="page"` : ""}><span class="me-pic">${m.pic}</span><span class="me-name">${m.name}</span></a>
     <details class="gear"><summary aria-label="Account menu" title="Account menu">${raw(CARET)}</summary>

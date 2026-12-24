@@ -18,7 +18,18 @@ export function setupReminder(root) {
   const help = root.querySelector("[data-r-help]");
   const clock = root.querySelector("[data-r-clock]");
   const wedge = root.querySelector("[data-r-wedge]");
+  const fold = root.querySelector("[data-r-fold]");
+  const state = root.querySelector("[data-r-state]");
+  const goalLine = root.querySelector("[data-r-goal]");
   const WEDGE = 2 * Math.PI * 8;
+  // Wide screens show the whole card; a phone folds it to one line.
+  const wide = matchMedia("(min-width: 641px)");
+  fold.open = wide.matches;
+  fold.addEventListener("toggle", () => { if (wide.matches && !fold.open) fold.open = true; });
+  // The goal(s) shown above in Before you queue: read off the page, so the
+  // reminder always names what that panel names.
+  const goals = () => [...document.querySelectorAll(".gp-goals .ti a")].map((a) => a.textContent.trim()).filter(Boolean);
+  const every_ = () => { const o = every.selectedOptions[0]; return o ? o.textContent.trim() : ""; };
   const KEY = "overlearn.reminder";
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
@@ -75,12 +86,17 @@ export function setupReminder(root) {
     go.classList.toggle("solid", !running);
     help.hidden = running;
     clock.hidden = !running;
+    const g = goals();
+    goalLine.hidden = !running || !g.length;
+    goalLine.textContent = g.join(" · ");
+    state.textContent = running ? "on" : `off · every ${every_()}`;
     if (!running) return;
     if (ctx.state !== "running") { title.textContent = "Paused"; wedge.style.strokeDasharray = `0 ${WEDGE}`; return; }
     const step = Number(every.value);
     const next = beeps.find((b) => b.when > ctx.currentTime);
     const left = next ? Math.max(0, next.when - ctx.currentTime) : 0;
     title.textContent = clockText(left);
+    state.textContent = `on · next beep ${clockText(left)}`;
     wedge.style.strokeDasharray = wedgeDash(left, step, WEDGE);
   }
   function start() {
@@ -105,6 +121,8 @@ export function setupReminder(root) {
     master.gain.value = level();
     beepAt(ctx.currentTime + 0.05);
   });
+  every.addEventListener("change", paint);
+  paint();
   vol.addEventListener("input", () => { remember(); if (master) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.01); });
   // The next beep moves to a full interval from now.
   every.addEventListener("change", () => {

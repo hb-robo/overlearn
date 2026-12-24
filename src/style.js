@@ -131,6 +131,16 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .seg label:has(input[value=not_seen]:checked) { box-shadow: inset 0 -2px 0 var(--faint); color: var(--muted); }
 .seg label:has(input:disabled) { color: var(--off); cursor: not-allowed; }
 .seg.sub-seg label:has(input:checked) { background: var(--hover); color: var(--text); }
+/* Escort and Hybrid: "Full game" or "Some of game" per hero; the chips (1st 2nd 3rd ATT DEF OT) show only for the latter.
+   The picker takes its own line under the hero, lined up with its name. */
+[data-parts-slot]:has(.parts-pick) { flex: 1 0 100%; padding-left: 44px; margin: -6px 0 10px; }
+.parts-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.parts-pick:has(input[value=full]:checked) .parts-chips { display: none; }
+.side-choice { align-self: flex-start; align-items: center; }
+.side-choice .seg-k { padding: 0 10px 0 6px; color: var(--muted); font-size: 13px; }
+.places { margin-bottom: 4px; align-self: flex-start; align-items: center; flex-wrap: wrap; }
+.places .seg-k { padding: 0 10px 0 6px; color: var(--muted); font-size: 13px; }
+.places .hint { padding: 0 8px; }
 
 /* buttons */
 .btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; font-size: 14px; text-decoration: none; }
@@ -267,7 +277,13 @@ details > summary::-webkit-details-marker { display: none; }
 .lesson .when-new, .lesson .when-sharpen { display: none; }
 .lesson:has(input[name=lesson_mode][value=new]:checked) .when-new { display: flex; }
 .lesson:has(input[name=lesson_mode][value=sharpen]:checked) .when-sharpen { display: flex; }
-.finish { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.finish { position: sticky; bottom: 0; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line); }
+html:has(.finish) { scroll-padding-bottom: 110px; }
+.if-d { flex: 1; min-width: 0; }
+.if-d > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 40px; cursor: pointer; list-style: none; font-weight: 600; font-size: 14px; }
+.if-d > summary::-webkit-details-marker { display: none; }
+.if-d[open] > summary .btn { display: none; }
+.if-d[open] > summary { min-height: 0; margin-bottom: 8px; color: var(--muted); }
 
 /* tables (history pages) */
 table { width: 100%; border-collapse: collapse; background: var(--panel); border-radius: 8px; overflow: hidden; }
@@ -550,6 +566,15 @@ html:not(.js) .jsonly { display: none !important; }
 .gear .menu .me-who b { font-weight: 600; color: var(--text); }
 .gear .menu .me-who span { color: var(--faint); font-size: 12px; }
 @media (max-width: 560px) { .me-name { display: none; } }
+/* Phone header, signed in: one row. Mark only, "+" for Quick log, no name beside the chip. */
+@media (max-width: 560px) {
+  .topbar:has(.me-chip) { flex-wrap: nowrap; gap: 10px; }
+  .topbar:has(.me-chip) .brand span[aria-hidden] { display: none; }
+  .topbar:has(.me-chip) .brand .mark { width: 22px; height: 22px; margin: 0; transform: none; }
+  .topbar:has(.me-chip) .topnav { flex-wrap: nowrap; gap: 0 12px; flex: 1; justify-content: flex-end; min-width: 0; }
+  .topnav .qlog .q-l { display: none; }
+  .topnav .qlog { width: 32px; padding: 0; justify-content: center; font-size: 18px; }
+}
 .crumb a { color: inherit; text-decoration: none; } .crumb a:hover { color: var(--text); }
 
 /* Profile banner: namecard behind, player icon, BattleTag, @username,
@@ -1153,12 +1178,64 @@ a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
 .ci-grids .mood .yax { height: 162px; }
 .ci-grids .mood .xax { width: 162px; }
 .ci-grids .mood .cells { grid-template-columns: repeat(5, 30px); grid-template-rows: repeat(5, 30px); }
+@media (max-width: 640px) {
+  .ci-grids .mood .yax { height: 212px; }
+  .ci-grids .mood .xax { width: 212px; }
+  .ci-grids .mood .cells { grid-template-columns: repeat(5, 40px); grid-template-rows: repeat(5, 40px); }
+  /* One column on a phone: center each grid with its title and readout. */
+  .ci-grids .ci-col { align-items: center; text-align: center; }
+}
 .ci-col { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .ci-h { font: 600 14px var(--sans); }
 .ci-v { font-weight: 600; }
-.played-d[open] > summary .mono { display: none; }
 /* Quick log popup on Next up: the log form in a dialog, so the page (and the reminder timer) stays put. */
 .log-dlg { width: min(760px, calc(100vw - 16px)); max-height: calc(100vh - 24px); padding: 18px 22px 22px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); color: var(--text); }
+/* Log form: optional detail folds under one row; Save stays in reach. */
+.rv-lobby { grid-column: 1 / -1; }
+.rv-facts .rv-lobby input { width: 100%; height: auto; }
+.rv-lobby > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; cursor: pointer; list-style: none; }
+.rv-lobby > summary::-webkit-details-marker { display: none; }
+.rv-lobby[open] > summary { margin-bottom: 10px; }
+.lobby-box { display: flex; flex-direction: column; gap: 16px; padding: 16px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.lobby-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+.lobby-cols .side { display: flex; flex-direction: column; gap: 6px; }
+.lobby-cols .side .lbl { font-weight: 600; }
+.lobby-cols .side .grow { flex: 0 0 auto; }
+.lobby-box .hint { font-size: 12px; }
+.lobby-box > p { margin: 0; }
+.rv-lobby .chips:empty { display: none; }
+@media (max-width: 640px) { .lobby-cols { grid-template-columns: minmax(0, 1fr); } .lobby-box { padding: 14px; } }
+.lp-more { border-top: 1px solid var(--line); }
+.lp-more > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 14px 16px; cursor: pointer; list-style: none; font: 14px var(--sans); }
+.lp-more > summary::-webkit-details-marker { display: none; }
+.lp-more > summary::before { content: ""; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); align-self: center; transition: transform .12s; }
+.lp-more[open] > summary::before { transform: rotate(45deg); }
+.lp-more > summary b { font-weight: 600; color: var(--text); }
+.lp-more > summary:hover b { color: var(--accent); }
+/* Queue selectors: each fills the row in equal cells. Slide a finger across to pick; nothing scrolls. */
+.queue-segs { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; }
+.queue-segs .seg { display: flex; flex-wrap: nowrap; align-self: stretch; width: 100%; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.queue-segs .seg label { flex: 1 1 0; min-width: 0; justify-content: center; height: 44px; padding: 0 4px; white-space: nowrap; }
+.queue-segs .n-s { display: none; }
+@media (max-width: 560px) { .queue-segs .n-s { display: inline; } .queue-segs .n-l { display: none; } }
+/* Time: Just now / Earlier, quick picks, exact time. */
+.time-row, .time-earlier { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.time-earlier { align-self: stretch; }
+.time-earlier[hidden], .time-earlier [hidden] { display: none; }
+.seg-ago { display: flex; flex-wrap: nowrap; align-self: stretch; }
+.seg-ago button { flex: 1 1 0; min-width: 0; padding: 0 6px; white-space: nowrap; }
+.seg button { display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 14px; border: 0; border-radius: 3px; background: none; font: 600 14px var(--sans); color: var(--muted); cursor: pointer; }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed=true] { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lp-more-hint { flex-basis: 100%; padding-left: 17px; font-size: 12.5px; }
+.lp-more[open] .lp-more-hint { display: none; }
+.lp-more[open] > summary { border-bottom: 1px solid var(--line); }
+html:has(.savebar) { scroll-padding-bottom: 88px; }
+.savebar { position: sticky; bottom: 0; z-index: 5; margin-top: 12px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line); }
+.log-dlg .savebar { background: var(--panel); }
+@media (max-width: 560px) { .savebar { flex-wrap: nowrap; gap: 8px; } .savebar .btn { flex: 1 1 0; min-width: 0; padding-inline: 8px; font-size: 14px; } }
+@media (prefers-reduced-motion: reduce) { .lp-more > summary::before { transition: none; } }
 .log-dlg::backdrop { background: rgba(5, 8, 13, .72); }
 .log-dlg .ld-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .log-dlg .ld-h h2 { margin: 0; font: 600 20px var(--display); }
@@ -1167,6 +1244,14 @@ a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
 /* Practice reminder row inside Before you queue */
 .rb { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
 .rb .card-h { margin: 0; }
+.rb-fold { display: flex; flex-direction: column; gap: 12px; }
+.rb-fold > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; cursor: pointer; list-style: none; }
+.rb-fold > summary::-webkit-details-marker { display: none; }
+.rb-fold > summary h2 { margin: 0; font-size: 18px; }
+.rb-goal { font-weight: 600; color: var(--text); }
+.rb-goal[hidden] { display: none; }
+@media (min-width: 641px) { .rb-fold > summary { cursor: default; pointer-events: none; } .rb-fold > summary .muted { display: none; } }
+@media (max-width: 640px) { .rb:has(.rb-fold:not([open])) { padding: 12px 16px; } .rb-fold > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); align-self: center; } .rb-fold[open] > summary::after { transform: rotate(-135deg); } }
 .rb p { margin: 0; }
 .rb-clock { display: flex; align-items: center; gap: 14px; }
 .rb-clock[hidden] { display: none; }
@@ -1307,7 +1392,7 @@ table.sitting { max-width: 760px; } table.sitting tr.faint td { color: var(--fai
 .pp-sub { font: 600 12px var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--faint); margin: 10px 0 0; display: flex; gap: 10px; align-items: baseline; }
 .pp-sub span { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; }
 .pp-note { font-size: 14px; background: var(--panel); border-radius: 6px; padding: 10px 14px; }
-.pp-top { display: flex; flex-direction: column; gap: 14px; }
+.pp-top { display: flex; flex-direction: column; gap: 14px; margin-bottom: 8px; }
 .pp-pick { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
 .pp-pick label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .pp-pick select { min-width: 240px; }
@@ -1316,6 +1401,15 @@ table.sitting { max-width: 760px; } table.sitting tr.faint td { color: var(--fai
 .pp-tabs a.on { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .pp-tabs .portrait { width: 28px; height: 28px; }
 .pp-tabs a.pp-all { padding-left: 14px; }
+.pp-tabs .pt-s { display: none; }
+@media (max-width: 560px) {
+  .pp-tabs { gap: 6px; }
+  .pp-tabs a { height: 38px; padding: 0 5px; gap: 6px; }
+  .pp-tabs .pt-n { display: none; }
+  .pp-tabs .pt-l { display: none; }
+  .pp-tabs .pt-s { display: inline; }
+  .pp-tabs a.pp-all { padding: 0 10px; }
+}
 .pp-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .pp-head h2 { margin: 0; }
 .pp-acts { display: flex; gap: 8px; }
