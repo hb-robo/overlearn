@@ -139,9 +139,10 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .side-choice { align-self: flex-start; align-items: center; }
 .side-choice .seg-k { padding: 0 10px 0 6px; color: var(--muted); font-size: 13px; }
 .bld textarea { width: 320px; max-width: 100%; }
-.places { margin-bottom: 4px; align-self: flex-start; align-items: center; flex-wrap: wrap; }
+.places { margin-bottom: 10px; align-self: flex-start; align-items: center; flex-wrap: wrap; gap: 6px 4px; padding: 6px 6px 8px; }
 .places .seg-k { padding: 0 10px 0 6px; color: var(--muted); font-size: 13px; }
-.places .hint { padding: 0 8px; }
+.places .hint { flex: 1 0 100%; padding: 2px 6px 0; line-height: 1.4; }
+@media (max-width: 480px) { [data-parts-slot]:has(.parts-pick) { padding-left: 0; } }
 
 /* buttons */
 .btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; font-size: 14px; text-decoration: none; }
@@ -664,7 +665,7 @@ html:not(.js) .jsonly { display: none !important; }
 .mixc:nth-child(2) { padding-left: 0; border-left: 0; }
 .mixc:last-child { padding-right: 0; }
 .mixc .st-k { width: auto; }
-.mixgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 6px; }
+.mixgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 6px; }
 .mixc:not(.heroes) .mixgrid { grid-template-columns: 1fr; }
 .mg { display: flex; align-items: center; gap: 6px; background: var(--raise); border-radius: 4px; padding: 3px 8px 3px 4px; font-size: 13px; min-width: 0; }
 .mg.alt { padding-left: 8px; }
@@ -695,6 +696,7 @@ table.l10 td.map { width: 1%; white-space: nowrap; }
 table.l10 td.lh { width: 1%; white-space: nowrap; }
 table.l10 .gt { color: var(--accent); font-weight: 500; }
 table.l10 td.ln, table.l10 td.lp { width: 27%; }
+table.l10 td.lg { min-width: 220px; }
 table.l10 td.ln { color: var(--muted); }
 table.l10 .pd + .pd { margin-top: 6px; }
 /* Hover marks the whole game: every hero row plus the spanning Map and Play differently cells (a tr:hover only paints its own row). */
@@ -851,6 +853,7 @@ table.games td.map { white-space: nowrap; width: 1%; padding-top: 8px; padding-b
 .map-face { display: inline-flex; align-items: center; gap: 10px; }
 .map-face .thumb { width: 72px; height: 28px; border-radius: 3px; overflow: hidden; background: var(--raise); flex: none; }
 .map-face .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@media (max-width: 480px) { .map-face { gap: 8px; } .map-face .thumb { width: 56px; } table.refmaps th, table.refmaps td { padding-inline: 8px; } }
 /* Queue colour on the Played cell and the format/group badge on the map banner
    (profile last-10 and the Games table). */
 table.l10 td.when.q-comp, table.games td.when.q-comp { background: rgba(229,85,75,.14); --qc: #F0766B; }
