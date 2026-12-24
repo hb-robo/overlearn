@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { loadRef } from "../src/data/ref.js";
-import { getMatch, reviewQueue } from "../src/data/matches.js";
+import { cueRates, getMatch, listMatches, reviewQueue } from "../src/data/matches.js";
 
 const U = "01JUUUUUUUUUUUUUUUUUUUUUUU";
 
@@ -61,4 +61,19 @@ test("reviewQueue reports the full total past the limit, and each game as getMat
   assert.equal(q.total, 5);
   for (const it of q.items) assert.deepEqual(it.m, await getMatch(base, U, it.m.id));
   assert.deepEqual((await reviewQueue(db, ref, U, game, 3)).items.map((i) => i.m.id), q.items.map((i) => i.m.id));
+});
+
+// D1 refuses a statement with more than 100 bound variables (the test shim
+// now throws too). A full page of 50 games used to bind the ids 3 times.
+test("listMatches reads a full page of 50 games within D1's 100-variable limit", async () => {
+  const { base, game } = await setup(60);
+  const { rows, more } = await listMatches(base, { userId: U, gameId: game });
+  assert.equal(rows.length, 50);
+  assert.ok(more);
+});
+
+test("cueRates takes more than 100 cue ids", async () => {
+  const { base } = await setup(1);
+  const ids = Array.from({ length: 150 }, (_, i) => `C${i}`);
+  assert.deepEqual(await cueRates(base, ids, "M000"), {});
 });

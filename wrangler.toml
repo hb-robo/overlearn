@@ -5,6 +5,11 @@ name = "overlearn"
 main = "./src/index.js"
 compatibility_date = "2026-11-01"
 
+# Workers Logs (console.error output, so a 500's stack shows in the dashboard).
+# Deploys overwrite the dashboard toggle, so it has to live here.
+[observability]
+enabled = true
+
 # The browser script is bundled into src/client-bundle.js before every deploy.
 [build]
 command = "node scripts/build-client.mjs"
@@ -43,6 +48,7 @@ database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
 [env.staging]
+observability = { enabled = true }
 name = "overlearn-staging"
 vars = { APP_ORIGIN = "https://staging.overlearn.hayden.cool", EMAIL_FROM = "Overlearn <login@overlearn.hayden.cool>", TURNSTILE_SITE_KEY = "", PILOT_SIGNUPS = "1" }
 send_email = [{ name = "EMAIL" }]
@@ -52,6 +58,7 @@ d1_databases = [
 ]
 
 [env.prod]
+observability = { enabled = true }
 name = "overlearn-prod"
 vars = { APP_ORIGIN = "https://overlearn.hayden.cool", EMAIL_FROM = "Overlearn <login@overlearn.hayden.cool>", TURNSTILE_SITE_KEY = "", PILOT_SIGNUPS = "1" }
 send_email = [{ name = "EMAIL" }]
