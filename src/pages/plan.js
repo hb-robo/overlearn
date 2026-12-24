@@ -124,7 +124,8 @@ function render(ctx, sub, { scope, p }, sugg = [], L) {
   const hero = scope && !every ? scope : "";
   // Quick tabs follow what you play; the selected hero is added if it isn't one.
   const shown = [...p.tabs, ...(scope && !every && !p.tabs.includes(scope) ? [scope] : [])];
-  const tabs = html`<nav class="pp-tabs" aria-label="Quick picks">${[...shown, ""].map((id) => html`<a href="${sub.base}?h=${hq(id)}"${id === scope ? raw(' class="on" aria-current="page"') : ""}>${tabFace(id)}${id ? ref.name(id) : "Any hero"}</a>`)}<a href="${sub.base}?h=${EVERYTHING}" class="pp-all${every ? " on" : ""}"${every ? raw(' aria-current="page"') : ""}>Everything</a></nav>`;
+  // Phones show faces only (names are the title), so the picks fit one row.
+  const tabs = html`<nav class="pp-tabs" aria-label="Quick picks">${[...shown, ""].map((id) => html`<a href="${sub.base}?h=${hq(id)}" title="${id ? ref.name(id) : "Any hero"}"${id === scope ? raw(' class="on" aria-current="page"') : ""}>${tabFace(id)}${id ? html`<span class="pt-n">${ref.name(id)}</span>` : html`<span class="pt-l">Any hero</span><span class="pt-s">Any</span>`}</a>`)}<a href="${sub.base}?h=${EVERYTHING}" class="pp-all${every ? " on" : ""}"${every ? raw(' aria-current="page"') : ""}><span class="pt-l">Everything</span><span class="pt-s">All</span></a></nav>`;
   const sel = (id, label) => html`<option value="${id}"${id === (scope || "all") ? raw(" selected") : ""}>${label}</option>`;
   const inRecent = new Set(p.pick.recent.map((h) => h.id));
   const rest = ref.heroes.filter((h) => !inRecent.has(h.id) && !p.pick.planned.includes(h.id));

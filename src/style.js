@@ -1367,7 +1367,7 @@ table.sitting { max-width: 760px; } table.sitting tr.faint td { color: var(--fai
 .pp-sub { font: 600 12px var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--faint); margin: 10px 0 0; display: flex; gap: 10px; align-items: baseline; }
 .pp-sub span { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; }
 .pp-note { font-size: 14px; background: var(--panel); border-radius: 6px; padding: 10px 14px; }
-.pp-top { display: flex; flex-direction: column; gap: 14px; }
+.pp-top { display: flex; flex-direction: column; gap: 14px; margin-bottom: 8px; }
 .pp-pick { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
 .pp-pick label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .pp-pick select { min-width: 240px; }
@@ -1376,6 +1376,15 @@ table.sitting { max-width: 760px; } table.sitting tr.faint td { color: var(--fai
 .pp-tabs a.on { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .pp-tabs .portrait { width: 28px; height: 28px; }
 .pp-tabs a.pp-all { padding-left: 14px; }
+.pp-tabs .pt-s { display: none; }
+@media (max-width: 560px) {
+  .pp-tabs { gap: 6px; }
+  .pp-tabs a { height: 38px; padding: 0 5px; gap: 6px; }
+  .pp-tabs .pt-n { display: none; }
+  .pp-tabs .pt-l { display: none; }
+  .pp-tabs .pt-s { display: inline; }
+  .pp-tabs a.pp-all { padding: 0 10px; }
+}
 .pp-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .pp-head h2 { margin: 0; }
 .pp-acts { display: flex; gap: 8px; }
