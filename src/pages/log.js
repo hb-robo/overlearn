@@ -28,7 +28,14 @@ const QUEUES = [
 const STACK_NAMES = { 1: "Solo", 2: "Duo", 3: "Trio" };
 export const stackName = (n) => STACK_NAMES[n] ?? `${n}-stack`;
 // Six-stack only exists in a 6v6 format; the form keeps its radio so picking one shows it.
-const stacks = (max, sixOk) => Array.from({ length: max }, (_, i) => ({ value: i + 1, label: stackName(i + 1), hidden: i + 1 === 6 && !sixOk }));
+// Solo, Duo, Trio... on desktop; on a phone the bar shows 2 to 6 so all six fit (Solo stays Solo).
+// The full name is the tooltip and what the folded queue line shows.
+const stacks = (max, sixOk) => Array.from({ length: max }, (_, i) => ({
+  value: i + 1,
+  label: i ? html`<span class="n-s">${String(i + 1)}</span><span class="n-l">${stackName(i + 1)}</span>` : "Solo",
+  title: stackName(i + 1),
+  hidden: i + 1 === 6 && !sixOk,
+}));
 const shortFormat = (name) => name.replace(/ role queue$/i, " RQ").replace(/ open queue$/i, " OQ");
 // How a carried-over Coming in is described, relative to the game's time.
 function carriedNote(carried, atMs = Date.now()) {
@@ -143,10 +150,23 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
 
   const detail = [];
   let checkin = "";
-  detail.push(panel("Time", null, html`<details${v.played_at ? raw(" open") : ""} class="row played-d u-gap10">
-    <summary class="row u-gap10"><span class="mono">${v.played_at ? "" : "now, when you save"}</span><span class="btn sm">Change</span></summary>
+  // Just now (saved as the moment of saving, played_at blank) or Earlier: a
+  // few quick picks, or an exact time. Without JavaScript only the time field
+  // shows, blank meaning now.
+  const earlier = !!v.played_at;
+  const ago = (m) => html`<button type="button" data-ago="${m}" aria-pressed="false" title="${m} minutes ago">${m < 60 ? `${m} min` : `${m / 60} h`}</button>`;
+  detail.push(panel("Time", null, html`<div class="time-row" data-time>
+  <div class="seg jsonly" role="group" aria-label="When it was played">
+    <button type="button" data-when="now" aria-pressed="${earlier ? "false" : "true"}">Just now</button>
+    <button type="button" data-when="earlier" aria-pressed="${earlier ? "true" : "false"}">Earlier</button>
+  </div>
+  <div class="time-earlier" data-earlier>
+    <div class="seg jsonly seg-ago" role="group" aria-label="How long ago">${[15, 30, 60, 120].map(ago)}</div>
+    <span class="small muted jsonly"><span data-time-text></span> <button type="button" class="linkish" data-time-pick>pick another time</button></span>
     <input class="field sm" type="datetime-local" name="played_at" data-tz="${tz}" value="${v.played_at}" max="${toLocalInput(nowIso(), tz)}" aria-label="When this game was played"${flag(invalid, "played_at")}>
-  </details>`));
+    <span class="small faint nojs">Leave it blank for now.</span>
+  </div>
+</div>`));
   sections.push(panel("Played", null, html`<div class="u-col10" data-hero-rows data-parts-key="${available.map((p) => p.slug).join(",")}">
   ${heroes.map((h, i) => heroRow(ref, i, h, available, { first: i === 0, invalid }))}
   ${Array.from({ length: spares }, (_, k) => heroRow(ref, heroes.length + k, { text: "", parts: null }, available, { spare: true, invalid }))}

@@ -4,7 +4,7 @@
 // test/e2e/log-review.e2e.js drives the rest.
 import { matchNames } from "../lib/match.js";
 import { chips, combo, pic } from "./combo.js";
-import { isFiveVFive, localInputValue, renumber } from "./log-logic.js";
+import { isFiveVFive, localInputValue, renumber, whenText } from "./log-logic.js";
 import { moodName, parseMood, tiltSpike } from "./mood-logic.js";
 import { swapper } from "./swap.js";
 
@@ -192,25 +192,47 @@ export function setupLog(form, ref) {
     syncStart();
   });
   const played = form.querySelector("input[name=played_at]");
-  // Opening Change prefills the time with now (in the account's time zone),
-  // so only the part that differs needs editing; closing it unchanged goes
-  // back to "now, when you save".
-  const playedBox = form.querySelector("details.played-d");
-  if (played && playedBox) {
-    let filled = "";
-    const nowLocal = () => localInputValue(new Date(), played.dataset.tz);
-    playedBox.addEventListener("toggle", () => {
-      if (playedBox.open && !played.value) {
-        filled = nowLocal();
-        played.max = filled;
-        played.value = filled;
-        played.dispatchEvent(new Event("change", { bubbles: true }));
-      } else if (!playedBox.open && filled && played.value === filled) {
+  // Time: Just now (blank, saved as the moment of saving) or Earlier, with
+  // quick picks or an exact time.
+  const timeRow = form.querySelector("[data-time]");
+  if (played && timeRow) {
+    const modes = [...timeRow.querySelectorAll("[data-when]")];
+    const chips = [...timeRow.querySelectorAll("[data-ago]")];
+    const panel = timeRow.querySelector("[data-earlier]");
+    const text = timeRow.querySelector("[data-time-text]");
+    const pick = timeRow.querySelector("[data-time-pick]");
+    const tz = played.dataset.tz;
+    const press = (list, on) => list.forEach((b) => b.setAttribute("aria-pressed", String(b === on)));
+    const changed = () => played.dispatchEvent(new Event("change", { bubbles: true }));
+    const show = () => { text.textContent = played.value ? `Played ${whenText(played.value)}` : ""; };
+    const exact = (on) => { played.hidden = !on; pick.hidden = on; };
+    const setAgo = (mins) => {
+      played.max = localInputValue(new Date(), tz);
+      played.value = localInputValue(new Date(Date.now() - mins * 60000), tz);
+      show();
+      changed();
+    };
+    for (const b of modes) b.addEventListener("click", () => {
+      press(modes, b);
+      if (b.dataset.when === "now") {
+        panel.hidden = true;
         played.value = "";
-        filled = "";
-        played.dispatchEvent(new Event("change", { bubbles: true }));
+        changed();
+      } else {
+        panel.hidden = false;
+        exact(false);
+        const half = chips.find((c) => c.dataset.ago === "30");
+        press(chips, half);
+        setAgo(30);
       }
     });
+    for (const b of chips) b.addEventListener("click", () => { press(chips, b); exact(false); setAgo(Number(b.dataset.ago)); });
+    pick.addEventListener("click", () => { press(chips, null); exact(true); played.focus(); });
+    played.addEventListener("input", () => { press(chips, null); show(); });
+    // Start state: a saved or retyped time shows its field; otherwise "Just now".
+    panel.hidden = !played.value;
+    show();
+    exact(!!played.value);
   }
   if (played && carriedInput && startText) {
     let asked = 0;
@@ -266,16 +288,21 @@ export function setupLog(form, ref) {
     update();
   }
 
-  // The queue selectors slide sideways on a phone: start with the picked
-  // option centered, again whenever the folded queue opens.
-  const centerPicked = () => {
-    for (const bar of form.querySelectorAll(".queue-segs .seg")) {
-      const on = bar.querySelector("input:checked")?.closest("label");
-      if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
-    }
-  };
-  centerPicked();
-  form.querySelector("details.q-d")?.addEventListener("toggle", centerPicked);
+  // Queue selectors: tap, or slide a finger (or the mouse) across to pick.
+  for (const bar of form.querySelectorAll(".queue-segs .seg")) {
+    let down = false;
+    bar.addEventListener("pointerdown", () => { down = true; });
+    for (const end of ["pointerup", "pointercancel", "pointerleave"]) bar.addEventListener(end, () => { down = false; });
+    bar.addEventListener("pointermove", (e) => {
+      if (!down) return;
+      const over = [...bar.querySelectorAll("label:not([hidden])")].find((l) => { const r = l.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right; });
+      const radio = over?.querySelector("input");
+      if (radio && !radio.checked && !radio.disabled) {
+        radio.checked = true;
+        radio.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+  }
 
   // The folded queue line follows the picks.
   const queueText = form.querySelector("[data-queue-text]");
@@ -283,7 +310,8 @@ export function setupLog(form, ref) {
     if (!["queue", "format_id", "stack_size"].includes(e.target.name)) return;
     queueText.textContent = ["queue", "format_id", "stack_size"].map((n) => {
       const r = form.querySelector(`input[name=${n}]:checked`);
-      return r ? r.closest("label").textContent.trim() : "";
+      const l = r?.closest("label");
+      return l ? (l.title || l.textContent.trim()) : "";
     }).filter(Boolean).join(" · ");
   });
 

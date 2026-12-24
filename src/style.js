@@ -1165,7 +1165,6 @@ a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
 .ci-col { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .ci-h { font: 600 14px var(--sans); }
 .ci-v { font-weight: 600; }
-.played-d[open] > summary .mono { display: none; }
 /* Quick log popup on Next up: the log form in a dialog, so the page (and the reminder timer) stays put. */
 .log-dlg { width: min(760px, calc(100vw - 16px)); max-height: calc(100vh - 24px); padding: 18px 22px 22px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); color: var(--text); }
 /* Log form: optional detail folds under one row; Save stays in reach. */
@@ -1176,11 +1175,22 @@ a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
 .lp-more[open] > summary::before { transform: rotate(45deg); }
 .lp-more > summary b { font-weight: 600; color: var(--text); }
 .lp-more > summary:hover b { color: var(--accent); }
-/* Queue selectors: each fills the row; on a phone they slide sideways with big targets. */
+/* Queue selectors: each fills the row in equal cells. Slide a finger across to pick; nothing scrolls. */
 .queue-segs { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; }
-.queue-segs .seg { display: flex; flex-wrap: nowrap; align-self: stretch; width: 100%; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; overscroll-behavior-x: contain; }
-.queue-segs .seg::-webkit-scrollbar { display: none; }
-.queue-segs .seg label { flex: 1 0 auto; justify-content: center; height: 44px; padding: 0 16px; scroll-snap-align: center; white-space: nowrap; }
+.queue-segs .seg { display: flex; flex-wrap: nowrap; align-self: stretch; width: 100%; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.queue-segs .seg label { flex: 1 1 0; min-width: 0; justify-content: center; height: 44px; padding: 0 4px; white-space: nowrap; }
+.queue-segs .n-s { display: none; }
+@media (max-width: 560px) { .queue-segs .n-s { display: inline; } .queue-segs .n-l { display: none; } }
+/* Time: Just now / Earlier, quick picks, exact time. */
+.time-row, .time-earlier { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.time-earlier { align-self: stretch; }
+.time-earlier[hidden], .time-earlier [hidden] { display: none; }
+.seg-ago { display: flex; flex-wrap: nowrap; align-self: stretch; }
+.seg-ago button { flex: 1 1 0; min-width: 0; padding: 0 6px; white-space: nowrap; }
+.seg button { display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 14px; border: 0; border-radius: 3px; background: none; font: 600 14px var(--sans); color: var(--muted); cursor: pointer; }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed=true] { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lp-more-hint { flex-basis: 100%; padding-left: 17px; font-size: 12.5px; }
 .lp-more[open] .lp-more-hint { display: none; }
 .lp-more[open] > summary { border-bottom: 1px solid var(--line); }
