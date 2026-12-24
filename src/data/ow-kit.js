@@ -1,6 +1,7 @@
 // Collects each hero's abilities and perks from OverFast into ow_abilities and
 // ow_perks (migration 0079). Collect-only: it inserts new rows and refreshes
-// text, and never deletes or expires. Run by the cron, a few heroes per run.
+// text, and never deletes or expires. Run by the cron, a few heroes per run:
+// the first passes read every hero once, then it only reads again after a patch.
 import { ulid } from "../lib/ulid.js";
 
 const BASE = "https://overfast-api.tekrop.fr/heroes";
@@ -57,17 +58,38 @@ export function kitStatements(db, heroId, kit, nowIso) {
   return stmts;
 }
 
-// Heroes of the game whose kit was read longest ago (never read first). A hero
-// whose page has no abilities (an empty payload) is recorded but writes nothing.
+// Patch notes say when abilities and perks change, so the pages are read again
+// only after a patch, not on a timer. OverFast can lag a patch, so the whole
+// roster is read at each of these delays after the latest patch's release.
+const CHECKPOINT_DAYS = [0, 1, 3];
+const RETRY_MS = 6 * 3600_000; // a hero that failed is tried again after this
+
+// ISO time after which a hero's last read counts as stale: the latest passed
+// checkpoint of the newest patch released by nowMs. Null when no patch is known.
+export function staleBefore(latestPatchMs, nowMs) {
+  if (latestPatchMs == null) return null;
+  const passed = CHECKPOINT_DAYS.map((d) => latestPatchMs + d * 86400_000).filter((t) => t <= nowMs);
+  return passed.length ? new Date(Math.max(...passed)).toISOString() : null;
+}
+
+// Heroes never read, failed at least RETRY_MS ago, or last read before the
+// stale line (stalest first), up to limit per run. A hero whose page has no
+// abilities (an empty payload) is recorded as an error and writes nothing.
 export async function syncKit(env, game = "ow2", limit = PER_RUN, nowMs = Date.now(), doFetch = env.FETCH ?? fetch) {
   const nowIso = new Date(nowMs).toISOString();
+  const latest = await env.DB
+    .prepare("SELECT max(p.released_at) AS at FROM ow_game_patches AS p INNER JOIN games AS g ON g.id = p.game_id WHERE g.slug = ? AND p.released_at <= ?")
+    .bind(game, nowIso)
+    .first();
+  const stale = staleBefore(latest?.at ? Date.parse(latest.at) : null, nowMs);
   const { results: heroes } = await env.DB
     .prepare(
       `SELECT h.id, h.slug FROM ow_heroes AS h INNER JOIN games AS g ON g.id = h.game_id
        LEFT JOIN ow_kit_sync AS s ON s.hero_id = h.id
-       WHERE g.slug = ? ORDER BY s.synced_at IS NOT NULL, s.synced_at, h.slug LIMIT ?`,
+       WHERE g.slug = ?1 AND (s.hero_id IS NULL OR (s.error IS NOT NULL AND s.synced_at < ?2) OR (s.error IS NULL AND s.synced_at < COALESCE(?3, '')))
+       ORDER BY s.synced_at IS NOT NULL, s.synced_at, h.slug LIMIT ?4`,
     )
-    .bind(game, limit)
+    .bind(game, new Date(nowMs - RETRY_MS).toISOString(), stale, limit)
     .all();
   const report = { read: 0, abilities: 0, perks: 0, errors: [] };
   for (const h of heroes) {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { parseKit, syncKit } from "../src/data/ow-kit.js";
+import { parseKit, staleBefore, syncKit } from "../src/data/ow-kit.js";
 
 const cassidy = {
   abilities: [{ name: "Peacekeeper", description: "Revolver.", icon: "https://x/p.png" }, { name: "Combat Roll", description: "Roll." }],
@@ -34,6 +34,10 @@ test("syncKit collects, makes entities, never deletes, and rotates heroes", asyn
   const ent = raw.prepare("SELECT e.kind, e.slug, p.parent_id FROM entities e JOIN entity_parent p ON p.entity_id = e.id WHERE e.kind IN ('ability','perk') ORDER BY e.slug").all();
   assert.equal(ent.length, 4);
   assert.ok(ent.every((e) => e.parent_id === hero.id && e.slug.startsWith("cassidy/")));
+  // Nothing is read again until a patch lands.
+  const idle = await syncKit(env, "ow2", 100, Date.parse("2026-12-24T06:00:00Z"), fakeFetch({ cassidy }));
+  assert.equal(idle.read, 0);
+  raw.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, created_at) SELECT 'p-kit', id, '2026-12-24T12:00:00Z', 'kit-test', '2026-12-24T12:00:00Z' FROM games WHERE slug = 'ow2'").run();
   // A later run where the source dropped an ability: row stays, last_seen_at falls behind.
   const t2 = Date.parse("2026-12-25T00:00:00Z");
   await syncKit(env, "ow2", 100, t2, fakeFetch({ cassidy: { abilities: [cassidy.abilities[0]], perks: cassidy.perks } }));
@@ -46,4 +50,14 @@ test("syncKit collects, makes entities, never deletes, and rotates heroes", asyn
   // Renaming the hero's slug carries to the entities.
   raw.prepare("UPDATE ow_heroes SET slug = 'cass' WHERE id = ?").run(hero.id);
   assert.equal(raw.prepare("SELECT count(*) AS n FROM entities WHERE slug LIKE 'cass/%'").get().n, 4);
+});
+
+test("staleBefore reads again at the patch, a day later and three days later", () => {
+  const p = Date.parse("2026-12-10T00:00:00Z");
+  const at = (d) => p + d * 86400_000;
+  assert.equal(staleBefore(null, at(5)), null);
+  assert.equal(staleBefore(p, p - 1), null);
+  assert.equal(staleBefore(p, at(0.5)), "2026-12-10T00:00:00.000Z");
+  assert.equal(staleBefore(p, at(2)), "2026-12-11T00:00:00.000Z");
+  assert.equal(staleBefore(p, at(9)), "2026-12-13T00:00:00.000Z");
 });
