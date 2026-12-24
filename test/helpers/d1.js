@@ -13,6 +13,8 @@ class Stmt {
   }
   bind(...args) {
     for (const a of args) if (a === undefined) throw new TypeError(`D1_TYPE_ERROR: undefined bound in: ${this.sql}`);
+    // D1 allows at most 100 bound parameters per statement; node:sqlite doesn't.
+    if (args.length > 100) throw new Error(`D1_ERROR: too many SQL variables (${args.length}): ${this.sql.slice(0, 80)}`);
     return new Stmt(this.db, this.sql, args);
   }
   async first(col) {
