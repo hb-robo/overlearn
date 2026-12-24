@@ -51,7 +51,7 @@ async function carriedAt(ctx, atMs) {
 }
 
 // Hero and map lists for the browser's suggestions, in the page as JSON.
-function refData(ref) {
+export function refData(ref) {
   const json = JSON.stringify({
     heroes: ref.heroEntries.map(({ id, name, tag, aliases }) => ({ name, tag, aliases, pic: "heroes", slug: ref.byId.get(id)?.slug })),
     maps: ref.mapEntries.map(({ id, name, tag, aliases }) => ({ name, tag, aliases, pic: "maps", slug: ref.byId.get(id)?.slug })),
@@ -89,7 +89,7 @@ function heroRow(ref, i, row, available, { spare = false, first = false, invalid
 </div>`;
 }
 
-function sideBlock(id, title, value, hint, invalid = null) {
+export function sideBlock(id, title, value, hint, invalid = null) {
   return html`<div class="side" data-chips>
   <label class="lbl" for="${id}">${title}</label>
   <div class="grow"><input class="field" id="${id}" name="${id}" value="${value}" placeholder="hero, Enter to add" autocomplete="off" data-combo="heroes"${flag(invalid, id)}></div>
@@ -354,6 +354,21 @@ function readValues(f, editing) {
 // An errors list that also remembers which fields the messages are about.
 const withFields = (list) => Object.assign(list, { fields: new Set() });
 
+// "Played with" and "Played against" text as the picks to store; unknown
+// names are errors on the field they were typed in.
+export function lobbyOthers(ref, allies, enemies, errors) {
+  const others = [];
+  for (const side of ["ally", "enemy"]) {
+    const text = side === "ally" ? allies : enemies;
+    for (const name of text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)) {
+      const h = ref.findHero(name);
+      if (!h) { errors.push(`No hero matches "${name}".`); errors.fields?.add(side === "ally" ? "allies" : "enemies"); }
+      else if (!others.some((o) => o.side === side && o.hero_id === h.id)) others.push({ side, hero_id: h.id });
+    }
+  }
+  return others;
+}
+
 function resolveAll(ref, v, errors) {
   const map = v.map ? ref.findMap(v.map) : null;
   if (!map) { errors.push(v.map ? `No map matches "${v.map}".` : "Add a map."); errors.fields?.add("map"); }
@@ -365,15 +380,7 @@ function resolveAll(ref, v, errors) {
     else heroes.push({ ...h, parts: available.filter((p) => row.parts === ALL_PARTS || (row.parts ?? []).includes(p.slug)).map((p) => p.id) });
   }
   if (!v.heroes.length) errors.push("Add at least one hero.");
-  const others = [];
-  for (const side of ["ally", "enemy"]) {
-    const text = side === "ally" ? v.allies : v.enemies;
-    for (const name of text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)) {
-      const h = ref.findHero(name);
-      if (!h) { errors.push(`No hero matches "${name}".`); errors.fields?.add(side === "ally" ? "allies" : "enemies"); }
-      else if (!others.some((o) => o.side === side && o.hero_id === h.id)) others.push({ side, hero_id: h.id });
-    }
-  }
+  const others = lobbyOthers(ref, v.allies, v.enemies, errors);
   return { map, heroes, others };
 }
 

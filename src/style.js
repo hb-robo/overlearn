@@ -1174,6 +1174,12 @@ a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
 /* Quick log popup on Next up: the log form in a dialog, so the page (and the reminder timer) stays put. */
 .log-dlg { width: min(760px, calc(100vw - 16px)); max-height: calc(100vh - 24px); padding: 18px 22px 22px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); color: var(--text); }
 /* Log form: optional detail folds under one row; Save stays in reach. */
+.rv-lobby { grid-column: 1 / -1; }
+.rv-facts .rv-lobby input { width: 100%; height: auto; }
+.rv-lobby > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; cursor: pointer; list-style: none; }
+.rv-lobby > summary::-webkit-details-marker { display: none; }
+.rv-lobby[open] > summary { margin-bottom: 10px; }
+.rv-lobby .side { margin-bottom: 10px; }
 .lp-more { border-top: 1px solid var(--line); }
 .lp-more > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 14px 16px; cursor: pointer; list-style: none; font: 14px var(--sans); }
 .lp-more > summary::-webkit-details-marker { display: none; }
