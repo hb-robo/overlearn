@@ -86,11 +86,13 @@ export function asOneTable(db) {
       INSERT INTO match_picks (id, match_id, slot, entity_id, ordinal)
       VALUES (NEW.id, NEW.match_id, NEW.side, NEW.hero_id,
         (SELECT COUNT(*) FROM match_picks WHERE match_id = NEW.match_id AND slot = NEW.side));
-      INSERT INTO ow_pick_parts (pick_id, part_id) SELECT NEW.id, NEW.part_id WHERE NEW.part_id IS NOT NULL;
+      INSERT INTO ow_pick_parts (pick_id, part_id) SELECT NEW.id, id FROM ow_map_parts WHERE id = NEW.part_id;
+      INSERT INTO ow_pick_situations (pick_id, situation_id) SELECT NEW.id, id FROM ow_situations WHERE id = NEW.part_id;
     END;
     CREATE TEMP TRIGGER test_match_hero_parts_ins INSTEAD OF INSERT ON match_hero_parts
     BEGIN
-      INSERT INTO ow_pick_parts (pick_id, part_id) VALUES (NEW.match_hero_id, NEW.part_id);
+      INSERT INTO ow_pick_parts (pick_id, part_id) SELECT NEW.match_hero_id, id FROM ow_map_parts WHERE id = NEW.part_id;
+      INSERT INTO ow_pick_situations (pick_id, situation_id) SELECT NEW.match_hero_id, id FROM ow_situations WHERE id = NEW.part_id;
     END;
   `);
 }

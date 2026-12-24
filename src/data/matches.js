@@ -65,7 +65,7 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
     const { results: heroes } = await db
       .prepare(
         `SELECT mh.match_id, mh.hero_id, gr.correct, gr.total, g.target_pct,
-           (SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM match_hero_parts hp JOIN map_parts p ON p.id = hp.part_id
+           (SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM match_hero_parts hp JOIN ow_part_order p ON p.id = hp.part_id
               WHERE hp.match_hero_id = mh.id ORDER BY p.ordinal)) AS parts
          FROM match_heroes mh
          LEFT JOIN goal_counts gr ON gr.pick_id = mh.id AND gr.kind = 'focus'
@@ -106,7 +106,7 @@ export async function getMatches(db, userId, ids) {
   if (!ms.length) return [];
   const own = ms.map((m) => m.id);
   const ownMarks = own.map(() => "?").join(",");
-  const [heroes, parts, others, grades, gaps, lessons] = await db.batch([
+  const [heroes, parts, others, grades, gaps, lessons, places] = await db.batch([
     db
       .prepare(
         `SELECT mh.*, hz.name AS hero_name, gr.id AS result_id, gr.correct, gr.total, gr.note, g.title AS goal_title, g.target_pct
@@ -119,8 +119,8 @@ export async function getMatches(db, userId, ids) {
     db
       .prepare(
         `SELECT hp.match_hero_id, hp.part_id FROM match_hero_parts hp
-         JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN map_parts p ON p.id = hp.part_id
-         WHERE mh.match_id IN (${ownMarks}) ORDER BY p.ordinal, p.label`,
+         JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN ow_part_order p ON p.id = hp.part_id
+         WHERE mh.match_id IN (${ownMarks}) ORDER BY p.ordinal`,
       )
       .bind(...own),
     db.prepare(`SELECT * FROM match_others WHERE match_id IN (${ownMarks}) ORDER BY side, created_at`).bind(...own),
@@ -144,6 +144,9 @@ export async function getMatches(db, userId, ids) {
          ORDER BY l.created_at, l.row_id`,
       )
       .bind(JSON.stringify(own)),
+    db
+      .prepare(`SELECT mp.match_id, mp.part_id FROM ow_match_parts mp JOIN ow_map_parts p ON p.id = mp.part_id WHERE mp.match_id IN (${ownMarks}) ORDER BY p.ordinal`)
+      .bind(...own),
   ]);
   const byMatch = (rows, id) => rows.filter((r) => r.match_id === id);
   const order = new Map(ids.map((id, i) => [id, i]));
@@ -151,6 +154,7 @@ export async function getMatches(db, userId, ids) {
   for (const m of ms) {
     m.heroes = byMatch(heroes.results, m.id);
     for (const h of m.heroes) h.parts = parts.results.filter((p) => p.match_hero_id === h.id).map((p) => p.part_id);
+    m.places = byMatch(places.results, m.id).map((r) => r.part_id);
     m.others = byMatch(others.results, m.id);
     m.grades = withScopes(byMatch(grades.results, m.id));
     m.gaps = withScopes(byMatch(gaps.results, m.id));
@@ -166,7 +170,7 @@ const PATCH_AT = "(SELECT id FROM game_patches WHERE game_id = ?1 AND released_a
 // allies, enemies) are rewritten whole: deleting match_picks cascades their
 // focus counts and map segments, and the new rows are inserted in the same
 // batch (one transaction). Spot checks name a hero, not a pick, so they stay.
-export async function saveMatch(db, { userId, gameId, id = null, match, heroes, others, checkins = [] }) {
+export async function saveMatch(db, { userId, gameId, id = null, match, heroes, others, places = [], checkins = [] }) {
   const stmts = [];
   const matchId = id ?? ulid(Date.parse(match.played_at));
   if (id) {
@@ -182,6 +186,7 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
         )
         .bind(id, match.mode_id, match.format_id, match.competitive, match.stack_size, gameId, match.played_at, userId),
       db.prepare("DELETE FROM match_picks WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)").bind(id, userId),
+      db.prepare("DELETE FROM ow_match_parts WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)").bind(id, userId),
       // A game's check-ins sit at its Played time, so editing it moves them.
       db.prepare("UPDATE checkins SET created_at = ?1, updated_at = ?2 WHERE match_id = ?3 AND user_id = ?4").bind(match.played_at, nowIso(), id, userId),
     );
@@ -198,6 +203,10 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
         .bind(gameId, match.played_at, matchId, userId, match.mode_id, match.format_id, match.competitive, match.stack_size),
     );
   }
+  // The places the match visited (sections, sub-maps, points).
+  for (const partId of new Set(places)) {
+    stmts.push(db.prepare("INSERT INTO ow_match_parts (match_id, part_id) SELECT ?1, id FROM ow_map_parts WHERE id = ?2").bind(matchId, partId));
+  }
   // The map is a pick like the heroes (it has to exist before any map segment).
   stmts.push(
     db.prepare("INSERT INTO match_picks (id, match_id, slot, entity_id, ordinal) VALUES (?, ?, 'map', ?, 0)").bind(ulid(), matchId, match.map_id),
@@ -209,8 +218,11 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
         .prepare("INSERT INTO match_picks (id, match_id, slot, entity_id, goal_id, ordinal) VALUES (?, ?, 'me', ?, ?, ?)")
         .bind(mhId, matchId, h.hero_id, h.goal_id, i),
     );
+    // A part id is a map part (ow_map_parts) or a situation (ow_situations: a
+    // side or the clutch-time swap); each insert matches only its own table.
     for (const partId of new Set(h.parts ?? [])) {
-      stmts.push(db.prepare("INSERT INTO ow_pick_parts (pick_id, part_id) VALUES (?, ?)").bind(mhId, partId));
+      stmts.push(db.prepare("INSERT INTO ow_pick_parts (pick_id, part_id) SELECT ?1, id FROM ow_map_parts WHERE id = ?2").bind(mhId, partId));
+      stmts.push(db.prepare("INSERT INTO ow_pick_situations (pick_id, situation_id) SELECT ?1, id FROM ow_situations WHERE id = ?2").bind(mhId, partId));
     }
     if (h.goal_id && h.total != null) {
       stmts.push(
@@ -305,15 +317,28 @@ const sides = (m) => ({
   ally: m.others.filter((o) => o.side === "ally").map((o) => o.hero_id),
   enemy: m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id),
 });
+// Did a part (section, sub-map, point, side or OT) come up in the match? A hero
+// who played "Some of game" has the parts picked. A hero on for the full game
+// has none saved and covers every place the match visited (Places played), and
+// on a map with sides both sides in Competitive. A match with no Places played
+// can't say which places came up, so a cue scoped to one can't come up there.
+function partCame(ref, m, partId) {
+  if (m.heroes.some((h) => (h.parts ?? []).includes(partId)) || m.others.some((o) => o.part_id === partId)) return true;
+  if (!m.heroes.some((h) => !(h.parts ?? []).length)) return false;
+  const p = ref.byId.get(partId);
+  if (!p) return false;
+  if (p.situation) return p.kind === "side" && m.competitive === 1 && ref.partsFor(m.map_id).some((x) => x.situation);
+  return (m.places ?? []).includes(partId);
+}
+
 function scopeMatches(ref, c, m, opts = {}) {
   const s = sides(m);
-  const parts = [...m.heroes.flatMap((h) => h.parts ?? []), ...m.others.map((o) => o.part_id).filter(Boolean)];
   return (
     refMatches(ref, c.scope.me, s.me, m.played_at, opts) &&
     refMatches(ref, c.scope.ally, s.ally, m.played_at, opts) &&
     refMatches(ref, c.scope.enemy, s.enemy, m.played_at, opts) &&
     mapMatches(ref, cueMap(c), m.map_id) &&
-    (!c.part_id || parts.includes(c.part_id))
+    (!c.part_id || partCame(ref, m, c.part_id))
   );
 }
 
@@ -352,12 +377,14 @@ async function withScopeBits(db, ms) {
   if (!ms.length) return ms;
   const marks = ms.map(() => "?").join(",");
   const ids = ms.map((m) => m.id);
-  const [heroes, parts, others] = await db.batch([
+  const [heroes, parts, others, places] = await db.batch([
     db.prepare(`SELECT id, match_id, hero_id FROM match_heroes WHERE match_id IN (${marks})`).bind(...ids),
     db.prepare(`SELECT hp.match_hero_id, hp.part_id FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id IN (${marks})`).bind(...ids),
     db.prepare(`SELECT match_id, side, hero_id, part_id FROM match_others WHERE match_id IN (${marks})`).bind(...ids),
+    db.prepare(`SELECT match_id, part_id FROM ow_match_parts WHERE match_id IN (${marks})`).bind(...ids),
   ]);
   for (const m of ms) {
+    m.places = places.results.filter((r) => r.match_id === m.id).map((r) => r.part_id);
     m.heroes = heroes.results.filter((h) => h.match_id === m.id);
     for (const h of m.heroes) h.parts = parts.results.filter((p) => p.match_hero_id === h.id).map((p) => p.part_id);
     m.others = others.results.filter((o) => o.match_id === m.id);

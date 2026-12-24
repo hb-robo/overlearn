@@ -183,29 +183,41 @@ test("log form: side toggles follow the map from the server, keep ticks, and a f
 
   await page.locator("#map").fill("hollywood");
   await page.locator("#map").blur();
-  await toggles(0).first().waitFor();
-  assert.equal(await toggles(0).count(), 3, "sides for the first hero");
-  assert.equal(await toggles(1).count(), 3, "and the swapped hero");
+  await toggles(0).first().waitFor({ state: "attached" });
+  assert.equal(await toggles(0).count(), 6, "three sections and the sides and OT for the first hero");
+  assert.equal(await toggles(1).count(), 6, "and the swapped hero");
+  // Escort and Hybrid start on the full game with the chips hidden; "Some of game" shows them.
+  assert.equal(await page.locator("input[name=pm_0][value=full]").isChecked(), true);
+  assert.equal(await toggles(0).first().isVisible(), false, "chips hidden for the full game");
+  await page.locator("input[name=pm_0][value=some]").evaluate((e) => e.scrollIntoView({ block: "center" })); // clear of the sticky Save bar
+  await page.locator("label:has(input[name=pm_0][value=some])").click();
+  assert.equal(await toggles(0).first().isVisible(), true, "Some of game shows the chips");
 
   // Ticks stay when the choices don't change (same map confirmed again).
-  await toggles(0).first().evaluate((e) => e.scrollIntoView({ block: "center" })); // clear of the sticky Save bar
   await page.waitForTimeout(300);
-  await toggles(0).first().uncheck({ force: true });
+  await toggles(0).first().check({ force: true });
   await page.locator("#map").fill("Hollywood");
   await page.locator("#map").blur();
   await page.waitForTimeout(300);
-  assert.equal(await toggles(0).first().isChecked(), false, "an unticked side stays unticked");
+  assert.equal(await toggles(0).first().isChecked(), true, "a ticked section stays ticked");
+  assert.equal(await page.locator("input[name=pm_0][value=some]").isChecked(), true, "and Some of game stays picked");
+
+  // Quick Play is one side for the whole game: the side is asked once and the side chips go away.
+  await page.locator("details:has(input[name=queue])").evaluateAll((ds) => ds.forEach((d) => (d.open = true)));
+  await page.locator("label:has(input[name=queue][value=quickplay])").click();
+  await page.locator("input[name=side][value=attack]").waitFor({ state: "attached" });
+  assert.equal(await page.locator("input[name=parts_0][value=attack]").count(), 0, "no side chips in Quick Play");
 
   // New choices (Stadium rounds) start with every box on.
   await page.locator("details:has(input[name=queue])").evaluateAll((ds) => ds.forEach((d) => (d.open = true)));
   await page.locator("label:has(input[name=queue][value=stadium])").click();
-  await page.locator("input[name=parts_0][value=r1]").waitFor();
+  await page.locator("input[name=parts_0][value=r1]").waitFor({ state: "attached" });
   assert.equal(await page.locator("input[name=parts_0]:checked").count(), await toggles(0).count(), "rounds start all on");
   await page.locator("label:has(input[name=queue][value=competitive])").click();
-  await page.locator("input[name=parts_0][value=attack]").waitFor();
+  await page.locator("input[name=parts_0][value=attack]").waitFor({ state: "attached" });
 
   // The refresh fails right as the player saves: the old map's boxes must not
-  // be saved as "no sides"; every side of the new map counts.
+  // be saved; the hero counts for the full game.
   await page.route("**/log/parts", (r) => r.abort());
   await page.locator("#map").fill("busan");
   await page.locator("#map").blur();
@@ -218,7 +230,8 @@ test("log form: side toggles follow the map from the server, keep ticks, and a f
   const rows = app.db.prepare("SELECT id FROM matches").all();
   assert.equal(rows.length, before + 1);
   const saved = app.db.prepare("SELECT COUNT(*) AS n FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id = ?").get(rows.at(-1).id).n;
-  assert.ok(saved >= 2, `Busan's parts saved (${saved})`);
+  // Full game: the old map's ticked boxes (Hollywood's) are not carried onto Busan.
+  assert.equal(saved, 0, `Busan saved as the full game (${saved} parts)`);
 });
 
 test("a failed save keeps the log form as typed, and Save works once the server is back", async () => {

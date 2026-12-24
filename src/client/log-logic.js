@@ -3,7 +3,7 @@
 
 // Rows can be removed and re-added in any order; field names are numbered by
 // the order the rows show before sending.
-export const renumber = (name, i) => name.replace(/^(hero|parts|pv)_\d+$/, `$1_${i}`);
+export const renumber = (name, i) => name.replace(/^(hero|parts|pv|pm)_\d+$/, `$1_${i}`);
 
 // Stadium is always 5v5 role queue.
 export const isFiveVFive = (labelText) => /5v5/i.test(labelText);

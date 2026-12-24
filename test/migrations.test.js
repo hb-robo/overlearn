@@ -1014,11 +1014,13 @@ function entityDrift(db) {
     UNION ALL SELECT 'map', id FROM ow_maps WHERE id NOT IN (SELECT id FROM entities)
     UNION ALL SELECT 'part', id FROM ow_map_parts WHERE id NOT IN (SELECT id FROM entities)
     UNION ALL SELECT 'role', id FROM ow_roles WHERE id NOT IN (SELECT id FROM entities)
-    UNION ALL SELECT 'subrole', id FROM ow_subroles WHERE id NOT IN (SELECT id FROM entities)`);
+    UNION ALL SELECT 'subrole', id FROM ow_subroles WHERE id NOT IN (SELECT id FROM entities)
+    UNION ALL SELECT 'situation', id FROM ow_situations WHERE id NOT IN (SELECT id FROM entities)`);
   const extra = q(`
     SELECT id FROM entities WHERE id NOT IN (
       SELECT id FROM ow_heroes UNION SELECT id FROM ow_maps UNION SELECT id FROM ow_map_parts
-      UNION SELECT id FROM ow_roles UNION SELECT id FROM ow_subroles)`);
+      UNION SELECT id FROM ow_roles UNION SELECT id FROM ow_subroles
+      UNION SELECT id FROM ow_situations UNION SELECT id FROM ow_abilities UNION SELECT id FROM ow_perks)`);
   const parents = q("SELECT COUNT(*) AS n FROM entity_parent WHERE parent_id IN (SELECT id FROM ow_maps)")[0].n;
   return { missing, extra, parents, parts: q("SELECT COUNT(*) AS n FROM ow_map_parts")[0].n };
 }
@@ -1497,4 +1499,77 @@ test("0078 stops before dropping the column when a part has no entity", () => {
   const { db } = seedBefore0078();
   db.exec("PRAGMA foreign_keys = OFF; DELETE FROM entities WHERE id = (SELECT part_id FROM cues WHERE id = 'c3'); PRAGMA foreign_keys = ON");
   assert.throws(() => db.exec(readFileSync(new URL("0078_cue_part_pick.sql", dir), "utf8")), /NOT NULL/);
+});
+
+// ---- 0081: Attack, Defense and OT leave the per-map parts; sections and formats ----
+
+function seedBefore0081() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0081")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const dorado = mapId("Dorado");
+  const part = (slug) => db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? AND slug = ?").get(dorado, slug).id;
+  const [att, def, ot] = ["attack", "defense", "ot"].map(part);
+  db.exec(`
+    INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
+    INSERT INTO matches (id, user_id, game_id, played_at) VALUES ('m', 'u', '${ow}', '2026-12-03T00:00:00Z');
+    INSERT INTO ow_matches (match_id, mode_id) VALUES ('m', '${modeId("escort")}');
+    INSERT INTO match_picks (id, match_id, slot, entity_id) VALUES ('map-m', 'm', 'map', '${dorado}');
+    INSERT INTO match_picks (id, match_id, slot, entity_id) VALUES ('h1', 'm', 'me', '${heroId("Kiriko")}'), ('h2', 'm', 'me', '${heroId("Ana")}');
+    INSERT INTO ow_pick_parts (pick_id, part_id) VALUES ('h1', '${att}'), ('h1', '${def}'), ('h1', '${ot}'), ('h2', '${def}');
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text, state) VALUES
+      ('c1', 'u', '${ow}', 'if1', 'then1', 'learning'), ('c2', 'u', '${ow}', 'if2', 'then2', 'learning');
+    INSERT INTO item_scope (cue_id, slot, position, entity_id) VALUES ('c1', 'map', 0, '${dorado}'), ('c1', 'part', 0, '${def}'), ('c2', 'part', 0, '${att}');
+  `);
+  return { db, dorado, att, def, ot };
+}
+
+for (const wrapped of [false, true]) {
+  test(`0081 moves sides and OT to situations and loses nothing (${wrapped ? "in a transaction" : "on its own"})`, () => {
+    const { db, dorado } = seedBefore0081();
+    const sql = readFileSync(new URL("0081_ow_sections_situations_formats.sql", dir), "utf8");
+    db.exec(wrapped ? `BEGIN;\n${sql}\nCOMMIT;` : sql);
+    const q = (s) => db.prepare(s).all().map((r) => ({ ...r }));
+    const slugOf = (id) => db.prepare("SELECT slug FROM ow_situations WHERE id = ?").get(id)?.slug;
+    assert.deepEqual(q("SELECT pick_id, situation_id FROM ow_pick_situations ORDER BY pick_id, situation_id").map((r) => [r.pick_id, slugOf(r.situation_id)]).sort(), [["h1", "attack"], ["h1", "defense"], ["h1", "ot"], ["h2", "defense"]]);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ow_pick_parts").get().n, 0, "no pick keeps an old per-map part");
+    assert.deepEqual(q("SELECT cue_id, entity_id FROM item_scope WHERE slot = 'part' ORDER BY cue_id").map((r) => [r.cue_id, slugOf(r.entity_id)]), [["c1", "defense"], ["c2", "attack"]]);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM item_scope WHERE slot = 'map'").get().n, 1, "other scopes untouched");
+    // The old per-map parts are gone from Dorado, sections are in, and parts and situations are entities.
+    assert.deepEqual(q("SELECT slug, kind FROM ow_map_parts WHERE map_id = '" + dorado + "' ORDER BY ordinal"), [{ slug: "1st", kind: "stage" }, { slug: "2nd", kind: "stage" }, { slug: "3rd", kind: "stage" }, ...["r1", "r2", "r3", "r4", "r5", "r6", "r7"].map((slug) => ({ slug, kind: "round" }))]);
+    assert.deepEqual(db.prepare("SELECT kind FROM entities WHERE slug = 'dorado/1st'").get().kind, "part");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entities WHERE kind = 'situation'").get().n, 3);
+    // The old read shapes list every part of a pick, stages and situations alike.
+    assert.deepEqual(q("SELECT part_id FROM match_hero_parts WHERE match_hero_id = 'h2'").map((r) => slugOf(r.part_id)), ["defense"]);
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+    assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    // Formats carry team size and queue.
+    assert.deepEqual(q("SELECT slug, team_size, queue FROM ow_game_formats ORDER BY slug"), [
+      { slug: "5v5_role", team_size: 5, queue: "role" }, { slug: "6v6_open", team_size: 6, queue: "open" }, { slug: "6v6_role", team_size: 6, queue: "role" },
+    ]);
+    // Rules: a pick's situation must be of the match's game; a goal can't be scoped by one.
+    addOtherGame(db);
+    db.exec("INSERT INTO ow_situations (id, game_id, slug, name, kind) VALUES ('g2side', 'g2', 'attack', 'Attack', 'side')");
+    assert.throws(() => db.exec("INSERT INTO ow_pick_situations (pick_id, situation_id) VALUES ('h1', 'g2side')"), /another game/);
+  });
+}
+
+test("every Escort and Hybrid map has three sections and no per-map side rows", () => {
+  const db = migrated();
+  const maps = db.prepare("SELECT m.id, m.name FROM ow_maps m JOIN ow_game_modes md ON md.id = m.mode_id WHERE md.slug IN ('escort', 'hybrid')").all();
+  assert.equal(maps.length, 17);
+  for (const m of maps) {
+    const slugs = db.prepare("SELECT slug FROM ow_map_parts WHERE map_id = ? ORDER BY ordinal").all(m.id).map((r) => r.slug);
+    assert.deepEqual(slugs, ["1st", "2nd", "3rd", "r1", "r2", "r3", "r4", "r5", "r6", "r7"], m.name);
+  }
+});
+
+test("0081 stops before deleting when a pick link did not come across", () => {
+  const { db } = seedBefore0081();
+  // Break the copy step in the SQL text: the check must refuse to go on to the deletes.
+  const sql = readFileSync(new URL("0081_ow_sections_situations_formats.sql", dir), "utf8");
+  const copy = "SELECT pp.pick_id, o.situation_id FROM ow_pick_parts AS pp INNER JOIN _old AS o ON o.part_id = pp.part_id;";
+  const broken = sql.replace(copy, copy.replace("pp.part_id;", "pp.part_id AND 0;"));
+  assert.notEqual(broken, sql);
+  assert.throws(() => db.exec(broken), /NOT NULL/);
 });

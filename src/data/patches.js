@@ -95,6 +95,32 @@ function repoint(db, gameId) {
     .bind(gameId);
 }
 
+// A patch belongs to the latest season that had started when it came out, and
+// a season starts with the patch titled "Season N" (the watcher, or an admin
+// moving that patch, moves the season). Patch titles carry no year, so "Season
+// N" means the newest era's season N. Run after any patch change.
+function seasons(db, gameId) {
+  return [
+    db
+      .prepare(
+        `UPDATE ow_seasons SET starts_at = (
+           SELECT min(p.released_at) FROM ow_game_patches p WHERE p.game_id = ow_seasons.game_id AND p.title = 'Season ' || ow_seasons.number)
+         WHERE game_id = ?1
+           AND era = (SELECT x.era FROM ow_seasons x WHERE x.game_id = ow_seasons.game_id ORDER BY x.starts_at DESC LIMIT 1)
+           AND EXISTS (SELECT 1 FROM ow_game_patches p WHERE p.game_id = ow_seasons.game_id AND p.title = 'Season ' || ow_seasons.number)`,
+      )
+      .bind(gameId),
+    db
+      .prepare(
+        `UPDATE ow_game_patches SET season_id = (
+           SELECT s.id FROM ow_seasons s WHERE s.game_id = ow_game_patches.game_id AND s.starts_at <= ow_game_patches.released_at
+           ORDER BY s.starts_at DESC LIMIT 1)
+         WHERE game_id = ?1`,
+      )
+      .bind(gameId),
+  ];
+}
+
 const FIELDS = ["released_at", "version", "title", "wipes_replays", "confirmed", "replay_note", "source_url"];
 
 // Insert or update one patch (by id), then repoint matches.
@@ -107,7 +133,7 @@ export async function savePatch(db, gameId, p, id = null) {
     : db
         .prepare(`INSERT INTO ow_game_patches (id, game_id, ${FIELDS.join(", ")}) VALUES (?, ?, ${FIELDS.map(() => "?").join(", ")})`)
         .bind(ulid(Date.parse(p.released_at) || Date.now()), gameId, ...vals);
-  await db.batch([stmt, repoint(db, gameId)]);
+  await db.batch([stmt, ...seasons(db, gameId), repoint(db, gameId)]);
 }
 
 export async function confirmPatch(db, gameId, id) {
@@ -118,6 +144,7 @@ export async function deletePatch(db, gameId, id) {
   await db.batch([
     db.prepare("UPDATE ow_matches SET patch_id = NULL WHERE patch_id = ? AND match_id IN (SELECT id FROM matches WHERE game_id = ?)").bind(id, gameId),
     db.prepare("DELETE FROM ow_game_patches WHERE id = ? AND game_id = ?").bind(id, gameId),
+    ...seasons(db, gameId),
     repoint(db, gameId),
   ]);
 }
@@ -143,6 +170,20 @@ export async function recordDetected(db, gameId, found) {
       source_url: f.source_url,
     };
     const had = known.get(f.version);
+    // A "Season N" patch we have no season for starts it, in the newest era
+    // (Season 1 opens a new era named for the year, as 2026 Season 1 did).
+    const season = /^Season (\d+)$/.exec(f.title ?? "");
+    if (!had && season) {
+      await db
+        .prepare(
+          `INSERT INTO ow_seasons (id, game_id, era, number, seq, starts_at)
+           SELECT ?1, ?2, CASE WHEN ?3 = 1 THEN ?4 ELSE COALESCE((SELECT x.era FROM ow_seasons x WHERE x.game_id = ?2 ORDER BY x.starts_at DESC LIMIT 1), ?4) END,
+             ?3, COALESCE((SELECT max(x.seq) FROM ow_seasons x WHERE x.game_id = ?2), 0) + 1, ?5
+           ON CONFLICT DO NOTHING`,
+        )
+        .bind(ulid(Date.parse(f.released_at) || Date.now()), gameId, Number(season[1]), f.released_at.slice(0, 4), f.released_at)
+        .run();
+    }
     if (!had) {
       await savePatch(db, gameId, row);
       changes.push(`added ${f.version} (wipes ${row.wipes_replays}, confirmed ${row.confirmed})`);

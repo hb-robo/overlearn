@@ -19,26 +19,35 @@ export const PLAN_PAGE = 10;
 const SHARE_GAMES = 30;
 const TAB_HEROES = 5;
 
-// rows: { match_id, hero_id, part_id|null, mh_id } for those games.
+// rows: { match_id, hero_id, part_id|null, dim, mh_id } for those games. dim
+// says what the part splits a game on: 'stage' (a section, sub-map or round)
+// or 'side' (attack or defense); the OT swap ('swap') marks a hero but is not
+// a stretch of the game, so it is ignored. A part with no dim counts as a stage.
+// A game is cut into every combination of the stages and sides logged, each
+// worth the same, shared by the heroes who covered it (a dimension a hero
+// logged nothing in counts as all of it).
 // Returns { games, credit: Map hero_id -> games of credit }.
 export function heroCredit(rows) {
   const games = new Map();
   for (const r of rows) {
     const g = games.get(r.match_id) ?? { heroes: new Map() };
     games.set(r.match_id, g);
-    const h = g.heroes.get(r.hero_id) ?? { parts: new Set(), whole: false, rows: new Set() };
+    const h = g.heroes.get(r.hero_id) ?? { parts: new Map(), rows: new Set() };
     g.heroes.set(r.hero_id, h);
     h.rows.add(r.mh_id);
-    if (r.part_id) h.parts.add(r.part_id);
+    const dim = r.dim ?? "stage";
+    if (r.part_id && dim !== "swap") h.parts.set(dim, (h.parts.get(dim) ?? new Set()).add(r.part_id));
   }
   const credit = new Map();
   for (const g of games.values()) {
-    for (const h of g.heroes.values()) h.whole = !h.parts.size;
-    const segs = new Set([...g.heroes.values()].flatMap((h) => [...h.parts]));
-    const list = segs.size ? [...segs] : [null];
-    for (const seg of list) {
-      const here = [...g.heroes].filter(([, h]) => h.whole || (seg && h.parts.has(seg)));
-      for (const [id] of here) credit.set(id, (credit.get(id) ?? 0) + 1 / list.length / here.length);
+    const dims = new Map();
+    for (const h of g.heroes.values()) for (const [d, set] of h.parts) dims.set(d, new Set([...(dims.get(d) ?? []), ...set]));
+    // Every combination of one segment per dimension; [{}] when nothing was logged.
+    let cells = [new Map()];
+    for (const [d, set] of dims) cells = cells.flatMap((c) => [...set].map((seg) => new Map(c).set(d, seg)));
+    for (const cell of cells) {
+      const here = [...g.heroes].filter(([, h]) => [...cell].every(([d, seg]) => !h.parts.has(d) || h.parts.get(d).has(seg)));
+      for (const [id] of here) credit.set(id, (credit.get(id) ?? 0) + 1 / cells.length / here.length);
     }
   }
   return { games: games.size, credit };
@@ -49,10 +58,11 @@ export function heroCredit(rows) {
 async function heroShares(db, userId, gameId, now = nowIso()) {
   const { results } = await db
     .prepare(
-      `SELECT m.id AS match_id, mh.id AS mh_id, mh.hero_id, p.part_id
+      `SELECT m.id AS match_id, mh.id AS mh_id, mh.hero_id, p.part_id, o.dim
        FROM (SELECT id FROM matches WHERE user_id = ? AND game_id = ? AND played_at <= ? ORDER BY played_at DESC LIMIT ?) m
        JOIN match_heroes mh ON mh.match_id = m.id
        LEFT JOIN match_hero_parts p ON p.match_hero_id = mh.id
+       LEFT JOIN ow_part_order o ON o.id = p.part_id
        ORDER BY mh.ordinal`,
     )
     .bind(userId, gameId, now, SHARE_GAMES)

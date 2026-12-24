@@ -131,6 +131,16 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .seg label:has(input[value=not_seen]:checked) { box-shadow: inset 0 -2px 0 var(--faint); color: var(--muted); }
 .seg label:has(input:disabled) { color: var(--off); cursor: not-allowed; }
 .seg.sub-seg label:has(input:checked) { background: var(--hover); color: var(--text); }
+/* Escort and Hybrid: "Full game" or "Some of game" per hero; the chips (1st 2nd 3rd ATT DEF OT) show only for the latter.
+   The picker takes its own line under the hero, lined up with its name. */
+[data-parts-slot]:has(.parts-pick) { flex: 1 0 100%; padding-left: 44px; margin: -6px 0 10px; }
+.parts-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.parts-pick:has(input[value=full]:checked) .parts-chips { display: none; }
+.side-choice { align-self: flex-start; align-items: center; }
+.side-choice .seg-k { padding: 0 10px 0 6px; color: var(--muted); font-size: 13px; }
+.places { margin-bottom: 4px; align-self: flex-start; align-items: center; flex-wrap: wrap; }
+.places .seg-k { padding: 0 10px 0 6px; color: var(--muted); font-size: 13px; }
+.places .hint { padding: 0 8px; }
 
 /* buttons */
 .btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; font-size: 14px; text-decoration: none; }
