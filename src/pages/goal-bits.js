@@ -89,6 +89,12 @@ export function goalPanel(ref, { goals, recentHeroes = [] }, { demo = false, emp
       demoted = shown.filter((g) => goalTier(g) === 2);
       shown = shown.filter((g) => goalTier(g) < 2);
     }
+    // One focus per game (Hayden, 2026-12-10): a group pick or several recent
+    // heroes can rank different goals first; only the first leads, the rest wait.
+    if (shown.length > 1) {
+      demoted = [...demoted, ...shown.slice(1)];
+      shown = shown.slice(0, 1);
+    }
   } else if (demo) {
     shown = goals;
   } else {

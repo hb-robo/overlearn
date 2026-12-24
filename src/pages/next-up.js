@@ -25,6 +25,8 @@ export async function nextUp(ctx) {
   // "Who are you playing?" narrows the panel to one hero, role or group.
   // Blank = the heroes you played most recently.
   const pick = ctx.url.searchParams.get("playing") ?? "";
+  // Blank = the last hero played, with its one focus goal.
+  prequeue.recentHeroes = prequeue.recentHeroes.slice(0, 1);
   const isGroup = ref.groups.some((g) => g.id === pick);
   if (pick && ref.byId.has(pick)) {
     const at = new Date().toISOString();
@@ -35,7 +37,7 @@ export async function nextUp(ctx) {
   const breaks = await queueBreaks(ctx, queue);
   const counts = await goalCounts(ctx.db, ctx.user.id, ctx.game.id, {});
   const progress = new Map(goalProgress(prequeue.goals, counts, ctx.user.tz).map((it) => [it.goal.id, it]));
-  const filter = html`<form class="gp-who" method="get" action="/"><span class="small muted">Who are you playing?</span>${scopePicker(ref, { name: "playing", value: pick, anyLabel: "My recent heroes", autosubmit: true, label: "Who are you playing?" })}<noscript><button class="btn sm">Show</button></noscript></form>`;
+  const filter = html`<form class="gp-who" method="get" action="/"><span class="small muted">Who are you playing?</span>${scopePicker(ref, { name: "playing", value: pick, anyLabel: "Last hero played", autosubmit: true, label: "Who are you playing?" })}<noscript><button class="btn sm">Show</button></noscript></form>`;
   // The page reads in the order you play: the goal for the next game, the
   // games from this session, then older reviews. A session is the games
   // from the last 6 hours; anything older moves to "From earlier".
