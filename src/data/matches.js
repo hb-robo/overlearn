@@ -405,13 +405,13 @@ export async function recentGoalNotes(db, goalId, matchId, limit = 5) {
 // members (pass ref and the cue rows to check that).
 export async function cueRates(db, cueIds, matchId, { ref = null, cues = [] } = {}) {
   if (!cueIds.length) return {};
-  const marks = cueIds.map(() => "?").join(",");
+  // The ids go in as one JSON array: a heavy player can have 100+ cues in scope.
   const { results } = await db
     .prepare(
       `SELECT cue_id, COUNT(*) AS shown, SUM(grade != 'not_seen') AS came_up FROM cue_grades
-       WHERE cue_id IN (${marks}) AND match_id != ? GROUP BY cue_id`,
+       WHERE cue_id IN (SELECT value FROM json_each(?1)) AND match_id != ?2 GROUP BY cue_id`,
     )
-    .bind(...cueIds, matchId)
+    .bind(JSON.stringify(cueIds), matchId)
     .all();
   const out = Object.fromEntries(results.map((r) => [r.cue_id, { shown: r.shown, cameUp: r.came_up ?? 0 }]));
   const hasPartial = (id) => ref?.members.some((x) => x.group_id === id && x.only_when);
@@ -420,9 +420,9 @@ export async function cueRates(db, cueIds, matchId, { ref = null, cues = [] } = 
   const { results: unseen } = await db
     .prepare(
       `SELECT g.cue_id, m.id, m.map_id, m.played_at FROM cue_grades g JOIN ow_match_log m ON m.id = g.match_id
-       WHERE g.grade = 'not_seen' AND g.cue_id IN (${touchy.map(() => "?").join(",")}) AND g.match_id != ?`,
+       WHERE g.grade = 'not_seen' AND g.cue_id IN (SELECT value FROM json_each(?1)) AND g.match_id != ?2`,
     )
-    .bind(...touchy.map((c) => c.id), matchId)
+    .bind(JSON.stringify(touchy.map((c) => c.id)), matchId)
     .all();
   const ms = new Map(unseen.map((u) => [u.id, { id: u.id, map_id: u.map_id, played_at: u.played_at }]));
   await withScopeBits(db, [...ms.values()]);

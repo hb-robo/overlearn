@@ -85,7 +85,7 @@ async function cuesFor(ctx, ref, m) {
   const ids = [...new Set([...surfaced.map((c) => c.id), ...m.grades.map((g) => g.cue_id), ...m.gaps.map((g) => g.cue_id)])];
   const rows = [];
   if (ids.length) {
-    const { results } = await ctx.db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
+    const { results } = await ctx.db.prepare(`SELECT c.*, ${scopeJson("c")} FROM cues c WHERE id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ids)).all();
     for (const id of ids) {
       const c = withScopes(results).find((r) => r.id === id);
       if (c) rows.push(c);
