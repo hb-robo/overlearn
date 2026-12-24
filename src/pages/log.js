@@ -27,7 +27,15 @@ const QUEUES = [
 // Group size: who you queued with, by party size. Max from the game module.
 const STACK_NAMES = { 1: "Solo", 2: "Duo", 3: "Trio" };
 export const stackName = (n) => STACK_NAMES[n] ?? `${n}-stack`;
-const stacks = (max) => Array.from({ length: max }, (_, i) => ({ value: i + 1, label: stackName(i + 1) }));
+// Six-stack only exists in a 6v6 format; the form keeps its radio so picking one shows it.
+// Solo, Duo, Trio... on desktop; on a phone the bar shows 2 to 6 so all six fit (Solo stays Solo).
+// The full name is the tooltip and what the folded queue line shows.
+const stacks = (max, sixOk) => Array.from({ length: max }, (_, i) => ({
+  value: i + 1,
+  label: i ? html`<span class="n-s">${String(i + 1)}</span><span class="n-l">${stackName(i + 1)}</span>` : "Solo",
+  title: stackName(i + 1),
+  hidden: i + 1 === 6 && !sixOk,
+}));
 const shortFormat = (name) => name.replace(/ role queue$/i, " RQ").replace(/ open queue$/i, " OQ");
 // How a carried-over Coming in is described, relative to the game's time.
 function carriedNote(carried, atMs = Date.now()) {
@@ -111,10 +119,11 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
   // The queue usually stays the same all session, so once there's a last
   // game it shows as one line with Change, like Played below.
   const queueText = [QUEUES.find((q) => q.value === v.queue)?.label, formats.find((f) => f.value === v.format_id)?.label, stackName(Number(v.stack_size) || 1)].filter(Boolean).join(" · ");
-  const queueSegs = html`<div class="row">
+  const sixOk = /6v6/i.test(ref.formats.find((f) => f.id === v.format_id)?.name ?? "") || Number(v.stack_size) === 6;
+  const queueSegs = html`<div class="queue-segs">
   ${seg("queue", QUEUES, v.queue, { label: "Queue" })}
   ${seg("format_id", formats, v.format_id, { label: "Format" })}
-  ${seg("stack_size", stacks(ctx.gameModule?.maxStack ?? 6), v.stack_size, { label: "Group" })}
+  ${seg("stack_size", stacks(ctx.gameModule?.maxStack ?? 6, sixOk), v.stack_size, { label: "Group" })}
 </div>`;
   sections.push(panel("Queue", null, queueKnown && !errors.length
     ? html`<details class="q-d"><summary><span data-queue-text>${queueText}</span> <span class="btn sm">Change</span></summary>${queueSegs}</details>`
@@ -139,16 +148,31 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
       seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })));
   }
 
-  sections.push(panel("Time", null, html`<details${v.played_at ? raw(" open") : ""} class="row played-d u-gap10">
-    <summary class="row u-gap10"><span class="mono">${v.played_at ? "" : "now, when you save"}</span><span class="btn sm">Change</span></summary>
+  const detail = [];
+  let checkin = "";
+  // Just now (saved as the moment of saving, played_at blank) or Earlier: a
+  // few quick picks, or an exact time. Without JavaScript only the time field
+  // shows, blank meaning now.
+  const earlier = !!v.played_at;
+  const ago = (m) => html`<button type="button" data-ago="${m}" aria-pressed="false" title="${m} minutes ago">${m < 60 ? `${m} min` : `${m / 60} h`}</button>`;
+  detail.push(panel("Time", null, html`<div class="time-row" data-time>
+  <div class="seg jsonly" role="group" aria-label="When it was played">
+    <button type="button" data-when="now" aria-pressed="${earlier ? "false" : "true"}">Just now</button>
+    <button type="button" data-when="earlier" aria-pressed="${earlier ? "true" : "false"}">Earlier</button>
+  </div>
+  <div class="time-earlier" data-earlier>
+    <div class="seg jsonly seg-ago" role="group" aria-label="How long ago">${[15, 30, 60, 120].map(ago)}</div>
+    <span class="small muted jsonly"><span data-time-text></span> <button type="button" class="linkish" data-time-pick>pick another time</button></span>
     <input class="field sm" type="datetime-local" name="played_at" data-tz="${tz}" value="${v.played_at}" max="${toLocalInput(nowIso(), tz)}" aria-label="When this game was played"${flag(invalid, "played_at")}>
-  </details>`));
+    <span class="small faint nojs">Leave it blank for now.</span>
+  </div>
+</div>`));
   sections.push(panel("Played", null, html`<div class="u-col10" data-hero-rows data-parts-key="${available.map((p) => p.slug).join(",")}">
   ${heroes.map((h, i) => heroRow(ref, i, h, available, { first: i === 0, invalid }))}
   ${Array.from({ length: spares }, (_, k) => heroRow(ref, heroes.length + k, { text: "", parts: null }, available, { spare: true, invalid }))}
   <button type="button" class="btn dashed jsonly u-self-start" data-add-row>+ Swapped hero</button>
 </div>`));
-  sections.push(panel("Lobby", null, html`<div class="u-grid-240">
+  detail.push(panel("Lobby", "optional · without it, cues about who you played with or against can't come up", html`<div class="u-grid-240">
   ${sideBlock("allies", "Played with", v.allies, "allies your cues care about; add their swaps too", invalid)}
   ${sideBlock("enemies", "Played against", v.enemies, "every enemy hero seen, swaps included", invalid)}
 </div>`));
@@ -166,7 +190,7 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
     const startShown = start && !v.startSkip;
     // One label per grid, the picked state under it. A Coming in carried
     // from the last game is outlined and says so.
-    sections.push(panel("Check-in", html`optional · <a href="/settings/log#tracking">off in Settings</a>`, html`<div class="ci-grids">
+    const ciBody = html`<div class="ci-grids">
   <div class="ci-col">
     <h3 class="ci-h">Coming in</h3>
     ${moodGrid({ name: "start", value: v.start, was: !v.start && carried ? { valence: carried.valence, arousal: carried.arousal } : null, label: "How you felt coming in" })}
@@ -184,14 +208,29 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
     </div>
   </div>
 </div>
-<span class="tiny faint">Tap a selected square again to clear it.</span>
-<input type="hidden" name="carried" value="${carried ? `${carried.valence},${carried.arousal}` : ""}" data-carried-url="/log/carried">`));
+<span class="tiny faint">Tap a selected square again to clear it. <a href="/settings/log#tracking">Check-ins are off in Settings</a> if you'd rather not.</span>
+<input type="hidden" name="carried" value="${carried ? `${carried.valence},${carried.arousal}` : ""}" data-carried-url="/log/carried">`;
+    // Its own fold, apart from Add detail: unlike the lobby, a mood can't be
+    // recalled at review time or from a VOD, so it's now or never.
+    const ciOpen = v.start || v.now || v.startSkip || v.ctrl;
+    checkin = html`<details class="lp-more lp-ci"${ciOpen ? raw(" open") : ""}>
+  <summary><b>Check-in</b> <span class="faint">how you felt coming in and now</span><span class="faint lp-more-hint">Optional. A mood can't be recalled in the review or from a VOD, so this is the moment to log it.</span></summary>
+  <div class="lp-row ci-row"><div class="lp-v">${ciBody}</div></div>
+</details>`;
   }
+  // Time and who you played with and against are optional, so they fold under
+  // one row. It opens when there is something in it (an edit, a typed lobby,
+  // a picked time) or an error to show.
+  const filled = !!(v.played_at || v.allies || v.enemies);
+  const more = html`<details class="lp-more"${editing || filled || errors.length ? raw(" open") : ""}>
+  <summary><b>Add detail</b> <span class="faint">time and lobby</span><span class="faint lp-more-hint">Without the lobby, cues about who you played with or against can't come up.</span></summary>
+  ${detail}
+</details>`;
   const form = html`<form class="main" method="post" action="${action}" data-log>
 ${errorBox(errors)}
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
-<div class="lp">${sections}</div>
-<div class="row u-gap14">
+<div class="lp">${sections}${more}${checkin}</div>
+<div class="row u-gap14 savebar">
   <button class="btn big">${editing ? "Save changes" : "Save, review later"}</button>
   ${!editing && html`<button class="btn big ghost" name="next" value="review">Save and review now</button>`}
   ${editing && html`<a class="btn" href="${leave}">Cancel</a>`}

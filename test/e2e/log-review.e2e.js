@@ -45,6 +45,7 @@ test("log: pickers, chips and inline cue grading save a game", async () => {
   await page.getByRole("option", { name: /Wuyang/ }).first().click();
   assert.match(await page.locator("input[name=hero_0]").inputValue(), /Wuyang/);
 
+  await page.locator("summary", { hasText: "Add detail" }).click(); // the lobby folds away
   await page.locator("#enemies").fill("ori");
   await page.getByRole("option", { name: /Orisa/ }).first().click();
 
@@ -182,6 +183,8 @@ test("log form: side toggles follow the map from the server, keep ticks, and a f
   assert.equal(await toggles(1).count(), 3, "and the swapped hero");
 
   // Ticks stay when the choices don't change (same map confirmed again).
+  await toggles(0).first().evaluate((e) => e.scrollIntoView({ block: "center" })); // clear of the sticky Save bar
+  await page.waitForTimeout(300);
   await toggles(0).first().uncheck({ force: true });
   await page.locator("#map").fill("Hollywood");
   await page.locator("#map").blur();
@@ -261,4 +264,41 @@ test("a failed review save keeps the review as entered", async () => {
   await p.locator("[data-save-fail]").waitFor();
   assert.equal(await p.locator("[data-no-lesson]").isChecked(), true, "the ticked box is still ticked");
   await ctx.close();
+});
+
+test("log form: Just now / Earlier time row, 6-stack only in 6v6, and sliding across a selector picks", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${app.origin}/log`);
+  await page.locator("summary", { hasText: "Add detail" }).click();
+  const played = page.locator("input[name=played_at]");
+  assert.equal(await played.inputValue(), "", "Just now saves with no time");
+  assert.equal(await played.isVisible(), false, "the field stays out of the way");
+  await page.getByRole("button", { name: "Earlier" }).click();
+  assert.match(await played.inputValue(), /^\d{4}-\d\d-\d\dT\d\d:\d\d$/, "Earlier starts at 30 minutes ago");
+  await page.getByRole("button", { name: "1 h", exact: true }).click();
+  const hourAgo = Date.parse(await played.inputValue());
+  await page.getByRole("button", { name: "15 min", exact: true }).click();
+  assert.ok(Date.parse(await played.inputValue()) > hourAgo, "a nearer quick pick is later");
+  await page.getByRole("button", { name: "pick another time" }).click();
+  assert.equal(await played.isVisible(), true, "the exact field opens");
+  await page.getByRole("button", { name: "Just now" }).click();
+  assert.equal(await played.inputValue(), "", "back to now clears it");
+
+  // Phone: the group bar shows numbers; 6 is hidden until a 6v6 format is picked.
+  await page.locator("details.q-d").evaluateAll((ds) => ds.forEach((d) => (d.open = true))); // the queue folds after a first game
+  const six = page.locator("input[name=stack_size][value='6']");
+  assert.equal(await six.locator("xpath=..").isVisible(), false);
+  await page.locator("label:has(input[name=format_id])").nth(1).click(); // 6v6
+  assert.equal(await six.locator("xpath=..").isVisible(), true);
+  // Slide from Solo across to the 4 and let go.
+  const bar = page.locator(".queue-segs .seg").nth(2);
+  const from = await bar.locator("label").first().boundingBox();
+  const to = await bar.locator("label").nth(3).boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
+  await page.mouse.up();
+  assert.equal(await page.locator("input[name=stack_size]:checked").inputValue(), "4", "sliding across picks");
+  await page.locator("label:has(input[name=format_id])").first().click(); // back to 5v5
+  assert.equal(await page.locator("input[name=stack_size]:checked").inputValue(), "4", "4 survives");
 });

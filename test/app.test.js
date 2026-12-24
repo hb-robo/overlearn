@@ -783,11 +783,24 @@ test("old profile tab URLs forward to the pages that replaced them, query kept",
   for (const [tab, to] of [["goals", "/plan"], ["cues", "/plan"], ["games", "/games"], ["progress", "/games"]]) assert.equal((await req(`/u/zero/${tab}`, { raw: true })).location, to);
 });
 
+test("log form: time, lobby and check-in fold under Add detail, with Save in a sticky bar", async () => {
+  const { req } = await signedIn();
+  const r = await req("/log");
+  assert.match(r.text, /<details class="lp-more">\s*<summary><b>Add detail<\/b>/, "closed on a fresh log");
+  const fold = r.text.slice(r.text.indexOf('class="lp-more"'));
+  assert.match(fold, /Time[\s\S]*Lobby/, "time and lobby sit inside the fold");
+  const before = r.text.slice(0, r.text.indexOf('class="lp-more"'));
+  assert.match(before, /Map[\s\S]*Played/, "map and hero stay above it");
+  assert.doesNotMatch(before, /name="allies"/, "lobby is not above the fold");
+  assert.match(r.text, /class="row u-gap14 savebar"/);
+});
+
 test("header: Play, History, Plan, Quick log and the account chip (Methods in its menu)", async () => {
   const { req, db } = await signedIn();
-  let r = await req("/games");
-  assert.match(r.text, /<a href="\/"[^>]*>Play<\/a><a href="\/games" class="on" aria-current="page">History<\/a><a href="\/plan"[^>]*>Plan<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
+  let r = await req("/plan");
+  assert.match(r.text, /<a href="\/"[^>]*>Play<\/a><a href="\/games"[^>]*>History<\/a><a href="\/plan" class="on" aria-current="page">Plan<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log" aria-label="Log a game" title="Log a game"><span aria-hidden="true">\+<\/span><span class="q-l"> Quick log/s);
   assert.doesNotMatch(r.text, />Profile<\/a>\s*<a class="btn solid qlog"/, "no Profile tab when signed in");
+  for (const path of ["/", "/games", "/log"]) assert.doesNotMatch((await req(path)).text, /class="btn solid qlog"/, `${path} has its own log button`);
   // No BattleTag yet: the chip falls back to the @handle and its initial.
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
   assert.match(r.text, /<details class="gear">[\s\S]*<b>zero<\/b><span>@zero<\/span>[\s\S]*href="\/profile">My profile[\s\S]*href="\/methods">Methods[\s\S]*href="\/settings">Settings[\s\S]*action="\/logout"/);
@@ -1331,12 +1344,12 @@ test("group size: logged, carried to the next log, shown with queue and format",
   const { req, db } = await signedIn();
   let r = await req("/log");
   assert.match(r.text, /<input type="radio" name="stack_size" value="1" checked>Solo/, "solo by default");
-  assert.match(r.text, /value="6">6-stack/);
+  assert.match(r.text, /value="6"><span class="n-s">6<\/span><span class="n-l">6-stack<\/span>/);
   const fmt = db.prepare("SELECT id FROM game_formats WHERE slug = '5v5_role'").get().id;
   r = await req("/log", { method: "POST", form: logForm({ stack_size: "3", format_id: fmt }) });
   assert.equal(r.status, 303, r.text);
   assert.equal(db.prepare("SELECT stack_size FROM ow_match_log").get().stack_size, 3);
-  assert.match((await req("/log")).text, /name="stack_size" value="3" checked>Trio/, "the last game's group carries over");
+  assert.match((await req("/log")).text, /name="stack_size" value="3" checked><span class="n-s">3<\/span><span class="n-l">Trio<\/span>/, "the last game's group carries over");
   r = await req("/games");
   assert.match(r.text, /<td class="when q-comp">.*?<em class="qn">Comp<\/em><\/td>/s, "queue colour and name on the Played cell");
   assert.match(r.text, /<i class="fmt">5v5 RQ<span class="fmt-n" title="Group of 3"><svg class="si"[\s\S]*?<\/svg>3<\/span><\/i>/, "format and group size badge on the map");
@@ -2120,7 +2133,7 @@ test("log: Save and review now goes straight to the review; Enter keeps the revi
 
 test("log: check-ins off in Settings hides the Check-in row entirely", async () => {
   const { req, db } = await signedIn();
-  assert.match((await req("/log")).text, /<h2>Check-in<\/h2>/);
+  assert.match((await req("/log")).text, /<details class="lp-more lp-ci">\s*<summary><b>Check-in<\/b>/, "the check-in is its own fold, apart from Add detail");
   db.prepare("UPDATE user_settings SET track_checkins = 0").run();
   const page = (await req("/log")).text;
   assert.doesNotMatch(page, /Check-in|name="start"|name="now"|Coming in/);
@@ -3917,4 +3930,18 @@ test("a rejected log marks the field that caused it, and only that one", async (
   assert.ok(!/name="hero_0"[^>]*aria-invalid/.test(res.text), "the good hero is not flagged");
   const heroes = await req("/log", { method: "POST", form: { queue: "competitive", stack_size: "1", map: "Busan", hero_0: "Nobody" } });
   assert.match(heroes.text, /name="hero_0"[^>]*aria-invalid="true"/);
+});
+
+test("log: 6-stack only shows with a 6v6 format", async () => {
+  const { req, db } = await signedIn();
+  const five = db.prepare("SELECT id FROM game_formats WHERE slug = '5v5_role'").get().id;
+  let r = await req("/log");
+  assert.match(r.text, /<label hidden title="6-stack"><input type="radio" name="stack_size" value="6">/, "hidden on the default 5v5 format");
+  assert.match(r.text, /<label title="5-stack"><input type="radio" name="stack_size" value="5">/);
+  const six = db.prepare("SELECT id FROM game_formats WHERE name LIKE '6v6%' LIMIT 1").get();
+  assert.ok(six, "a 6v6 format is seeded");
+  r = await req("/log", { method: "POST", form: logForm({ stack_size: "6", format_id: six.id }) });
+  assert.equal(r.status, 303);
+  assert.match((await req("/log")).text, /<label title="6-stack"><input type="radio" name="stack_size" value="6" checked>/, "shown, and carried over, once the last game was 6v6");
+  assert.ok(five);
 });
