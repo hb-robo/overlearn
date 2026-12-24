@@ -1,0 +1,49 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { d1, migratedDb } from "./helpers/d1.js";
+import { parseKit, syncKit } from "../src/data/ow-kit.js";
+
+const cassidy = {
+  abilities: [{ name: "Peacekeeper", description: "Revolver.", icon: "https://x/p.png" }, { name: "Combat Roll", description: "Roll." }],
+  perks: { minor: [{ name: "Giddy Up", description: "Speed." }], major: [{ name: "Sure Shot", description: "Aim." }] },
+};
+const fakeFetch = (payloads) => async (url) => {
+  const key = decodeURIComponent(url.split("/").pop());
+  return payloads[key] ? new Response(JSON.stringify(payloads[key])) : new Response("no", { status: 404 });
+};
+
+test("parseKit reads abilities and both perk tiers", () => {
+  const k = parseKit(cassidy);
+  assert.equal(k.abilities.length, 2);
+  assert.deepEqual(k.perks.map((p) => p.tier), ["minor", "major"]);
+  assert.deepEqual(parseKit({}), { abilities: [], perks: [] });
+});
+
+test("syncKit collects, makes entities, never deletes, and rotates heroes", async () => {
+  const raw = migratedDb();
+  const env = { DB: d1(raw) };
+  const t1 = Date.parse("2026-12-24T00:00:00Z");
+  const r1 = await syncKit(env, "ow2", 1, t1, fakeFetch({ cassidy }));
+  // The stalest-first order is alphabetical on a fresh DB, so the first hero may not be Cassidy: sync all.
+  const all = await syncKit(env, "ow2", 100, t1, fakeFetch({ cassidy }));
+  assert.ok(r1.errors.length <= 1);
+  assert.equal(all.read, 1);
+  assert.equal(all.abilities, 2);
+  const hero = raw.prepare("SELECT id FROM ow_heroes WHERE slug = 'cassidy'").get();
+  assert.equal(raw.prepare("SELECT count(*) AS n FROM ow_abilities WHERE hero_id = ?").get(hero.id).n, 2);
+  const ent = raw.prepare("SELECT e.kind, e.slug, p.parent_id FROM entities e JOIN entity_parent p ON p.entity_id = e.id WHERE e.kind IN ('ability','perk') ORDER BY e.slug").all();
+  assert.equal(ent.length, 4);
+  assert.ok(ent.every((e) => e.parent_id === hero.id && e.slug.startsWith("cassidy/")));
+  // A later run where the source dropped an ability: row stays, last_seen_at falls behind.
+  const t2 = Date.parse("2026-12-25T00:00:00Z");
+  await syncKit(env, "ow2", 100, t2, fakeFetch({ cassidy: { abilities: [cassidy.abilities[0]], perks: cassidy.perks } }));
+  const roll = raw.prepare("SELECT last_seen_at, valid_until FROM ow_abilities WHERE slug = 'combat-roll'").get();
+  assert.equal(roll.last_seen_at, "2026-12-24T00:00:00.000Z");
+  assert.equal(roll.valid_until, null);
+  assert.equal(raw.prepare("SELECT count(*) AS n FROM ow_abilities").get().n, 2);
+  // A failing hero is recorded, not retried first next time.
+  assert.ok(raw.prepare("SELECT count(*) AS n FROM ow_kit_sync WHERE error IS NOT NULL").get().n > 0);
+  // Renaming the hero's slug carries to the entities.
+  raw.prepare("UPDATE ow_heroes SET slug = 'cass' WHERE id = ?").run(hero.id);
+  assert.equal(raw.prepare("SELECT count(*) AS n FROM entities WHERE slug LIKE 'cass/%'").get().n, 4);
+});

@@ -47,6 +47,7 @@ import * as patches from "./pages/patches.js";
 import * as devlog from "./pages/devlog.js";
 import { serveAsset } from "./assets.js";
 import { watchPatches } from "./data/patch-watch.js";
+import { syncKit } from "./data/ow-kit.js";
 
 const ID = "([0-9A-Z]{26})";
 // [method, path pattern, handler, access]: "public", "user" or "admin".
@@ -259,6 +260,12 @@ export default {
       watchPatches(env).then(
         (report) => console.log(JSON.stringify({ patchWatch: report })),
         (e) => console.error("patch watch failed", e),
+      ),
+    );
+    exec.waitUntil(
+      syncKit(env).then(
+        (report) => console.log(JSON.stringify({ kitSync: report })),
+        (e) => console.error("kit sync failed", e),
       ),
     );
   },
