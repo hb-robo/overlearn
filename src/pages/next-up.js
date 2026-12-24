@@ -48,7 +48,7 @@ export async function nextUp(ctx) {
   const tonight = rows.filter((m) => m.played_at >= cut);
   const sessionList = html`<section class="session" data-rq="now" aria-labelledby="rq-now">
   <div class="sess-h"><h2 id="rq-now">This session</h2><span class="small muted">${tonight.length} game${tonight.length === 1 ? "" : "s"}</span><a class="btn solid sm" href="/log">Log a game</a></div>
-  ${tonight.length ? gamesTable(gameRows(ctx, ref, patches, tonight)) : html`<div class="empty">No games yet this session.</div>`}
+  ${tonight.length ? gamesTable(gameRows(ctx, ref, patches, tonight)) : html`<p class="small muted u-m0">No games yet this session.</p>`}
 </section>`;
   const body = html`${homeBanner(ctx.me)}${interventions(breaks)}<p class="notice ok ld-note" role="status" data-ld-note hidden></p><div class="cols next-up">
   <div class="main">

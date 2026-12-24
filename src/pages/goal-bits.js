@@ -142,6 +142,8 @@ export function goalOverview(ref, items, { tz, rule }) {
 function progressBars(rs, g, rule) {
   const w = rs.slice(-rule.window).reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
   const all = rs.reduce((a, r) => [a[0] + r.correct, a[1] + r.total], [0, 0]);
+  // Under a full window the two are the same games: one bar says so.
+  if (all[1] && w[0] === all[0] && w[1] === all[1] && rs.length <= rule.window) return html`<div class="pbar"><span class="pb-l">So far</span>${meter(all[0], all[1], g.target_pct)}</div>`;
   return all[1] ? html`<div class="pbar"><span class="pb-l">Last ${rule.window}</span>${meter(w[0], w[1], g.target_pct)}</div><div class="pbar"><span class="pb-l">All time</span>${meter(all[0], all[1], g.target_pct)}</div>` : html`<span class="faint">no counts</span>`;
 }
 function whereItStands(g, p, rule, tz) {
