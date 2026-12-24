@@ -151,7 +151,7 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
   ${Array.from({ length: spares }, (_, k) => heroRow(ref, heroes.length + k, { text: "", parts: null }, available, { spare: true, invalid }))}
   <button type="button" class="btn dashed jsonly u-self-start" data-add-row>+ Swapped hero</button>
 </div>`));
-  detail.push(panel("Lobby", null, html`<div class="u-grid-240">
+  detail.push(panel("Lobby", "optional · without it, cues about who you played with or against can't come up", html`<div class="u-grid-240">
   ${sideBlock("allies", "Played with", v.allies, "allies your cues care about; add their swaps too", invalid)}
   ${sideBlock("enemies", "Played against", v.enemies, "every enemy hero seen, swaps included", invalid)}
 </div>`));
@@ -195,7 +195,7 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
   // edit, a typed lobby, a picked time or mood) or an error to show.
   const filled = !!(v.played_at || v.allies || v.enemies || v.start || v.now || v.startSkip || v.ctrl);
   const more = html`<details class="lp-more"${editing || filled || errors.length ? raw(" open") : ""}>
-  <summary><b>Add detail</b> <span class="faint">${moods ? "time, lobby, check-in" : "time, lobby"}</span></summary>
+  <summary><b>Add detail</b> <span class="faint">${moods ? "time, lobby, check-in" : "time, lobby"}</span><span class="faint lp-more-hint">Without the lobby, cues about who you played with or against can't come up.</span></summary>
   ${detail}
 </details>`;
   const form = html`<form class="main" method="post" action="${action}" data-log>

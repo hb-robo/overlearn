@@ -1176,6 +1176,8 @@ a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
 .lp-more[open] > summary::before { transform: rotate(45deg); }
 .lp-more > summary b { font-weight: 600; color: var(--text); }
 .lp-more > summary:hover b { color: var(--accent); }
+.lp-more-hint { flex-basis: 100%; padding-left: 17px; font-size: 12.5px; }
+.lp-more[open] .lp-more-hint { display: none; }
 .lp-more[open] > summary { border-bottom: 1px solid var(--line); }
 html:has(.savebar) { scroll-padding-bottom: 88px; }
 .savebar { position: sticky; bottom: 0; z-index: 5; margin-top: 12px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line); }
