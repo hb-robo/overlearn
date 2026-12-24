@@ -562,7 +562,7 @@ test("Quick Play on an Escort map is one side for every hero; editing shows it a
   assert.equal(slugs("Cassidy").split(" ").sort().join(" "), "2nd defense", "the picked section plus the match's side; the stale attack chip is dropped");
   assert.equal(slugs("Sojourn"), "defense", "a full-game hero still carries the side");
   r = await req(`/games/${id}/edit`);
-  assert.match(r.text, /name="side" value="defense" checked/);
+  assert.match(r.text, /name="side" value="defense" required checked/);
   assert.match(r.text, /name="pm_0" value="some" checked/);
   assert.match(r.text, /name="parts_0" value="2nd" checked/);
   assert.match(r.text, /name="pm_1" value="full" checked/);
@@ -571,6 +571,45 @@ test("Quick Play on an Escort map is one side for every hero; editing shows it a
   r = await req(`/games/${id}/edit`, { method: "POST", form: pairs({ ...base, side: "defense", hero_0: "cass", pm_0: "some", parts_0: ["2nd"], hero_1: "soj", pm_1: "full" }) });
   assert.equal(r.status, 303, r.text);
   assert.equal(slugs("Cassidy").split(" ").sort().join(" "), "2nd defense");
+});
+
+test("places played: a match records the sections, sub-maps or points it visited, and heroes only offer those", async () => {
+  const { req, db } = await signedIn();
+  const pairs = (o) => Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]]));
+  const base = { ...logForm({ map: "suravasa", queue: "competitive", allies: "", enemies: "" }) };
+  delete base.hero;
+  // The form asks for the places, with the five Flashpoint points by name.
+  let r = await req("/log/parts", { method: "POST", form: { map: "suravasa", queue: "competitive", rows: "1" } });
+  assert.match(r.text, /name="place" value="market"/);
+  assert.match(r.text, /name="place" value="ruins"/);
+  assert.match(r.text, /name="pm_0" value="full" checked/);
+  // Push has no places and no toggle.
+  r = await req("/log/parts", { method: "POST", form: { map: "colosseo", queue: "competitive", rows: "1" } });
+  assert.doesNotMatch(r.text, /name="place"|name="pm_0"/);
+  // Places and a hero on one of them; a chip for a place not visited is dropped.
+  r = await req("/log", { method: "POST", form: pairs({ ...base, place: ["market", "temple"], hero_0: "cass", pm_0: "some", parts_0: ["temple", "ruins"], hero_1: "soj", pm_1: "full" }) });
+  assert.equal(r.status, 303, r.text);
+  const id = r.location.split("saved=")[1];
+  const placesOf = () => db.prepare("SELECT group_concat(slug, ' ') AS s FROM (SELECT p.slug FROM ow_match_parts mp JOIN ow_map_parts p ON p.id = mp.part_id WHERE mp.match_id = ? ORDER BY p.ordinal)").get(id).s;
+  assert.equal(placesOf(), "market temple");
+  const cass = db.prepare("SELECT group_concat(p.slug, ' ') AS s FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN ow_map_parts p ON p.id = hp.part_id WHERE mh.match_id = ? AND mh.hero_id = (SELECT id FROM heroes WHERE name = 'Cassidy')").get(id).s;
+  assert.equal(cass, "temple");
+  // Editing shows the places ticked and hides the chips for the others.
+  r = await req(`/games/${id}/edit`);
+  assert.match(r.text, /name="place" value="market" checked/);
+  assert.match(r.text, /name="place" value="temple" checked/);
+  assert.match(r.text, /data-place="ruins" hidden/);
+  // Changing them on edit replaces the rows.
+  r = await req(`/games/${id}/edit`, { method: "POST", form: pairs({ ...base, place: ["market"], hero_0: "cass", pm_0: "full", hero_1: "soj", pm_1: "full" }) });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(placesOf(), "market");
+  // Quick Play on a map with sides cannot be saved without the side.
+  const qp = { ...logForm({ map: "hollywood", queue: "quickplay", allies: "", enemies: "" }) };
+  delete qp.hero;
+  r = await req("/log", { method: "POST", form: pairs({ ...qp, hero_0: "cass" }) });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /Pick your side/);
+  assert.match(r.text, /name="side" value="attack" required/);
 });
 
 test("review hints: repeated note mentions, narrow cues; widening a cue reopens live-replay games", async () => {

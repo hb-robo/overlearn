@@ -106,7 +106,7 @@ export async function getMatches(db, userId, ids) {
   if (!ms.length) return [];
   const own = ms.map((m) => m.id);
   const ownMarks = own.map(() => "?").join(",");
-  const [heroes, parts, others, grades, gaps, lessons] = await db.batch([
+  const [heroes, parts, others, grades, gaps, lessons, places] = await db.batch([
     db
       .prepare(
         `SELECT mh.*, hz.name AS hero_name, gr.id AS result_id, gr.correct, gr.total, gr.note, g.title AS goal_title, g.target_pct
@@ -144,6 +144,9 @@ export async function getMatches(db, userId, ids) {
          ORDER BY l.created_at, l.row_id`,
       )
       .bind(JSON.stringify(own)),
+    db
+      .prepare(`SELECT mp.match_id, mp.part_id FROM ow_match_parts mp JOIN ow_map_parts p ON p.id = mp.part_id WHERE mp.match_id IN (${ownMarks}) ORDER BY p.ordinal`)
+      .bind(...own),
   ]);
   const byMatch = (rows, id) => rows.filter((r) => r.match_id === id);
   const order = new Map(ids.map((id, i) => [id, i]));
@@ -151,6 +154,7 @@ export async function getMatches(db, userId, ids) {
   for (const m of ms) {
     m.heroes = byMatch(heroes.results, m.id);
     for (const h of m.heroes) h.parts = parts.results.filter((p) => p.match_hero_id === h.id).map((p) => p.part_id);
+    m.places = byMatch(places.results, m.id).map((r) => r.part_id);
     m.others = byMatch(others.results, m.id);
     m.grades = withScopes(byMatch(grades.results, m.id));
     m.gaps = withScopes(byMatch(gaps.results, m.id));
@@ -166,7 +170,7 @@ const PATCH_AT = "(SELECT id FROM game_patches WHERE game_id = ?1 AND released_a
 // allies, enemies) are rewritten whole: deleting match_picks cascades their
 // focus counts and map segments, and the new rows are inserted in the same
 // batch (one transaction). Spot checks name a hero, not a pick, so they stay.
-export async function saveMatch(db, { userId, gameId, id = null, match, heroes, others, checkins = [] }) {
+export async function saveMatch(db, { userId, gameId, id = null, match, heroes, others, places = [], checkins = [] }) {
   const stmts = [];
   const matchId = id ?? ulid(Date.parse(match.played_at));
   if (id) {
@@ -182,6 +186,7 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
         )
         .bind(id, match.mode_id, match.format_id, match.competitive, match.stack_size, gameId, match.played_at, userId),
       db.prepare("DELETE FROM match_picks WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)").bind(id, userId),
+      db.prepare("DELETE FROM ow_match_parts WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)").bind(id, userId),
       // A game's check-ins sit at its Played time, so editing it moves them.
       db.prepare("UPDATE checkins SET created_at = ?1, updated_at = ?2 WHERE match_id = ?3 AND user_id = ?4").bind(match.played_at, nowIso(), id, userId),
     );
@@ -197,6 +202,10 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
         )
         .bind(gameId, match.played_at, matchId, userId, match.mode_id, match.format_id, match.competitive, match.stack_size),
     );
+  }
+  // The places the match visited (sections, sub-maps, points).
+  for (const partId of new Set(places)) {
+    stmts.push(db.prepare("INSERT INTO ow_match_parts (match_id, part_id) SELECT ?1, id FROM ow_map_parts WHERE id = ?2").bind(matchId, partId));
   }
   // The map is a pick like the heroes (it has to exist before any map segment).
   stmts.push(

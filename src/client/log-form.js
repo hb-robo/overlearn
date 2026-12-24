@@ -109,9 +109,26 @@ export function setupLog(form, ref) {
       const side = form.querySelector("[data-side-slot]");
       const freshSide = root.querySelector("[data-side]");
       if (side && freshSide) side.replaceChildren(...freshSide.childNodes);
+      // The places a match visited stay ticked unless the map's places changed.
+      const slot = form.querySelector("[data-places-slot]");
+      const fresh = root.querySelector("[data-places-wrap]");
+      const was = slot && slot.querySelector("[data-places]");
+      const now = fresh && fresh.querySelector("[data-places]");
+      if (slot && fresh && (was ? was.dataset.placesKey : "") !== (now ? now.dataset.placesKey : "")) slot.replaceChildren(...fresh.childNodes);
+      syncPlaces();
     },
   });
   const syncParts = partsSwap.refresh;
+  // A hero's chips only offer the places the match visited (all, if none ticked).
+  function syncPlaces() {
+    const ticked = new Set([...form.querySelectorAll("[data-places] input:checked")].map((el) => el.value));
+    for (const lbl of form.querySelectorAll("[data-place]")) {
+      const out = ticked.size > 0 && !ticked.has(lbl.dataset.place);
+      lbl.hidden = out;
+      if (out) lbl.querySelector("input").checked = false;
+    }
+  }
+  form.addEventListener("change", (e) => { if (e.target.closest && e.target.closest("[data-places]")) syncPlaces(); });
   // A save right after changing the map must not carry boxes drawn for the
   // old map, which the server would read as "no sides ticked". So a save
   // waits for the newest answer; if it can't be had, the form says "all

@@ -217,7 +217,7 @@ test("log form: side toggles follow the map from the server, keep ticks, and a f
   await page.locator("input[name=parts_0][value=attack]").waitFor({ state: "attached" });
 
   // The refresh fails right as the player saves: the old map's boxes must not
-  // be saved as "no sides"; every side of the new map counts.
+  // be saved; the hero counts for the full game.
   await page.route("**/log/parts", (r) => r.abort());
   await page.locator("#map").fill("busan");
   await page.locator("#map").blur();
@@ -230,7 +230,8 @@ test("log form: side toggles follow the map from the server, keep ticks, and a f
   const rows = app.db.prepare("SELECT id FROM matches").all();
   assert.equal(rows.length, before + 1);
   const saved = app.db.prepare("SELECT COUNT(*) AS n FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id = ?").get(rows.at(-1).id).n;
-  assert.ok(saved >= 2, `Busan's parts saved (${saved})`);
+  // Full game: the old map's ticked boxes (Hollywood's) are not carried onto Busan.
+  assert.equal(saved, 0, `Busan saved as the full game (${saved} parts)`);
 });
 
 test("a failed save keeps the log form as typed, and Save works once the server is back", async () => {

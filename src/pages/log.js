@@ -60,11 +60,15 @@ export function refData(ref) {
 }
 
 
-// Escort and Hybrid maps (the ones with sides) log differently from the rest:
-// a hero is on for the full game unless the player says "Some of game", and
-// only then do the section, side and OT chips show. Quick Play is one side for
-// the whole game, so it asks "Your side" once for the match and never offers
-// the side chips; Competitive plays both sides, so its chips include them.
+// Every map but Stadium's rounds logs in steps that open as they are needed.
+// First the match: which places it visited (sections, sub-maps or points; a
+// full game is not a full map) and, in Quick Play on a map with sides, which
+// side was played, since Quick Play is one side all game. Then per hero: on
+// for the full game unless the player says "Some of game", and only then do the
+// chips show (the places the match visited, the sides, OT). Competitive plays
+// both sides, so its chips include them. Push has no places and no sides, so
+// there is nothing to pick. Stadium keeps its round toggles.
+const toggled = (queue) => queue !== "stadium";
 const isSided = (available) => available.some((p) => p.situation);
 const isSide = (p) => p.situation && p.kind === "side";
 // The chips a queue offers.
@@ -72,21 +76,26 @@ const shownParts = (available, queue) => (queue === "quickplay" ? available.filt
 // What the browser compares to know whether to swap the toggles in: the chips
 // on offer and, on a map with sides, whether the queue changes how they work.
 const partsKey = (available, queue) => `${shownParts(available, queue).map((p) => p.slug).join(",")}${isSided(available) ? `|${queue === "quickplay" ? "qp" : "all"}` : ""}`;
+// The stages of a map (sections, sub-maps, points) as the places a match can visit.
+const stagesOf = (available) => available.filter((p) => !p.situation);
+const hasPlaces = (available, queue) => toggled(queue) && stagesOf(available).length > 1;
 const chipTag = (p) => (p.kind === "swap" ? html`<span title="Swapped to this hero in round clutch time">OT</span>` : partTag(p.label));
 
 // Sides, sections, sub-maps or rounds a hero was played on, as toggles.
 // Elsewhere all start on; pv_<i> marks that the toggles were shown, so none
 // ticked means none. On a map with sides, pm_<i> is "full" or "some" and
 // the toggles start off: nothing ticked under "Some of game" is the full game.
-function partChips(i, available, picked, { queue = "competitive", mode = null } = {}) {
+function partChips(i, available, picked, { queue = "competitive", mode = null, places = null } = {}) {
   if (!available.length) return "";
   const shown = shownParts(available, queue);
-  if (isSided(available)) {
+  if (toggled(queue)) {
     const some = mode === "some" || (picked?.length ?? 0) > 0;
     const on = (p) => Array.isArray(picked) && picked.includes(p.slug);
+    // Chips for places the match did not visit stay out of the way.
+    const out = (p) => !p.situation && places?.length && !places.includes(p.slug);
     return html`<div class="parts-pick" data-parts>
   <div class="seg sub-seg parts-mode" role="radiogroup" aria-label="How much of the game this hero played"><label><input type="radio" name="pm_${i}" value="full"${some ? "" : raw(" checked")}>Full game</label><label><input type="radio" name="pm_${i}" value="some"${some ? raw(" checked") : ""}>Some of game</label></div>
-  <div class="seg sub-seg parts-chips" role="group" aria-label="Which parts of the game">${shown.map((p) => html`<label><input type="checkbox" name="parts_${i}" value="${p.slug}"${on(p) ? raw(" checked") : ""}>${chipTag(p)}</label>`)}</div>
+  <div class="seg sub-seg parts-chips" role="group" aria-label="Which parts of the game">${shown.map((p) => html`<label${p.situation ? "" : raw(` data-place="${p.slug}"`)}${out(p) ? raw(" hidden") : ""}><input type="checkbox" name="parts_${i}" value="${p.slug}"${on(p) && !out(p) ? raw(" checked") : ""}>${chipTag(p)}</label>`)}</div>
 </div>`;
   }
   const on = (p) => (picked == null || picked === ALL_PARTS ? true : picked.includes(p.slug));
@@ -99,7 +108,15 @@ function partChips(i, available, picked, { queue = "competitive", mode = null } 
 function sideChoice(available, queue, side) {
   if (!isSided(available) || queue !== "quickplay") return "";
   const sides = available.filter(isSide);
-  return html`<div class="seg sub-seg side-choice" role="radiogroup" aria-label="Your side"><span class="seg-k">Your side</span>${sides.map((p) => html`<label><input type="radio" name="side" value="${p.slug}"${side === p.slug ? raw(" checked") : ""}>${p.label}</label>`)}</div>`;
+  return html`<div class="seg sub-seg side-choice" role="radiogroup" aria-label="Your side"><span class="seg-k">Your side</span>${sides.map((p) => html`<label><input type="radio" name="side" value="${p.slug}" required${side === p.slug ? raw(" checked") : ""}>${p.label}</label>`)}</div>`;
+}
+
+// Which places the match visited (sections, sub-maps or points). Empty means
+// not recorded, and every place is then offered to each hero.
+function placesBlock(available, queue, places) {
+  if (!hasPlaces(available, queue)) return "";
+  const stages = stagesOf(available);
+  return html`<div class="seg sub-seg places" role="group" aria-label="Places this match visited" data-places data-places-key="${stages.map((p) => p.slug).join(",")}"><span class="seg-k">Places played</span>${stages.map((p) => html`<label><input type="checkbox" name="place" value="${p.slug}"${places?.includes(p.slug) ? raw(" checked") : ""}>${partTag(p.label)}</label>`)}<span class="hint">tick what the match reached; empty if you're not sure</span></div>`;
 }
 
 // The portrait of the hero a row's text resolves to, or an empty square.
@@ -112,11 +129,11 @@ const rowFace = (ref, text) => {
 // which one to fix, not only that something is wrong.
 const flag = (invalid, name) => (invalid?.has(name) ? raw(' aria-invalid="true"') : "");
 
-function heroRow(ref, i, row, available, { spare = false, first = false, invalid = null, queue = "competitive" } = {}) {
+function heroRow(ref, i, row, available, { spare = false, first = false, invalid = null, queue = "competitive", places = null } = {}) {
   return html`<div class="row${spare ? " spare" : ""}" data-hero-row>
   ${rowFace(ref, row.text)}
   <div class="grow u-fb220"><input class="field" name="hero_${i}" value="${row.text}" placeholder="${first ? "Kiriko, or kiri" : "swapped to…"}" aria-label="Hero played" autocomplete="off" data-combo="heroes"${flag(invalid, `hero_${i}`)}></div>
-  <div data-parts-slot>${partChips(i, available, row.parts, { queue, mode: row.mode })}</div>
+  <div data-parts-slot>${partChips(i, available, row.parts, { queue, mode: row.mode, places })}</div>
   <button type="button" class="icon-btn jsonly" aria-label="Remove hero" data-remove-row>×</button>
 </div>`;
 }
@@ -201,8 +218,9 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
 </div>`));
   sections.push(panel("Played", null, html`<div class="u-col10" data-hero-rows data-parts-key="${partsKey(available, v.queue)}">
   <div data-side-slot>${sideChoice(available, v.queue, v.side)}</div>
-  ${heroes.map((h, i) => heroRow(ref, i, h, available, { first: i === 0, invalid, queue: v.queue }))}
-  ${Array.from({ length: spares }, (_, k) => heroRow(ref, heroes.length + k, { text: "", parts: null }, available, { spare: true, invalid, queue: v.queue }))}
+  <div data-places-slot>${placesBlock(available, v.queue, v.places)}</div>
+  ${heroes.map((h, i) => heroRow(ref, i, h, available, { first: i === 0, invalid, queue: v.queue, places: v.places }))}
+  ${Array.from({ length: spares }, (_, k) => heroRow(ref, heroes.length + k, { text: "", parts: null }, available, { spare: true, invalid, queue: v.queue, places: v.places }))}
   <button type="button" class="btn dashed jsonly u-self-start" data-add-row>+ Swapped hero</button>
 </div>`));
   detail.push(panel("Lobby", "optional · without it, cues about who you played with or against can't come up", html`<div class="u-grid-240">
@@ -339,7 +357,7 @@ export async function partsRows(ctx) {
   const available = map ? ref.partsFor(map.id, f.get("queue") === "stadium") : [];
   const n = Math.min(Math.max(Math.trunc(Number(f.get("rows"))) || 1, 1), 8);
   const queue = f.get("queue");
-  const body = html`<div data-parts-key="${partsKey(available, queue)}"><div data-side>${sideChoice(available, queue, null)}</div>${Array.from({ length: n }, (_, i) => html`<div data-row-parts="${i}">${partChips(i, available, null, { queue })}</div>`)}</div>`;
+  const body = html`<div data-parts-key="${partsKey(available, queue)}"><div data-side>${sideChoice(available, queue, null)}</div><div data-places-wrap>${placesBlock(available, queue, null)}</div>${Array.from({ length: n }, (_, i) => html`<div data-row-parts="${i}">${partChips(i, available, null, { queue })}</div>`)}</div>`;
   return new Response(String(body), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
@@ -377,7 +395,7 @@ function readHeroes(f) {
 
 function readValues(f, editing) {
   return {
-    queue: f.get("queue"), format_id: f.get("format_id"), stack_size: f.get("stack_size"), map: f.get("map"), side: f.get("side"),
+    queue: f.get("queue"), format_id: f.get("format_id"), stack_size: f.get("stack_size"), map: f.get("map"), side: f.get("side"), places: f.getAll("place"),
     heroes: readHeroes(f), allies: f.get("allies"), enemies: f.get("enemies"),
     start: editing ? null : parseMood(f.get("start")), startSkip: f.get("start_skip") === "1",
     now: parseMood(f.get("now")), ctrl: f.get("ctrl"), result: f.get("result"), played_at: f.get("played_at"),
@@ -413,17 +431,21 @@ function resolveAll(ref, v, errors) {
   const sided = isSided(available);
   const shown = shownParts(available, v.queue);
   const side = sided && v.queue === "quickplay" ? available.find((p) => isSide(p) && p.slug === v.side) : null;
+  if (sided && v.queue === "quickplay" && !side) { errors.push("Pick your side: Quick Play is one side all game."); errors.fields?.add("side"); }
+  // The places the match visited; a hero's chips only offer those.
+  const places = hasPlaces(available, v.queue) ? stagesOf(available).filter((p) => (v.places ?? []).includes(p.slug)) : [];
+  const visited = new Set(places.map((p) => p.slug));
   for (const [idx, row] of v.heroes.entries()) {
     const h = ref.findHero(row.text);
     if (!h) { errors.push(`No hero matches "${row.text}".`); errors.fields?.add(`hero_${idx}`); continue; }
-    const picked = sided
-      ? (row.mode === "some" && row.parts !== ALL_PARTS ? shown.filter((p) => (row.parts ?? []).includes(p.slug)) : [])
+    const picked = toggled(v.queue)
+      ? (row.mode === "some" && row.parts !== ALL_PARTS ? shown.filter((p) => (row.parts ?? []).includes(p.slug) && (p.situation || !visited.size || visited.has(p.slug))) : [])
       : available.filter((p) => row.parts === ALL_PARTS || (row.parts ?? []).includes(p.slug));
     heroes.push({ ...h, parts: [...picked, ...(side ? [side] : [])].map((p) => p.id) });
   }
   if (!v.heroes.length) errors.push("Add at least one hero.");
   const others = lobbyOthers(ref, v.allies, v.enemies, errors);
-  return { map, heroes, others };
+  return { map, heroes, others, places: places.map((p) => p.id) };
 }
 
 function matchFields(ctx, ref, v, map, errors) {
@@ -488,7 +510,7 @@ export async function save(ctx) {
   const f = await readForm(ctx.request);
   const v = readValues(f, false);
   const errors = withFields([]);
-  const { map, heroes, others } = resolveAll(ref, v, errors);
+  const { map, heroes, others, places } = resolveAll(ref, v, errors);
   // First log: the win/loss answer applies to this game too.
   const answered = !ctx.flags.results_asked && (v.trackChoice === "1" || v.trackChoice === "0");
   if (answered) ctx.settings.track_results = Number(v.trackChoice);
@@ -518,7 +540,7 @@ export async function save(ctx) {
     const tilt = isSpike(start, v.now);
     checkins.push({ phase: "now", ...v.now, in_control: CONTROL.some((c) => c.value === v.ctrl) ? v.ctrl : null, tilt_flag: tilt, created_at: match.played_at });
   }
-  const id = await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, match, heroes: rows, others, checkins });
+  const id = await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, match, heroes: rows, others, places, checkins });
   if (answered || ctx.settings.log_hints_left > 0) {
     await ctx.db.batch([
       ctx.db.prepare("UPDATE user_settings SET track_results = ?, log_hints_left = MAX(0, log_hints_left - 1) WHERE user_id = ?").bind(ctx.settings.track_results, ctx.user.id),
@@ -560,6 +582,7 @@ function editParts(ref, m) {
   }
   return {
     side,
+    places: (m.places ?? []).map((id) => ref.byId.get(id)?.slug).filter(Boolean),
     heroes: heroes.map((h) => {
       const parts = h.parts.filter((p) => !(sided && qp && isSide(p))).map((p) => p.slug);
       return { text: h.text, parts, mode: parts.length ? "some" : "full" };
@@ -574,7 +597,7 @@ export async function editSave(ctx) {
   const f = await readForm(ctx.request);
   const v = readValues(f, true);
   const errors = withFields([]);
-  const { map, heroes, others } = resolveAll(ref, v, errors);
+  const { map, heroes, others, places } = resolveAll(ref, v, errors);
   const match = matchFields(ctx, ref, v, map, errors);
   if (!v.played_at) match.played_at = m.played_at;
   match.replay_code = m.replay_code;
@@ -589,7 +612,7 @@ export async function editSave(ctx) {
     if (old) return { hero_id: h.id, parts: h.parts, goal_id: old.goal_id, correct: old.correct, total: old.total, note: old.note };
     return { hero_id: h.id, parts: h.parts, goal_id: pickGoal(goals, ref, h.id, match.played_at)?.id ?? null, correct: null, total: null, note: null };
   });
-  await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: m.id, match, heroes: rows, others });
+  await saveMatch(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, id: m.id, match, heroes: rows, others, places });
   // An empty Coming in (not left blank) takes the carry-over at the new time.
   await fillComingIn(ctx.db, ctx.user.id, ctx.game.id, m.id);
   return redirect(back === "review" ? `/games/${m.id}/review?edited=1` : `/games/${m.id}`);
