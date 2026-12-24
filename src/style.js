@@ -1172,6 +1172,8 @@ a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
   .ci-grids .mood .yax { height: 212px; }
   .ci-grids .mood .xax { width: 212px; }
   .ci-grids .mood .cells { grid-template-columns: repeat(5, 40px); grid-template-rows: repeat(5, 40px); }
+  /* One column on a phone: center each grid with its title and readout. */
+  .ci-grids .ci-col { align-items: center; text-align: center; }
 }
 .ci-col { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .ci-h { font: 600 14px var(--sans); }
