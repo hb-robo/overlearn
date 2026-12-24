@@ -33,6 +33,7 @@ export function setupReview(form) {
   });
 
   const preview = form.querySelector("[data-preview]");
+  const ifSummary = form.querySelector("[data-if-summary]");
   const nudge = form.querySelector("[data-goal-nudge]");
   // A slot's words for the preview: its checked quick pick, else the
   // pick in its "other" select ("with Zarya", "vs. Tank").
@@ -87,7 +88,7 @@ export function setupReview(form) {
       strip.hidden = !mentions(e.target.value, JSON.parse(strip.dataset.terms));
     }
   });
-  const lessonDetails = form.querySelector(".lesson details");
+  const lessonDetails = form.querySelector(".lesson > details");
   const pickRadio = (name, value) => {
     for (const el of form.querySelectorAll(`input[name=${name}]`)) el.checked = value != null && el.value === value;
   };
@@ -177,6 +178,7 @@ export function setupReview(form) {
     const slots = { me, map, part, ally, enemy };
     const bits = ifBits(slots);
     if (preview) preview.textContent = previewText(bits, then);
+    if (ifSummary) ifSummary.textContent = bits ? bits[0].toUpperCase() + bits.slice(1) : "Pick your hero";
     // Only the hero set: no trigger the game hands you, so it saves as a goal.
     const mode = (form.querySelector("input[name=lesson_mode]:checked") || {}).value;
     const asGoal = isGoalLesson(mode, slots);

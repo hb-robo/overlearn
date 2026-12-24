@@ -265,15 +265,21 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   <div class="pick">${[...gradedHere, ...cues.filter((c) => !current[c.id])].map((c) => html`<label${current[c.id] ? "" : raw(" hidden")} data-sharpen-pick="${c.id}"><input type="radio" name="sharpen_cue" value="${c.id}" data-scope="${JSON.stringify(builderScope(c))}"${values?.sharpenCue === c.id ? raw(" checked") : ""}><span class="tiny" data-grade-label style="color:${gradeColor(current[c.id])}">${current[c.id] ? GRADES.find((g) => g.value === current[c.id]).label.toLowerCase() : ""}</span><span>${cueSentence(c)}</span></label>`)}</div>
   <input type="hidden" name="sharpen_from" value="${values?.sharpenFrom ?? ""}">
 </div>`;
+  // The If starts as one line (your hero, this map by default) with Change, so
+  // the page isn't a wall of chips; the line follows the picks (review-form.js).
+  const ifText = [d.me && `As ${ref.name(d.me)}`, d.map === "1" && `on ${ref.name(m.map_id)}`, d.ally && `with ${ref.name(d.ally)}`, d.enemy && `vs. ${ref.name(d.enemy)}`].filter(Boolean).join(", ") || "Pick your hero";
   const builder = html`<div class="builder">
   <div class="if-row"><b class="cue-k">If</b>
+  <details class="if-d">
+    <summary><span data-if-summary>${ifText}</span> <span class="btn sm">Change</span></summary>
   <div class="ifgroups chipsel" data-if>
     ${group("I'm playing", "pick one", slot("me", heroIds, "as", d.me))}
     ${group("On map", "optional", chip("if_map", "1", html`${mapThumb(ref, m.map_id, "xs")}on ${ref.name(m.map_id)}`, d.map === "1", { type: "checkbox" }))}
     ${parts.length ? group("Part", "optional", parts.map((p) => chip("if_part", p.id, p.label, d.part === p.id))) : ""}
     ${group("With", "optional", slot("ally", allies, "with", d.ally))}
     ${group("Against", "optional", slot("enemy", enemies, "vs", d.enemy))}
-  </div></div>
+  </div>
+  </details></div>
   <span class="tiny muted when-new">Pick your hero, then anything else the lesson depends on.</span>
   <div class="if-row"><label class="cue-k" for="rv-then">Then</label>
   <input class="field" id="rv-then" name="then" value="${d.then}" placeholder="clear the high ground on 1st attack" autocomplete="off"></div>
@@ -308,25 +314,27 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
   <div class="rv-main">
   ${errorBox(errors)}
   ${notice && html`<div class="notice">${notice}</div>`}
+  ${!ctx.flags.first_loop && html`<div class="first-notes">
+    <h2>Your first review</h2>
+    <p><b>1.</b> Open the replay code in game. Free camera beats your own view: you see what you missed.</p>
+    <p><b>2.</b> Watch once for the goal only. Tap ✓ +1 or ✕ +1 each time it comes up.</p>
+    <p><b>3.</b> Pick the one moment you'd most like back. Write what to do next time that situation comes up. That's the lesson.</p>
+    <p class="tiny faint">No replay? Review from memory; counts are rougher but the lesson still works.</p>
+  </div>`}
   ${m.tilt && html`<div class="dashed"><span class="u-accent-b">Tilt game</span><span class="small">${m.tilt}</span><span class="tiny muted">Flagged automatically from your check-ins. Only shown here.</span></div>`}
   ${panel("Goals", null, html`<div class="rv-rows">${goalRows}</div>`)}
   ${checkRows.length ? panel("Spot check", "a goal you've marked done", html`<p class="small muted rv-note">You didn't carry this one into the game. Count it anyway: holding the target without thinking about it is how you know it stuck.</p><div class="rv-rows">${checkRows}</div>`) : ""}
   ${panel("Cues that came up", null, cueRows.length ? html`<div class="rv-rows">${cueRows}</div>` : ctx.flags.first_loop ? html`<span class="small muted">No cues match this game's heroes, map, allies or enemies yet.</span>` : html`<span class="small muted">None yet, which is expected. The lesson below becomes your first cue, and later reviews ask you to grade it whenever its situation shows up.</span>`)}
   ${panel("Lessons", "a new or rewritten cue, or a goal", lessonBody, "lessons")}
   <div class="finish">
-    <button class="btn big" name="action" value="finish" data-finish>Mark reviewed</button>
-    <button class="btn" name="action" value="save">Save for later</button>
     <span class="small muted" data-finish-hint aria-live="polite">${missing.length ? `Still needed: ${missing.join(", ")}.` : "Ready to save."}</span>
+    <div class="row u-gap14">
+      <button class="btn big" name="action" value="finish" data-finish>Mark reviewed</button>
+      <button class="btn" name="action" value="save">Save for later</button>
+    </div>
   </div>
   </div>
   <aside class="rv-side">
-    ${!ctx.flags.first_loop && html`<div class="first-notes">
-      <h2>Your first review</h2>
-      <p><b>1.</b> Open the replay code in game. Free camera beats your own view: you see what you missed.</p>
-      <p><b>2.</b> Watch once for the goal only. Tap ✓ +1 or ✕ +1 each time it comes up.</p>
-      <p><b>3.</b> Pick the one moment you'd most like back. Write what to do next time that situation comes up. That's the lesson.</p>
-      <p class="tiny faint">No replay? Review from memory; counts are rougher but the lesson still works.</p>
-    </div>`}
     <span class="eyebrow">Progress</span>
     <div class="marks">${mark(done.goals, "goal counts")}${mark(done.cues, "cues graded")}${mark(done.lesson, noLesson ? "nothing new this game" : "lesson")}${m.reviewed_at ? html`<span class="ok">reviewed ${fmtDateTime(m.reviewed_at, tz)}</span>` : ""}</div>
     <span class="eyebrow">Grades</span>

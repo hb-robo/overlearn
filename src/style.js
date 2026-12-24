@@ -267,7 +267,13 @@ details > summary::-webkit-details-marker { display: none; }
 .lesson .when-new, .lesson .when-sharpen { display: none; }
 .lesson:has(input[name=lesson_mode][value=new]:checked) .when-new { display: flex; }
 .lesson:has(input[name=lesson_mode][value=sharpen]:checked) .when-sharpen { display: flex; }
-.finish { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.finish { position: sticky; bottom: 0; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line); }
+html:has(.finish) { scroll-padding-bottom: 110px; }
+.if-d { flex: 1; min-width: 0; }
+.if-d > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 40px; cursor: pointer; list-style: none; font-weight: 600; font-size: 14px; }
+.if-d > summary::-webkit-details-marker { display: none; }
+.if-d[open] > summary .btn { display: none; }
+.if-d[open] > summary { min-height: 0; margin-bottom: 8px; color: var(--muted); }
 
 /* tables (history pages) */
 table { width: 100%; border-collapse: collapse; background: var(--panel); border-radius: 8px; overflow: hidden; }
