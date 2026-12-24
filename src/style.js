@@ -1176,13 +1176,17 @@ a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
 .lp-more[open] > summary::before { transform: rotate(45deg); }
 .lp-more > summary b { font-weight: 600; color: var(--text); }
 .lp-more > summary:hover b { color: var(--accent); }
+/* Queue selectors: each fills the row; on a phone they slide sideways with big targets. */
+.queue-segs { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; }
+.queue-segs .seg { display: flex; flex-wrap: nowrap; align-self: stretch; width: 100%; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; overscroll-behavior-x: contain; }
+.queue-segs .seg::-webkit-scrollbar { display: none; }
+.queue-segs .seg label { flex: 1 0 auto; justify-content: center; height: 44px; padding: 0 16px; scroll-snap-align: center; white-space: nowrap; }
 .lp-more-hint { flex-basis: 100%; padding-left: 17px; font-size: 12.5px; }
 .lp-more[open] .lp-more-hint { display: none; }
 .lp-more[open] > summary { border-bottom: 1px solid var(--line); }
 html:has(.savebar) { scroll-padding-bottom: 88px; }
 .savebar { position: sticky; bottom: 0; z-index: 5; margin-top: 12px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line); }
 .log-dlg .savebar { background: var(--panel); }
-@media (max-width: 400px) { .lp .seg label { padding: 0 9px; } }
 @media (max-width: 560px) { .savebar { flex-wrap: nowrap; gap: 8px; } .savebar .btn { flex: 1 1 0; min-width: 0; padding-inline: 8px; font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { .lp-more > summary::before { transition: none; } }
 .log-dlg::backdrop { background: rgba(5, 8, 13, .72); }

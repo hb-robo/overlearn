@@ -1343,13 +1343,13 @@ test("career-page sprite icons are cut out to scale", async () => {
 test("group size: logged, carried to the next log, shown with queue and format", async () => {
   const { req, db } = await signedIn();
   let r = await req("/log");
-  assert.match(r.text, /title="Solo"><input type="radio" name="stack_size" value="1" checked>Solo/, "solo by default");
-  assert.match(r.text, /title="6-stack"><input type="radio" name="stack_size" value="6">6/);
+  assert.match(r.text, /<input type="radio" name="stack_size" value="1" checked>Solo/, "solo by default");
+  assert.match(r.text, /value="6">6-stack/);
   const fmt = db.prepare("SELECT id FROM game_formats WHERE slug = '5v5_role'").get().id;
   r = await req("/log", { method: "POST", form: logForm({ stack_size: "3", format_id: fmt }) });
   assert.equal(r.status, 303, r.text);
   assert.equal(db.prepare("SELECT stack_size FROM ow_match_log").get().stack_size, 3);
-  assert.match((await req("/log")).text, /title="Trio"><input type="radio" name="stack_size" value="3" checked>3/, "the last game's group carries over");
+  assert.match((await req("/log")).text, /name="stack_size" value="3" checked>Trio/, "the last game's group carries over");
   r = await req("/games");
   assert.match(r.text, /<td class="when q-comp">.*?<em class="qn">Comp<\/em><\/td>/s, "queue colour and name on the Played cell");
   assert.match(r.text, /<i class="fmt">5v5 RQ<span class="fmt-n" title="Group of 3"><svg class="si"[\s\S]*?<\/svg>3<\/span><\/i>/, "format and group size badge on the map");
@@ -2133,7 +2133,7 @@ test("log: Save and review now goes straight to the review; Enter keeps the revi
 
 test("log: check-ins off in Settings hides the Check-in row entirely", async () => {
   const { req, db } = await signedIn();
-  assert.match((await req("/log")).text, /<h2>Check-in<\/h2>/);
+  assert.match((await req("/log")).text, /<details class="lp-more lp-ci">\s*<summary><b>Check-in<\/b>/, "the check-in is its own fold, apart from Add detail");
   db.prepare("UPDATE user_settings SET track_checkins = 0").run();
   const page = (await req("/log")).text;
   assert.doesNotMatch(page, /Check-in|name="start"|name="now"|Coming in/);
@@ -3930,4 +3930,18 @@ test("a rejected log marks the field that caused it, and only that one", async (
   assert.ok(!/name="hero_0"[^>]*aria-invalid/.test(res.text), "the good hero is not flagged");
   const heroes = await req("/log", { method: "POST", form: { queue: "competitive", stack_size: "1", map: "Busan", hero_0: "Nobody" } });
   assert.match(heroes.text, /name="hero_0"[^>]*aria-invalid="true"/);
+});
+
+test("log: 6-stack only shows with a 6v6 format", async () => {
+  const { req, db } = await signedIn();
+  const five = db.prepare("SELECT id FROM game_formats WHERE slug = '5v5_role'").get().id;
+  let r = await req("/log");
+  assert.match(r.text, /<label hidden><input type="radio" name="stack_size" value="6">6-stack/, "hidden on the default 5v5 format");
+  assert.match(r.text, /<label><input type="radio" name="stack_size" value="5">5-stack/);
+  const six = db.prepare("SELECT id FROM game_formats WHERE name LIKE '6v6%' LIMIT 1").get();
+  assert.ok(six, "a 6v6 format is seeded");
+  r = await req("/log", { method: "POST", form: logForm({ stack_size: "6", format_id: six.id }) });
+  assert.equal(r.status, 303);
+  assert.match((await req("/log")).text, /<label><input type="radio" name="stack_size" value="6" checked>6-stack/, "shown, and carried over, once the last game was 6v6");
+  assert.ok(five);
 });

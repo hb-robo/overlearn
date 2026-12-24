@@ -266,14 +266,24 @@ export function setupLog(form, ref) {
     update();
   }
 
+  // The queue selectors slide sideways on a phone: start with the picked
+  // option centered, again whenever the folded queue opens.
+  const centerPicked = () => {
+    for (const bar of form.querySelectorAll(".queue-segs .seg")) {
+      const on = bar.querySelector("input:checked")?.closest("label");
+      if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
+    }
+  };
+  centerPicked();
+  form.querySelector("details.q-d")?.addEventListener("toggle", centerPicked);
+
   // The folded queue line follows the picks.
   const queueText = form.querySelector("[data-queue-text]");
   if (queueText) form.addEventListener("change", (e) => {
     if (!["queue", "format_id", "stack_size"].includes(e.target.name)) return;
     queueText.textContent = ["queue", "format_id", "stack_size"].map((n) => {
       const r = form.querySelector(`input[name=${n}]:checked`);
-      const l = r?.closest("label");
-      return l ? (l.title || l.textContent.trim()) : "";
+      return r ? r.closest("label").textContent.trim() : "";
     }).filter(Boolean).join(" · ");
   });
 
@@ -288,11 +298,26 @@ export function setupLog(form, ref) {
       if (stadium && ok) r.checked = true;
     }
   };
+  // Six-stack only exists in a 6v6 format; moving off one drops back to 5.
+  const syncStack = () => {
+    const six = form.querySelector("input[name=stack_size][value='6']");
+    if (!six) return;
+    const picked = form.querySelector("input[name=format_id]:checked");
+    const ok = !!picked && /6v6/i.test(picked.parentElement.textContent);
+    six.closest("label").hidden = !ok;
+    if (!ok && six.checked) {
+      const five = form.querySelector("input[name=stack_size][value='5']");
+      if (five) { five.checked = true; five.dispatchEvent(new Event("change", { bubbles: true })); }
+    }
+  };
   form.addEventListener("change", (e) => {
+    if (e.target.name === "format_id") syncStack();
     if (e.target.name !== "queue") return;
     syncQueue();
+    syncStack();
     syncParts();
   });
   syncQueue();
+  syncStack();
   syncParts();
 }
