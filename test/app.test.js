@@ -2530,11 +2530,12 @@ test("rank emblems: saved per tier from any refresh, served publicly, used in th
   const { db, env } = setup();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown) VALUES ('ACC1', '01JZERO0000000000000000000', ?, 'Zero#1234', 1)").run(game);
-  const summary = { avatar: "https://cdn.test/a.png", competitive: { pc: { season: 1, tank: { division: "Gold", tier: 4, rank_icon: "https://cdn.test/gold4.png" }, damage: { division: "Gold", tier: 2, rank_icon: "https://cdn.test/gold2.png" }, support: { division: "Bronze", tier: 3, rank_icon: "https://cdn.test/bronze3.png" } } } };
+  const summary = { avatar: "https://cdn.test/a.png", competitive: { pc: { season: 1, tank: { division: "Gold", tier: 4, rank_icon: "https://cdn.test/gold4.png", tier_icon: "https://cdn.test/div4.png" }, damage: { division: "Gold", tier: 2, rank_icon: "https://cdn.test/gold2.png" }, support: { division: "Bronze", tier: 3, rank_icon: "https://cdn.test/bronze3.png" } } } };
   const acc = db.prepare("SELECT * FROM game_accounts WHERE id = 'ACC1'").get();
   await refreshAccount(env.DB, acc, { gameId: game, fetchImpl: async () => new Response(JSON.stringify(summary), { status: 200 }) });
   const tiers = await emblemTiers(env.DB, game);
-  assert.deepEqual(tiers.map((t) => [t.division, t.icon_url]).sort(), [["bronze", "https://cdn.test/bronze3.png"], ["gold", "https://cdn.test/gold2.png"]], "one per tier, the best-numbered division");
+  assert.deepEqual(tiers.map((t) => [t.division, t.icon_url]).sort(), [["bronze", "https://cdn.test/bronze3.png"], ["gold", "https://cdn.test/gold2.png"]], "one image per rank");
+  assert.deepEqual(db.prepare("SELECT division, icon_url FROM ow_rank_divisions WHERE icon_url IS NOT NULL").all().map((r) => [r.division, r.icon_url]), [[4, "https://cdn.test/div4.png"]], "division image stored once per number");
   env.FETCH = async (url) => (url === "https://cdn.test/gold2.png" ? new Response("png", { status: 200, headers: { "content-type": "image/png" } }) : new Response("no", { status: 404 }));
   const anon = (path) => worker.fetch(new Request(ORIGIN + path), env);
   assert.equal((await anon("/media/ranks/gold")).status, 200);
