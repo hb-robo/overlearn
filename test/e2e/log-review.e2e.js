@@ -157,7 +157,7 @@ test("review: the lesson builder previews the cue and a hero-only lesson saves a
   assert.equal(res.status, 303);
   const id = app.db.prepare("SELECT id FROM matches ORDER BY played_at DESC, id DESC LIMIT 1").get().id;
   await page.goto(`${app.origin}/games/${id}/review`);
-  await page.locator(".lesson details").evaluate((d) => (d.open = true));
+  await page.locator(".lesson > details").evaluate((d) => (d.open = true));
   await page.locator("input[name=lesson_mode][value=new]").check({ force: true });
   const preview = page.locator("[data-preview]");
   await page.locator("input[name=then]").fill("hold sleep");
@@ -165,7 +165,10 @@ test("review: the lesson builder previews the cue and a hero-only lesson saves a
   const chip = page.locator("input[name=if_me]").first();
   await chip.check({ force: true });
   assert.equal(await preview.innerText(), "As Wuyang, on Busan, hold sleep.", "the If reads like the server's scope phrase");
+  assert.equal(await page.locator("[data-if-summary]").innerText(), "As Wuyang, on Busan", "the folded If reads as one line");
+  await page.locator(".if-d summary").click(); // Change opens the chips
   await page.locator("label:has(input[name=if_map]:checked)").click();
+  assert.equal(await page.locator("[data-if-summary]").innerText(), "As Wuyang", "and follows the picks");
   assert.match(await preview.innerText(), /^New goal for Wuyang: hold sleep/, "only a hero set means it saves as a goal");
   assert.match(await page.locator("[data-finish]").innerText(), /Save as goal/);
   assert.deepEqual(errors, []);
