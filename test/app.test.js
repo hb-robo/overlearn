@@ -450,9 +450,18 @@ test("POST /log/parts draws the side toggles per hero row for the map and queue 
   const post = (form) => req("/log/parts", { method: "POST", form });
 
   let r = await post({ queue: "competitive", map: "hollywood", rows: "3" });
-  assert.match(r.text, /data-parts-key="1st,2nd,3rd,attack,defense,ot"/, "three sections, then the sides and the clutch-time swap");
-  for (const i of [0, 1, 2]) assert.match(r.text, new RegExp(`data-row-parts="${i}".*name="parts_${i}" value="attack" checked`, "s"));
+  assert.match(r.text, /data-parts-key="1st,2nd,3rd,attack,defense,ot\|all"/, "three sections, then the sides and the clutch-time swap");
+  // Every hero starts on the full game with the chips unticked.
+  for (const i of [0, 1, 2]) assert.match(r.text, new RegExp(`data-row-parts="${i}".*name="pm_${i}" value="full" checked.*name="parts_${i}" value="attack">`, "s"));
   assert.doesNotMatch(r.text, /data-row-parts="3"/);
+  assert.doesNotMatch(r.text, /name="side"/, "Competitive plays both sides: no side to pick");
+
+  // Quick Play is one side all game: asked once, and the side chips are gone.
+  r = await post({ queue: "quickplay", map: "hollywood", rows: "2" });
+  assert.match(r.text, /data-parts-key="1st,2nd,3rd,ot\|qp"/);
+  assert.match(r.text, /name="side" value="attack"/);
+  assert.match(r.text, /name="side" value="defense"/);
+  assert.doesNotMatch(r.text, /name="parts_0" value="(attack|defense)"/);
 
   r = await post({ queue: "stadium", map: "hollywood", rows: "1" });
   assert.match(r.text, /value="r1" checked/, "Stadium shows rounds, not sides");
@@ -469,7 +478,7 @@ test("POST /log/parts draws the side toggles per hero row for the map and queue 
   r = await req("/log");
   assert.match(r.text, /data-hero-rows data-parts-key=""/);
 
-  // A save that couldn't refresh its toggles sends parts_all: every side counts.
+  // A save that couldn't refresh its toggles sends parts_all: the hero counts as on for the full game.
   const pairs = (o) => Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]]));
   const base = logForm({ map: "hollywood", allies: "", enemies: "" });
   delete base.hero;
@@ -477,7 +486,7 @@ test("POST /log/parts draws the side toggles per hero row for the map and queue 
   assert.equal(r.status, 303, r.text);
   const id = r.location.split("saved=")[1];
   const n = db.prepare("SELECT COUNT(*) AS n FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id = ?").get(id).n;
-  assert.equal(n, 6, "every section and side of the map saved, not the stale slug");
+  assert.equal(n, 0, "the full game saves no parts, not the stale slug");
 });
 
 test("heroes carry several parts; cues match any part played; Stadium uses rounds", async () => {
@@ -489,12 +498,13 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   // The form shows side chips once the map is known (here: after an error).
   let r = await req("/log", { method: "POST", form: pairs({ ...base, hero_0: "Qqqqzz" }) });
   assert.equal(r.status, 400);
-  assert.match(r.text, /name="parts_0" value="attack" checked>ATT/);
+  assert.match(r.text, /name="pm_0" value="full" checked/);
+  assert.match(r.text, /name="parts_0" value="attack">/);
   assert.doesNotMatch(r.text, /value="r1"/, "rounds only show in Stadium");
 
   r = await req("/log", {
     method: "POST",
-    form: pairs({ ...base, hero_0: "cass", pv_0: "1", parts_0: ["attack"], hero_1: "soj", pv_1: "1", parts_1: ["attack", "defense", "ot", "r3", "nope"], hero_2: "" }),
+    form: pairs({ ...base, hero_0: "cass", pm_0: "full", parts_0: ["attack"], hero_1: "soj", pm_1: "some", parts_1: ["attack", "defense", "ot", "r3", "nope"], hero_2: "" }),
   });
   assert.equal(r.status, 303, r.text);
   const gameId = r.location.split("saved=")[1];
@@ -506,7 +516,7 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
     )
     .all(gameId)
     .map((x) => ({ ...x }));
-  assert.deepEqual(parts, [{ hero: "Cassidy", parts: "attack" }, { hero: "Sojourn", parts: "attack defense ot" }], "unknown and round slugs are dropped");
+  assert.deepEqual(parts, [{ hero: "Cassidy", parts: null }, { hero: "Sojourn", parts: "attack defense ot" }], "the full game saves no parts; unknown and round slugs are dropped");
 
   // A cue scoped to Hollywood defense surfaces because Sojourn played it.
   const defense = db.prepare("SELECT id FROM ow_situations WHERE slug = 'defense'").get().id;
@@ -522,7 +532,8 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   // Editing shows the saved picks and keeps them.
   r = await req(`/games/${gameId}/edit`);
   assert.match(r.text, /name="hero_0" value="Cassidy"/);
-  assert.match(r.text, /name="parts_0" value="defense">DEF/);
+  assert.match(r.text, /name="pm_0" value="full" checked/);
+  assert.match(r.text, /name="pm_1" value="some" checked/);
   assert.match(r.text, /name="parts_1" value="defense" checked>DEF/);
 
   // A database trigger refuses a part from another map.
@@ -534,6 +545,32 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   r = await req("/log", { method: "POST", form: pairs({ ...base, queue: "stadium", hero_0: "Qqqqzz" }) });
   assert.match(r.text, /name="parts_0" value="r1" checked>R1/);
   assert.doesNotMatch(r.text, /value="attack"/);
+});
+
+test("Quick Play on an Escort map is one side for every hero; editing shows it as the side, not a chip", async () => {
+  const { req, db } = await signedIn();
+  const pairs = (o) => Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]]));
+  const base = { ...logForm({ map: "hollywood", queue: "quickplay", allies: "", enemies: "" }) };
+  delete base.hero;
+  // The side chips are refused server-side too, and "Some of game" keeps the sections ticked.
+  let r = await req("/log", { method: "POST", form: pairs({ ...base, side: "defense", hero_0: "cass", pm_0: "some", parts_0: ["2nd", "attack"], hero_1: "soj", pm_1: "full" }) });
+  assert.equal(r.status, 303, r.text);
+  const id = r.location.split("saved=")[1];
+  const slugs = (hero) =>
+    db.prepare(`SELECT group_concat(COALESCE((SELECT slug FROM ow_map_parts WHERE id = hp.part_id), (SELECT slug FROM ow_situations WHERE id = hp.part_id)), ' ') AS s
+       FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN heroes h ON h.id = mh.hero_id WHERE mh.match_id = ? AND h.name = ?`).get(id, hero).s;
+  assert.equal(slugs("Cassidy").split(" ").sort().join(" "), "2nd defense", "the picked section plus the match's side; the stale attack chip is dropped");
+  assert.equal(slugs("Sojourn"), "defense", "a full-game hero still carries the side");
+  r = await req(`/games/${id}/edit`);
+  assert.match(r.text, /name="side" value="defense" checked/);
+  assert.match(r.text, /name="pm_0" value="some" checked/);
+  assert.match(r.text, /name="parts_0" value="2nd" checked/);
+  assert.match(r.text, /name="pm_1" value="full" checked/);
+  assert.doesNotMatch(r.text, /name="parts_0" value="defense"/);
+  // Saving the edit unchanged keeps everything.
+  r = await req(`/games/${id}/edit`, { method: "POST", form: pairs({ ...base, side: "defense", hero_0: "cass", pm_0: "some", parts_0: ["2nd"], hero_1: "soj", pm_1: "full" }) });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(slugs("Cassidy").split(" ").sort().join(" "), "2nd defense");
 });
 
 test("review hints: repeated note mentions, narrow cues; widening a cue reopens live-replay games", async () => {
