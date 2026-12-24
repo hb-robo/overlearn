@@ -27,7 +27,7 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
        WHERE m.game_id = ? ORDER BY m.name, p.ordinal, p.label`),
     q("SELECT id, mode_id, name FROM map_groups WHERE game_id = ? AND archived_at IS NULL ORDER BY (mode_id IS NULL), name"),
     q("SELECT m.group_id, m.map_id FROM map_group_members m JOIN map_groups g ON g.id = m.group_id WHERE g.game_id = ?"),
-    q("SELECT id, slug, name, kind FROM ow_situations WHERE game_id = ? ORDER BY ordinal"),
+    db.prepare("SELECT id, slug, name, kind FROM ow_situations ORDER BY ordinal"),
   ]);
   const ref = {
     heroes: heroes.results,

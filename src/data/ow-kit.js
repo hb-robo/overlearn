@@ -76,21 +76,21 @@ export function staleBefore(latestPatchMs, nowMs) {
 // Heroes never read, failed at least RETRY_MS ago, or last read before the
 // stale line (stalest first), up to limit per run. A hero whose page has no
 // abilities (an empty payload) is recorded as an error and writes nothing.
-export async function syncKit(env, game = "ow2", limit = PER_RUN, nowMs = Date.now(), doFetch = env.FETCH ?? fetch) {
+export async function syncKit(env, limit = PER_RUN, nowMs = Date.now(), doFetch = env.FETCH ?? fetch) {
   const nowIso = new Date(nowMs).toISOString();
   const latest = await env.DB
-    .prepare("SELECT max(p.released_at) AS at FROM ow_game_patches AS p INNER JOIN games AS g ON g.id = p.game_id WHERE g.slug = ? AND p.released_at <= ?")
-    .bind(game, nowIso)
+    .prepare("SELECT max(p.released_at) AS at FROM ow_game_patches AS p WHERE p.released_at <= ?")
+    .bind(nowIso)
     .first();
   const stale = staleBefore(latest?.at ? Date.parse(latest.at) : null, nowMs);
   const { results: heroes } = await env.DB
     .prepare(
-      `SELECT h.id, h.slug FROM ow_heroes AS h INNER JOIN games AS g ON g.id = h.game_id
+      `SELECT h.id, h.slug FROM ow_heroes AS h
        LEFT JOIN ow_kit_sync AS s ON s.hero_id = h.id
-       WHERE g.slug = ?1 AND (s.hero_id IS NULL OR (s.error IS NOT NULL AND s.synced_at < ?2) OR (s.error IS NULL AND s.synced_at < COALESCE(?3, '')))
-       ORDER BY s.synced_at IS NOT NULL, s.synced_at, h.slug LIMIT ?4`,
+       WHERE (s.hero_id IS NULL OR (s.error IS NOT NULL AND s.synced_at < ?1) OR (s.error IS NULL AND s.synced_at < COALESCE(?2, '')))
+       ORDER BY s.synced_at IS NOT NULL, s.synced_at, h.slug LIMIT ?3`,
     )
-    .bind(game, new Date(nowMs - RETRY_MS).toISOString(), stale, limit)
+    .bind(new Date(nowMs - RETRY_MS).toISOString(), stale, limit)
     .all();
   const report = { read: 0, abilities: 0, perks: 0, errors: [] };
   for (const h of heroes) {

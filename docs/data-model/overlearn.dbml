@@ -27,37 +27,26 @@ Table games {
 
 Table ow_game_modes {
   id text [pk]
-  game_id text [not null, ref: > games.id]
   slug text [not null]
   name text [not null]
   art_key text
-  indexes { (game_id, slug) [unique] }
+  indexes { slug [unique] }
   Note: 'Mode lookup (Control, Push, Stadium...).'
 }
 
 Table ow_game_formats {
   id text [pk]
-  game_id text [not null, ref: > games.id]
   slug text [not null]
   name text [not null]
   team_size integer [note: 'Players per team, 5 or 6 (0081); filters use this, not the slug']
   queue text [note: 'role | open (0081)']
-  indexes { (game_id, slug) [unique] }
+  indexes { slug [unique] }
   Note: 'Team format lookup: 5v5 role queue, 6v6 open queue, 6v6 role queue.'
 }
 
-Table ow_game_positions {
-  id text [pk]
-  game_id text [not null, ref: > games.id]
-  slug text [not null]
-  name text [not null]
-  indexes { (game_id, slug) [unique] }
-  Note: 'Per-game positions (e.g. Deadlock lanes). Unused by Overwatch.'
-}
 
 Table ow_game_patches {
   id text [pk]
-  game_id text [not null, ref: > games.id]
   released_at text [not null]
   version text
   title text
@@ -68,33 +57,31 @@ Table ow_game_patches {
   season_id text [ref: > ow_seasons.id, note: 'Latest season started by released_at; set by the app (0080)']
   created_at text [not null]
   indexes {
-    (game_id, released_at)
-    (game_id, version) [unique]
+    released_at
+    version [unique]
   }
 }
 
 Table ow_heroes {
   id text [pk]
-  game_id text [not null, ref: > games.id]
   slug text [not null]
   name text [not null]
   aliases text [note: 'Search aliases / shorthand']
   art_key text
   created_at text [not null]
-  indexes { (game_id, slug) [unique] }
+  indexes { slug [unique] }
   Note: 'Role and sub-role are in ow_hero_roles, not a column.'
 }
 
 Table ow_maps {
   id text [pk]
-  game_id text [not null, ref: > games.id]
   slug text [not null]
   name text [not null]
   mode_id text [not null, ref: > ow_game_modes.id]
   aliases text
   art_key text
   created_at text [not null]
-  indexes { (game_id, slug) [unique] }
+  indexes { slug [unique] }
   Note: 'On rename keep the id and update label/slug in a new migration.'
 }
 
@@ -149,18 +136,16 @@ Table ow_kit_sync {
 
 Table ow_situations {
   id text [pk, note: 'Same id as the entities row (kind situation)']
-  game_id text [not null, ref: > games.id]
   slug text [not null]
   name text [not null]
   kind text [not null, note: 'side (attack, defense) | swap (OT: heroes swapped in during round clutch time, not match overtime)']
   ordinal integer [not null, default: 0]
-  indexes { (game_id, slug) [unique] }
+  indexes { slug [unique] }
   Note: 'Game-wide, not per map (0081). A pick links to them in ow_pick_situations; a cue scopes to one in item_scope slot part. The app lists them on the maps of the modes that have them (src/games/ow2.js situations). View ow_part_order orders parts and situations and gives the dimension goal credit splits on.'
 }
 
 Table ow_seasons {
   id text [pk]
-  game_id text [not null, ref: > games.id]
   era text [not null, note: "'ow2' = Season 1 to 20 (2022-10-04 to 2026-02-10); '2026' restarted as 2026 Season 1 to 6; a new year restarts again"]
   number integer [not null, note: 'The number within its era']
   seq integer [not null, note: 'Running count over all eras (2026 Season 6 = 26), what OverFast reports as competitive.pc.season']
@@ -168,52 +153,48 @@ Table ow_seasons {
   starts_at text [not null, note: 'Runs until the next season starts_at. Follows the patch titled Season N']
   created_at text [not null]
   indexes {
-    (game_id, era, number) [unique]
-    (game_id, seq) [unique]
-    (game_id, starts_at)
+    (era, number) [unique]
+    seq [unique]
+    starts_at
   }
   Note: 'Blizzard seasons (0080). ow_game_patches.season_id points here; the patch watcher adds a season when it reads a Season N patch.'
 }
 
 Table ow_ranks {
   id text [pk]
-  game_id text [not null, ref: > games.id]
   slug text [not null, note: 'bronze ... champion; rank_snapshots.rank_tier joins on it']
   name text [not null]
   ordinal integer [not null, note: '1 (Bronze) to 8 (Champion)']
   icon_url text [note: 'Rank image, saved from any refresh']
   icon_seen_at text
   indexes {
-    (game_id, slug) [unique]
-    (game_id, ordinal) [unique]
+    slug [unique]
+    ordinal [unique]
   }
   Note: 'Competitive ranks (0080, replaces ow_rank_emblems). View ow_rank_ladder = rank x division, 40 steps with an ordinal; not drawn.'
 }
 
 Table ow_rank_divisions {
-  game_id text [not null, ref: > games.id]
   division integer [not null, note: '5 (lowest) to 1 (highest); rank_snapshots.rank_division']
   icon_url text [note: 'Division image, shared by every rank']
   icon_seen_at text
-  indexes { (game_id, division) [pk] }
+  indexes { division [pk] }
 }
 
 Table ow_roles {
   id text [pk, note: 'Same id as the role hero_group']
-  game_id text [not null, ref: > games.id]
   slug text [not null]
   name text [not null]
-  indexes { (game_id, slug) [unique] }
+  indexes { slug [unique] }
   Note: 'Blizzard roles (Tank, Damage, Support).'
 }
 
 Table ow_subroles {
   id text [pk, note: 'Same id as the curated hero_group of the same name, so it works as a scope']
-  game_id text [not null, ref: > games.id]
   role_id text [not null, ref: > ow_roles.id]
   slug text [not null]
   name text [not null]
-  indexes { (game_id, slug) [unique] }
+  indexes { slug [unique] }
   Note: 'Blizzard sub-roles (Initiator, Flanker, Medic...).'
 }
 
@@ -928,7 +909,6 @@ TableGroup OW_facts [color: #E8590C] {
   ow_map_parts
   ow_game_modes
   ow_game_formats
-  ow_game_positions
   ow_game_patches
   ow_ranks
   ow_rank_divisions

@@ -4,6 +4,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { applyMigrations } from "./helpers/d1.js";
+
+// One transaction per file, as D1 applies them (defer_foreign_keys only holds inside one).
+function applyFile(db, sql) {
+  db.exec("BEGIN");
+  db.exec(sql);
+  db.exec("COMMIT");
+}
 import { formatId, gameId, heroId, mapId, modeId, roleGroupId } from "../scripts/lib/ref.mjs";
 
 const dir = new URL("../migrations/", import.meta.url);
@@ -13,7 +21,7 @@ test("migrations apply cleanly in order", () => {
   db.exec("PRAGMA foreign_keys = ON");
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
   assert.ok(files.length > 0);
-  for (const f of files) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  applyMigrations(db);
   const tables = db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
     .all()
@@ -26,9 +34,7 @@ test("migrations apply cleanly in order", () => {
 function migrated() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
-    db.exec(readFileSync(new URL(f, dir), "utf8"));
-  }
+  applyMigrations(db);
   return db;
 }
 
@@ -49,8 +55,19 @@ function withMatch() {
   return db;
 }
 
-// A second game with one hero, map and part, to cross the wires with.
+// A second game with one hero, map and part, to cross the wires with. Once the
+// ow_* tables lost game_id (0084) another game's rows can only be entities.
 function addOtherGame(db) {
+  if (!db.prepare("PRAGMA table_info(ow_heroes)").all().some((c) => c.name === "game_id")) {
+    db.exec(`
+      INSERT INTO games (id, slug, name) VALUES ('g2', 'other', 'Other');
+      INSERT INTO game_slots (game_id, slot, is_focus_subject) VALUES ('g2', 'me', 1), ('g2', 'map', 0);
+      INSERT INTO game_slot_kinds (game_id, slot, kind) VALUES ('g2', 'me', 'hero'), ('g2', 'map', 'map');
+      INSERT INTO entities (id, game_id, kind, slug, name) VALUES ('g2hero', 'g2', 'hero', 'h', 'H'), ('g2map', 'g2', 'map', 'm', 'M'), ('g2laning', 'g2', 'part', 'm/laning', 'Laning');
+      INSERT INTO entity_parent (entity_id, parent_id) VALUES ('g2laning', 'g2map');
+    `);
+    return;
+  }
   db.exec(`
     INSERT INTO games (id, slug, name) VALUES ('g2', 'other', 'Other');
     INSERT INTO ow_game_modes (id, game_id, slug, name) VALUES ('g2mode', 'g2', 'standard', 'Standard');
@@ -93,7 +110,7 @@ test("0024 renames Antarctic Peninsula's Labs and Sublevel and keeps links", () 
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-  for (const f of files.filter((f) => f < "0024")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  applyMigrations(db, (f) => f < "0024");
   const ap = mapId("Antarctic Peninsula");
   db.exec(`
     UPDATE map_parts SET slug = 'labs', label = 'Labs' WHERE slug = 'drilling-rig';
@@ -107,7 +124,7 @@ test("0024 renames Antarctic Peninsula's Labs and Sublevel and keeps links", () 
     INSERT INTO cues (id, user_id, game_id, if_text, then_text, map_id, part_id)
       SELECT 'c', 'u', '${ow}', 'On Antarctic Peninsula (Sublevel)', 'T', '${ap}', id FROM map_parts WHERE map_id = '${ap}' AND slug = 'sublevel';
   `);
-  for (const f of files.filter((f) => f >= "0024")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of files.filter((f) => f >= "0024")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const labels = db.prepare("SELECT label FROM map_parts WHERE map_id = ? AND slug NOT LIKE 'r_' ORDER BY ordinal").all(ap).map((r) => r.label);
   assert.deepEqual(labels, ["Icebreaker", "Drilling Rig", "Anomaly"]);
   const played = db.prepare("SELECT p.label FROM match_hero_parts hp JOIN map_parts p ON p.id = hp.part_id WHERE hp.match_hero_id = 'mh'").get();
@@ -120,7 +137,7 @@ test("0059 splits each cue's comma lists into cue_scope rows, in order", () => {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-  for (const f of files.filter((f) => f < "0059")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of files.filter((f) => f < "0059")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const [ana, kiri, orisa, busan, dorado] = [heroId("Ana"), heroId("Kiriko"), heroId("Orisa"), mapId("Busan"), mapId("Dorado")];
   db.exec(`
     INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
@@ -142,7 +159,7 @@ test("0060 turns pending suggestions into the sender's own goals and cues and po
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-  for (const f of files.filter((f) => f < "0060")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of files.filter((f) => f < "0060")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const [ana, orisa, busan] = [heroId("Ana"), heroId("Orisa"), mapId("Busan")];
   db.exec(`
     INSERT INTO users (id, email, display_name) VALUES ('from', 'f@example.com', 'F'), ('to', 't@example.com', 'T');
@@ -179,7 +196,7 @@ function seedBefore0061() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-  for (const f of files.filter((f) => f < "0061")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of files.filter((f) => f < "0061")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const kiriko = heroId("Kiriko");
   db.exec(`
     INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U'), ('coach', 'c@example.com', 'C');
@@ -251,7 +268,7 @@ test("0062 drops the frozen columns and keeps every row; it stops if a hero row 
   const build = () => {
     const db = new DatabaseSync(":memory:");
     db.exec("PRAGMA foreign_keys = ON");
-    for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0062")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+    for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0062")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
     db.exec(`
       INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
       INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('x', 'u', '${ow}', '2026-12-01T00:00:00Z', '${lijiang}', '${modeId("control")}');
@@ -287,7 +304,7 @@ test("0062 drops the frozen columns and keeps every row; it stops if a hero row 
 function seedBefore0063() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0063")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0063")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const kiriko = heroId("Kiriko");
   db.exec(`
     INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U'), ('coach', 'c@example.com', 'C'), ('other', 'o@example.com', 'O');
@@ -405,7 +422,7 @@ for (const wrapped of [false, true]) {
 test("0065 moves settings and one-time flags out of users and gives every user a settings row", () => {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0065")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0065")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   db.exec(`
     INSERT INTO users (id, email, display_name, track_results, track_checkins, cue_grading, notify_email, suggest_from, queue_break_reviews, queue_break_tilt, log_hints_left, start_seen_at, results_asked_at, first_loop_at, private_notice_dismissed_at)
       VALUES ('a', 'a@e.com', 'A', 1, 0, 'log', 0, 'nobody', 12, 0, 1, '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z', NULL, '2026-12-03T00:00:00Z'),
@@ -436,7 +453,7 @@ test("0065 moves settings and one-time flags out of users and gives every user a
 function seedBefore0066() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0066")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0066")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const kiriko = heroId("Kiriko");
   db.exec(`
     INSERT INTO users (id, email, display_name, username, password_hash, is_admin, tz, banner_goal, twitch, profile_public, setup_at)
@@ -538,7 +555,7 @@ for (const wrapped of [false, true]) {
 test("0066 stashes every table that a user delete can reach (add new tables to its list)", () => {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0066")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0066")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const sql = readFileSync(new URL("0066_rebuild_users.sql", dir), "utf8");
   const stashed = [...sql.matchAll(/^CREATE TABLE _stash_(\w+) AS/gm)].map((m) => m[1]).filter((t) => t !== "users").sort();
   assert.deepEqual(stashed, reachedFromUsers(db));
@@ -581,7 +598,7 @@ test("0067 copies cue and goal scopes into item_scope, and keeps goals in step a
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-  for (const f of files.filter((f) => f < "0067")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of files.filter((f) => f < "0067")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const kiriko = heroId("Kiriko");
   const support = db.prepare("SELECT id FROM ow_roles WHERE slug = 'support'").get().id;
   db.exec(`
@@ -619,7 +636,7 @@ test("0067 copies cue and goal scopes into item_scope, and keeps goals in step a
 test("0068 numbers live goals the way compareGoals orders them, and drops the one-active-per-scope index", () => {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0068")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0068")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const kiriko = heroId("Kiriko");
   const support = db.prepare("SELECT id FROM ow_roles WHERE slug = 'support'").get().id;
   db.exec(`
@@ -650,7 +667,7 @@ test("0068 numbers live goals the way compareGoals orders them, and drops the on
 function seedBefore0069() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0069")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0069")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const kiriko = heroId("Kiriko");
   const ana = heroId("Ana");
   db.exec(`
@@ -741,7 +758,7 @@ test("0069 stashes every table that a delete from sources can reach (add new tab
 function seedBefore0070() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0070")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0070")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const kiriko = heroId("Kiriko");
   const support = roleGroupId("Support");
   const curated = db.prepare("SELECT id FROM custom_hero_groups WHERE kind = 'curated' LIMIT 1").get().id;
@@ -846,7 +863,7 @@ test("no migration statement has more than five UNION terms (D1's limit)", () =>
 function seedBefore0071() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0071")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0071")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const kiriko = heroId("Kiriko");
   const ana = heroId("Ana");
   const support = roleGroupId("Support");
@@ -974,7 +991,7 @@ test("0072 moves lessons onto cues, goals and cue_revisions", () => {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-  for (const f of files.filter((f) => f < "0072")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of files.filter((f) => f < "0072")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   db.exec(`
     INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
     INSERT INTO matches (id, user_id, game_id, played_at, map_id, mode_id)
@@ -1035,20 +1052,36 @@ test("entities is backfilled from every ow_* reference table", () => {
   assert.equal(db.prepare("SELECT kind FROM entities WHERE id = ?").get(heroId("Kiriko")).kind, "hero");
 });
 
-test("entities follow inserts, renames and deletes on the ow_* tables", () => {
+test("entities follow inserts, renames and deletes on the ow_* tables, always as Overwatch (0084)", () => {
   const db = migrated();
-  addOtherGame(db);
+  db.exec(`
+    INSERT INTO ow_game_modes (id, slug, name) VALUES ('tmode', 'standard', 'Standard');
+    INSERT INTO ow_heroes (id, slug, name) VALUES ('thero', 'h', 'H');
+    INSERT INTO ow_maps (id, slug, name, mode_id) VALUES ('tmap', 'm', 'M', 'tmode');
+    INSERT INTO ow_map_parts (id, map_id, slug, label) VALUES ('tlaning', 'tmap', 'laning', 'Laning');
+    INSERT INTO ow_roles (id, slug, name) VALUES ('trole', 'r', 'R');
+    INSERT INTO ow_subroles (id, role_id, slug, name) VALUES ('tsub', 'trole', 's', 'S');
+    INSERT INTO ow_situations (id, slug, name, kind) VALUES ('tsit', 'x', 'X', 'side');
+    INSERT INTO ow_abilities (id, hero_id, slug, name, slot, valid_from, first_seen_at, last_seen_at) VALUES ('tab', 'thero', 'a', 'A', 'ability1', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+    INSERT INTO ow_perks (id, hero_id, slug, name, tier, valid_from, first_seen_at, last_seen_at) VALUES ('tperk', 'thero', 'p', 'P', 'minor', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+  `);
   assert.deepEqual(entityDrift(db).missing, []);
-  const part = () => db.prepare("SELECT slug, name, game_id FROM entities WHERE id = 'g2laning'").get();
-  assert.deepEqual({ ...part() }, { slug: "m/laning", name: "Laning", game_id: "g2" });
-  db.exec("UPDATE ow_maps SET slug = 'm2' WHERE id = 'g2map'; UPDATE ow_map_parts SET label = 'Lane' WHERE id = 'g2laning'");
-  assert.deepEqual({ ...part() }, { slug: "m2/laning", name: "Lane", game_id: "g2" });
-  db.exec("UPDATE ow_heroes SET name = 'Renamed' WHERE id = 'g2hero'");
-  assert.equal(db.prepare("SELECT name FROM entities WHERE id = 'g2hero'").get().name, "Renamed");
-  db.exec("DELETE FROM ow_map_parts WHERE id = 'g2laning'; DELETE FROM ow_heroes WHERE id = 'g2hero'");
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entities WHERE id IN ('g2laning', 'g2hero')").get().n, 0);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entity_parent WHERE entity_id = 'g2laning'").get().n, 0);
+  const e = (id) => ({ ...db.prepare("SELECT kind, slug, name, game_id FROM entities WHERE id = ?").get(id) });
+  for (const id of ["thero", "tmap", "tlaning", "trole", "tsub", "tsit", "tab", "tperk"]) assert.equal(e(id).game_id, ow, id);
+  assert.deepEqual(e("tlaning"), { kind: "part", slug: "m/laning", name: "Laning", game_id: ow });
+  assert.deepEqual(e("tab"), { kind: "ability", slug: "h/a", name: "A", game_id: ow });
+  db.exec("UPDATE ow_maps SET slug = 'm2' WHERE id = 'tmap'; UPDATE ow_map_parts SET label = 'Lane' WHERE id = 'tlaning'; UPDATE ow_heroes SET slug = 'h2', name = 'Renamed' WHERE id = 'thero'");
+  assert.deepEqual(e("tlaning"), { kind: "part", slug: "m2/laning", name: "Lane", game_id: ow });
+  assert.equal(e("thero").name, "Renamed");
+  assert.equal(e("tab").slug, "h2/a", "a hero's new slug reaches its ability");
+  db.exec("DELETE FROM ow_abilities WHERE id = 'tab'; DELETE FROM ow_perks WHERE id = 'tperk'; DELETE FROM ow_map_parts WHERE id = 'tlaning'; DELETE FROM ow_heroes WHERE id = 'thero'");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entities WHERE id IN ('tab', 'tperk', 'tlaning', 'thero')").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entity_parent WHERE entity_id IN ('tab', 'tperk', 'tlaning')").get().n, 0);
   assert.deepEqual(entityDrift(db).extra, []);
+  // The game's own facts hold a slug once; the sub-role must belong to the role.
+  assert.throws(() => db.exec("INSERT INTO ow_heroes (id, slug, name) VALUES ('dup', 'cassidy', 'Dup')"), /UNIQUE/);
+  db.exec(`INSERT INTO ow_hero_roles (hero_id, role_id, valid_from) VALUES ('${heroId("Ana")}', 'trole', '2027-01-01T00:00:00Z')`);
+  assert.throws(() => db.exec(`INSERT INTO ow_hero_roles (hero_id, role_id, subrole_id, valid_from) VALUES ('${heroId("Ana")}', '${roleGroupId("Tank")}', 'tsub', '2027-02-01T00:00:00Z')`), /sub-role must belong/);
 });
 
 test("game_slots has one focus subject per game, seeded for Overwatch", () => {
@@ -1063,7 +1096,7 @@ test("game_slots has one focus subject per game, seeded for Overwatch", () => {
 function seedBefore0074() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0074")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0074")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const kiriko = heroId("Kiriko");
   const support = roleGroupId("Support");
   const curated = db.prepare("SELECT id FROM custom_hero_groups WHERE kind = 'curated' LIMIT 1").get().id;
@@ -1142,7 +1175,7 @@ test("0074: an entity in use can't be deleted", () => {
 function seedBefore0075() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0075")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0075")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const curated = db.prepare("SELECT id FROM custom_hero_groups WHERE kind = 'curated' LIMIT 1").get().id;
   const modeGroup = db.prepare("SELECT id FROM map_groups WHERE mode_id IS NOT NULL LIMIT 1").get().id;
   db.exec(`
@@ -1215,7 +1248,7 @@ test("0075: a group only holds entities of its own game and kind, and a pick's k
 function seedBefore0076() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0076")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0076")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const kiriko = heroId("Kiriko");
   const ana = heroId("Ana");
   const part = db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? ORDER BY id LIMIT 1").get(lijiang).id;
@@ -1310,7 +1343,7 @@ for (const wrapped of [false, true]) {
 function seedBefore0077({ position = false } = {}) {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0077")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0077")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const [kiriko, ana, orisa] = [heroId("Kiriko"), heroId("Ana"), heroId("Orisa")];
   const lijiangParts = db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? ORDER BY id").all(lijiang).map((r) => r.id);
   const control = modeId("control");
@@ -1439,7 +1472,7 @@ test("0077 stops before changing anything when a hero row has a position", () =>
 function seedBefore0078() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0078")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0078")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const busan = mapId("Busan");
   const parts = db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? ORDER BY ordinal").all(busan).map((r) => r.id);
   db.exec(`
@@ -1506,7 +1539,7 @@ test("0078 stops before dropping the column when a part has no entity", () => {
 function seedBefore0081() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0081")) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().filter((f) => f < "0081")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
   const dorado = mapId("Dorado");
   const part = (slug) => db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? AND slug = ?").get(dorado, slug).id;
   const [att, def, ot] = ["attack", "defense", "ot"].map(part);
@@ -1572,4 +1605,93 @@ test("0081 stops before deleting when a pick link did not come across", () => {
   const broken = sql.replace(copy, copy.replace("pp.part_id;", "pp.part_id AND 0;"));
   assert.notEqual(broken, sql);
   assert.throws(() => db.exec(broken), /NOT NULL/);
+});
+
+// ---- 0084: the ow_* fact tables lose game_id ----
+
+// A database at 0083 with a game's worth of rows in every table that points at
+// a fact table (and the tables that hang off entities).
+function seedBefore0084() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  applyMigrations(db, (f) => f < "0084");
+  const dorado = mapId("Dorado");
+  const att = db.prepare("SELECT id FROM ow_situations WHERE slug = 'attack'").get().id;
+  const first = db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? AND slug = '1st'").get(dorado).id;
+  const patch = db.prepare("SELECT id FROM ow_game_patches ORDER BY released_at DESC LIMIT 1").get().id;
+  const format = db.prepare("SELECT id FROM ow_game_formats LIMIT 1").get().id;
+  const group = db.prepare("SELECT id FROM entity_groups LIMIT 1").get().id;
+  db.exec(`
+    INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U');
+    INSERT INTO goals (id, user_id, game_id, title, target_pct) VALUES ('goal', 'u', '${ow}', 'G', 80);
+    INSERT INTO matches (id, user_id, game_id, played_at) VALUES ('m', 'u', '${ow}', '2026-12-03T00:00:00Z');
+    INSERT INTO ow_matches (match_id, mode_id, format_id, patch_id) VALUES ('m', '${modeId("escort")}', '${format}', '${patch}');
+    INSERT INTO match_picks (id, match_id, slot, entity_id) VALUES ('map-m', 'm', 'map', '${dorado}');
+    INSERT INTO match_picks (id, match_id, slot, entity_id, goal_id) VALUES ('h1', 'm', 'me', '${heroId("Kiriko")}', 'goal');
+    INSERT INTO ow_match_parts (match_id, part_id) VALUES ('m', '${first}');
+    INSERT INTO ow_pick_parts (pick_id, part_id) VALUES ('h1', '${first}');
+    INSERT INTO ow_pick_situations (pick_id, situation_id) VALUES ('h1', '${att}');
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c1', 'u', '${ow}', 'if', 'then');
+    INSERT INTO item_scope (cue_id, slot, position, entity_id) VALUES ('c1', 'me', 0, '${heroId("Kiriko")}'), ('c1', 'map', 0, '${dorado}'), ('c1', 'part', 0, '${first}');
+    INSERT INTO ow_abilities (id, hero_id, slug, name, slot, valid_from, first_seen_at, last_seen_at)
+      VALUES ('ab', '${heroId("Kiriko")}', 'swift-step', 'Swift Step', 'ability1', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+    INSERT INTO ow_perks (id, hero_id, slug, name, tier, valid_from, first_seen_at, last_seen_at)
+      VALUES ('pk', '${heroId("Kiriko")}', 'p', 'P', 'minor', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+    INSERT INTO ow_kit_sync (hero_id, synced_at) VALUES ('${heroId("Kiriko")}', '2026-12-01T00:00:00Z');
+    INSERT INTO ow_fact_edits (table_name, row_id, field, edited_at) VALUES ('ow_ranks', 'x', 'icon_url', '2026-12-01T00:00:00Z');
+    UPDATE ow_ranks SET icon_url = 'https://img.example/g.png' WHERE slug = 'gold';
+  `);
+  assert.ok(group);
+  return db;
+}
+
+// Every row of every table that holds game data, except the dropped column.
+const TABLES_0084 = [
+  "entities", "entity_parent", "entity_groups", "entity_group_members", "item_scope", "match_picks", "matches", "ow_matches", "ow_match_parts", "ow_pick_parts", "ow_pick_situations",
+  "ow_map_group_modes", "ow_map_parts", "ow_hero_roles", "ow_abilities", "ow_perks", "ow_kit_sync", "ow_fact_edits", "goals", "cues",
+  "ow_heroes", "ow_maps", "ow_game_modes", "ow_game_formats", "ow_game_patches", "ow_seasons", "ow_ranks", "ow_rank_divisions", "ow_roles", "ow_subroles", "ow_situations",
+];
+function snapshot0084(db) {
+  const out = {};
+  for (const t of TABLES_0084) {
+    const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name).filter((c) => t.startsWith("ow_") ? c !== "game_id" : true);
+    out[t] = db.prepare(`SELECT ${cols.join(", ")} FROM ${t} ORDER BY ${cols.join(", ")}`).all().map((r) => JSON.stringify(r));
+  }
+  return out;
+}
+
+for (const wrapped of [false, true]) {
+  test(`0084 drops game_id from the ow_* tables and loses nothing (${wrapped ? "in a transaction" : "on its own"})`, () => {
+    const db = seedBefore0084();
+    const before = snapshot0084(db);
+    const sql = readFileSync(new URL("0084_ow_facts_drop_game_id.sql", dir), "utf8");
+    db.exec(wrapped ? `BEGIN;\n${sql}\nCOMMIT;` : sql);
+    assert.deepEqual(snapshot0084(db), before, "every row, entity, child and pick is the same");
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+    assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    // No fact table keeps a game_id; the old names still show one, the Overwatch id.
+    for (const t of ["ow_heroes", "ow_maps", "ow_map_parts", "ow_game_modes", "ow_game_formats", "ow_game_patches", "ow_seasons", "ow_ranks", "ow_rank_divisions", "ow_roles", "ow_subroles", "ow_situations"]) {
+      assert.ok(!db.prepare(`PRAGMA table_info(${t})`).all().some((c) => c.name === "game_id"), t);
+    }
+    assert.equal(db.prepare("SELECT DISTINCT game_id FROM heroes").all().map((r) => r.game_id).join(), ow);
+    assert.equal(db.prepare("SELECT DISTINCT game_id FROM game_patches").get().game_id, ow);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('ow_game_positions', 'game_positions')").get().n, 0);
+    // The rebuilt tables still feed entities, and the checks that remain still bite.
+    db.exec("INSERT INTO ow_heroes (id, slug, name) VALUES ('newhero', 'newhero', 'New')");
+    assert.equal(db.prepare("SELECT game_id FROM entities WHERE id = 'newhero'").get().game_id, ow);
+    db.exec("DELETE FROM ow_heroes WHERE id = 'newhero'");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entities WHERE id = 'newhero'").get().n, 0);
+    db.exec("INSERT INTO games (id, slug, name) VALUES ('g2', 'other', 'Other'); INSERT INTO matches (id, user_id, game_id, played_at) VALUES ('m2', 'u', 'g2', '2026-12-03T00:00:00Z')");
+    assert.throws(() => db.exec(`INSERT INTO ow_matches (match_id, mode_id) VALUES ('m2', '${modeId("escort")}')`), /not an Overwatch match/);
+    // The rank ladder works without a game.
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ow_rank_ladder").get().n, 40);
+  });
+}
+
+test("0084 stops before it ends when a fact row does not come across", () => {
+  const db = seedBefore0084();
+  const sql = readFileSync(new URL("0084_ow_facts_drop_game_id.sql", dir), "utf8");
+  const broken = sql.replace("INSERT INTO ow_heroes (id, slug, name, created_at, aliases, art_key) SELECT id, slug, name, created_at, aliases, art_key FROM _s_ow_heroes;", "INSERT INTO ow_heroes (id, slug, name, created_at, aliases, art_key) SELECT id, slug, name, created_at, aliases, art_key FROM _s_ow_heroes WHERE id <> 'none';\nDELETE FROM ow_heroes WHERE slug = 'tracer';");
+  assert.notEqual(broken, sql);
+  assert.throws(() => db.exec(broken));
 });
