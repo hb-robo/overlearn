@@ -36,7 +36,7 @@ const SAVED = {
   removed: "BattleTag removed.",
   refreshed: "Fetched again.",
   picked: "Profile picked.",
-  coach_added: "Coaching accepted.",
+  coach_added: "Coaching accepted. When your coach assigns a goal you'll get a notification, and it goes first in your plan.",
   coach_ended: "Coaching ended.",
   sharing: "Sharing saved.",
   coach_profile: "Coach profile saved.",

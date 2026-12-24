@@ -134,7 +134,7 @@ function render(ctx, sub, { scope, p }, sugg = [], L) {
       ${p.pick.recent.length && html`<optgroup label="Played lately">${p.pick.recent.map((h) => sel(h.id, `${ref.name(h.id)} · ${Math.round(h.share * 100)}%`))}</optgroup>`}
       ${p.pick.planned.length && html`<optgroup label="Have a goal or cue">${p.pick.planned.map((id) => sel(id, ref.name(id)))}</optgroup>`}
       <optgroup label="All heroes">${rest.map((h) => sel(h.id, h.name))}</optgroup>
-    </select></label><button class="btn sm">Show</button></form>`;
+    </select></label><button class="btn sm nojs">Show</button></form>`;
   // One ranked list: the coach's goals, then pinned ones, then the rest
   // (widest scope first until rearranged). The first is the focus. A player
   // can't move or pin past a coach's goals; arrows trade places within a kind.
@@ -148,7 +148,7 @@ function render(ctx, sub, { scope, p }, sugg = [], L) {
     const down = i < list.length - 1 && tierOf(list[i + 1]) === t;
     const g = it.goal;
     return html`${t === 2 && post(`${sub.base}/focus`, { g: g.id, h: hq(scope) }, "Make focus")}${t === 1 && post(`${sub.base}/focus`, { g: g.id, unpin: "1", h: hq(scope) }, "Unpin")}
-      ${canMove(it) ? html`<span class="mv">${arrow(sub, scope, g.id, "up", up)}${arrow(sub, scope, g.id, "down", down)}</span>` : html`<span class="tiny faint">from your coach</span>`}`;
+      ${canMove(it) ? (up || down ? html`<span class="mv">${arrow(sub, scope, g.id, "up", up)}${arrow(sub, scope, g.id, "down", down)}</span>` : "") : html`<span class="tiny faint">from your coach</span>`}`;
   };
   const nFilt = Object.keys(L.active).length;
   const focus = list[0] ?? null;

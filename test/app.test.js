@@ -3074,7 +3074,7 @@ test("Practice plan: live cues in the Cues tab's order; the focus goal is the la
   const q = await mk("Queued with counts", heroId("Wuyang"));
   const mh = db.prepare("SELECT id FROM match_heroes WHERE match_id = ?").get(game).id;
   addCount(db, "01JRQ00000000000000000000A", mh, q, 3, 5);
-  assert.match((await req(`/plan?h=${heroId("Wuyang")}`)).text, /class="pg pq"[^]*Queued with counts[^]*Last 10/);
+  assert.match((await req(`/plan?h=${heroId("Wuyang")}`)).text, /class="pg pq"[^]*Queued with counts[^]*(?:Last 10|So far)/);
   assert.ok(hero);
 });
 
@@ -3944,4 +3944,20 @@ test("log: 6-stack only shows with a 6v6 format", async () => {
   assert.equal(r.status, 303);
   assert.match((await req("/log")).text, /<label title="6-stack"><input type="radio" name="stack_size" value="6" checked>/, "shown, and carried over, once the last game was 6v6");
   assert.ok(five);
+});
+
+test("plan and play: no arrows for a lone goal, Show is a no-JS fallback, one bar while the window isn't full, a next step after joining a coach", async () => {
+  const { req, db } = await signedIn();
+  await req("/goals/new", { method: "POST", form: { title: "Dodge roll towards cover", scope: "", target_pct: "80", status: "active" } });
+  const plan = (await req("/plan")).text;
+  assert.doesNotMatch(plan, /class="mvb"/, "a single goal has nothing to move past");
+  assert.match(plan, /<button class="btn sm nojs">Show<\/button>/);
+  const goal = db.prepare("SELECT id FROM goals LIMIT 1").get().id;
+  const m = (await req("/log", { method: "POST", form: logForm() })).location.split("saved=")[1];
+  const pick = db.prepare("SELECT id FROM match_picks WHERE match_id = ? AND slot = 'me'").get(m).id;
+  addCount(db, "gc1", pick, goal, 2, 2);
+  const home = (await req("/")).text;
+  assert.match(home, /pb-l">So far</);
+  assert.doesNotMatch(home, /pb-l">All time</);
+  assert.match((await req("/settings/coaching?saved=coach_added")).text, /it goes first in your plan/);
 });
