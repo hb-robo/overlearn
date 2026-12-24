@@ -211,7 +211,7 @@ export function client() {
     if (logDlg) setupLogDialog(logDlg, setupLog);
     const review = document.querySelector("form[data-review]");
     if (review) {
-      setupReview(review);
+      setupReview(review, ref);
       safeSubmit(review);
     }
   });

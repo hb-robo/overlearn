@@ -242,6 +242,21 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
   return matchId;
 }
 
+// Replace the lobby (Played with / against) of a saved game, leaving the
+// heroes, map and counts alone.
+export async function saveLobby(db, { userId, matchId, others }) {
+  const own = "match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)";
+  const perSide = { ally: 0, enemy: 0 };
+  await db.batch([
+    db.prepare(`DELETE FROM match_picks WHERE slot IN ('ally', 'enemy') AND ${own}`).bind(matchId, userId),
+    ...others.map((o) =>
+      db
+        .prepare("INSERT INTO match_picks (id, match_id, slot, entity_id, ordinal) SELECT ?, id, ?, ?, ? FROM matches WHERE id = ? AND user_id = ?")
+        .bind(ulid(), o.side, o.hero_id, perSide[o.side]++, matchId, userId),
+    ),
+  ]);
+}
+
 export async function deleteMatch(db, userId, id) {
   // Cascades to heroes, results, grades, gaps, revisions; check-ins too. Cues and goals the review made stay.
   const cues = await gradedCueIds(db, id);

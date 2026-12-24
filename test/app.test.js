@@ -3961,3 +3961,32 @@ test("plan and play: no arrows for a lone goal, Show is a no-JS fallback, one ba
   assert.doesNotMatch(home, /pb-l">All time</);
   assert.match((await req("/settings/coaching?saved=coach_added")).text, /it goes first in your plan/);
 });
+
+test("review: adding the lobby saves who you played with and against, and the cues that match come up to grade", async () => {
+  const { req, db } = await signedIn();
+  await req("/goals/new", { method: "POST", form: { title: "Track cooldowns", scope: "", target_pct: "80", status: "active" } });
+  await req("/cues/new", { method: "POST", form: { then_text: "bait javelin first", me_ref: "", enemy_ref: heroId("Orisa"), map_id: "", ally_ref: "", part_id: "", state: "learning" } });
+  const id = (await req("/log", { method: "POST", form: logForm({ allies: "", enemies: "" }) })).location.split("saved=")[1];
+  let r = await req(`/games/${id}/review`);
+  assert.match(r.text, /<details class="rv-lobby" id="lobby">/);
+  assert.match(r.text, /Add lobby/);
+  assert.match(r.text, /cues about who you played with or against can't come up without it/);
+  assert.doesNotMatch(r.text, /bait javelin first/, "no enemies logged, so the Orisa cue can't surface");
+  r = await req(`/games/${id}/review`, { method: "POST", form: { action: "lobby", allies: "zar", enemies: "ori, kiri" } });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(r.location, `/games/${id}/review?lobby=1#lobby`);
+  const side = (s) => db.prepare("SELECT entity_id FROM match_picks WHERE match_id = ? AND slot = ? ORDER BY ordinal").all(id, s).map((x) => x.entity_id);
+  assert.deepEqual(side("enemy"), [heroId("Orisa"), heroId("Kiriko")]);
+  assert.deepEqual(side("ally"), [heroId("Zarya")]);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM match_picks WHERE match_id = ? AND slot = 'me'").get(id).n, 1, "the heroes played are untouched");
+  r = await req(`/games/${id}/review?lobby=1`);
+  assert.match(r.text, /Lobby saved\. 1 more cue came up/);
+  assert.match(r.text, /bait javelin first/);
+  assert.match(r.text, /Edit lobby/);
+  // An unknown hero is refused and nothing changes.
+  r = await req(`/games/${id}/review`, { method: "POST", form: { action: "lobby", allies: "", enemies: "nobody" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /No hero matches &quot;nobody&quot;|No hero matches "nobody"/);
+  assert.match(r.text, /id="enemies"[^>]*aria-invalid="true"/);
+  assert.equal(side("enemy").length, 2);
+});

@@ -305,3 +305,20 @@ test("log form: Just now / Earlier time row, 6-stack only in 6v6, and sliding ac
   await page.locator("label:has(input[name=format_id])").first().click(); // back to 5v5
   assert.equal(await page.locator("input[name=stack_size]:checked").inputValue(), "4", "4 survives");
 });
+
+test("review: Add lobby opens the chip pickers, and Save lobby brings the matching cue up", async () => {
+  const loc = await post("/log", { queue: "competitive", stack_size: "1", map: "Busan", hero: "Wuyang", allies: "", enemies: "", played_at: "2026-12-05T20:00" });
+  const id = loc.split("saved=")[1];
+  await page.goto(`${app.origin}/games/${id}/review`);
+  assert.doesNotMatch(await page.locator("#rv-form").innerText(), /Wait it out/, "no enemy logged, so the cue isn't asked");
+  await page.locator(".rv-lobby summary").click();
+  await page.locator("#enemies").fill("ori");
+  await page.getByRole("option", { name: /Orisa/ }).first().click();
+  await page.locator("#allies").fill("zar");
+  await page.getByRole("option", { name: /Zarya/ }).first().click();
+  await page.getByRole("button", { name: "Save lobby" }).click();
+  await page.waitForURL(/lobby=1/);
+  assert.match(await page.locator(".notice").innerText(), /Lobby saved\. 1 more cue came up/);
+  assert.match(await page.locator("#rv-form").innerText(), /Wait it out/);
+  assert.equal(await page.locator(".rv-facts .faces").count(), 2, "both sides show as faces now");
+});

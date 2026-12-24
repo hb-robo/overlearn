@@ -1,10 +1,13 @@
 // The review form's behavior: goal tallies, the lesson builder and its
 // preview, grade-driven strips, and the Mark reviewed gate. Decisions live in
 // review-logic.js (unit tested); test/e2e/log-review.e2e.js drives the rest.
+import { chips } from "./combo.js";
 import { mentions } from "../lib/match.js";
 import { goalPct, hitsTarget, ifBits, isGoalLesson, missingForFinish, narrowShown, previewText, tally } from "./review-logic.js";
 
-export function setupReview(form) {
+export function setupReview(form, ref = { heroes: [] }) {
+  // Played with / against: the same chip pickers as the log form.
+  for (const block of form.querySelectorAll("[data-chips]")) chips(block, ref.heroes);
   const finish = form.querySelector("[data-finish]");
   const hint = form.querySelector("[data-finish-hint]");
   const hasLesson = !!form.querySelector(".lesson-now");
