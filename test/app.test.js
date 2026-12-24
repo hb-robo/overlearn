@@ -603,6 +603,33 @@ test("places played: a match records the sections, sub-maps or points it visited
   r = await req(`/games/${id}/edit`, { method: "POST", form: pairs({ ...base, place: ["market"], hero_0: "cass", pm_0: "full", hero_1: "soj", pm_1: "full" }) });
   assert.equal(r.status, 303, r.text);
   assert.equal(placesOf(), "market");
+  // Cues scoped to a place come up for a hero on the full game only through Places played.
+  const temple = db.prepare("SELECT id FROM ow_map_parts WHERE slug = 'temple'").get().id;
+  const market = db.prepare("SELECT id FROM ow_map_parts WHERE slug = 'market'").get().id;
+  for (const [text, part] of [["take temple early", temple], ["market first", market]]) {
+    r = await req("/cues/new", { method: "POST", form: { then_text: text, me_ref: "", map_id: mapId("Suravasa"), part_id: part, ally_ref: "", enemy_ref: "", state: "learning" } });
+    assert.equal(r.status, 303, r.text);
+  }
+  r = await req("/log", { method: "POST", form: pairs({ ...base, place: ["market", "temple"], hero_0: "cass", pm_0: "full" }) });
+  let review = await req(`/games/${r.location.split("saved=")[1]}/review`);
+  assert.match(review.text, /take temple early/);
+  assert.match(review.text, /market first/);
+  r = await req("/log", { method: "POST", form: pairs({ ...base, place: ["market"], hero_0: "cass", pm_0: "full" }) });
+  review = await req(`/games/${r.location.split("saved=")[1]}/review`);
+  assert.match(review.text, /market first/);
+  assert.doesNotMatch(review.text, /take temple early/, "a place the match did not visit");
+  r = await req("/log", { method: "POST", form: pairs({ ...base, hero_0: "cass", pm_0: "full" }) });
+  review = await req(`/games/${r.location.split("saved=")[1]}/review`);
+  assert.doesNotMatch(review.text, /market first/, "without Places played the place can't be known");
+  // Both sides come up on a full game in Competitive.
+  const hol = { ...logForm({ map: "hollywood", queue: "competitive", allies: "", enemies: "" }) };
+  delete hol.hero;
+  const defense = db.prepare("SELECT id FROM ow_situations WHERE slug = 'defense'").get().id;
+  r = await req("/cues/new", { method: "POST", form: { then_text: "hold the hotel", me_ref: "", map_id: mapId("Hollywood"), part_id: defense, ally_ref: "", enemy_ref: "", state: "learning" } });
+  r = await req("/log", { method: "POST", form: pairs({ ...hol, hero_0: "cass", pm_0: "full" }) });
+  review = await req(`/games/${r.location.split("saved=")[1]}/review`);
+  assert.match(review.text, /hold the hotel/);
+
   // Quick Play on a map with sides cannot be saved without the side.
   const qp = { ...logForm({ map: "hollywood", queue: "quickplay", allies: "", enemies: "" }) };
   delete qp.hero;

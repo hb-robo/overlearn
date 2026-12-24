@@ -116,7 +116,7 @@ function sideChoice(available, queue, side) {
 function placesBlock(available, queue, places) {
   if (!hasPlaces(available, queue)) return "";
   const stages = stagesOf(available);
-  return html`<div class="seg sub-seg places" role="group" aria-label="Places this match visited" data-places data-places-key="${stages.map((p) => p.slug).join(",")}"><span class="seg-k">Places played</span>${stages.map((p) => html`<label><input type="checkbox" name="place" value="${p.slug}"${places?.includes(p.slug) ? raw(" checked") : ""}>${partTag(p.label)}</label>`)}<span class="hint">tick what the match reached; empty if you're not sure</span></div>`;
+  return html`<div class="seg sub-seg places" role="group" aria-label="Places this match visited" data-places data-places-key="${stages.map((p) => p.slug).join(",")}"><span class="seg-k">Places played</span>${stages.map((p) => html`<label><input type="checkbox" name="place" value="${p.slug}"${places?.includes(p.slug) ? raw(" checked") : ""}>${partTag(p.label)}</label>`)}<span class="hint">tick what the match reached. Cues for a section, sub-map or point can't come up without it, for a hero on the full game</span></div>`;
 }
 
 // The portrait of the hero a row's text resolves to, or an empty square.

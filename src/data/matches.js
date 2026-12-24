@@ -317,15 +317,28 @@ const sides = (m) => ({
   ally: m.others.filter((o) => o.side === "ally").map((o) => o.hero_id),
   enemy: m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id),
 });
+// Did a part (section, sub-map, point, side or OT) come up in the match? A hero
+// who played "Some of game" has the parts picked. A hero on for the full game
+// has none saved and covers every place the match visited (Places played), and
+// on a map with sides both sides in Competitive. A match with no Places played
+// can't say which places came up, so a cue scoped to one can't come up there.
+function partCame(ref, m, partId) {
+  if (m.heroes.some((h) => (h.parts ?? []).includes(partId)) || m.others.some((o) => o.part_id === partId)) return true;
+  if (!m.heroes.some((h) => !(h.parts ?? []).length)) return false;
+  const p = ref.byId.get(partId);
+  if (!p) return false;
+  if (p.situation) return p.kind === "side" && m.competitive === 1 && ref.partsFor(m.map_id).some((x) => x.situation);
+  return (m.places ?? []).includes(partId);
+}
+
 function scopeMatches(ref, c, m, opts = {}) {
   const s = sides(m);
-  const parts = [...m.heroes.flatMap((h) => h.parts ?? []), ...m.others.map((o) => o.part_id).filter(Boolean)];
   return (
     refMatches(ref, c.scope.me, s.me, m.played_at, opts) &&
     refMatches(ref, c.scope.ally, s.ally, m.played_at, opts) &&
     refMatches(ref, c.scope.enemy, s.enemy, m.played_at, opts) &&
     mapMatches(ref, cueMap(c), m.map_id) &&
-    (!c.part_id || parts.includes(c.part_id))
+    (!c.part_id || partCame(ref, m, c.part_id))
   );
 }
 
@@ -364,12 +377,14 @@ async function withScopeBits(db, ms) {
   if (!ms.length) return ms;
   const marks = ms.map(() => "?").join(",");
   const ids = ms.map((m) => m.id);
-  const [heroes, parts, others] = await db.batch([
+  const [heroes, parts, others, places] = await db.batch([
     db.prepare(`SELECT id, match_id, hero_id FROM match_heroes WHERE match_id IN (${marks})`).bind(...ids),
     db.prepare(`SELECT hp.match_hero_id, hp.part_id FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id IN (${marks})`).bind(...ids),
     db.prepare(`SELECT match_id, side, hero_id, part_id FROM match_others WHERE match_id IN (${marks})`).bind(...ids),
+    db.prepare(`SELECT match_id, part_id FROM ow_match_parts WHERE match_id IN (${marks})`).bind(...ids),
   ]);
   for (const m of ms) {
+    m.places = places.results.filter((r) => r.match_id === m.id).map((r) => r.part_id);
     m.heroes = heroes.results.filter((h) => h.match_id === m.id);
     for (const h of m.heroes) h.parts = parts.results.filter((p) => p.match_hero_id === h.id).map((p) => p.part_id);
     m.others = others.results.filter((o) => o.match_id === m.id);
