@@ -3,11 +3,12 @@
 // text, and never deletes or expires. Run by the cron, a few heroes per run:
 // the first passes read every hero once, then it only reads again after a patch.
 import { ulid } from "../lib/ulid.js";
+import { keepEdited } from "./fact-edits.js";
 
 const BASE = "https://overfast-api.tekrop.fr/heroes";
 const PER_RUN = 20; // a Worker run has a small subrequest budget
 
-const slugOf = (name) =>
+export const slugOf = (name) =>
   String(name).toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 // OverFast hero JSON -> { abilities: [...], perks: [...] }. Rows with no usable name are skipped.
@@ -35,7 +36,7 @@ export function kitStatements(db, heroId, kit, nowIso) {
         .prepare(
           `INSERT INTO ow_abilities (id, hero_id, slug, name, description, icon_url, valid_from, first_seen_at, last_seen_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (hero_id, slug) DO UPDATE SET description = excluded.description, icon_url = excluded.icon_url, last_seen_at = excluded.last_seen_at`,
+           ON CONFLICT (hero_id, slug) DO UPDATE SET description = ${keepEdited("ow_abilities", "description")}, icon_url = ${keepEdited("ow_abilities", "icon_url")}, last_seen_at = excluded.last_seen_at`,
         )
         .bind(ulid(), heroId, slug, a.name, a.description, a.icon, nowIso, nowIso, nowIso),
     );
@@ -49,7 +50,7 @@ export function kitStatements(db, heroId, kit, nowIso) {
         .prepare(
           `INSERT INTO ow_perks (id, hero_id, slug, name, tier, description, icon_url, valid_from, first_seen_at, last_seen_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (hero_id, slug) DO UPDATE SET tier = excluded.tier, description = excluded.description, icon_url = excluded.icon_url, last_seen_at = excluded.last_seen_at`,
+           ON CONFLICT (hero_id, slug) DO UPDATE SET tier = ${keepEdited("ow_perks", "tier")}, description = ${keepEdited("ow_perks", "description")}, icon_url = ${keepEdited("ow_perks", "icon_url")}, last_seen_at = excluded.last_seen_at`,
         )
         .bind(ulid(), heroId, slug, p.name, p.tier, p.description, p.icon, nowIso, nowIso, nowIso),
     );

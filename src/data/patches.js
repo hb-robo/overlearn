@@ -5,6 +5,7 @@
 // pages load it whole and work deadlines out in JS.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
+import { keepEdited } from "./fact-edits.js";
 
 export async function listPatches(db, gameId) {
   const { results } = await db
@@ -99,12 +100,11 @@ function repoint(db, gameId) {
 // a season starts with the patch titled "Season N" (the watcher, or an admin
 // moving that patch, moves the season). Patch titles carry no year, so "Season
 // N" means the newest era's season N. Run after any patch change.
-function seasons(db, gameId) {
+export function seasons(db, gameId) {
   return [
     db
       .prepare(
-        `UPDATE ow_seasons SET starts_at = (
-           SELECT min(p.released_at) FROM ow_game_patches p WHERE p.game_id = ow_seasons.game_id AND p.title = 'Season ' || ow_seasons.number)
+        `UPDATE ow_seasons SET starts_at = ${keepEdited("ow_seasons", "starts_at", { fresh: "(SELECT min(p.released_at) FROM ow_game_patches p WHERE p.game_id = ow_seasons.game_id AND p.title = 'Season ' || ow_seasons.number)" })}
          WHERE game_id = ?1
            AND era = (SELECT x.era FROM ow_seasons x WHERE x.game_id = ow_seasons.game_id ORDER BY x.starts_at DESC LIMIT 1)
            AND EXISTS (SELECT 1 FROM ow_game_patches p WHERE p.game_id = ow_seasons.game_id AND p.title = 'Season ' || ow_seasons.number)`,

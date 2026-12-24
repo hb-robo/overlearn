@@ -8,6 +8,9 @@ import { startSession } from "../src/lib/auth.js";
 import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replayGoalChecks, replaySchedule } from "../src/data/schedule.js";
+import { syncKit } from "../src/data/ow-kit.js";
+import { seasons as seasonsSync } from "../src/data/patches.js";
+import { saveEmblems } from "../src/data/accounts.js";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
@@ -4093,4 +4096,81 @@ test("review: adding the lobby saves who you played with and against, and the cu
   assert.match(r.text, /No hero matches &quot;nobody&quot;|No hero matches "nobody"/);
   assert.match(r.text, /id="enemies"[^>]*aria-invalid="true"/);
   assert.equal(side("enemy").length, 2);
+});
+
+// ---- game data screens (/reference/facts) ----
+
+test("game data: everyone can read every fact table, only admins edit, and edits survive refreshes", async () => {
+  const { req, db, env } = await signedIn();
+  let r = await req("/reference/facts");
+  assert.equal(r.status, 200);
+  for (const t of ["Seasons", "Ranks", "Abilities", "Perks", "Queue formats", "Sides and swaps", "Hero sub-roles"]) assert.match(r.text, new RegExp(t));
+  for (const key of ["seasons", "ranks", "rank-divisions", "situations", "roles", "subroles", "hero-roles", "formats"]) {
+    r = await req(`/reference/facts/${key}`);
+    assert.equal(r.status, 200, key);
+  }
+  assert.equal((await req("/reference/facts/nonsense")).status, 404);
+
+  // Seasons: edit a start by hand; the watcher's season sync must leave it alone.
+  const gameId = db.prepare("SELECT id FROM games WHERE slug = 'ow2'").get().id;
+  const s6 = db.prepare("SELECT id, starts_at FROM ow_seasons WHERE era = '2026' AND number = 6").get();
+  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, created_at) VALUES ('p-s6', ?, ?, 's6', 'Season 6', ?)").run(gameId, s6.starts_at, s6.starts_at);
+  r = await req("/reference/facts/seasons/edit", { method: "POST", form: { [`starts_at_${s6.id}`]: "2026-12-09T12:00", [`name_${s6.id}`]: "Test season" } });
+  assert.equal(r.status, 303, r.text);
+  const mine = db.prepare("SELECT starts_at, name FROM ow_seasons WHERE id = ?").get(s6.id);
+  assert.equal(mine.name, "Test season");
+  assert.equal(mine.starts_at, "2026-12-09T17:00:00Z", "entered in the admin's time zone (New York)");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ow_fact_edits WHERE table_name = 'ow_seasons'").get().n, 1);
+  await env.DB.batch(seasonsSync(env.DB, gameId));
+  assert.equal(db.prepare("SELECT starts_at FROM ow_seasons WHERE id = ?").get(s6.id).starts_at, mine.starts_at, "the patch sync keeps the hand-set start");
+  r = await req("/reference/facts/seasons/edit", { method: "POST", form: { [`rs_starts_at_${s6.id}`]: "1" } });
+  await env.DB.batch(seasonsSync(env.DB, gameId));
+  assert.equal(db.prepare("SELECT starts_at FROM ow_seasons WHERE id = ?").get(s6.id).starts_at, s6.starts_at, "use synced: the patch decides again");
+
+  // Perks and abilities: add by hand, edit a refreshed field, and the kit refresh keeps both.
+  const hero = db.prepare("SELECT id, slug FROM ow_heroes WHERE slug = 'cassidy'").get();
+  r = await req(`/reference/facts/perks/edit?hero=${hero.slug}`, { method: "POST", form: { new_name_0: "Sure Shot", new_tier_0: "major", new_description_0: "Typed by hand." } });
+  assert.equal(r.status, 303, r.text);
+  const perk = db.prepare("SELECT id, description FROM ow_perks WHERE hero_id = ? AND slug = 'sure-shot'").get(hero.id);
+  assert.equal(perk.description, "Typed by hand.");
+  const fake = async () => new Response(JSON.stringify({ abilities: [{ name: "Peacekeeper", description: "Revolver.", icon: "https://x/p.png" }], perks: { minor: [], major: [{ name: "Sure Shot", description: "From the API." }] } }));
+  await syncKit({ DB: env.DB }, "ow2", 100, Date.parse("2026-12-24T00:00:00Z"), fake);
+  assert.equal(db.prepare("SELECT description FROM ow_perks WHERE id = ?").get(perk.id).description, "Typed by hand.", "a hand-typed description survives the kit refresh");
+  assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE hero_id = ? AND slug = 'peacekeeper'").get(hero.id).description, "Revolver.", "unedited rows still refresh");
+  // Edit the refreshed ability's text: kept on the next refresh, and "use synced" hands it back.
+  const ab = db.prepare("SELECT id FROM ow_abilities WHERE hero_id = ? AND slug = 'peacekeeper'").get(hero.id);
+  r = await req(`/reference/facts/abilities/edit?hero=${hero.slug}`, { method: "POST", form: { [`description_${ab.id}`]: "Corrected." } });
+  assert.equal(r.status, 303, r.text);
+  db.prepare("UPDATE ow_kit_sync SET synced_at = '2000-01-01T00:00:00Z'").run();
+  await syncKit({ DB: env.DB }, "ow2", 100, Date.parse("2026-12-25T00:00:00Z"), fake);
+  assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE id = ?").get(ab.id).description, "Corrected.");
+  r = await req(`/reference/facts/abilities/edit?hero=${hero.slug}`, { method: "POST", form: { [`rs_description_${ab.id}`]: "1" } });
+  db.prepare("UPDATE ow_kit_sync SET synced_at = '2000-01-01T00:00:00Z'").run();
+  await syncKit({ DB: env.DB }, "ow2", 100, Date.parse("2026-12-26T00:00:00Z"), fake);
+  assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE id = ?").get(ab.id).description, "Revolver.");
+
+  // Ranks and divisions: a hand-set image survives the profile image refresh.
+  const gold = db.prepare("SELECT id FROM ow_ranks WHERE slug = 'gold'").get();
+  r = await req("/reference/facts/ranks/edit", { method: "POST", form: { [`icon_url_${gold.id}`]: "https://img.example/gold.png" } });
+  assert.equal(r.status, 303, r.text);
+  await saveEmblems(env.DB, gameId, { a: { icon: "https://api.example/gold.png", division: "gold", divisionIcon: "https://api.example/d3.png", tier: 3 } }, "2026-12-24T00:00:00Z");
+  assert.equal(db.prepare("SELECT icon_url FROM ow_ranks WHERE id = ?").get(gold.id).icon_url, "https://img.example/gold.png");
+  assert.equal(db.prepare("SELECT icon_url FROM ow_rank_divisions WHERE division = 3").get().icon_url, "https://api.example/d3.png", "an unedited division still refreshes");
+
+  // Validation: nothing is saved when a value is wrong.
+  r = await req("/reference/facts/ranks/edit", { method: "POST", form: { [`icon_url_${gold.id}`]: "javascript:alert(1)" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /full https:\/\/ link/);
+  r = await req("/reference/facts/formats/edit", { method: "POST", form: Object.fromEntries(db.prepare("SELECT id FROM ow_game_formats").all().map((f) => [`team_size_${f.id}`, "99"])) });
+  assert.equal(r.status, 400);
+});
+
+test("game data: a signed-in player who is not an admin can read but not edit", async () => {
+  const s = setup();
+  s.db.prepare("INSERT INTO users (id, email, display_name, tz, is_admin, setup_at) VALUES ('01JPLAYER000000000000000000', 'p@example.com', 'Pat', 'UTC', 0, '2026-01-01T00:00:00Z')").run();
+  onboard(s.db, "01JPLAYER000000000000000000");
+  await s.signIn("01JPLAYER000000000000000000");
+  assert.equal((await s.req("/reference/facts/seasons")).status, 200);
+  assert.equal((await s.req("/reference/facts/seasons/edit")).status, 404);
+  assert.equal((await s.req("/reference/facts/seasons/edit", { method: "POST", form: { x: "1" } })).status, 404);
 });
