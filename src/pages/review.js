@@ -314,10 +314,14 @@ function render(ctx, { ref, m, surfaced, cues, goals, checks = [], errors = [], 
     <div class="rv-f"><span class="rv-k">Against</span><div class="rv-line">${enemies.length ? faces(enemies) : html`<span class="faint">not logged</span>`}</div></div>
     <details class="rv-lobby" id="lobby"${lobbyErr?.size || justLobby ? raw(" open") : ""}>
       <summary><span class="btn sm">${allies.length || enemies.length ? "Edit lobby" : "Add lobby"}</span>${!allies.length && !enemies.length && html`<span class="small muted">optional · cues about who you played with or against can't come up without it</span>`}</summary>
-      <p class="small muted rv-note">The replay shows both teams. Add who you saw, swaps included; cues that match them will appear to grade.</p>
-      ${sideBlock("allies", "Played with", values?.lobby?.allies ?? names(allies), "allies your cues care about; add their swaps too", lobbyErr)}
-      ${sideBlock("enemies", "Played against", values?.lobby?.enemies ?? names(enemies), "every enemy hero seen, swaps included", lobbyErr)}
-      <div class="row"><button class="btn" name="action" value="lobby">Save lobby</button><span class="small muted">Keeps the rest of the review as it is.</span></div>
+      <div class="lobby-box">
+        <p class="small muted u-m0">The replay shows both teams. Add who you saw, swaps included; cues that match them will come up to grade.</p>
+        <div class="lobby-cols">
+          ${sideBlock("allies", "Played with", values?.lobby?.allies ?? names(allies), "allies your cues care about; add their swaps too", lobbyErr)}
+          ${sideBlock("enemies", "Played against", values?.lobby?.enemies ?? names(enemies), "every enemy hero seen, swaps included", lobbyErr)}
+        </div>
+        <div class="row"><button class="btn" name="action" value="lobby">Save lobby</button><span class="small muted">Keeps the rest of the review as it is.</span></div>
+      </div>
     </details>
   </div>
   <div class="rv-cols">
