@@ -65,7 +65,7 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
     const { results: heroes } = await db
       .prepare(
         `SELECT mh.match_id, mh.hero_id, gr.correct, gr.total, g.target_pct,
-           (SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM match_hero_parts hp JOIN map_parts p ON p.id = hp.part_id
+           (SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM match_hero_parts hp JOIN ow_part_order p ON p.id = hp.part_id
               WHERE hp.match_hero_id = mh.id ORDER BY p.ordinal)) AS parts
          FROM match_heroes mh
          LEFT JOIN goal_counts gr ON gr.pick_id = mh.id AND gr.kind = 'focus'
@@ -119,8 +119,8 @@ export async function getMatches(db, userId, ids) {
     db
       .prepare(
         `SELECT hp.match_hero_id, hp.part_id FROM match_hero_parts hp
-         JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN map_parts p ON p.id = hp.part_id
-         WHERE mh.match_id IN (${ownMarks}) ORDER BY p.ordinal, p.label`,
+         JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN ow_part_order p ON p.id = hp.part_id
+         WHERE mh.match_id IN (${ownMarks}) ORDER BY p.ordinal`,
       )
       .bind(...own),
     db.prepare(`SELECT * FROM match_others WHERE match_id IN (${ownMarks}) ORDER BY side, created_at`).bind(...own),
@@ -209,8 +209,11 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
         .prepare("INSERT INTO match_picks (id, match_id, slot, entity_id, goal_id, ordinal) VALUES (?, ?, 'me', ?, ?, ?)")
         .bind(mhId, matchId, h.hero_id, h.goal_id, i),
     );
+    // A part id is a map part (ow_map_parts) or a situation (ow_situations: a
+    // side or the clutch-time swap); each insert matches only its own table.
     for (const partId of new Set(h.parts ?? [])) {
-      stmts.push(db.prepare("INSERT INTO ow_pick_parts (pick_id, part_id) VALUES (?, ?)").bind(mhId, partId));
+      stmts.push(db.prepare("INSERT INTO ow_pick_parts (pick_id, part_id) SELECT ?1, id FROM ow_map_parts WHERE id = ?2").bind(mhId, partId));
+      stmts.push(db.prepare("INSERT INTO ow_pick_situations (pick_id, situation_id) SELECT ?1, id FROM ow_situations WHERE id = ?2").bind(mhId, partId));
     }
     if (h.goal_id && h.total != null) {
       stmts.push(

@@ -31,7 +31,7 @@ export async function followedGames(db, viewerId, gameId, limit = 6) {
   if (!results.length) return results;
   const marks = results.map(() => "?").join(",");
   const { results: heroes } = await db.prepare(`SELECT mh.match_id, mh.hero_id,
-      (SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM match_hero_parts hp JOIN map_parts p ON p.id = hp.part_id
+      (SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM match_hero_parts hp JOIN ow_part_order p ON p.id = hp.part_id
          WHERE hp.match_hero_id = mh.id ORDER BY p.ordinal)) AS parts
     FROM match_heroes mh WHERE mh.match_id IN (${marks}) ORDER BY mh.ordinal`).bind(...results.map((r) => r.id)).all();
   for (const r of results) r.heroes = heroes.filter((h) => h.match_id === r.id).map((h) => ({ hero_id: h.hero_id, parts: JSON.parse(h.parts ?? "[]") }));

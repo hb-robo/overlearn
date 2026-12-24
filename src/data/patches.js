@@ -97,15 +97,17 @@ function repoint(db, gameId) {
 
 // A patch belongs to the latest season that had started when it came out, and
 // a season starts with the patch titled "Season N" (the watcher, or an admin
-// moving that patch, moves the season). Run after any patch change.
+// moving that patch, moves the season). Patch titles carry no year, so "Season
+// N" means the newest era's season N. Run after any patch change.
 function seasons(db, gameId) {
   return [
     db
       .prepare(
         `UPDATE ow_seasons SET starts_at = (
            SELECT min(p.released_at) FROM ow_game_patches p WHERE p.game_id = ow_seasons.game_id AND p.title = 'Season ' || ow_seasons.number)
-         WHERE game_id = ?1 AND EXISTS (
-           SELECT 1 FROM ow_game_patches p WHERE p.game_id = ow_seasons.game_id AND p.title = 'Season ' || ow_seasons.number)`,
+         WHERE game_id = ?1
+           AND era = (SELECT x.era FROM ow_seasons x WHERE x.game_id = ow_seasons.game_id ORDER BY x.starts_at DESC LIMIT 1)
+           AND EXISTS (SELECT 1 FROM ow_game_patches p WHERE p.game_id = ow_seasons.game_id AND p.title = 'Season ' || ow_seasons.number)`,
       )
       .bind(gameId),
     db
@@ -168,12 +170,18 @@ export async function recordDetected(db, gameId, found) {
       source_url: f.source_url,
     };
     const had = known.get(f.version);
-    // A "Season N" patch we have no season for starts it.
+    // A "Season N" patch we have no season for starts it, in the newest era
+    // (Season 1 opens a new era named for the year, as 2026 Season 1 did).
     const season = /^Season (\d+)$/.exec(f.title ?? "");
     if (!had && season) {
       await db
-        .prepare("INSERT INTO ow_seasons (id, game_id, number, starts_at) VALUES (?, ?, ?, ?) ON CONFLICT (game_id, number) DO NOTHING")
-        .bind(ulid(Date.parse(f.released_at) || Date.now()), gameId, Number(season[1]), f.released_at)
+        .prepare(
+          `INSERT INTO ow_seasons (id, game_id, era, number, seq, starts_at)
+           SELECT ?1, ?2, CASE WHEN ?3 = 1 THEN ?4 ELSE COALESCE((SELECT x.era FROM ow_seasons x WHERE x.game_id = ?2 ORDER BY x.starts_at DESC LIMIT 1), ?4) END,
+             ?3, COALESCE((SELECT max(x.seq) FROM ow_seasons x WHERE x.game_id = ?2), 0) + 1, ?5
+           ON CONFLICT DO NOTHING`,
+        )
+        .bind(ulid(Date.parse(f.released_at) || Date.now()), gameId, Number(season[1]), f.released_at.slice(0, 4), f.released_at)
         .run();
     }
     if (!had) {

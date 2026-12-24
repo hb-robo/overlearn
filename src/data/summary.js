@@ -34,8 +34,8 @@ export const filterSql = (f, { alias = "m", skip = [] } = {}) => {
     if (f.q === "stadium") sql.push(stadium);
   }
   if (f.f !== "all") {
-    sql.push(`(${a}format_id IS NULL OR ${a}format_id IN (SELECT id FROM game_formats WHERE game_id = ${a}game_id AND slug LIKE ?))`);
-    args.push(`${f.f}%`);
+    sql.push(`(${a}format_id IS NULL OR ${a}format_id IN (SELECT id FROM game_formats WHERE game_id = ${a}game_id AND team_size = ?))`);
+    args.push(Number.parseInt(f.f, 10));
   }
   if (f.s === "solo") sql.push(`(${a}stack_size IS NULL OR ${a}stack_size <= 1)`);
   if (f.s === "stacked") sql.push(`${a}stack_size > 1`);

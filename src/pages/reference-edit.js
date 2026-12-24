@@ -89,7 +89,7 @@ function mapsForm(ctx, ref, f, errors = [], status = 200) {
     <td><input class="inp sm u-w130" name="a_${m.id}" value="${val(f, `a_${m.id}`, ref.aliasList(m).join(", "))}" maxlength="80" aria-label="Shorthand"></td>
     <td><input class="inp sm mono u-w110" name="k_${m.id}" value="${val(f, `k_${m.id}`, m.art_key)}" maxlength="${NAME_MAX}" placeholder="same" aria-label="Art key"></td>
     <td>${modeSelect(`m_${m.id}`, val(f, `m_${m.id}`, m.mode_id))}</td>
-    <td>${ref.partsFor(m.id, false).map((p) => html`<span class="row u-gap6-mb4"><input class="inp sm" name="pl_${p.id}" value="${val(f, `pl_${p.id}`, p.label)}" maxlength="${NAME_MAX}" aria-label="Part"><label class="small muted"><input type="checkbox" name="pd_${p.id}" value="1"${val(f, `pd_${p.id}`) ? raw(" checked") : ""}> remove</label></span>`)}
+    <td>${ref.partsFor(m.id, false).filter((p) => !p.situation).map((p) => html`<span class="row u-gap6-mb4"><input class="inp sm" name="pl_${p.id}" value="${val(f, `pl_${p.id}`, p.label)}" maxlength="${NAME_MAX}" aria-label="Part"><label class="small muted"><input type="checkbox" name="pd_${p.id}" value="1"${val(f, `pd_${p.id}`) ? raw(" checked") : ""}> remove</label></span>`)}
       <input class="inp sm u-w220" name="pn_${m.id}" value="${val(f, `pn_${m.id}`)}" placeholder="add parts, comma separated" aria-label="Add parts"></td></tr>`)}</tbody></table>
 </section>`)}
 <section class="panel">
@@ -110,7 +110,7 @@ export async function mapsSave(ctx) {
   const okMode = (id) => ref.modes.some((m) => m.id === id);
   const rows = ref.maps.map((m) => {
     const all = ref.parts.filter((p) => p.map_id === m.id);
-    const parts = ref.partsFor(m.id, false).map((p) => ({ id: p.id, label: text(f, `pl_${p.id}`), remove: !!f.get(`pd_${p.id}`) }));
+    const parts = ref.partsFor(m.id, false).filter((p) => !p.situation).map((p) => ({ id: p.id, label: text(f, `pl_${p.id}`), remove: !!f.get(`pd_${p.id}`) }));
     return { id: m.id, name: text(f, `n_${m.id}`), slug: text(f, `s_${m.id}`).toLowerCase(), mode_id: text(f, `m_${m.id}`), aliases: cleanAliases(f.get(`a_${m.id}`)), art_key: cleanArtKey(f.get(`k_${m.id}`)).value, parts, newParts: csv(f.get(`pn_${m.id}`)),
       nextOrdinal: 100 + all.length, partSlugs: all.map((p) => p.slug) };
   });

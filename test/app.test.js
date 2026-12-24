@@ -450,7 +450,7 @@ test("POST /log/parts draws the side toggles per hero row for the map and queue 
   const post = (form) => req("/log/parts", { method: "POST", form });
 
   let r = await post({ queue: "competitive", map: "hollywood", rows: "3" });
-  assert.match(r.text, /data-parts-key="attack,defense,ot"/);
+  assert.match(r.text, /data-parts-key="1st,2nd,3rd,attack,defense,ot"/, "three sections, then the sides and the clutch-time swap");
   for (const i of [0, 1, 2]) assert.match(r.text, new RegExp(`data-row-parts="${i}".*name="parts_${i}" value="attack" checked`, "s"));
   assert.doesNotMatch(r.text, /data-row-parts="3"/);
 
@@ -477,7 +477,7 @@ test("POST /log/parts draws the side toggles per hero row for the map and queue 
   assert.equal(r.status, 303, r.text);
   const id = r.location.split("saved=")[1];
   const n = db.prepare("SELECT COUNT(*) AS n FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id = ?").get(id).n;
-  assert.equal(n, 3, "every side of the map saved, not the stale slug");
+  assert.equal(n, 6, "every section and side of the map saved, not the stale slug");
 });
 
 test("heroes carry several parts; cues match any part played; Stadium uses rounds", async () => {
@@ -500,8 +500,8 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   const gameId = r.location.split("saved=")[1];
   const parts = db
     .prepare(
-      `SELECT h.name AS hero, (SELECT group_concat(slug, ' ') FROM (SELECT p.slug FROM match_hero_parts hp
-         JOIN map_parts p ON p.id = hp.part_id WHERE hp.match_hero_id = mh.id ORDER BY p.ordinal)) AS parts
+      `SELECT h.name AS hero, (SELECT group_concat(slug, ' ') FROM (SELECT COALESCE((SELECT slug FROM ow_map_parts WHERE id = hp.part_id), (SELECT slug FROM ow_situations WHERE id = hp.part_id)) AS slug
+         FROM match_hero_parts hp JOIN ow_part_order o ON o.id = hp.part_id WHERE hp.match_hero_id = mh.id ORDER BY o.ordinal)) AS parts
        FROM match_heroes mh JOIN heroes h ON h.id = mh.hero_id WHERE mh.match_id = ? ORDER BY mh.ordinal`,
     )
     .all(gameId)
@@ -509,7 +509,7 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   assert.deepEqual(parts, [{ hero: "Cassidy", parts: "attack" }, { hero: "Sojourn", parts: "attack defense ot" }], "unknown and round slugs are dropped");
 
   // A cue scoped to Hollywood defense surfaces because Sojourn played it.
-  const defense = db.prepare("SELECT p.id FROM map_parts p WHERE p.map_id = ? AND p.slug = 'defense'").get(mapId("Hollywood")).id;
+  const defense = db.prepare("SELECT id FROM ow_situations WHERE slug = 'defense'").get().id;
   r = await req("/cues/new", {
     method: "POST",
     form: { then_text: "hold the hotel", me_ref: "", map_id: mapId("Hollywood"), part_id: defense, ally_ref: "", enemy_ref: "", state: "learning" },

@@ -65,7 +65,7 @@ export function refData(ref) {
 function partChips(i, available, picked) {
   if (!available.length) return "";
   const on = (p) => (picked == null || picked === ALL_PARTS ? true : picked.includes(p.slug));
-  return html`<div class="seg sub-seg" role="group" aria-label="Sides or rounds played on this hero" data-parts><input type="hidden" name="pv_${i}" value="1">${available.map(
+  return html`<div class="seg sub-seg" role="group" aria-label="Sections, sides or rounds played on this hero" data-parts><input type="hidden" name="pv_${i}" value="1">${available.map(
     (p) => html`<label><input type="checkbox" name="parts_${i}" value="${p.slug}"${on(p) ? raw(" checked") : ""}>${partTag(p.label)}</label>`,
   )}</div>`;
 }

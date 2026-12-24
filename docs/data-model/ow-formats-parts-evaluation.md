@@ -1,5 +1,5 @@
-# Evaluation: ow_game_formats and ow_map_parts (2026-12-24)
-Evaluation only, nothing here is built. Prompted by Hayden: Escort and Hybrid maps have sections (1st, 2nd, 3rd) as well as attack/defense, and "OT" only means heroes were swapped in round clutch time, not overtime of the match.
+# Evaluation and decision: ow_game_formats and ow_map_parts (2026-12-24)
+Written as an evaluation, then built the same day as migration 0081 at Hayden's request (steps A and B together, formats too). Prompted by Hayden: Escort and Hybrid maps have sections (1st, 2nd, 3rd) as well as attack/defense, and "OT" only means heroes were swapped in round clutch time, not overtime of the match.
 
 ## What exists today
 - `ow_map_parts` holds every sub-division of a map in one list per map (ow2.js `parts`):
@@ -15,7 +15,7 @@ Evaluation only, nothing here is built. Prompted by Hayden: Escort and Hybrid ma
 3. **OT is not a place.** It marks "I swapped heroes in clutch time on this round". As a part it reads like a map segment, and it takes the slot where the real segments (sections) should be.
 4. **Escort and Hybrid sections are missing.** Nothing says "second section", so a cue cannot be scoped to it and the goal-credit split cannot use it.
 
-## Recommendation (two steps, separate PRs)
+## What 0081 does (recommendation as built)
 **Step A, additive: sections.** Add a `kind` column to `ow_map_parts` (`stage` for Control sub-maps and the new Escort/Hybrid sections, `round` for Stadium), and add rows "1st", "2nd", "3rd" to every Escort and Hybrid map (the 0073 entity triggers make them entities for free). Hayden says three sections on both modes (Hybrid's first being the capture point); check each map before seeding, since the 2026 map reworks (Busan, Paraiso, Eichenwalde) may have changed layouts. No data moves, no rebuild.
 
 **Step B, data move: sides and OT out of map parts.** Create a game-wide lookup of three rows, `attack`, `defense`, `overtime` (the situation a hero was played in), linked from picks the way `ow_pick_parts` is, and registered as entities (kinds `side` and `moment`) with a game slot for cue scope. Then:
@@ -35,3 +35,10 @@ Rejected: keep OT as a part and just add sections. Cheaper, but a hero played "1
 
 ## Seasons note (built in 0080)
 OverFast's player summary reports `competitive.pc.season = 26` while Blizzard calls the current one Season 6. The old count continued under the new name, probably offset by 20. Unverified for earlier seasons, so it is not stored; rank snapshots are not joined to seasons yet.
+
+## Decisions and side effects of the build
+- Every Escort and Hybrid map (17) has three sections (confirmed by Hayden), added as parts `1st`, `2nd`, `3rd` (kind `stage`). Stadium rounds are kind `round`.
+- Attack, Defense and OT are now three game-wide `ow_situations` rows. The old per-map rows were deleted only after every pick link and cue scope was repointed and the counts matched (the migration aborts otherwise).
+- The app still offers them per map: `loadRef` lists the situations after each map's own parts for the modes in `ow2.situations.modes`, so the quick log and cue form look the same apart from the three extra chips. A cue still needs a map picked to name a part; a cue for "Defense" on any map is a later UI change the data model now allows.
+- **Goal credit changed on purpose.** It used to split a game over every logged part, so "ATT, DEF, OT" meant three equal thirds. It now splits over combinations of stages and sides, and ignores OT (a swap marks a hero but is not a stretch of the game). Games logged with OT will credit a little differently.
+- Formats: `team_size` and `queue` columns, backfilled; the format filter reads `team_size`.
