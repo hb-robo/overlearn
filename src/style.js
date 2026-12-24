@@ -446,7 +446,7 @@ h2.home-h { font-size: 24px; }
 .gp-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 12px; }
 .gp-h h2 { margin: 0; }
 .gp-empty { margin: 0 0 12px; }
-.gp-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); column-gap: 32px; }
+.gp-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); column-gap: 32px; }
 .goal-item { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); min-width: 0; }
 .goal-item[hidden] { display: none; }
 .goal-item > div { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
@@ -1418,7 +1418,7 @@ table.sitting { max-width: 760px; } table.sitting tr.faint td { color: var(--fai
 .pg.pa { grid-template-columns: 150px minmax(0, 1fr) 210px 230px 190px auto; }
 .pa-list { display: flex; flex-direction: column; }
 .goal-panel .pa-focus { padding: 12px 0; margin: 0; background: none; border-radius: 0; }
-.pa-focus { display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; margin: 4px 0 8px; background: var(--panel); border-radius: 8px; }
+.pa-focus { min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; margin: 4px 0 8px; background: var(--panel); border-radius: 8px; }
 .pa-via { grid-column: 1 / -1; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
 .pa-arrow { width: 24px; text-align: center; color: var(--faint); font-size: 16px; line-height: 1; }
 .pa-faces { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
