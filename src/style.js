@@ -138,6 +138,7 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .parts-pick:has(input[value=full]:checked) .parts-chips { display: none; }
 .side-choice { align-self: flex-start; align-items: center; }
 .side-choice .seg-k { padding: 0 10px 0 6px; color: var(--muted); font-size: 13px; }
+.bld textarea { width: 320px; max-width: 100%; }
 .places { margin-bottom: 4px; align-self: flex-start; align-items: center; flex-wrap: wrap; }
 .places .seg-k { padding: 0 10px 0 6px; color: var(--muted); font-size: 13px; }
 .places .hint { padding: 0 8px; }

@@ -8,6 +8,7 @@
 // verified until Battle.net sign-in lands (planned for the prod launch).
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
+import { keepEdited } from "./fact-edits.js";
 
 const OVERFAST = "https://overfast-api.tekrop.fr";
 const STALE_MS = 24 * 60 * 60 * 1000;
@@ -207,11 +208,11 @@ export async function refreshAccount(db, account, { fetchImpl = fetch, base = OV
 // migration 0080), so the coach line can draw ranks the viewer has never been in.
 // Blizzard draws one image per rank and one per division number, so each is
 // stored once. A rank the ladder does not list (r.division unknown) is skipped.
-async function saveEmblems(db, gameId, ranks, at) {
+export async function saveEmblems(db, gameId, ranks, at) {
   const stmts = [];
   for (const r of Object.values(ranks)) {
-    if (r.icon && r.division) stmts.push(db.prepare("UPDATE ow_ranks SET icon_url = ?, icon_seen_at = ? WHERE game_id = ? AND slug = ?").bind(r.icon, at, gameId, r.division));
-    if (r.divisionIcon && r.tier) stmts.push(db.prepare("UPDATE ow_rank_divisions SET icon_url = ?, icon_seen_at = ? WHERE game_id = ? AND division = ?").bind(r.divisionIcon, at, gameId, r.tier));
+    if (r.icon && r.division) stmts.push(db.prepare(`UPDATE ow_ranks SET icon_url = ${keepEdited("ow_ranks", "icon_url", { fresh: "?1" })}, icon_seen_at = ?2 WHERE game_id = ?3 AND slug = ?4`).bind(r.icon, at, gameId, r.division));
+    if (r.divisionIcon && r.tier) stmts.push(db.prepare(`UPDATE ow_rank_divisions SET icon_url = ${keepEdited("ow_rank_divisions", "icon_url", { fresh: "?1", row: "CAST(ow_rank_divisions.division AS TEXT)" })}, icon_seen_at = ?2 WHERE game_id = ?3 AND division = ?4`).bind(r.divisionIcon, at, gameId, r.tier));
   }
   if (stmts.length) await db.batch(stmts);
 }

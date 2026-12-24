@@ -12,6 +12,7 @@ const TABS = [
   ["/reference/maps", "Maps"],
   ["/reference/modes", "Modes and formats"],
   ["/reference/patches", "Patches"],
+  ["/reference/facts", "Game data"],
 ];
 export const refTabs = (path) => tabs(path);
 const tabs = (path) => html`<div class="tabs">${TABS.map(([href, label]) => tabLink(href, label, path.startsWith(href)))}</div>`;
