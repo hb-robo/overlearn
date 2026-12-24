@@ -122,7 +122,9 @@ test("play page: the Log a game dialog opens the real form, and the reminder run
   await go.click();
   assert.equal(await go.innerText(), "Stop");
   assert.match(await page.locator("[data-r-title]").innerText(), /^\d+:\d\d$|Paused/, "the clock shows m:ss");
+  assert.equal(await page.locator("[data-r-goal]").innerText(), await page.locator(".gp-goals .ti a").first().innerText(), "the running card names the goal the panel shows");
   await go.click();
+  assert.match(await page.locator("[data-r-state]").innerText(), /^off · every 20 seconds$/);
   assert.equal(await go.innerText(), "Start beeping");
   assert.deepEqual(errors, []);
 });
@@ -321,4 +323,14 @@ test("review: Add lobby opens the chip pickers, and Save lobby brings the matchi
   assert.match(await page.locator(".notice").innerText(), /Lobby saved\. 1 more cue came up/);
   assert.match(await page.locator("#rv-form").innerText(), /Wait it out/);
   assert.equal(await page.locator(".rv-facts .faces").count(), 2, "both sides show as faces now");
+});
+
+test("play page: on a phone the reminder is one line until opened", async () => {
+  const p = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await p.goto(`${app.origin}/`);
+  assert.equal(await p.locator("[data-r-fold]").evaluate((d) => d.open), false, "folded on a phone");
+  assert.equal(await p.locator("[data-r-go]").isVisible(), false);
+  await p.locator("[data-r-fold] summary").click();
+  assert.equal(await p.locator("[data-r-go]").isVisible(), true, "opens to the controls");
+  await p.close();
 });
