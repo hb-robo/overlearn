@@ -1500,6 +1500,7 @@ table.sitting { max-width: 760px; } table.sitting tr.faint td { color: var(--fai
 /* Skip link: first tab stop, visible only when focused. */
 .skip { position: absolute; left: 8px; top: -48px; z-index: 50; padding: 10px 14px; background: var(--accent); color: var(--bg); font-weight: 600; border-radius: 4px; text-decoration: none; }
 .skip:focus { top: 8px; }
+main { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 main:focus { outline: none; }
 .error:focus { outline: 2px solid var(--err); outline-offset: 2px; }
 /* Touch screens: 16px fields stop iOS zooming in on focus; plan buttons get a real tap target. */
