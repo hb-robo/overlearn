@@ -272,7 +272,8 @@ export function setupLog(form, ref) {
     if (!["queue", "format_id", "stack_size"].includes(e.target.name)) return;
     queueText.textContent = ["queue", "format_id", "stack_size"].map((n) => {
       const r = form.querySelector(`input[name=${n}]:checked`);
-      return r ? r.closest("label").textContent.trim() : "";
+      const l = r?.closest("label");
+      return l ? (l.title || l.textContent.trim()) : "";
     }).filter(Boolean).join(" · ");
   });
 

@@ -1343,13 +1343,13 @@ test("career-page sprite icons are cut out to scale", async () => {
 test("group size: logged, carried to the next log, shown with queue and format", async () => {
   const { req, db } = await signedIn();
   let r = await req("/log");
-  assert.match(r.text, /<input type="radio" name="stack_size" value="1" checked>Solo/, "solo by default");
-  assert.match(r.text, /value="6">6-stack/);
+  assert.match(r.text, /title="Solo"><input type="radio" name="stack_size" value="1" checked>Solo/, "solo by default");
+  assert.match(r.text, /title="6-stack"><input type="radio" name="stack_size" value="6">6/);
   const fmt = db.prepare("SELECT id FROM game_formats WHERE slug = '5v5_role'").get().id;
   r = await req("/log", { method: "POST", form: logForm({ stack_size: "3", format_id: fmt }) });
   assert.equal(r.status, 303, r.text);
   assert.equal(db.prepare("SELECT stack_size FROM ow_match_log").get().stack_size, 3);
-  assert.match((await req("/log")).text, /name="stack_size" value="3" checked>Trio/, "the last game's group carries over");
+  assert.match((await req("/log")).text, /title="Trio"><input type="radio" name="stack_size" value="3" checked>3/, "the last game's group carries over");
   r = await req("/games");
   assert.match(r.text, /<td class="when q-comp">.*?<em class="qn">Comp<\/em><\/td>/s, "queue colour and name on the Played cell");
   assert.match(r.text, /<i class="fmt">5v5 RQ<span class="fmt-n" title="Group of 3"><svg class="si"[\s\S]*?<\/svg>3<\/span><\/i>/, "format and group size badge on the map");

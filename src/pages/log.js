@@ -27,7 +27,9 @@ const QUEUES = [
 // Group size: who you queued with, by party size. Max from the game module.
 const STACK_NAMES = { 1: "Solo", 2: "Duo", 3: "Trio" };
 export const stackName = (n) => STACK_NAMES[n] ?? `${n}-stack`;
-const stacks = (max) => Array.from({ length: max }, (_, i) => ({ value: i + 1, label: stackName(i + 1) }));
+// Short labels (Solo, 2 to 6) so the row stays on one line on a phone; the
+// full name rides along as the tooltip and the folded queue line.
+const stacks = (max) => Array.from({ length: max }, (_, i) => ({ value: i + 1, label: i ? String(i + 1) : "Solo", title: stackName(i + 1) }));
 const shortFormat = (name) => name.replace(/ role queue$/i, " RQ").replace(/ open queue$/i, " OQ");
 // How a carried-over Coming in is described, relative to the game's time.
 function carriedNote(carried, atMs = Date.now()) {

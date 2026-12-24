@@ -1180,6 +1180,7 @@ a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
 html:has(.savebar) { scroll-padding-bottom: 88px; }
 .savebar { position: sticky; bottom: 0; z-index: 5; margin-top: 12px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line); }
 .log-dlg .savebar { background: var(--panel); }
+@media (max-width: 400px) { .lp .seg label { padding: 0 9px; } }
 @media (max-width: 560px) { .savebar { flex-wrap: nowrap; gap: 8px; } .savebar .btn { flex: 1 1 0; min-width: 0; padding-inline: 8px; font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { .lp-more > summary::before { transition: none; } }
 .log-dlg::backdrop { background: rgba(5, 8, 13, .72); }
