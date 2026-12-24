@@ -1168,6 +1168,11 @@ a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
 .ci-grids .mood .yax { height: 162px; }
 .ci-grids .mood .xax { width: 162px; }
 .ci-grids .mood .cells { grid-template-columns: repeat(5, 30px); grid-template-rows: repeat(5, 30px); }
+@media (max-width: 640px) {
+  .ci-grids .mood .yax { height: 212px; }
+  .ci-grids .mood .xax { width: 212px; }
+  .ci-grids .mood .cells { grid-template-columns: repeat(5, 40px); grid-template-rows: repeat(5, 40px); }
+}
 .ci-col { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .ci-h { font: 600 14px var(--sans); }
 .ci-v { font-weight: 600; }
@@ -1227,6 +1232,14 @@ html:has(.savebar) { scroll-padding-bottom: 88px; }
 /* Practice reminder row inside Before you queue */
 .rb { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
 .rb .card-h { margin: 0; }
+.rb-fold { display: flex; flex-direction: column; gap: 12px; }
+.rb-fold > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; cursor: pointer; list-style: none; }
+.rb-fold > summary::-webkit-details-marker { display: none; }
+.rb-fold > summary h2 { margin: 0; font-size: 18px; }
+.rb-goal { font-weight: 600; color: var(--text); }
+.rb-goal[hidden] { display: none; }
+@media (min-width: 641px) { .rb-fold > summary { cursor: default; pointer-events: none; } .rb-fold > summary .muted { display: none; } }
+@media (max-width: 640px) { .rb:has(.rb-fold:not([open])) { padding: 12px 16px; } .rb-fold > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); align-self: center; } .rb-fold[open] > summary::after { transform: rotate(-135deg); } }
 .rb p { margin: 0; }
 .rb-clock { display: flex; align-items: center; gap: 14px; }
 .rb-clock[hidden] { display: none; }
