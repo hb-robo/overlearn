@@ -48,7 +48,7 @@ const handTag = (row, col) => (row._locked?.includes(col.k) ? html` <span class=
 
 export async function index(ctx) {
   const rows = await Promise.all(Object.entries(FACTS).map(async ([key, d]) => {
-    const n = await ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${d.table} WHERE ${d.scope.replace("?1", "?")}`).bind(ctx.game.id).first("n");
+    const n = await ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${d.table}`).first("n");
     return { key, d, n };
   }));
   const hand = await ctx.db.prepare("SELECT table_name, COUNT(*) AS n FROM ow_fact_edits GROUP BY table_name").all();
@@ -69,9 +69,9 @@ ${OLD.map(([title, view, edit]) => html`<tr><td><a href="${view}">${title}</a></
 export async function view(ctx) {
   const d = def(ctx);
   const ref = await ctx.ref();
-  const env = await factEnv(ctx.db, ctx.game.id);
+  const env = await factEnv(ctx.db);
   const hero = await heroFor(ctx, d, env);
-  const rows = !d.byHero || hero ? await loadFacts(ctx.db, d, ctx.game.id, hero?.id) : [];
+  const rows = !d.byHero || hero ? await loadFacts(ctx.db, d, hero?.id) : [];
   const tz = ctx.user?.tz ?? "UTC";
   const saved = ctx.url.searchParams.get("saved") && ctx.user?.is_admin ? html`<div class="notice ok" role="status">Saved.</div>` : "";
   const editHref = `/reference/facts/${ctx.params.id}/edit${hero ? `?hero=${hero.slug}` : ""}`;
@@ -96,10 +96,10 @@ function input(col, row, env, tz, name, value) {
 
 async function editPage(ctx, d, { errors = [], status = 200, form = null } = {}) {
   const ref = await ctx.ref();
-  const env = await factEnv(ctx.db, ctx.game.id);
+  const env = await factEnv(ctx.db);
   const hero = await heroFor(ctx, d, env);
   const tz = ctx.user.tz;
-  const rows = !d.byHero || hero ? await loadFacts(ctx.db, d, ctx.game.id, hero?.id) : [];
+  const rows = !d.byHero || hero ? await loadFacts(ctx.db, d, hero?.id) : [];
   const path = `/reference/facts/${ctx.params.id}`;
   const post = (k, id, saved) => (form?.has(`${k}_${id}`) ? form.get(`${k}_${id}`) : saved);
   const body = html`${errorBox(errors)}<p class="sub u-m0">${d.intro}</p>
@@ -117,13 +117,13 @@ export async function editShow(ctx) { return editPage(ctx, def(ctx)); }
 
 export async function editSave(ctx) {
   const d = def(ctx);
-  const env = await factEnv(ctx.db, ctx.game.id);
+  const env = await factEnv(ctx.db);
   const hero = await heroFor(ctx, d, env);
   if (d.byHero && !hero) throw new HttpError(400, "Pick a hero first.");
   const form = await readForm(ctx.request);
-  const res = await saveFacts(ctx.db, d, { gameId: ctx.game.id, userId: ctx.user.id, form, env, tz: ctx.user.tz, fromLocal: fromLocalInput, heroId: hero?.id ?? null });
+  const res = await saveFacts(ctx.db, d, { userId: ctx.user.id, form, env, tz: ctx.user.tz, fromLocal: fromLocalInput, heroId: hero?.id ?? null });
   if (res.errors) return editPage(ctx, d, { errors: res.errors, status: 400, form });
   // A season's start moves the patches that belong to it.
-  if (ctx.params.id === "seasons") await ctx.db.batch(syncSeasons(ctx.db, ctx.game.id));
+  if (ctx.params.id === "seasons") await ctx.db.batch(syncSeasons(ctx.db));
   return redirect(`/reference/facts/${ctx.params.id}?saved=1${hero ? `&hero=${hero.slug}` : ""}`);
 }

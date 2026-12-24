@@ -199,7 +199,7 @@ export async function refreshAccount(db, account, { fetchImpl = fetch, base = OV
     .run();
   if (profile && gameId) {
     await snapshotRanks(db, account.user_id, gameId, profile.ranks, now);
-    await saveEmblems(db, gameId, profile.ranks, now);
+    await saveEmblems(db, profile.ranks, now);
   }
   return status;
 }
@@ -208,18 +208,18 @@ export async function refreshAccount(db, account, { fetchImpl = fetch, base = OV
 // migration 0080), so the coach line can draw ranks the viewer has never been in.
 // Blizzard draws one image per rank and one per division number, so each is
 // stored once. A rank the ladder does not list (r.division unknown) is skipped.
-export async function saveEmblems(db, gameId, ranks, at) {
+export async function saveEmblems(db, ranks, at) {
   const stmts = [];
   for (const r of Object.values(ranks)) {
-    if (r.icon && r.division) stmts.push(db.prepare(`UPDATE ow_ranks SET icon_url = ${keepEdited("ow_ranks", "icon_url", { fresh: "?1" })}, icon_seen_at = ?2 WHERE game_id = ?3 AND slug = ?4`).bind(r.icon, at, gameId, r.division));
-    if (r.divisionIcon && r.tier) stmts.push(db.prepare(`UPDATE ow_rank_divisions SET icon_url = ${keepEdited("ow_rank_divisions", "icon_url", { fresh: "?1", row: "CAST(ow_rank_divisions.division AS TEXT)" })}, icon_seen_at = ?2 WHERE game_id = ?3 AND division = ?4`).bind(r.divisionIcon, at, gameId, r.tier));
+    if (r.icon && r.division) stmts.push(db.prepare(`UPDATE ow_ranks SET icon_url = ${keepEdited("ow_ranks", "icon_url", { fresh: "?1" })}, icon_seen_at = ?2 WHERE slug = ?3`).bind(r.icon, at, r.division));
+    if (r.divisionIcon && r.tier) stmts.push(db.prepare(`UPDATE ow_rank_divisions SET icon_url = ${keepEdited("ow_rank_divisions", "icon_url", { fresh: "?1", row: "CAST(ow_rank_divisions.division AS TEXT)" })}, icon_seen_at = ?2 WHERE division = ?3`).bind(r.divisionIcon, at, r.tier));
   }
   if (stmts.length) await db.batch(stmts);
 }
 
 // Ranks with a saved image, lowest first. [{ division, icon_url }] (division is the rank's slug: "gold").
-export async function emblemTiers(db, gameId) {
-  const { results } = await db.prepare("SELECT slug AS division, icon_url FROM ow_ranks WHERE game_id = ? AND icon_url IS NOT NULL ORDER BY ordinal").bind(gameId).all();
+export async function emblemTiers(db) {
+  const { results } = await db.prepare("SELECT slug AS division, icon_url FROM ow_ranks WHERE icon_url IS NOT NULL ORDER BY ordinal").all();
   return results;
 }
 

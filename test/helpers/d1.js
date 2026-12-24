@@ -53,11 +53,21 @@ export function d1(db) {
   };
 }
 
+// Applies the migration files to a node:sqlite database. One transaction per
+// file, as D1 applies them: PRAGMA defer_foreign_keys only holds inside one.
+export function applyMigrations(db, keep = () => true) {
+  const dir = new URL("../../migrations/", import.meta.url);
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql") && keep(f)).sort()) {
+    db.exec("BEGIN");
+    db.exec(readFileSync(new URL(f, dir), "utf8"));
+    db.exec("COMMIT");
+  }
+}
+
 export function migratedDb() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  const dir = new URL("../../migrations/", import.meta.url);
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  applyMigrations(db);
   asOneTable(db);
   return db;
 }

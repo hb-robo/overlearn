@@ -423,7 +423,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
   clearPatches(db);
   r = await req(`/games/${gameId}`);
   assert.doesNotMatch(r.text, /class="rp-warn/, "a replay with no wipe ahead needs no warning");
-  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) SELECT 'P9', game_id, '2099-01-05T19:00:00Z', '2099-01-05', 'Season 99', 1, 0 FROM matches WHERE id = ?").run(gameId);
+  db.prepare("INSERT INTO ow_game_patches (id, released_at, version, title, wipes_replays, confirmed) VALUES ('P9', '2099-01-05T19:00:00Z', '2099-01-05', 'Season 99', 1, 0)").run();
   r = await req(`/games/${gameId}`);
   // The game page keeps it short (reviewed, so it's not a to-do); the full
   // sentence is the tooltip.
@@ -696,7 +696,7 @@ test("review hints: repeated note mentions, narrow cues; widening a cue reopens 
   db.prepare("UPDATE matches SET replay_code = 'LIVE01' WHERE id = ?").run(kiriGame);
   db.prepare("UPDATE matches SET replay_code = 'DEAD01' WHERE id = ?").run(deadGame);
   clearPatches(db);
-  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, wipes_replays) SELECT 'P1', game_id, '2026-12-05T05:00:00Z', 'x', 1 FROM matches WHERE id = ?").run(deadGame);
+  db.prepare("INSERT INTO ow_game_patches (id, released_at, version, wipes_replays) VALUES ('P1', '2026-12-05T05:00:00Z', 'x', 1)").run();
   db.prepare("UPDATE matches SET played_at = '2026-12-05T06:00:00Z' WHERE id = ?").run(kiriGame);
   r = await req(`/cues/${anaCue}/edit`, {
     method: "POST",
@@ -1275,9 +1275,8 @@ test("patch notes parse into wiped, kept and inferred patches", async () => {
 test("the watcher records new patches, updates expected ones and leaves confirmed ones", async () => {
   const { db, env } = setup();
   clearPatches(db);
-  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PEXPECT', ?, '2026-11-16T18:00:00Z', '2026-11-16', 'Season 6', 1, 0)").run(game);
-  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed, replay_note) VALUES ('PKEEP', ?, '2026-11-10T19:00:00Z', '2026-11-10', 'Bug fix', 0, 1, 'hand-checked')").run(game);
+  db.prepare("INSERT INTO ow_game_patches (id, released_at, version, title, wipes_replays, confirmed) VALUES ('PEXPECT', '2026-11-16T18:00:00Z', '2026-11-16', 'Season 6', 1, 0)").run();
+  db.prepare("INSERT INTO ow_game_patches (id, released_at, version, title, wipes_replays, confirmed, replay_note) VALUES ('PKEEP', '2026-11-10T19:00:00Z', '2026-11-10', 'Bug fix', 0, 1, 'hand-checked')").run();
   const urls = [];
   env.FETCH = async (url) => {
     urls.push(url);
@@ -1348,10 +1347,9 @@ test("a coming wipe shows over the review queue and on games to review", async (
   const old = r.location.split("saved=")[1];
   r = await req("/log", { method: "POST", form: logForm({ played_at: "2026-12-04T20:00" }) });
   const fresh = r.location.split("saved=")[1];
-  const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PPAST', ?, '2026-12-03T19:00:00Z', '2026-12-03', 'Bug fix update', 1, 1)").run(game);
+  db.prepare("INSERT INTO ow_game_patches (id, released_at, version, title, wipes_replays, confirmed) VALUES ('PPAST', '2026-12-03T19:00:00Z', '2026-12-03', 'Bug fix update', 1, 1)").run();
   const soon = new Date(Date.now() + 2 * 86400000).toISOString().replace(/\.\d+Z$/, "Z");
-  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, wipes_replays, confirmed) VALUES ('PSOON', ?, ?, ?, 'Season 6', 1, 0)").run(game, soon, soon.slice(0, 10));
+  db.prepare("INSERT INTO ow_game_patches (id, released_at, version, title, wipes_replays, confirmed) VALUES ('PSOON', ?, ?, 'Season 6', 1, 0)").run(soon, soon.slice(0, 10));
   r = await req("/log");
   assert.match(r.text, /<div class="notice due" role="status">Season 6 \(expected\) wipes replays [^<]+\. 1 game to review is still watchable until then\.<\/div>/);
   assert.match(r.text, /replay wiped/);
@@ -2325,9 +2323,8 @@ test("Optional review leaves out Quick Play games whose replay has been wiped", 
   clearPatches(db);
   const old = (await req("/log", { method: "POST", form: logForm({ queue: "quickplay", played_at: "2026-12-03T20:15" }) })).location.split("saved=")[1];
   const fresh = (await req("/log", { method: "POST", form: logForm({ queue: "quickplay", played_at: "2026-12-06T20:15" }) })).location.split("saved=")[1];
-  const game = db.prepare("SELECT game_id FROM matches WHERE id = ?").get(old).game_id;
   assert.match((await req("/games?f=optional")).text, new RegExp(`/games/${old}`), "before a wipe both are listed");
-  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, wipes_replays, confirmed) VALUES ('PW', ?, '2026-12-05T05:00:00Z', 'x', 1, 1)").run(game);
+  db.prepare("INSERT INTO ow_game_patches (id, released_at, version, wipes_replays, confirmed) VALUES ('PW', '2026-12-05T05:00:00Z', 'x', 1, 1)").run();
   const list = (await req("/games?f=optional")).text;
   assert.doesNotMatch(list, new RegExp(`/games/${old}`), "the wiped game can't be reviewed any more");
   assert.match(list, new RegExp(`/games/${fresh}`));
@@ -2639,7 +2636,7 @@ test("rank emblems: saved per tier from any refresh, served publicly, used in th
   const summary = { avatar: "https://cdn.test/a.png", competitive: { pc: { season: 1, tank: { division: "Gold", tier: 4, rank_icon: "https://cdn.test/gold4.png", tier_icon: "https://cdn.test/div4.png" }, damage: { division: "Gold", tier: 2, rank_icon: "https://cdn.test/gold2.png" }, support: { division: "Bronze", tier: 3, rank_icon: "https://cdn.test/bronze3.png" } } } };
   const acc = db.prepare("SELECT * FROM game_accounts WHERE id = 'ACC1'").get();
   await refreshAccount(env.DB, acc, { gameId: game, fetchImpl: async () => new Response(JSON.stringify(summary), { status: 200 }) });
-  const tiers = await emblemTiers(env.DB, game);
+  const tiers = await emblemTiers(env.DB);
   assert.deepEqual(tiers.map((t) => [t.division, t.icon_url]).sort(), [["bronze", "https://cdn.test/bronze3.png"], ["gold", "https://cdn.test/gold2.png"]], "one image per rank");
   assert.deepEqual(db.prepare("SELECT division, icon_url FROM ow_rank_divisions WHERE icon_url IS NOT NULL").all().map((r) => [r.division, r.icon_url]), [[4, "https://cdn.test/div4.png"]], "division image stored once per number");
   env.FETCH = async (url) => (url === "https://cdn.test/gold2.png" ? new Response("png", { status: 200, headers: { "content-type": "image/png" } }) : new Response("no", { status: 404 }));
@@ -4114,7 +4111,7 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   // Seasons: edit a start by hand; the watcher's season sync must leave it alone.
   const gameId = db.prepare("SELECT id FROM games WHERE slug = 'ow2'").get().id;
   const s6 = db.prepare("SELECT id, starts_at FROM ow_seasons WHERE era = '2026' AND number = 6").get();
-  db.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, title, created_at) VALUES ('p-s6', ?, ?, 's6', 'Season 6', ?)").run(gameId, s6.starts_at, s6.starts_at);
+  db.prepare("INSERT INTO ow_game_patches (id, released_at, version, title, created_at) VALUES ('p-s6', ?, 's6', 'Season 6', ?)").run(s6.starts_at, s6.starts_at);
   r = await req("/reference/facts/seasons/edit", { method: "POST", form: { [`starts_at_${s6.id}`]: "2026-12-09T12:00", [`name_${s6.id}`]: "Test season" } });
   assert.equal(r.status, 303, r.text);
   const mine = db.prepare("SELECT starts_at, name FROM ow_seasons WHERE id = ?").get(s6.id);
@@ -4134,7 +4131,7 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   const perk = db.prepare("SELECT id, description FROM ow_perks WHERE hero_id = ? AND slug = 'sure-shot'").get(hero.id);
   assert.equal(perk.description, "Typed by hand.");
   const fake = async () => new Response(JSON.stringify({ abilities: [{ name: "Peacekeeper", description: "Revolver.", icon: "https://x/p.png" }], perks: { minor: [], major: [{ name: "Sure Shot", description: "From the API." }] } }));
-  await syncKit({ DB: env.DB }, "ow2", 100, Date.parse("2026-12-24T00:00:00Z"), fake);
+  await syncKit({ DB: env.DB }, 100, Date.parse("2026-12-24T00:00:00Z"), fake);
   assert.equal(db.prepare("SELECT description FROM ow_perks WHERE id = ?").get(perk.id).description, "Typed by hand.", "a hand-typed description survives the kit refresh");
   assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE hero_id = ? AND slug = 'peacekeeper'").get(hero.id).description, "Revolver.", "unedited rows still refresh");
   // Edit the refreshed ability's text: kept on the next refresh, and "use synced" hands it back.
@@ -4142,18 +4139,18 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   r = await req(`/reference/facts/abilities/edit?hero=${hero.slug}`, { method: "POST", form: { [`description_${ab.id}`]: "Corrected." } });
   assert.equal(r.status, 303, r.text);
   db.prepare("UPDATE ow_kit_sync SET synced_at = '2000-01-01T00:00:00Z'").run();
-  await syncKit({ DB: env.DB }, "ow2", 100, Date.parse("2026-12-25T00:00:00Z"), fake);
+  await syncKit({ DB: env.DB }, 100, Date.parse("2026-12-25T00:00:00Z"), fake);
   assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE id = ?").get(ab.id).description, "Corrected.");
   r = await req(`/reference/facts/abilities/edit?hero=${hero.slug}`, { method: "POST", form: { [`rs_description_${ab.id}`]: "1" } });
   db.prepare("UPDATE ow_kit_sync SET synced_at = '2000-01-01T00:00:00Z'").run();
-  await syncKit({ DB: env.DB }, "ow2", 100, Date.parse("2026-12-26T00:00:00Z"), fake);
+  await syncKit({ DB: env.DB }, 100, Date.parse("2026-12-26T00:00:00Z"), fake);
   assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE id = ?").get(ab.id).description, "Revolver.");
 
   // Ranks and divisions: a hand-set image survives the profile image refresh.
   const gold = db.prepare("SELECT id FROM ow_ranks WHERE slug = 'gold'").get();
   r = await req("/reference/facts/ranks/edit", { method: "POST", form: { [`icon_url_${gold.id}`]: "https://img.example/gold.png" } });
   assert.equal(r.status, 303, r.text);
-  await saveEmblems(env.DB, gameId, { a: { icon: "https://api.example/gold.png", division: "gold", divisionIcon: "https://api.example/d3.png", tier: 3 } }, "2026-12-24T00:00:00Z");
+  await saveEmblems(env.DB, { a: { icon: "https://api.example/gold.png", division: "gold", divisionIcon: "https://api.example/d3.png", tier: 3 } }, "2026-12-24T00:00:00Z");
   assert.equal(db.prepare("SELECT icon_url FROM ow_ranks WHERE id = ?").get(gold.id).icon_url, "https://img.example/gold.png");
   assert.equal(db.prepare("SELECT icon_url FROM ow_rank_divisions WHERE division = 3").get().icon_url, "https://api.example/d3.png", "an unedited division still refreshes");
 

@@ -110,7 +110,7 @@ export async function modes(ctx) {
 // fetched from the stored URL only.
 export async function rankEmblem(ctx) {
   const tier = ctx.url.pathname.split("/")[3];
-  const row = (await emblemTiers(ctx.db, ctx.game.id)).find((r) => r.division === tier);
+  const row = (await emblemTiers(ctx.db)).find((r) => r.division === tier);
   let res = null;
   try {
     if (row) res = await (ctx.env.FETCH ?? fetch)(row.icon_url, { cf: { cacheEverything: true, cacheTtl: 7 * 86400 }, signal: AbortSignal.timeout(8000) });
