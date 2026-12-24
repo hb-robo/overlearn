@@ -783,11 +783,24 @@ test("old profile tab URLs forward to the pages that replaced them, query kept",
   for (const [tab, to] of [["goals", "/plan"], ["cues", "/plan"], ["games", "/games"], ["progress", "/games"]]) assert.equal((await req(`/u/zero/${tab}`, { raw: true })).location, to);
 });
 
+test("log form: time, lobby and check-in fold under Add detail, with Save in a sticky bar", async () => {
+  const { req } = await signedIn();
+  const r = await req("/log");
+  assert.match(r.text, /<details class="lp-more">\s*<summary><b>Add detail<\/b>/, "closed on a fresh log");
+  const fold = r.text.slice(r.text.indexOf('class="lp-more"'));
+  assert.match(fold, /Time[\s\S]*Lobby/, "time and lobby sit inside the fold");
+  const before = r.text.slice(0, r.text.indexOf('class="lp-more"'));
+  assert.match(before, /Map[\s\S]*Played/, "map and hero stay above it");
+  assert.doesNotMatch(before, /name="allies"/, "lobby is not above the fold");
+  assert.match(r.text, /class="row u-gap14 savebar"/);
+});
+
 test("header: Play, History, Plan, Quick log and the account chip (Methods in its menu)", async () => {
   const { req, db } = await signedIn();
-  let r = await req("/games");
-  assert.match(r.text, /<a href="\/"[^>]*>Play<\/a><a href="\/games" class="on" aria-current="page">History<\/a><a href="\/plan"[^>]*>Plan<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log">\+ Quick log/s);
+  let r = await req("/plan");
+  assert.match(r.text, /<a href="\/"[^>]*>Play<\/a><a href="\/games"[^>]*>History<\/a><a href="\/plan" class="on" aria-current="page">Plan<\/a>\s*<a class="notif-link[^"]*"[^>]*>.*?<\/a><a class="btn solid qlog" href="\/log" aria-label="Log a game" title="Log a game"><span aria-hidden="true">\+<\/span><span class="q-l"> Quick log/s);
   assert.doesNotMatch(r.text, />Profile<\/a>\s*<a class="btn solid qlog"/, "no Profile tab when signed in");
+  for (const path of ["/", "/games", "/log"]) assert.doesNotMatch((await req(path)).text, /class="btn solid qlog"/, `${path} has its own log button`);
   // No BattleTag yet: the chip falls back to the @handle and its initial.
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
   assert.match(r.text, /<details class="gear">[\s\S]*<b>zero<\/b><span>@zero<\/span>[\s\S]*href="\/profile">My profile[\s\S]*href="\/methods">Methods[\s\S]*href="\/settings">Settings[\s\S]*action="\/logout"/);

@@ -139,7 +139,8 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
       seg("result", ["win", "loss", "draw"].map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), toggle: true })), v.result, { label: "Result" })));
   }
 
-  sections.push(panel("Time", null, html`<details${v.played_at ? raw(" open") : ""} class="row played-d u-gap10">
+  const detail = [];
+  detail.push(panel("Time", null, html`<details${v.played_at ? raw(" open") : ""} class="row played-d u-gap10">
     <summary class="row u-gap10"><span class="mono">${v.played_at ? "" : "now, when you save"}</span><span class="btn sm">Change</span></summary>
     <input class="field sm" type="datetime-local" name="played_at" data-tz="${tz}" value="${v.played_at}" max="${toLocalInput(nowIso(), tz)}" aria-label="When this game was played"${flag(invalid, "played_at")}>
   </details>`));
@@ -148,7 +149,7 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
   ${Array.from({ length: spares }, (_, k) => heroRow(ref, heroes.length + k, { text: "", parts: null }, available, { spare: true, invalid }))}
   <button type="button" class="btn dashed jsonly u-self-start" data-add-row>+ Swapped hero</button>
 </div>`));
-  sections.push(panel("Lobby", null, html`<div class="u-grid-240">
+  detail.push(panel("Lobby", null, html`<div class="u-grid-240">
   ${sideBlock("allies", "Played with", v.allies, "allies your cues care about; add their swaps too", invalid)}
   ${sideBlock("enemies", "Played against", v.enemies, "every enemy hero seen, swaps included", invalid)}
 </div>`));
@@ -166,7 +167,7 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
     const startShown = start && !v.startSkip;
     // One label per grid, the picked state under it. A Coming in carried
     // from the last game is outlined and says so.
-    sections.push(panel("Check-in", html`optional · <a href="/settings/log#tracking">off in Settings</a>`, html`<div class="ci-grids">
+    detail.push(panel("Check-in", html`optional · <a href="/settings/log#tracking">off in Settings</a>`, html`<div class="ci-grids">
   <div class="ci-col">
     <h3 class="ci-h">Coming in</h3>
     ${moodGrid({ name: "start", value: v.start, was: !v.start && carried ? { valence: carried.valence, arousal: carried.arousal } : null, label: "How you felt coming in" })}
@@ -187,11 +188,19 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
 <span class="tiny faint">Tap a selected square again to clear it.</span>
 <input type="hidden" name="carried" value="${carried ? `${carried.valence},${carried.arousal}` : ""}" data-carried-url="/log/carried">`));
   }
+  // Time, who you played with and against, and the check-in are all optional,
+  // so they fold under one row. It opens when there is something in it (an
+  // edit, a typed lobby, a picked time or mood) or an error to show.
+  const filled = !!(v.played_at || v.allies || v.enemies || v.start || v.now || v.startSkip || v.ctrl);
+  const more = html`<details class="lp-more"${editing || filled || errors.length ? raw(" open") : ""}>
+  <summary><b>Add detail</b> <span class="faint">${moods ? "time, lobby, check-in" : "time, lobby"}</span></summary>
+  ${detail}
+</details>`;
   const form = html`<form class="main" method="post" action="${action}" data-log>
 ${errorBox(errors)}
 ${saved && html`<div class="notice ok" role="status">${saved}</div>`}
-<div class="lp">${sections}</div>
-<div class="row u-gap14">
+<div class="lp">${sections}${more}</div>
+<div class="row u-gap14 savebar">
   <button class="btn big">${editing ? "Save changes" : "Save, review later"}</button>
   ${!editing && html`<button class="btn big ghost" name="next" value="review">Save and review now</button>`}
   ${editing && html`<a class="btn" href="${leave}">Cancel</a>`}

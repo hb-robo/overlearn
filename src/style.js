@@ -550,6 +550,15 @@ html:not(.js) .jsonly { display: none !important; }
 .gear .menu .me-who b { font-weight: 600; color: var(--text); }
 .gear .menu .me-who span { color: var(--faint); font-size: 12px; }
 @media (max-width: 560px) { .me-name { display: none; } }
+/* Phone header, signed in: one row. Mark only, "+" for Quick log, no name beside the chip. */
+@media (max-width: 560px) {
+  .topbar:has(.me-chip) { flex-wrap: nowrap; gap: 10px; }
+  .topbar:has(.me-chip) .brand span[aria-hidden] { display: none; }
+  .topbar:has(.me-chip) .brand .mark { width: 22px; height: 22px; margin: 0; transform: none; }
+  .topbar:has(.me-chip) .topnav { flex-wrap: nowrap; gap: 0 12px; flex: 1; justify-content: flex-end; min-width: 0; }
+  .topnav .qlog .q-l { display: none; }
+  .topnav .qlog { width: 32px; padding: 0; justify-content: center; font-size: 18px; }
+}
 .crumb a { color: inherit; text-decoration: none; } .crumb a:hover { color: var(--text); }
 
 /* Profile banner: namecard behind, player icon, BattleTag, @username,
@@ -1159,6 +1168,20 @@ a.pq-wt:hover { color: var(--accent); text-decoration: underline; }
 .played-d[open] > summary .mono { display: none; }
 /* Quick log popup on Next up: the log form in a dialog, so the page (and the reminder timer) stays put. */
 .log-dlg { width: min(760px, calc(100vw - 16px)); max-height: calc(100vh - 24px); padding: 18px 22px 22px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); color: var(--text); }
+/* Log form: optional detail folds under one row; Save stays in reach. */
+.lp-more { border-top: 1px solid var(--line); }
+.lp-more > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 14px 16px; cursor: pointer; list-style: none; font: 14px var(--sans); }
+.lp-more > summary::-webkit-details-marker { display: none; }
+.lp-more > summary::before { content: ""; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); align-self: center; transition: transform .12s; }
+.lp-more[open] > summary::before { transform: rotate(45deg); }
+.lp-more > summary b { font-weight: 600; color: var(--text); }
+.lp-more > summary:hover b { color: var(--accent); }
+.lp-more[open] > summary { border-bottom: 1px solid var(--line); }
+html:has(.savebar) { scroll-padding-bottom: 88px; }
+.savebar { position: sticky; bottom: 0; z-index: 5; margin-top: 12px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line); }
+.log-dlg .savebar { background: var(--panel); }
+@media (max-width: 560px) { .savebar { flex-wrap: nowrap; gap: 8px; } .savebar .btn { flex: 1 1 0; min-width: 0; padding-inline: 8px; font-size: 14px; } }
+@media (prefers-reduced-motion: reduce) { .lp-more > summary::before { transition: none; } }
 .log-dlg::backdrop { background: rgba(5, 8, 13, .72); }
 .log-dlg .ld-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .log-dlg .ld-h h2 { margin: 0; font: 600 20px var(--display); }

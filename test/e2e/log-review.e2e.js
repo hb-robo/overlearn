@@ -45,6 +45,7 @@ test("log: pickers, chips and inline cue grading save a game", async () => {
   await page.getByRole("option", { name: /Wuyang/ }).first().click();
   assert.match(await page.locator("input[name=hero_0]").inputValue(), /Wuyang/);
 
+  await page.locator("summary", { hasText: "Add detail" }).click(); // the lobby folds away
   await page.locator("#enemies").fill("ori");
   await page.getByRole("option", { name: /Orisa/ }).first().click();
 
@@ -182,6 +183,8 @@ test("log form: side toggles follow the map from the server, keep ticks, and a f
   assert.equal(await toggles(1).count(), 3, "and the swapped hero");
 
   // Ticks stay when the choices don't change (same map confirmed again).
+  await toggles(0).first().evaluate((e) => e.scrollIntoView({ block: "center" })); // clear of the sticky Save bar
+  await page.waitForTimeout(300);
   await toggles(0).first().uncheck({ force: true });
   await page.locator("#map").fill("Hollywood");
   await page.locator("#map").blur();
