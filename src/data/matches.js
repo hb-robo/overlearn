@@ -8,6 +8,7 @@ import { replaySchedule } from "./schedule.js";
 import { newCue } from "./cues.js";
 import { newGoal, rescheduleGoals } from "./goals.js";
 import { goalScopeText } from "./goal-scope.js";
+import { MAP_ID, MATCH_COLS, MATCH_FROM, ME, othersStmt, partsJson, PICK_COLS, PICK_PARTS } from "./match-sql.js";
 
 const PAGE = 50;
 
@@ -19,7 +20,7 @@ const OPEN_GAPS = `(SELECT COUNT(*) FROM cue_grade_gaps g WHERE g.match_id = m.i
 // Reviews are expected of Competitive games (and Stadium, or a queue not
 // logged) but optional for Quick Play (Hayden): an unreviewed Quick Play
 // game never counts as owing a review, a cue grade or a replay deadline.
-const REVIEW_EXPECTED = "COALESCE(m.competitive, 1) = 1";
+const REVIEW_EXPECTED = "COALESCE(o.competitive, 1) = 1";
 export const reviewExpected = (m) => m.competitive !== 0;
 
 export const FILTERS = {
@@ -51,10 +52,10 @@ export const lessonRows = () => `
 // reviewed any more, so the optional list leaves them out.
 export async function listMatches(db, { userId, gameId, filter = "all", before = null, liveSince = "" }) {
   const where = (FILTERS[filter] ?? FILTERS.all) + (filter === "optional" && liveSince ? " AND m.played_at > ?" : "");
-  const sql = `SELECT m.id, m.played_at, m.reviewed_at, m.source, m.map_id, m.mode_id, m.format_id,
-      m.competitive, m.stack_size, m.replay_code, ${OPEN_GAPS} AS open_gaps,
+  const sql = `SELECT m.id, m.played_at, m.reviewed_at, m.source, ${MAP_ID} AS map_id, o.mode_id, o.format_id,
+      o.competitive, o.stack_size, m.replay_code, ${OPEN_GAPS} AS open_gaps,
       (SELECT COUNT(*) FROM cues WHERE made_in_match_id = m.id) + (SELECT COUNT(*) FROM goals WHERE made_in_match_id = m.id) + (SELECT COUNT(*) FROM cue_revisions WHERE match_id = m.id) AS has_lesson
-    FROM ow_match_log m
+    FROM ${MATCH_FROM}
     WHERE m.user_id = ? AND m.game_id = ? AND ${where} ${before ? "AND m.played_at < ?" : ""}
     ORDER BY m.played_at DESC LIMIT ${PAGE + 1}`;
   const args = [userId, gameId, ...(filter === "optional" && liveSince ? [liveSince] : []), ...(before ? [before] : [])];
@@ -64,13 +65,12 @@ export async function listMatches(db, { userId, gameId, filter = "all", before =
     const marks = rows.map(() => "?").join(",");
     const { results: heroes } = await db
       .prepare(
-        `SELECT mh.match_id, mh.hero_id, gr.correct, gr.total, g.target_pct,
-           (SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM match_hero_parts hp JOIN ow_part_order p ON p.id = hp.part_id
-              WHERE hp.match_hero_id = mh.id ORDER BY p.ordinal)) AS parts
-         FROM match_heroes mh
+        `SELECT mh.match_id, mh.entity_id AS hero_id, gr.correct, gr.total, g.target_pct,
+           ${partsJson("mh.id")} AS parts
+         FROM match_picks mh
          LEFT JOIN goal_counts gr ON gr.pick_id = mh.id AND gr.kind = 'focus'
          LEFT JOIN goals g ON g.id = mh.goal_id
-         WHERE mh.match_id IN (${marks}) ORDER BY mh.ordinal`,
+         WHERE ${ME} AND mh.match_id IN (${marks}) ORDER BY mh.ordinal`,
       )
       .bind(...rows.map((r) => r.id))
       .all();
@@ -102,28 +102,28 @@ export async function getMatch(db, userId, id) {
 export async function getMatches(db, userId, ids) {
   if (!ids.length) return [];
   const marks = ids.map(() => "?").join(",");
-  const { results: ms } = await db.prepare(`SELECT * FROM ow_match_log WHERE user_id = ? AND id IN (${marks})`).bind(userId, ...ids).all();
+  const { results: ms } = await db.prepare(`SELECT ${MATCH_COLS} FROM ${MATCH_FROM} WHERE m.user_id = ? AND m.id IN (${marks})`).bind(userId, ...ids).all();
   if (!ms.length) return [];
   const own = ms.map((m) => m.id);
   const ownMarks = own.map(() => "?").join(",");
   const [heroes, parts, others, grades, gaps, lessons, places] = await db.batch([
     db
       .prepare(
-        `SELECT mh.*, hz.name AS hero_name, gr.id AS result_id, gr.correct, gr.total, gr.note, g.title AS goal_title, g.target_pct
-         FROM match_heroes mh JOIN heroes hz ON hz.id = mh.hero_id
+        `SELECT ${PICK_COLS}, hz.name AS hero_name, gr.id AS result_id, gr.correct, gr.total, gr.note, g.title AS goal_title, g.target_pct
+         FROM match_picks mh JOIN ow_heroes hz ON hz.id = mh.entity_id
          LEFT JOIN goal_counts gr ON gr.pick_id = mh.id AND gr.kind = 'focus'
          LEFT JOIN goals g ON g.id = mh.goal_id
-         WHERE mh.match_id IN (${ownMarks}) ORDER BY mh.ordinal`,
+         WHERE ${ME} AND mh.match_id IN (${ownMarks}) ORDER BY mh.ordinal`,
       )
       .bind(...own),
     db
       .prepare(
-        `SELECT hp.match_hero_id, hp.part_id FROM match_hero_parts hp
-         JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN ow_part_order p ON p.id = hp.part_id
-         WHERE mh.match_id IN (${ownMarks}) ORDER BY p.ordinal`,
+        `SELECT hp.pick_id AS match_hero_id, hp.part_id FROM (${PICK_PARTS}) hp
+         JOIN match_picks mh ON mh.id = hp.pick_id JOIN ow_part_order p ON p.id = hp.part_id
+         WHERE ${ME} AND mh.match_id IN (${ownMarks}) ORDER BY p.ordinal`,
       )
       .bind(...own),
-    db.prepare(`SELECT * FROM match_others WHERE match_id IN (${ownMarks}) ORDER BY side, created_at`).bind(...own),
+    othersStmt(db, own),
     db
       .prepare(
         `SELECT cg.*, c.if_text, c.then_text, ${scopeJson("c")} FROM cue_grades cg JOIN cues c ON c.id = cg.cue_id
@@ -164,7 +164,7 @@ export async function getMatches(db, userId, ids) {
 }
 
 // Latest patch released at or before played_at (drives replay deadlines).
-const PATCH_AT = "(SELECT id FROM game_patches WHERE game_id = ?1 AND released_at <= ?2 ORDER BY released_at DESC LIMIT 1)";
+const PATCH_AT = "(SELECT id FROM ow_game_patches WHERE released_at <= ?2 ORDER BY released_at DESC LIMIT 1)";
 
 // Create or replace a match from a validated form. Its picks (map, heroes,
 // allies, enemies) are rewritten whole: deleting match_picks cascades their
@@ -181,10 +181,10 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
       db
         .prepare(
           `UPDATE ow_matches SET mode_id = ?2, format_id = ?3, competitive = ?4, stack_size = ?5,
-             patch_id = (SELECT id FROM game_patches WHERE game_id = ?6 AND released_at <= ?7 ORDER BY released_at DESC LIMIT 1)
-           WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?8)`,
+             patch_id = (SELECT id FROM ow_game_patches WHERE released_at <= ?6 ORDER BY released_at DESC LIMIT 1)
+           WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?7)`,
         )
-        .bind(id, match.mode_id, match.format_id, match.competitive, match.stack_size, gameId, match.played_at, userId),
+        .bind(id, match.mode_id, match.format_id, match.competitive, match.stack_size, match.played_at, userId),
       db.prepare("DELETE FROM match_picks WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)").bind(id, userId),
       db.prepare("DELETE FROM ow_match_parts WHERE match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)").bind(id, userId),
       // A game's check-ins sit at its Played time, so editing it moves them.
@@ -198,9 +198,9 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
       db
         .prepare(
           `INSERT INTO ow_matches (match_id, mode_id, format_id, competitive, stack_size, patch_id)
-           VALUES (?3, ?5, ?6, ?7, ?8, ${PATCH_AT})`,
+           VALUES (?1, ?3, ?4, ?5, ?6, ${PATCH_AT})`,
         )
-        .bind(gameId, match.played_at, matchId, userId, match.mode_id, match.format_id, match.competitive, match.stack_size),
+        .bind(matchId, match.played_at, match.mode_id, match.format_id, match.competitive, match.stack_size),
     );
   }
   // The places the match visited (sections, sub-maps, points).
@@ -363,10 +363,10 @@ async function liveReplayMatches(db, game, userId) {
     game.replay_policy === "ttl_days"
       ? `AND m.played_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${Number(game.replay_ttl_days) || 0} days')`
       : game.replay_policy === "patch_wipe"
-        ? "AND NOT EXISTS (SELECT 1 FROM game_patches p WHERE p.game_id = m.game_id AND p.wipes_replays = 1 AND p.released_at > m.played_at AND p.released_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))"
+        ? "AND NOT EXISTS (SELECT 1 FROM ow_game_patches p WHERE p.wipes_replays = 1 AND p.released_at > m.played_at AND p.released_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))"
         : "AND 0";
   const { results: ms } = await db
-    .prepare(`SELECT m.id, m.user_id, m.game_id, m.map_id, m.played_at, m.competitive FROM ow_match_log m WHERE m.user_id = ? AND m.game_id = ? AND m.replay_code IS NOT NULL ${live}`)
+    .prepare(`SELECT m.id, m.user_id, m.game_id, ${MAP_ID} AS map_id, m.played_at, o.competitive FROM ${MATCH_FROM} WHERE m.user_id = ? AND m.game_id = ? AND m.replay_code IS NOT NULL ${live}`)
     .bind(userId, game.id)
     .all();
   return withScopeBits(db, ms);
@@ -378,9 +378,9 @@ async function withScopeBits(db, ms) {
   const marks = ms.map(() => "?").join(",");
   const ids = ms.map((m) => m.id);
   const [heroes, parts, others, places] = await db.batch([
-    db.prepare(`SELECT id, match_id, hero_id FROM match_heroes WHERE match_id IN (${marks})`).bind(...ids),
-    db.prepare(`SELECT hp.match_hero_id, hp.part_id FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id IN (${marks})`).bind(...ids),
-    db.prepare(`SELECT match_id, side, hero_id, part_id FROM match_others WHERE match_id IN (${marks})`).bind(...ids),
+    db.prepare(`SELECT id, match_id, entity_id AS hero_id FROM match_picks WHERE slot = 'me' AND match_id IN (${marks})`).bind(...ids),
+    db.prepare(`SELECT hp.pick_id AS match_hero_id, hp.part_id FROM (${PICK_PARTS}) hp JOIN match_picks mh ON mh.id = hp.pick_id WHERE ${ME} AND mh.match_id IN (${marks})`).bind(...ids),
+    othersStmt(db, ids),
     db.prepare(`SELECT match_id, part_id FROM ow_match_parts WHERE match_id IN (${marks})`).bind(...ids),
   ]);
   for (const m of ms) {
@@ -446,7 +446,7 @@ export async function cueRates(db, cueIds, matchId, { ref = null, cues = [] } = 
   if (!touchy.length) return out;
   const { results: unseen } = await db
     .prepare(
-      `SELECT g.cue_id, m.id, m.map_id, m.played_at FROM cue_grades g JOIN ow_match_log m ON m.id = g.match_id
+      `SELECT g.cue_id, m.id, ${MAP_ID} AS map_id, m.played_at FROM cue_grades g JOIN matches m ON m.id = g.match_id
        WHERE g.grade = 'not_seen' AND g.cue_id IN (SELECT value FROM json_each(?1)) AND g.match_id != ?2`,
     )
     .bind(JSON.stringify(touchy.map((c) => c.id)), matchId)
@@ -618,7 +618,7 @@ async function reschedule(db, userId, cueIds) {
 // Recent games for the check-in form's "which game" select.
 export async function recentMatches(db, userId, gameId, limit = 20) {
   const { results } = await db
-    .prepare("SELECT id, played_at, map_id FROM ow_match_log WHERE user_id = ? AND game_id = ? ORDER BY played_at DESC LIMIT ?")
+    .prepare(`SELECT m.id, m.played_at, ${MAP_ID} AS map_id FROM matches m WHERE m.user_id = ? AND m.game_id = ? ORDER BY m.played_at DESC LIMIT ?`)
     .bind(userId, gameId, limit)
     .all();
   return results;
@@ -667,7 +667,7 @@ export async function fillComingIn(db, userId, gameId, matchId) {
 // Queue and format of the last logged game, kept for the next one.
 export async function lastLogged(db, userId, gameId) {
   return db
-    .prepare("SELECT competitive, format_id, mode_id, stack_size FROM ow_match_log WHERE user_id = ? AND game_id = ? AND source = 'app' ORDER BY created_at DESC LIMIT 1")
+    .prepare(`SELECT o.competitive, o.format_id, o.mode_id, o.stack_size FROM ${MATCH_FROM} WHERE m.user_id = ? AND m.game_id = ? AND m.source = 'app' ORDER BY m.created_at DESC LIMIT 1`)
     .bind(userId, gameId)
     .first();
 }
@@ -677,7 +677,7 @@ export async function lastLogged(db, userId, gameId) {
 export async function reviewQueue(db, ref, userId, gameId, limit = 12) {
   // COUNT(*) OVER () is computed before LIMIT, so each row carries the full total.
   const { results } = await db
-    .prepare(`SELECT m.id, COUNT(*) OVER () AS total FROM ow_match_log m WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review} ORDER BY m.played_at DESC LIMIT ?`)
+    .prepare(`SELECT m.id, COUNT(*) OVER () AS total FROM ${MATCH_FROM} WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review} ORDER BY m.played_at DESC LIMIT ?`)
     .bind(userId, gameId, limit)
     .all();
   if (!results.length) return { items: [], total: 0 };
@@ -699,7 +699,7 @@ export async function reviewQueue(db, ref, userId, gameId, limit = 12) {
 
 // The oldest game still owing a review: where the review banner sends you.
 export async function oldestToReviewId(db, userId, gameId) {
-  const row = await db.prepare(`SELECT m.id FROM ow_match_log m WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review} ORDER BY m.played_at ASC LIMIT 1`).bind(userId, gameId).first();
+  const row = await db.prepare(`SELECT m.id FROM ${MATCH_FROM} WHERE m.user_id = ? AND m.game_id = ? AND ${FILTERS.to_review} ORDER BY m.played_at ASC LIMIT 1`).bind(userId, gameId).first();
   return row?.id ?? null;
 }
 

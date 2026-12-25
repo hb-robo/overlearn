@@ -11,6 +11,7 @@ import { stackName } from "./log.js";
 import { goalCount } from "./goal-bits.js";
 import { backfillPreviews, sourceFeed } from "../data/sources.js";
 import { fetchPreview } from "../lib/link-preview.js";
+import { MAP_ID } from "../data/match-sql.js";
 
 const FILTER_LABELS = { all: "All", to_review: "Needs review", optional: "Optional review", reviewed: "Reviewed" };
 
@@ -170,7 +171,7 @@ export function gameRows(ctx, ref, patches, rows) {
 // The newest few games, for the profile page (no filters, no paging).
 export async function recent(ctx, n = 5) {
   const ref = await ctx.ref();
-  const patches = await listPatches(ctx.db, ctx.game.id);
+  const patches = await listPatches(ctx.db);
   const { rows } = await listMatches(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, filter: "all", liveSince: replaySince(ctx.game, patches) });
   return rows.length ? gamesTable(gameRows(ctx, ref, patches, rows.slice(0, n))) : html`<div class="empty">No games yet. Log your first one and it starts here.</div>`;
 }
@@ -184,7 +185,7 @@ export async function section(ctx, { strip = false, sources = false, base = "/ga
   const filter = FILTERS[ctx.url.searchParams.get("f")] ? ctx.url.searchParams.get("f") : "all";
   const before = ctx.url.searchParams.get("before");
   const ref = await ctx.ref();
-  const patches = await listPatches(ctx.db, ctx.game.id);
+  const patches = await listPatches(ctx.db);
   // History feed (sources: true): a type filter, Everything / Games / Study.
   // The review filters only exist while it is on Games.
   // Old links (?f=to_review, ?reviewed=) mean Games.
@@ -197,7 +198,7 @@ export async function section(ctx, { strip = false, sources = false, base = "/ga
   const tz = ctx.user.tz;
   // After a review the player lands here, on what's left to review.
   const doneId = ctx.url.searchParams.get("reviewed");
-  const done = doneId && (await ctx.db.prepare("SELECT map_id FROM ow_match_log WHERE id = ? AND user_id = ?").bind(doneId, ctx.user.id).first());
+  const done = doneId && (await ctx.db.prepare(`SELECT ${MAP_ID} AS map_id FROM matches m WHERE m.id = ? AND m.user_id = ?`).bind(doneId, ctx.user.id).first());
   let items = gameRows(ctx, ref, patches, rows);
   const feedStrip = html`<div class="filt">${[["all", "Everything"], ["games", "Games"], ["study", "Study"]].map(([k, l]) => html`<a href="${base}${sep}t=${k}"${k === type ? raw(' class="on"') : ""}>${l}</a>`)}${type === "games" ? html`<span class="filt-sep"></span>${Object.entries(FILTER_LABELS).map(([k, l]) => html`<a href="${base}${sep}t=games&f=${k}"${k === filter ? raw(' class="on"') : ""}>${l}</a>`)}` : ""}</div>`;
   if (sources && type !== "games" && filter === "all") {
@@ -260,7 +261,7 @@ export async function show(ctx) {
   const m = await loadMatch(ctx);
   const ref = await ctx.ref();
   const tz = ctx.user.tz;
-  const st = replayState(ctx.game, await listPatches(ctx.db, ctx.game.id), m);
+  const st = replayState(ctx.game, await listPatches(ctx.db), m);
   const line = replayWarn(st, tz, { hasCode: !!m.replay_code, newer: st?.state === "wiped" ? 0 : await newerGames(ctx.db, m), reviewed: !!m.reviewed_at });
   m.open_gaps = m.gaps.filter((g) => !g.closed).length;
   const allies = m.others.filter((o) => o.side === "ally");

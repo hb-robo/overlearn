@@ -73,7 +73,7 @@ const chip = (name, value, label, on, { type = "radio", toggle = true } = {}) =>
 async function load(ctx) {
   const m = await getMatch(ctx.db, ctx.user.id, ctx.params.id);
   if (!m || m.game_id !== ctx.game.id) throw new HttpError(404, "No such game.");
-  m.replay = replayState(ctx.game, await listPatches(ctx.db, ctx.game.id), m);
+  m.replay = replayState(ctx.game, await listPatches(ctx.db), m);
   m.newer = m.replay && m.replay.state !== "wiped" ? await newerGames(ctx.db, m) : 0;
   return m;
 }

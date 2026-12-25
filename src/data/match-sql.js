@@ -1,0 +1,41 @@
+// SQL fragments for reading a game (a row of matches + ow_matches) and its
+// picks (match_picks). Readers build their queries from these instead of
+// from compatibility views, so every query names the real tables.
+//
+//   FROM ${MATCH_FROM}      -> m = matches, o = ow_matches (mode, format, patch,
+//                              competitive, stack_size live on o)
+//   ${MAP_ID}               -> the game's map entity id (the 'map' pick)
+//   ${PICK_COLS}            -> a pick as {id, match_id, hero_id, goal_id, ordinal, created_at}
+
+export const MATCH_FROM = "matches m JOIN ow_matches o ON o.match_id = m.id";
+
+// The map is a pick with slot 'map'; the first by ordinal is the game's map.
+export const MAP_ID = "(SELECT p.entity_id FROM match_picks p WHERE p.match_id = m.id AND p.slot = 'map' ORDER BY p.ordinal LIMIT 1)";
+
+// Every column readers used to get from the old ow_match_log shape (SELECT *).
+export const MATCH_COLS = `m.id, m.user_id, m.game_id, m.played_at, o.mode_id, m.result, m.replay_code, o.patch_id, m.reviewed_at,
+  m.created_at, m.updated_at, o.format_id, o.competitive, o.stack_size, m.legacy_note, m.source, m.coming_in_skipped, m.no_lesson, ${MAP_ID} AS map_id`;
+
+// A pick of the player's own hero (slot 'me'), under the alias `mh`:
+// FROM match_picks mh ... WHERE mh.slot = 'me'
+export const PICK_COLS = "mh.id, mh.match_id, mh.entity_id AS hero_id, mh.goal_id, mh.ordinal, mh.created_at";
+export const ME = "mh.slot = 'me'";
+
+// The parts a pick was played on: map stages (ow_pick_parts) and situations
+// (ow_pick_situations) as (pick_id, part_id) rows.
+export const PICK_PARTS = "SELECT pick_id, part_id FROM ow_pick_parts UNION ALL SELECT pick_id, situation_id FROM ow_pick_situations";
+
+// Part ids of pick `pickRef` as a JSON array, in play order (stages first).
+export const partsJson = (pickRef) => `(SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM (${PICK_PARTS}) hp
+  JOIN ow_part_order po ON po.id = hp.part_id WHERE hp.pick_id = ${pickRef} ORDER BY po.ordinal))`;
+
+// Ally and enemy picks of the given games as {id, match_id, side, hero_id,
+// created_at, part_id}; part_id is the lowest part id of the pick, or null.
+export const othersStmt = (db, ids) =>
+  db
+    .prepare(
+      `SELECT p.id, p.match_id, p.slot AS side, p.entity_id AS hero_id, p.created_at,
+         (SELECT x.part_id FROM (${PICK_PARTS}) x WHERE x.pick_id = p.id ORDER BY x.part_id LIMIT 1) AS part_id
+       FROM match_picks p WHERE p.slot IN ('ally', 'enemy') AND p.match_id IN (${ids.map(() => "?").join(",")})`,
+    )
+    .bind(...ids);

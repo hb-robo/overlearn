@@ -16,15 +16,15 @@ import { memberAt } from "../lib/member-at.js";
 export async function loadRef(db, gameId, mod = {}, userId = null) {
   const q = (sql) => db.prepare(sql).bind(gameId);
   const [heroes, maps, modes, formats, groups, members, parts, mapGroups, mapGroupMembers, situations] = await db.batch([
-    q("SELECT id, slug, name, aliases, art_key FROM heroes WHERE game_id = ? ORDER BY name"),
-    q("SELECT id, slug, name, mode_id, aliases, art_key FROM maps WHERE game_id = ? ORDER BY name"),
-    q("SELECT id, slug, name, art_key FROM game_modes WHERE game_id = ? ORDER BY name"),
-    q("SELECT id, slug, name FROM game_formats WHERE game_id = ? ORDER BY name"),
+    db.prepare("SELECT id, slug, name, aliases, art_key FROM ow_heroes ORDER BY name"),
+    db.prepare("SELECT id, slug, name, mode_id, aliases, art_key FROM ow_maps ORDER BY name"),
+    db.prepare("SELECT id, slug, name, art_key FROM ow_game_modes ORDER BY name"),
+    db.prepare("SELECT id, slug, name FROM ow_game_formats ORDER BY name"),
     q("SELECT id, kind, name, owner_id FROM hero_groups WHERE game_id = ? AND archived_at IS NULL ORDER BY kind, name"),
     q(`SELECT m.group_id, m.hero_id, m.valid_from, m.valid_until, m.only_when FROM hero_group_members m
        JOIN hero_groups g ON g.id = m.group_id WHERE g.game_id = ?`),
-    q(`SELECT p.id, p.map_id, p.slug, p.label FROM map_parts p JOIN maps m ON m.id = p.map_id
-       WHERE m.game_id = ? ORDER BY m.name, p.ordinal, p.label`),
+    db.prepare(`SELECT p.id, p.map_id, p.slug, p.label FROM ow_map_parts p JOIN ow_maps m ON m.id = p.map_id
+       ORDER BY m.name, p.ordinal, p.label`),
     q("SELECT id, mode_id, name FROM map_groups WHERE game_id = ? AND archived_at IS NULL ORDER BY (mode_id IS NULL), name"),
     q("SELECT m.group_id, m.map_id FROM map_group_members m JOIN map_groups g ON g.id = m.group_id WHERE g.game_id = ?"),
     db.prepare("SELECT id, slug, name, kind FROM ow_situations ORDER BY ordinal"),

@@ -11,6 +11,7 @@ import { goalScopeSql, withGoalScopes } from "./goal-scope.js";
 import { replaySchedule } from "./schedule.js";
 import { localDay } from "../lib/time.js";
 import { scopeJson, withScopes } from "./cue-scope.js";
+import { MAP_ID, MATCH_FROM } from "./match-sql.js";
 
 export const MIN_GAMES = 5;
 // A goal is completed when its last GOAL_WINDOW counted games pool at or
@@ -34,9 +35,9 @@ const median = (xs) => {
 // narrows it to a period and a hero or group with narrow().
 export async function loadProgress(db, userId, gameId) {
   const [matches, heroes, enemies, grades, cues, goals, results, ranks] = await db.batch([
-    db.prepare("SELECT id, played_at, reviewed_at, competitive, stack_size, map_id FROM ow_match_log WHERE user_id = ? AND game_id = ? ORDER BY played_at").bind(userId, gameId),
-    db.prepare("SELECT mh.match_id, mh.hero_id FROM match_heroes mh JOIN matches m ON m.id = mh.match_id WHERE m.user_id = ? AND m.game_id = ?").bind(userId, gameId),
-    db.prepare("SELECT o.match_id, o.hero_id FROM match_others o JOIN matches m ON m.id = o.match_id WHERE m.user_id = ? AND m.game_id = ? AND o.side = 'enemy'").bind(userId, gameId),
+    db.prepare(`SELECT m.id, m.played_at, m.reviewed_at, o.competitive, o.stack_size, ${MAP_ID} AS map_id FROM ${MATCH_FROM} WHERE m.user_id = ? AND m.game_id = ? ORDER BY m.played_at`).bind(userId, gameId),
+    db.prepare("SELECT mh.match_id, mh.entity_id AS hero_id FROM match_picks mh JOIN matches m ON m.id = mh.match_id WHERE mh.slot = 'me' AND m.user_id = ? AND m.game_id = ?").bind(userId, gameId),
+    db.prepare("SELECT p.match_id, p.entity_id AS hero_id FROM match_picks p JOIN matches m ON m.id = p.match_id WHERE m.user_id = ? AND m.game_id = ? AND p.slot = 'enemy'").bind(userId, gameId),
     db
       .prepare(
         `SELECT g.cue_id, g.grade, g.graded_at, g.match_id, m.played_at FROM cue_grades g
@@ -48,8 +49,8 @@ export async function loadProgress(db, userId, gameId) {
     db.prepare(`SELECT g.*, ${goalScopeSql("g")}, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = ? AND g.game_id = ? AND g.archived_at IS NULL AND g.status = 'live' ORDER BY g.position IS NULL, g.position, g.created_at`).bind(userId, gameId),
     db
       .prepare(
-        `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM ${GOAL_GAMES} r
-         JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.pick_id JOIN matches m ON m.id = mh.match_id
+        `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.entity_id AS hero_id FROM ${GOAL_GAMES} r
+         JOIN goals g ON g.id = r.goal_id JOIN match_picks mh ON mh.id = r.pick_id JOIN matches m ON m.id = mh.match_id
          WHERE g.user_id = ? AND g.game_id = ? AND g.archived_at IS NULL AND g.status = 'live' AND r.total > 0
          ORDER BY m.played_at`,
       )

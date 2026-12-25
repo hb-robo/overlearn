@@ -119,7 +119,7 @@ export async function overview(vctx, base, mine) {
   const f = readFilter(vctx.url.searchParams);
   const { db, game } = vctx;
   const uid = vctx.user.id;
-  const season = (await listPatches(db, game.id)).filter((p) => /^Season/i.test(p.title ?? "") && p.released_at <= new Date().toISOString()).map((p) => p.released_at).sort().pop() ?? null;
+  const season = (await listPatches(db)).filter((p) => /^Season/i.test(p.title ?? "") && p.released_at <= new Date().toISOString()).map((p) => p.released_at).sort().pop() ?? null;
   const [now, counts, ranges, last30, modes, last] = await Promise.all([
     practicingNow(vctx, mine, f),
     dayCounts(db, uid, game.id, vctx.user.tz, f),

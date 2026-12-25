@@ -7,13 +7,14 @@ import { goalTier, isLive } from "./matches.js";
 import { goalScopeKey, goalScopeSql, goalScopeStmts, scopeIds, withGoalScope, withGoalScopes } from "./goal-scope.js";
 import { filterSql } from "./summary.js";
 import { provJoin, provSelect, provenanceStmts, setCredit } from "./provenance.js";
+import { MAP_ID } from "./match-sql.js";
 
 // goal_counts (kind 'focus') has one row per hero played, so a game with two heroes that
 // share a goal has two rows for it. A game counts once: pool them per
 // (goal, match). Use as a table: FROM ${GOAL_GAMES} r ... (r.id = a result id).
 export const GOAL_GAMES = `(SELECT MIN(gr.id) AS id, gr.goal_id, SUM(gr.correct) AS correct, SUM(gr.total) AS total, MIN(gr.note) AS note,
-    mh.match_id, MIN(mh.hero_id) AS hero_id, MIN(mh.id) AS pick_id
-  FROM goal_counts gr JOIN match_heroes mh ON mh.id = gr.pick_id WHERE gr.kind = 'focus' GROUP BY gr.goal_id, mh.match_id)`;
+    mh.match_id, MIN(mh.entity_id) AS hero_id, MIN(mh.id) AS pick_id
+  FROM goal_counts gr JOIN match_picks mh ON mh.id = gr.pick_id AND mh.slot = 'me' WHERE gr.kind = 'focus' GROUP BY gr.goal_id, mh.match_id)`;
 
 // Goals with their all-time counts. Aggregates only; per-game rows are on
 // the goal page.
@@ -71,8 +72,8 @@ export async function goalCounts(db, userId, gameId, { archived = false, filter 
   const w = filter ? filterSql(filter) : { sql: "", args: [] };
   const { results } = await db
     .prepare(
-      `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.hero_id FROM ${GOAL_GAMES} r
-       JOIN goals g ON g.id = r.goal_id JOIN match_heroes mh ON mh.id = r.pick_id JOIN ow_match_log m ON m.id = mh.match_id
+      `SELECT r.goal_id, r.correct, r.total, m.id AS match_id, m.played_at, mh.entity_id AS hero_id FROM ${GOAL_GAMES} r
+       JOIN goals g ON g.id = r.goal_id JOIN match_picks mh ON mh.id = r.pick_id JOIN matches m ON m.id = mh.match_id JOIN ow_matches o ON o.match_id = m.id
        WHERE g.user_id = ? AND g.game_id = ? AND (g.archived_at IS NULL) = ? AND r.total > 0${w.sql}
        ORDER BY m.played_at`,
     )
@@ -95,8 +96,8 @@ export async function getGoal(db, userId, id) {
 export async function goalResults(db, goalId, limit = 100) {
   const { results } = await db
     .prepare(
-      `SELECT r.correct, r.total, r.note, m.id AS match_id, m.played_at, m.map_id, mh.hero_id
-       FROM ${GOAL_GAMES} r JOIN match_heroes mh ON mh.id = r.pick_id JOIN ow_match_log m ON m.id = mh.match_id
+      `SELECT r.correct, r.total, r.note, m.id AS match_id, m.played_at, ${MAP_ID} AS map_id, mh.entity_id AS hero_id
+       FROM ${GOAL_GAMES} r JOIN match_picks mh ON mh.id = r.pick_id JOIN matches m ON m.id = mh.match_id
        WHERE r.goal_id = ? ORDER BY m.played_at DESC LIMIT ?`,
     )
     .bind(goalId, limit)
@@ -286,7 +287,7 @@ const COUNTED_GOALS = `SELECT g.*, ${goalScopeSql("g")}, ${provSelect}, COUNT(r.
          FROM goals g ${provJoin("goal", "g")} LEFT JOIN (
            SELECT r.id, r.goal_id, r.correct, r.total,
              ROW_NUMBER() OVER (PARTITION BY r.goal_id ORDER BY m.played_at DESC) AS n
-           FROM ${GOAL_GAMES} r JOIN match_heroes mh ON mh.id = r.pick_id JOIN matches m ON m.id = mh.match_id
+           FROM ${GOAL_GAMES} r JOIN match_picks mh ON mh.id = r.pick_id JOIN matches m ON m.id = mh.match_id
            WHERE r.total > 0
          ) r ON r.goal_id = g.id AND r.n <= ?3
          WHERE g.user_id = ?1 AND g.game_id = ?2 AND g.archived_at IS NULL AND g.status <> 'library'`;
@@ -317,10 +318,10 @@ export async function preQueue(db, userId, gameId) {
       .bind(userId, gameId, PREQUEUE_GAMES),
     db
       .prepare(
-        `SELECT mh.hero_id, MAX(m.played_at) AS last
-         FROM match_heroes mh JOIN matches m ON m.id = mh.match_id
-         WHERE m.user_id = ? AND m.game_id = ? AND m.played_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)
-         GROUP BY mh.hero_id ORDER BY last DESC LIMIT ?`,
+        `SELECT mh.entity_id AS hero_id, MAX(m.played_at) AS last
+         FROM match_picks mh JOIN matches m ON m.id = mh.match_id
+         WHERE mh.slot = 'me' AND m.user_id = ? AND m.game_id = ? AND m.played_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)
+         GROUP BY mh.entity_id ORDER BY last DESC LIMIT ?`,
       )
       .bind(userId, gameId, `-${RECENT_DAYS} days`, PLAYING_HEROES),
   ]);
@@ -416,7 +417,7 @@ export async function checksFor(db, ref, m) {
 export async function goalCheckHistory(db, goalId) {
   const { results } = await db
     .prepare(
-      `SELECT k.correct, k.total, k.entity_id AS hero_id, m.id AS match_id, m.played_at, m.map_id FROM goal_counts k JOIN ow_match_log m ON m.id = k.match_id
+      `SELECT k.correct, k.total, k.entity_id AS hero_id, m.id AS match_id, m.played_at, ${MAP_ID} AS map_id FROM goal_counts k JOIN matches m ON m.id = k.match_id
        WHERE k.kind = 'check' AND k.goal_id = ? ORDER BY m.played_at DESC`,
     )
     .bind(goalId)
