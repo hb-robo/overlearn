@@ -513,7 +513,7 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   const parts = db
     .prepare(
       `SELECT h.name AS hero, (SELECT group_concat(slug, ' ') FROM (SELECT COALESCE((SELECT slug FROM ow_map_parts WHERE id = hp.part_id), (SELECT slug FROM ow_situations WHERE id = hp.part_id)) AS slug
-         FROM match_hero_parts hp JOIN ow_part_order o ON o.id = hp.part_id WHERE hp.match_hero_id = mh.id ORDER BY o.ordinal)) AS parts
+         FROM match_hero_parts hp WHERE hp.match_hero_id = mh.id ORDER BY COALESCE((SELECT ordinal FROM ow_map_parts WHERE id = hp.part_id), (SELECT ordinal + 100 FROM ow_situations WHERE id = hp.part_id)))) AS parts
        FROM match_heroes mh JOIN ow_heroes h ON h.id = mh.hero_id WHERE mh.match_id = ? ORDER BY mh.ordinal`,
     )
     .all(gameId)
