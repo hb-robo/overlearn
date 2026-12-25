@@ -204,7 +204,7 @@ export async function ownProfile(ctx, tab = "home") {
       ? html`<span class="statline">Students see this when they open your invite link · <a href="/settings/coaching#coach-profile">Edit</a></span>${coachingTab(ctx, ref, cp)}`
       : html`<span class="statline">${plural((await profileCheckinCount(ctx)), "check-in")} · only you see these</span>${sec.body}`}</section>`;
   // The links sit in the banner's foot, not on a row of their own.
-  const foot = html`${tab === "home" ? links : ""}${cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db, ctx.game.id)).map((r) => r.division))) : ""}`;
+  const foot = html`${tab === "home" ? links : ""}${cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db)).map((r) => r.division))) : ""}`;
   const body = html`${banner(ctx, account, ctx.user, badges, foot)}
 ${tab === "home" ? "" : links}
 ${profileNotice(ctx, account)}

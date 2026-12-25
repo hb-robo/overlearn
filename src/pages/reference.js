@@ -12,6 +12,7 @@ const TABS = [
   ["/reference/maps", "Maps"],
   ["/reference/modes", "Modes and formats"],
   ["/reference/patches", "Patches"],
+  ["/reference/facts", "Game data"],
 ];
 export const refTabs = (path) => tabs(path);
 const tabs = (path) => html`<div class="tabs">${TABS.map(([href, label]) => tabLink(href, label, path.startsWith(href)))}</div>`;
@@ -73,7 +74,7 @@ export async function maps(ctx) {
     const modes = ref.modes.filter((m) => ref.maps.some((x) => x.mode_id === m.id));
   const body = html`${modes.map((mode) => html`<section class="panel">
   <div class="panel-h"><h2>${mode.name}</h2><span class="aside">${ref.maps.filter((x) => x.mode_id === mode.id).length} maps</span></div>
-  <table><thead><tr><th>Map</th><th>Parts</th><th class="r">Shorthand</th></tr></thead><tbody>${ref.maps
+  <table class="refmaps"><thead><tr><th>Map</th><th>Parts</th><th class="r">Shorthand</th></tr></thead><tbody>${ref.maps
     .filter((x) => x.mode_id === mode.id)
     .map((m) => html`<tr><td><span class="map-face"><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</span></td><td>${ref.partsFor(m.id, false).map((p) => html`<span class="ptag">${partTag(p.label)}</span> `)}</td><td class="r tiny mono muted">${ref.aliasList(m).join(", ")}</td></tr>`)}</tbody></table>
 </section>`)}
@@ -109,7 +110,7 @@ export async function modes(ctx) {
 // fetched from the stored URL only.
 export async function rankEmblem(ctx) {
   const tier = ctx.url.pathname.split("/")[3];
-  const row = (await emblemTiers(ctx.db, ctx.game.id)).find((r) => r.division === tier);
+  const row = (await emblemTiers(ctx.db)).find((r) => r.division === tier);
   let res = null;
   try {
     if (row) res = await (ctx.env.FETCH ?? fetch)(row.icon_url, { cf: { cacheEverything: true, cacheTtl: 7 * 86400 }, signal: AbortSignal.timeout(8000) });

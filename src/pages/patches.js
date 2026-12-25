@@ -166,7 +166,7 @@ export async function check(ctx) {
 
 export async function confirm(ctx) {
   if (!(await getPatch(ctx.db, ctx.game.id, ctx.params.id))) throw new HttpError(404, "No such patch.");
-  await confirmPatch(ctx.db, ctx.game.id, ctx.params.id);
+  await confirmPatch(ctx.db, ctx.params.id);
   return redirect("/reference/patches");
 }
 

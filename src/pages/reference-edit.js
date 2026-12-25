@@ -71,7 +71,7 @@ export async function heroesSave(ctx) {
   if ([...rows, ...added].some((r) => !okRole(r.role_id))) errors.push("Pick a role for every hero.");
   for (const h of ref.heroes) if (!cleanArtKey(f.get(`k_${h.id}`)).ok) errors.push(`${text(f, `n_${h.id}`)}: the art key can only use letters, numbers and hyphens.`);
   if (errors.length) return heroesForm(ctx, ref, f, errors, 400);
-  await saveHeroes(ctx.db, ctx.game.id, rows, added);
+  await saveHeroes(ctx.db, rows, added);
   return redirect("/reference/heroes?saved=heroes");
 }
 
@@ -130,7 +130,7 @@ export async function mapsSave(ctx) {
   }
   if (errors.length) return mapsForm(ctx, ref, f, errors, 400);
   try {
-    await saveMaps(ctx.db, ctx.game.id, rows, added);
+    await saveMaps(ctx.db, rows, added);
   } catch (e) {
     if (!/FOREIGN KEY/i.test(String(e?.message))) throw e;
     return mapsForm(ctx, ref, f, ["A part you removed is still used by a game or a cue. Rename it instead; nothing was saved."], 400);
@@ -176,6 +176,6 @@ export async function modesSave(ctx) {
   for (const m of newModes) if (!m.slug || have(ref.modes, m.slug)) errors.push(`${m.name}: pick a name that isn't an existing mode's.`);
   for (const m of newFormats) if (!m.slug || have(ref.formats, m.slug)) errors.push(`${m.name}: pick a name that isn't an existing format's.`);
   if (errors.length) return modesForm(ctx, ref, f, errors, 400);
-  await saveModes(ctx.db, ctx.game.id, modes, formats, newModes, newFormats);
+  await saveModes(ctx.db, modes, formats, newModes, newFormats);
   return redirect("/reference/modes?saved=modes");
 }

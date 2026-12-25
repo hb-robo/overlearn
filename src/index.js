@@ -35,6 +35,7 @@ import * as start from "./pages/start.js";
 import * as about from "./pages/about.js";
 import * as reference from "./pages/reference.js";
 import * as refEdit from "./pages/reference-edit.js";
+import * as facts from "./pages/facts.js";
 import * as review from "./pages/review.js";
 import * as profile from "./pages/profile.js";
 import { exampleMedia } from "./pages/example.js";
@@ -50,6 +51,7 @@ import { watchPatches } from "./data/patch-watch.js";
 import { syncKit } from "./data/ow-kit.js";
 
 const ID = "([0-9A-Z]{26})";
+const FACT = "([a-z-]{3,20})";
 // [method, path pattern, handler, access]: "public", "user" or "admin".
 const ROUTES = [
   ["GET", "/", about.home, "public"],
@@ -65,6 +67,10 @@ const ROUTES = [
   ["POST", "/reference/patches/check", patches.check, "admin"],
   ["POST", `/reference/patches/${ID}/confirm`, patches.confirm, "admin"],
   ["POST", `/reference/patches/${ID}/delete`, patches.remove, "admin"],
+  ["GET", "/reference/facts", facts.index, "public"],
+  ["GET", `/reference/facts/${FACT}`, facts.view, "public"],
+  ["GET", `/reference/facts/${FACT}/edit`, facts.editShow, "admin"],
+  ["POST", `/reference/facts/${FACT}/edit`, facts.editSave, "admin"],
   ["GET", "/reference/heroes/edit", refEdit.heroesShow, "admin"],
   ["POST", "/reference/heroes/edit", refEdit.heroesSave, "admin"],
   ["GET", "/reference/maps/edit", refEdit.mapsShow, "admin"],

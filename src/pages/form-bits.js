@@ -81,13 +81,13 @@ const heroRows = (ref) => html`${GROUP_KINDS.map(([kind, title]) => ref.groups.f
 // Any hero, a role, a hero group, or one hero. anyLabel names the "" row.
 // multi: any number of them at once (a <select multiple>, joined by the
 // server with readRefList); the picker then keeps its list open to tick more.
-export function scopePicker(ref, { name, value = "", anyLabel = "Any hero", label, autosubmit = false, cls = "field", multi = false }) {
+export function scopePicker(ref, { name, value = "", anyLabel = "Any hero", anyFace = null, label, autosubmit = false, cls = "field", multi = false }) {
   const picked = new Set(splitRefs(value));
   const opt = (x) => html`<option value="${x.id}"${picked.has(x.id) ? raw(" selected") : ""}>${x.name}</option>`;
   const sel = multi
     ? html`<select class="${cls}" name="${name}" multiple${label ? html` aria-label="${label}"` : ""}>${GROUP_KINDS.map(([kind, title]) => { const gs = ref.groups.filter((g) => g.kind === kind); return gs.length ? html`<optgroup label="${title}">${gs.map(opt)}</optgroup>` : ""; })}<optgroup label="Heroes">${ref.heroes.map(opt)}</optgroup></select>`
     : html`<select class="${cls}" name="${name}"${label ? html` aria-label="${label}"` : ""}${autosubmit ? raw(" data-autosubmit") : ""}>${scopeSelectOptions(ref, anyLabel, value)}</select>`;
-  const rows = html`${multi ? "" : row("", "", anyLabel, anyHeroFace())}${heroRows(ref)}`;
+  const rows = html`${multi ? "" : row("", "", anyLabel, anyFace ?? anyHeroFace())}${heroRows(ref)}`;
   return pickWrap(sel, rows, { label: label ?? anyLabel, multi, any: anyLabel });
 }
 

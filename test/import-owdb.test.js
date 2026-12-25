@@ -11,7 +11,11 @@ import { heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 function migrate(dirUrl) {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(dirUrl).filter((f) => f.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(f, dirUrl), "utf8"));
+  for (const f of readdirSync(dirUrl).filter((f) => f.endsWith(".sql")).sort()) {
+    db.exec("BEGIN"); // one transaction per file, as D1 applies them
+    db.exec(readFileSync(new URL(f, dirUrl), "utf8"));
+    db.exec("COMMIT");
+  }
   return db;
 }
 

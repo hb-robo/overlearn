@@ -23,9 +23,9 @@ test("syncKit collects, makes entities, never deletes, and rotates heroes", asyn
   const raw = migratedDb();
   const env = { DB: d1(raw) };
   const t1 = Date.parse("2026-12-24T00:00:00Z");
-  const r1 = await syncKit(env, "ow2", 1, t1, fakeFetch({ cassidy }));
+  const r1 = await syncKit(env, 1, t1, fakeFetch({ cassidy }));
   // The stalest-first order is alphabetical on a fresh DB, so the first hero may not be Cassidy: sync all.
-  const all = await syncKit(env, "ow2", 100, t1, fakeFetch({ cassidy }));
+  const all = await syncKit(env, 100, t1, fakeFetch({ cassidy }));
   assert.ok(r1.errors.length <= 1);
   assert.equal(all.read, 1);
   assert.equal(all.abilities, 2);
@@ -35,12 +35,12 @@ test("syncKit collects, makes entities, never deletes, and rotates heroes", asyn
   assert.equal(ent.length, 4);
   assert.ok(ent.every((e) => e.parent_id === hero.id && e.slug.startsWith("cassidy/")));
   // Nothing is read again until a patch lands.
-  const idle = await syncKit(env, "ow2", 100, Date.parse("2026-12-24T06:00:00Z"), fakeFetch({ cassidy }));
+  const idle = await syncKit(env, 100, Date.parse("2026-12-24T06:00:00Z"), fakeFetch({ cassidy }));
   assert.equal(idle.read, 0);
-  raw.prepare("INSERT INTO ow_game_patches (id, game_id, released_at, version, created_at) SELECT 'p-kit', id, '2026-12-24T12:00:00Z', 'kit-test', '2026-12-24T12:00:00Z' FROM games WHERE slug = 'ow2'").run();
+  raw.prepare("INSERT INTO ow_game_patches (id, released_at, version, created_at) VALUES ('p-kit', '2026-12-24T12:00:00Z', 'kit-test', '2026-12-24T12:00:00Z')").run();
   // A later run where the source dropped an ability: row stays, last_seen_at falls behind.
   const t2 = Date.parse("2026-12-25T00:00:00Z");
-  await syncKit(env, "ow2", 100, t2, fakeFetch({ cassidy: { abilities: [cassidy.abilities[0]], perks: cassidy.perks } }));
+  await syncKit(env, 100, t2, fakeFetch({ cassidy: { abilities: [cassidy.abilities[0]], perks: cassidy.perks } }));
   const roll = raw.prepare("SELECT last_seen_at, valid_until FROM ow_abilities WHERE slug = 'combat-roll'").get();
   assert.equal(roll.last_seen_at, "2026-12-24T00:00:00.000Z");
   assert.equal(roll.valid_until, null);

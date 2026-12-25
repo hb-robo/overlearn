@@ -31,3 +31,7 @@ Target: before a second game, possibly Q1 2027.
 - Game order: Overwatch first, then Marvel Rivals (a given once Overwatch works), with Deadlock also early and the better community to talk to first (it is built around learning the game). A later, extensive pass will make coaching more valuable. Several games under one core is part of the appeal. Monetization gets a fresh brainstorm later; nothing here depends on pricing.
 - One profile connects to several games at once.
 - The user can pick a combined all-games view or a single-game variant of the site (for example Deadlock only) with styling that fits that game. This implies a game scope that every page and query respects, and per-game theming; it is a product design task, separate from the data-model steps above.
+
+## No game_id in the game's own fact tables (0084, 2026-12-24)
+
+The `ow_*` fact tables no longer carry `game_id`: the prefix says the game. Keys are `(slug)`, `(ordinal)` and so on; the view `ow_game` holds the Overwatch `games.id` for the entities copy triggers, the `ow_matches` / `ow_pick_situations` "is an Overwatch match" checks and the read-only compatibility views (`heroes`, `maps`, `game_modes`, `game_formats`, `game_patches`, which still show a constant `game_id`). `game_id` stays in every generic table (entities, matches, goals, cues, game_slots, game_slot_kinds ...), where it filters and rejects cross-game picks. `ow_game_positions` was dropped (never written). See drop-game-id.md.

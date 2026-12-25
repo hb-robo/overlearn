@@ -21,12 +21,6 @@ test("seasons are seeded and every seeded patch points at its season", () => {
   assert.equal(season("2026-12-03"), 5);
   assert.equal(season("2026-12-08"), 6);
   assert.equal(db.prepare("SELECT count(*) AS n FROM ow_game_patches WHERE season_id IS NULL").get().n, 0);
-  const other = db.prepare("INSERT INTO games (id, slug, name, created_at) VALUES ('G2', 'dl', 'Deadlock', '2026-12-24T00:00:00Z')").run();
-  assert.ok(other);
-  assert.throws(
-    () => db.prepare("UPDATE ow_game_patches SET season_id = (SELECT id FROM ow_seasons LIMIT 1), game_id = 'G2' WHERE version = '2026-09-08'").run(),
-    /another game/,
-  );
 });
 
 test("a new Season patch from the watcher starts a season; a moved start follows its patch", async () => {

@@ -138,9 +138,11 @@ label.lbl .count { font: 400 14px var(--mono); color: var(--muted); }
 .parts-pick:has(input[value=full]:checked) .parts-chips { display: none; }
 .side-choice { align-self: flex-start; align-items: center; }
 .side-choice .seg-k { padding: 0 10px 0 6px; color: var(--muted); font-size: 13px; }
-.places { margin-bottom: 4px; align-self: flex-start; align-items: center; flex-wrap: wrap; }
+.bld textarea { width: 320px; max-width: 100%; }
+.places { margin-bottom: 10px; align-self: flex-start; align-items: center; flex-wrap: wrap; gap: 6px 4px; padding: 6px 6px 8px; }
 .places .seg-k { padding: 0 10px 0 6px; color: var(--muted); font-size: 13px; }
-.places .hint { padding: 0 8px; }
+.places .hint { flex: 1 0 100%; padding: 2px 6px 0; line-height: 1.4; }
+@media (max-width: 480px) { [data-parts-slot]:has(.parts-pick) { padding-left: 0; } }
 
 /* buttons */
 .btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; font-size: 14px; text-decoration: none; }
@@ -446,7 +448,7 @@ h2.home-h { font-size: 24px; }
 .gp-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 12px; }
 .gp-h h2 { margin: 0; }
 .gp-empty { margin: 0 0 12px; }
-.gp-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); column-gap: 32px; }
+.gp-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); column-gap: 32px; }
 .goal-item { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); min-width: 0; }
 .goal-item[hidden] { display: none; }
 .goal-item > div { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
@@ -663,7 +665,7 @@ html:not(.js) .jsonly { display: none !important; }
 .mixc:nth-child(2) { padding-left: 0; border-left: 0; }
 .mixc:last-child { padding-right: 0; }
 .mixc .st-k { width: auto; }
-.mixgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 6px; }
+.mixgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 6px; }
 .mixc:not(.heroes) .mixgrid { grid-template-columns: 1fr; }
 .mg { display: flex; align-items: center; gap: 6px; background: var(--raise); border-radius: 4px; padding: 3px 8px 3px 4px; font-size: 13px; min-width: 0; }
 .mg.alt { padding-left: 8px; }
@@ -694,6 +696,7 @@ table.l10 td.map { width: 1%; white-space: nowrap; }
 table.l10 td.lh { width: 1%; white-space: nowrap; }
 table.l10 .gt { color: var(--accent); font-weight: 500; }
 table.l10 td.ln, table.l10 td.lp { width: 27%; }
+table.l10 td.lg { min-width: 220px; }
 table.l10 td.ln { color: var(--muted); }
 table.l10 .pd + .pd { margin-top: 6px; }
 /* Hover marks the whole game: every hero row plus the spanning Map and Play differently cells (a tr:hover only paints its own row). */
@@ -850,6 +853,7 @@ table.games td.map { white-space: nowrap; width: 1%; padding-top: 8px; padding-b
 .map-face { display: inline-flex; align-items: center; gap: 10px; }
 .map-face .thumb { width: 72px; height: 28px; border-radius: 3px; overflow: hidden; background: var(--raise); flex: none; }
 .map-face .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@media (max-width: 480px) { .map-face { gap: 8px; } .map-face .thumb { width: 56px; } table.refmaps th, table.refmaps td { padding-inline: 8px; } }
 /* Queue colour on the Played cell and the format/group badge on the map banner
    (profile last-10 and the Games table). */
 table.l10 td.when.q-comp, table.games td.when.q-comp { background: rgba(229,85,75,.14); --qc: #F0766B; }
@@ -1418,7 +1422,7 @@ table.sitting { max-width: 760px; } table.sitting tr.faint td { color: var(--fai
 .pg.pa { grid-template-columns: 150px minmax(0, 1fr) 210px 230px 190px auto; }
 .pa-list { display: flex; flex-direction: column; }
 .goal-panel .pa-focus { padding: 12px 0; margin: 0; background: none; border-radius: 0; }
-.pa-focus { display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; margin: 4px 0 8px; background: var(--panel); border-radius: 8px; }
+.pa-focus { min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; margin: 4px 0 8px; background: var(--panel); border-radius: 8px; }
 .pa-via { grid-column: 1 / -1; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
 .pa-arrow { width: 24px; text-align: center; color: var(--faint); font-size: 16px; line-height: 1; }
 .pa-faces { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -1500,6 +1504,7 @@ table.sitting { max-width: 760px; } table.sitting tr.faint td { color: var(--fai
 /* Skip link: first tab stop, visible only when focused. */
 .skip { position: absolute; left: 8px; top: -48px; z-index: 50; padding: 10px 14px; background: var(--accent); color: var(--bg); font-weight: 600; border-radius: 4px; text-decoration: none; }
 .skip:focus { top: 8px; }
+main { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 main:focus { outline: none; }
 .error:focus { outline: 2px solid var(--err); outline-offset: 2px; }
 /* Touch screens: 16px fields stop iOS zooming in on focus; plan buttons get a real tap target. */
