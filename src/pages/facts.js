@@ -48,7 +48,7 @@ const handTag = (row, col) => (row._locked?.includes(col.k) ? html` <span class=
 
 export async function index(ctx) {
   const rows = await Promise.all(Object.entries(FACTS).map(async ([key, d]) => {
-    const n = await ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${d.table}`).first("n");
+    const n = await ctx.db.prepare(d.count ?? `SELECT COUNT(*) AS n FROM ${d.table}${d.where ? ` WHERE ${d.where}` : ""}`).first("n");
     return { key, d, n };
   }));
   const hand = await ctx.db.prepare("SELECT table_name, COUNT(*) AS n FROM ow_fact_edits GROUP BY table_name").all();

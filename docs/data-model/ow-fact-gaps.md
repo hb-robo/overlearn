@@ -19,8 +19,7 @@ erDiagram
   games ||--o{ ow_game_patches : has
   ow_game_modes ||--o{ ow_maps : mode
   ow_maps ||--o{ ow_map_parts : parts
-  ow_roles ||--o{ ow_subroles : has
-  ow_heroes ||--o{ ow_hero_roles : "versioned role"
+  ow_heroes ||--o{ entity_group_members : "versioned role (0087)"
   ow_game_formats ||--o{ ow_matches : format
   ow_game_patches ||--o{ ow_matches : patch
   ow_game_modes ||--o{ ow_matches : mode
@@ -49,7 +48,7 @@ erDiagram
 ```
 Design points:
 - **ow_abilities / ow_perks follow the 0073 pattern**: own OW fact table, same id as a row in `entities` (kinds `ability`, `perk`; `entity_parent` = the hero). That gives cues ONE FK target with no new typed column in a generic table (stop rule). First use is the optional tag Hayden agreed to: a cue may name an ability/perk through the existing scope mechanism (`item_scope`), nothing added to logging.
-- **Valid dates, not deletes**: `valid_from/valid_until` like `ow_hero_roles`, so a perk removed in a patch keeps old cues and counts readable. A rename keeps the id (same rule as map parts, PR 45).
+- **Valid dates, not deletes**: `valid_from/valid_until` like a hero's role membership in `entity_group_members`, so a perk removed in a patch keeps old cues and counts readable. A rename keeps the id (same rule as map parts, PR 45).
 - `slot` (primary / secondary / ability1 / ability2 / ultimate / passive) and perk `tier` (minor/major) are our curation. OverFast gives order only, not keybind slot.
 - **ow_seasons** could simply be a view over patches whose title says "Season N". Cheaper: one nullable `season` column on `ow_game_patches` (an OW table, so the stop rule does not apply), filled by the watcher. "This season" = patches with that number.
 - **ow_ranks** is 8 seed rows (bronze..champion, ordinal, 5 divisions). Value is sorting and coach rank-range checks without code arrays. Lowest priority; do it only when something needs it.

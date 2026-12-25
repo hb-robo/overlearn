@@ -18,6 +18,7 @@ export function keepEdited(table, col, { fresh = `excluded.${col}`, row = `${tab
 import { ulid } from "../lib/ulid.js";
 import { nowIso } from "../lib/time.js";
 import { slugOf } from "./ow-kit.js";
+import { currentRolesSql, setSubroleStmts } from "./hero-roles.js";
 
 const ADD_ROWS = 2;
 export { ADD_ROWS };
@@ -51,20 +52,21 @@ export const FACTS = {
     cols: [{ k: "slug", label: "Short name", type: "ro" }, { k: "kind", label: "Kind", type: "ro" }, { k: "name", label: "Name", type: "text", max: 20 }],
   },
   roles: {
-    title: "Roles", table: "ow_roles", order: "name",
+    title: "Roles", table: "entity_groups", where: "kind = 'role'", order: "name",
     intro: "Tank, Damage and Support. Heroes are moved between roles on the heroes editor.",
     cols: [{ k: "slug", label: "Short name", type: "ro" }, { k: "name", label: "Name", type: "text", max: 30 }],
   },
   subroles: {
-    title: "Sub-roles", table: "ow_subroles", order: "role_id, name",
-    intro: "Blizzard's sub-roles. They describe heroes (they are not hero groups).",
-    cols: [{ k: "role_id", label: "Role", type: "ro", show: (r, env) => env.roles.get(r.role_id) }, { k: "slug", label: "Short name", type: "ro" }, { k: "name", label: "Name", type: "text", max: 30 }],
+    title: "Sub-roles", table: "entity_groups", where: "kind = 'subrole'", order: "parent_id, name",
+    intro: "Blizzard's sub-roles, each a group inside a role.",
+    cols: [{ k: "parent_id", label: "Role", type: "ro", show: (r, env) => env.roles.get(r.parent_id) }, { k: "slug", label: "Short name", type: "ro" }, { k: "name", label: "Name", type: "text", max: 30 }],
   },
   "hero-roles": {
-    title: "Hero sub-roles", table: "ow_hero_roles", order: "hero_id", idExpr: "hero_id", latest: true,
+    title: "Hero sub-roles", table: "entity_group_members", rows: currentRolesSql, count: `SELECT COUNT(*) AS n FROM (${currentRolesSql})`,
+    saveRow: (db, row, set) => ("subrole_id" in set ? setSubroleStmts(db, row._id, set.subrole_id) : []),
     intro: "Each hero's current sub-role. The role itself is changed on the heroes editor; a role change starts a new role history row.",
     cols: [{ k: "hero_id", label: "Hero", type: "ro", show: (r, env) => env.heroes.get(r.hero_id) }, { k: "role_id", label: "Role", type: "ro", show: (r, env) => env.roles.get(r.role_id) },
-      { k: "subrole_id", label: "Sub-role", type: "select", nullable: true, options: (r, env) => env.subroles.filter((s) => s.role_id === r.role_id).map((s) => [s.id, s.name]) }],
+      { k: "subrole_id", label: "Sub-role", type: "select", nullable: true, options: (r, env) => env.subroles.filter((s) => s.parent_id === r.role_id).map((s) => [s.id, s.name]) }],
   },
   formats: {
     title: "Queue formats", table: "ow_game_formats", order: "team_size, name",
@@ -100,21 +102,21 @@ export const FACTS = {
 // Lists the pages need around a table: role names, hero names, sub-roles.
 export async function factEnv(db) {
   const [roles, heroes, subroles] = await db.batch([
-    db.prepare("SELECT id, name FROM ow_roles"),
+    db.prepare("SELECT id, name FROM entity_groups WHERE kind = 'role'"),
     db.prepare("SELECT id, name, slug FROM ow_heroes ORDER BY name"),
-    db.prepare("SELECT id, role_id, name FROM ow_subroles"),
+    db.prepare("SELECT id, parent_id, name FROM entity_groups WHERE kind = 'subrole'"),
   ]);
   return { roles: new Map(roles.results.map((r) => [r.id, r.name])), heroes: new Map(heroes.results.map((h) => [h.id, h.name])), heroList: heroes.results, subroles: subroles.results };
 }
 
-const LATEST = "valid_from = (SELECT MAX(x.valid_from) FROM ow_hero_roles x WHERE x.hero_id = ow_hero_roles.hero_id)";
 // Rows of a fact table (all Overwatch; one hero's for the kit), each
 // with _id and _locked (the fields edited by hand).
 export async function loadFacts(db, def, heroId = null) {
   const idExpr = def.idExpr ?? "id";
   const byHero = def.byHero && heroId;
-  const where = [byHero && "hero_id = ?1", def.latest && LATEST].filter(Boolean).join(" AND ") || "1 = 1";
-  const sql = `SELECT *, ${idExpr} AS _id FROM ${def.table} WHERE ${where} ORDER BY ${def.order}`;
+  const where = [byHero && "hero_id = ?1", def.where].filter(Boolean).join(" AND ") || "1 = 1";
+  // def.rows: rows worked out by a query of their own (each has its _id).
+  const sql = def.rows ? `SELECT * FROM (${def.rows}) ORDER BY hero_id` : `SELECT *, ${idExpr} AS _id FROM ${def.table} WHERE ${where} ORDER BY ${def.order}`;
   const { results } = await db.prepare(sql).bind(...(byHero ? [heroId] : [])).all();
   const syncs = def.cols.filter((c) => c.sync).length;
   if (syncs && results.length) {
@@ -157,6 +159,7 @@ export async function saveFacts(db, def, { userId, form, env, tz, fromLocal, her
   for (const row of rows) {
     const set = [];
     const args = [];
+    const changed = {};
     for (const col of def.cols) {
       if (col.type === "ro") continue;
       if (col.sync && form.get(`rs_${col.k}_${row._id}`)) {
@@ -168,11 +171,15 @@ export async function saveFacts(db, def, { userId, form, env, tz, fromLocal, her
       const r = cleanFact(col, posted, row, env, tz, fromLocal);
       if (r.error) { errors.push(`${row.name ?? row._id}: ${r.error}`); continue; }
       if (same(r.value, row[col.k])) continue;
+      changed[col.k] = r.value;
       set.push(`${col.k} = ?${args.length + 2}`);
       args.push(r.value);
       if (col.sync) stmts.push(db.prepare("INSERT OR REPLACE INTO ow_fact_edits (table_name, row_id, field, edited_by, edited_at) VALUES (?, ?, ?, ?, ?)").bind(def.table, row._id, col.k, userId, nowIso()));
     }
-    if (set.length) stmts.push(db.prepare(`UPDATE ${def.table} SET ${set.join(", ")} WHERE ${idExpr} = ?1${def.latest ? ` AND ${LATEST}` : ""}`).bind(row._id, ...args));
+    if (set.length) {
+      if (def.saveRow) stmts.push(...def.saveRow(db, row, changed));
+      else stmts.push(db.prepare(`UPDATE ${def.table} SET ${set.join(", ")} WHERE ${idExpr} = ?1${def.where ? ` AND ${def.where}` : ""}`).bind(row._id, ...args));
+    }
   }
   if (def.add) {
     for (let i = 0; i < ADD_ROWS; i++) {

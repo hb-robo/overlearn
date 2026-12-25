@@ -23,13 +23,13 @@ export default {
   // Competitive ranks, lowest first; each has divisions 5 (low) to 1.
   // rank_snapshots stores the lowercase name and the division number.
   ranks: { tiers: ["bronze", "silver", "gold", "platinum", "diamond", "master", "grandmaster", "champion"], divisions: 5 },
-  // Role queue names; heroes join them through role hero_groups.
+  // Role queue names; heroes join them through role entity_groups.
   roles: ["Tank", "Damage", "Support"],
   // Blizzard's sub-roles and which hero has which, by hero slug (checked
   // against Blizzard's heroes page and theloadout.com, Season 5, 2026-12-22;
   // Hudson per his hero page). Written by scripts/gen-reference-seed.mjs
-  // --roles into migration 0057 (ow_roles, ow_subroles, ow_hero_roles). A
-  // later hero or a role change goes in a new migration with a new valid_from.
+  // --roles into migration 0057, moved into entity_groups by 0087. A
+  // later hero or a role change is an entity_group_members row (valid_from, valid_until).
   subroles: {
     Tank: {
       Bruiser: ["mauga", "orisa", "roadhog", "zarya"],
@@ -154,7 +154,7 @@ export default {
       ],
     },
   ],
-  // Curated hero groups (hero_groups kind 'curated'), by hero slug. A
+  // Curated hero groups (entity_groups kind 'curated'), by hero slug. A
   // partial member counts only in part of a game (an ult, one ability, a
   // perk): the note says when, and the hero still matches a cue's scope
   // (graded "Didn't come up" if it never happened) but never counts toward

@@ -20,9 +20,9 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
     db.prepare("SELECT id, slug, name, mode_id, aliases, art_key FROM ow_maps ORDER BY name"),
     db.prepare("SELECT id, slug, name, art_key FROM ow_game_modes ORDER BY name"),
     db.prepare("SELECT id, slug, name FROM ow_game_formats ORDER BY name"),
-    q("SELECT id, kind, name, owner_id FROM hero_groups WHERE game_id = ? AND archived_at IS NULL ORDER BY kind, name"),
-    q(`SELECT m.group_id, m.hero_id, m.valid_from, m.valid_until, m.only_when FROM hero_group_members m
-       JOIN hero_groups g ON g.id = m.group_id WHERE g.game_id = ?`),
+    q("SELECT id, kind, name, owner_id, parent_id FROM entity_groups WHERE member_kind = 'hero' AND game_id = ? AND archived_at IS NULL ORDER BY kind, name"),
+    q(`SELECT m.group_id, m.entity_id AS hero_id, m.valid_from, m.valid_until, m.only_when FROM entity_group_members m
+       JOIN entity_groups g ON g.id = m.group_id WHERE g.member_kind = 'hero' AND g.game_id = ?`),
     db.prepare(`SELECT p.id, p.map_id, p.slug, p.label FROM ow_map_parts p JOIN ow_maps m ON m.id = p.map_id
        ORDER BY m.name, p.ordinal, p.label`),
     q(`SELECT g.id, mm.mode_id, g.name FROM entity_groups g LEFT JOIN ow_map_group_modes mm ON mm.group_id = g.id

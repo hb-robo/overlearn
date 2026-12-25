@@ -134,13 +134,13 @@ const parseJson = (s, fallback) => {
 
 // The profile, its picks (heroes and hero groups, picked order) and
 // active student count in this game. Null if the user isn't a coach.
-// picks: [{ id, name, kind }] with kind the entity's kind ('hero' or 'role' for Overwatch).
+// picks: [{ id, name, kind }] with kind 'hero' (an entity) or 'role' (a group) for Overwatch.
 export async function coachProfile(db, userId, gameId) {
   const [p, heroes, n] = await db.batch([
     db.prepare("SELECT bio, accepting_students, rank_low, rank_high, languages, links, how_json FROM coach_profiles WHERE user_id = ?").bind(userId),
-    db.prepare(`SELECT e.id, e.name, e.kind
-      FROM coach_profile_picks p INNER JOIN entities e ON e.id = p.entity_id
-      WHERE p.user_id = ? AND e.game_id = ? ORDER BY p.position`).bind(userId, gameId),
+    db.prepare(`SELECT p.pick_id AS id, COALESCE(e.name, g.name) AS name, COALESCE(e.kind, g.kind) AS kind
+      FROM coach_profile_picks p LEFT JOIN entities e ON e.id = p.entity_id LEFT JOIN entity_groups g ON g.id = p.group_id
+      WHERE p.user_id = ? AND COALESCE(e.game_id, g.game_id) = ? ORDER BY p.position`).bind(userId, gameId),
     db.prepare("SELECT COUNT(*) AS n FROM coach_students WHERE coach_id = ? AND game_id = ? AND status = 'active'").bind(userId, gameId),
   ]);
   const row = p.results[0];
@@ -220,7 +220,9 @@ export async function saveCoachProfile(db, userId, v) {
     db.prepare("DELETE FROM coach_profile_picks WHERE user_id = ?").bind(userId),
     ...v.picks.map((id, i) =>
       db
-        .prepare("INSERT INTO coach_profile_picks (user_id, entity_id, position) SELECT ?1, id, ?3 FROM entities WHERE id = ?2")
+        .prepare(`INSERT INTO coach_profile_picks (user_id, entity_id, group_id, position)
+          SELECT ?1, (SELECT id FROM entities WHERE id = ?2), (SELECT id FROM entity_groups WHERE id = ?2), ?3
+          WHERE EXISTS (SELECT 1 FROM entities WHERE id = ?2) OR EXISTS (SELECT 1 FROM entity_groups WHERE id = ?2)`)
         .bind(userId, id, i),
     ),
   ]);
