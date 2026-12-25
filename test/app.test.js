@@ -377,7 +377,7 @@ test("quick log, review queue, self VOD review with a new cue as the lesson", as
     form: { ...base, [`g_${cueId}`]: "automatic", if_me_more: roleGroupId("Support"), then: "call cooldowns", action: "lesson" },
   });
   assert.equal(r.status, 303, r.text);
-  const groupGoal = db.prepare("SELECT s.entity_id AS role_id FROM goals g JOIN item_scope s ON s.goal_id = g.id WHERE g.title = 'Call cooldowns'").get();
+  const groupGoal = db.prepare("SELECT s.group_id AS role_id FROM goals g JOIN item_scope s ON s.goal_id = g.id WHERE g.title = 'Call cooldowns'").get();
   assert.deepEqual({ ...groupGoal }, { role_id: roleGroupId("Support") });
   r = await req(`/games/${gameId}`);
   // Lessons sit in the cue list as new and sharpened cues. No separate
@@ -945,7 +945,7 @@ test("settings: username, banner goal and Twitch are checked; tracking saves bot
   assert.match(r.text, /@robo · <a class="tw" href="https:\/\/www.twitch.tv\/HaydenPlays"/);
   assert.match(r.text, /<span class="aim-t">Reach Grandmaster on support<\/span>/);
   // The banner goal builder writes the same one line: hero/role/group and format are optional, Any hero is left out.
-  const support = db.prepare("SELECT id FROM hero_groups WHERE name = 'Support' AND kind = 'role'").get().id;
+  const support = db.prepare("SELECT id FROM entity_groups WHERE name = 'Support' AND kind = 'role'").get().id;
   r = await req("/settings/profile", { method: "POST", form: { username: "robo", banner_goal: "", twitch: "", bg_rank: "Grandmaster", bg_scope: support, bg_format: "5v5 role queue" } });
   assert.equal(r.status, 303, r.text);
   assert.equal(user().banner_goal, "Reach Grandmaster with Support in 5v5 role queue");
@@ -1690,7 +1690,7 @@ test("first run: handle, first goal from an example, first log asks about win/lo
   r = await req("/start", { method: "POST", form: { title: "Healbot during first peeks and power spikes", scope: roleGroupId("Support"), target_pct: "80", success_text: "healing when it hit", failure_text: "" } });
   assert.equal(r.location, "/");
   const goal = db.prepare("SELECT * FROM goals WHERE user_id = ?").get(uid);
-  assert.equal(db.prepare("SELECT entity_id FROM item_scope WHERE goal_id = ?").get(goal.id).entity_id, roleGroupId("Support"));
+  assert.equal(db.prepare("SELECT group_id FROM item_scope WHERE goal_id = ?").get(goal.id).group_id, roleGroupId("Support"));
   assert.equal(goal.status, "live");
   r = await req("/");
   assert.match(r.text, /Healbot during first peeks and power spikes · on Support/);
@@ -1875,7 +1875,7 @@ test("hero group faces: roles icon + member tooltip, drawn only in layout.js", a
     assert.doesNotMatch(readFileSync(new URL(f, dir), "utf8"), /grp-sq|grp-tip|has-tip/, `${f} draws a hero group itself; use slotFace in layout.js`);
   }
   const { req, db } = await signedIn();
-  const gid = (name) => db.prepare("SELECT id FROM hero_groups WHERE name = ?").get(name).id;
+  const gid = (name) => db.prepare("SELECT id FROM entity_groups WHERE name = ?").get(name).id;
   for (const [title, name] of [["Heal through the dive", "Speed supports"], ["Stay alive on the front line", "Tank"], ["Trade early", "Tank traders"]]) {
     await req("/goals/new", { method: "POST", form: { title, scope: gid(name), target_pct: "70", status: "active" } });
   }
@@ -2188,7 +2188,7 @@ test("coaching: coach profile in Settings, on the profile and the invite page", 
   assert.equal(cp.rank_low, "gold", "a reversed range is put in order");
   assert.equal(cp.rank_high, "master");
   assert.equal(cp.links, "https://twitch.tv/wrencoaches");
-  assert.deepEqual(s.db.prepare("SELECT entity_id AS scope_ref FROM coach_profile_picks ORDER BY position").all().map((x) => x.scope_ref), [tank, support, kiriko, ana]);
+  assert.deepEqual(s.db.prepare("SELECT pick_id AS scope_ref FROM coach_profile_picks ORDER BY position").all().map((x) => x.scope_ref), [tank, support, kiriko, ana]);
 
   r = await s.req("/profile/coaching");
   assert.match(r.text, /Support main since 2019\./);
@@ -3123,16 +3123,16 @@ test("hero group builder: admins create, edit and archive curated groups; others
   assert.equal(r.status, 400);
   r = await s.req("/reference/heroes/groups/new", { method: "POST", form: form() });
   assert.equal(r.status, 303, r.text);
-  const g = s.db.prepare("SELECT id, kind, owner_id FROM hero_groups WHERE name = 'Builder test'").get();
+  const g = s.db.prepare("SELECT id, kind, owner_id FROM entity_groups WHERE name = 'Builder test'").get();
   assert.equal(g.kind, "curated");
   assert.equal(g.owner_id, null);
-  assert.deepEqual(s.db.prepare("SELECT hero_id, only_when FROM hero_group_members WHERE group_id = ? ORDER BY hero_id").all(g.id).map((m) => m.only_when).sort(), [null, "ult"]);
+  assert.deepEqual(s.db.prepare("SELECT entity_id AS hero_id, only_when FROM entity_group_members WHERE group_id = ? ORDER BY hero_id").all(g.id).map((m) => m.only_when).sort(), [null, "ult"]);
   assert.equal((await s.req("/reference/heroes/groups/new", { method: "POST", form: form() })).status, 400, "duplicate name");
   assert.match((await s.req("/reference/heroes")).text, /<th scope="row">Builder test/);
   assert.match((await s.req("/cues/new")).text, /<optgroup label="Hero groups">[^]*Builder test/);
   r = await s.req(`/reference/heroes/groups/${g.id}/edit`, { method: "POST", form: { name: "Builder test", [`h_${heroes[2].id}`]: "1" } });
   assert.equal(r.status, 303);
-  assert.equal(s.db.prepare("SELECT COUNT(*) n FROM hero_group_members WHERE group_id = ?").get(g.id).n, 1);
+  assert.equal(s.db.prepare("SELECT COUNT(*) n FROM entity_group_members WHERE group_id = ?").get(g.id).n, 1);
   r = await s.req(`/reference/heroes/groups/${g.id}/archive`, { method: "POST" });
   assert.equal(r.status, 303);
   assert.doesNotMatch((await s.req("/reference/heroes")).text, /<th scope="row">Builder test/);
@@ -3140,7 +3140,7 @@ test("hero group builder: admins create, edit and archive curated groups; others
 
 test("hero group builder can edit the seeded Squishies group", async () => {
   const s = await signedIn();
-  const id = s.db.prepare("SELECT id FROM hero_groups WHERE name = 'Squishies'").get().id;
+  const id = s.db.prepare("SELECT id FROM entity_groups WHERE name = 'Squishies'").get().id;
   assert.match((await s.req(`/reference/heroes/groups/${id}/edit`)).text, /value="Squishies"/);
 });
 
@@ -3654,7 +3654,7 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
   const hero = (slug) => db.prepare("SELECT * FROM ow_heroes WHERE slug = ?").get(slug);
   const f = form(r.text);
   const ana = hero("ana");
-  const dmg = db.prepare("SELECT id FROM hero_groups WHERE kind = 'role' AND name = 'Damage'").get().id;
+  const dmg = db.prepare("SELECT id FROM entity_groups WHERE kind = 'role' AND name = 'Damage'").get().id;
   r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`n_${ana.id}`]: "Ana B", [`r_${hero("sombra").id}`]: dmg, [`a_${ana.id}`]: " Anaa, ANA-B ,anaa", [`k_${ana.id}`]: "ana-art", nn_0: "Test Hero" } });
   assert.equal(r.status, 303, r.text);
   assert.equal(hero("ana").name, "Ana B");
@@ -3666,7 +3666,9 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
   assert.equal(hero("ana").art_key, "ana-art");
   r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`k_${ana.id}`]: "bad key!" } });
   assert.equal(r.status, 400, "art key must be slug-shaped");
-  assert.equal(db.prepare("SELECT COUNT(*) n FROM hero_group_members WHERE hero_id = ? AND group_id IN (SELECT id FROM hero_groups WHERE kind = 'role')").get(hero("sombra").id).n, 1);
+  const roleRows = db.prepare("SELECT g.name, m.valid_until FROM entity_group_members m JOIN entity_groups g ON g.id = m.group_id WHERE m.entity_id = ? AND g.kind = 'role' ORDER BY m.valid_from").all(hero("sombra").id);
+  assert.deepEqual(roleRows.map((m) => [m.name, m.valid_until !== null]), [["Support", true], ["Damage", false]], "the move ends the old role and starts the new one");
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM entity_group_members m JOIN entity_groups g ON g.id = m.group_id WHERE m.entity_id = ? AND g.kind = 'subrole'").get(hero("sombra").id).n, 1, "the sub-role of the old role ended, none started");
   r = await req("/reference/heroes");
   assert.match(r.text, /Ana B/);
   r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`n_${ana.id}`]: "Ana B", nn_0: "ana b" } });
@@ -3811,10 +3813,10 @@ test("map group builder: admins make groups of maps; others get 404; mode groups
   assert.equal(r.status, 400);
   r = await s.req("/reference/maps/groups/new", { method: "POST", form: { name: "Map test", [`m_${maps[0].id}`]: "1", [`m_${maps[1].id}`]: "1" } });
   assert.equal(r.status, 303, r.text);
-  const g = s.db.prepare("SELECT id FROM map_groups WHERE name = 'Map test'").get();
-  assert.equal(s.db.prepare("SELECT COUNT(*) n FROM map_group_members WHERE group_id = ?").get(g.id).n, 2);
+  const g = s.db.prepare("SELECT id FROM entity_groups WHERE member_kind = 'map' AND name = 'Map test'").get();
+  assert.equal(s.db.prepare("SELECT COUNT(*) n FROM entity_group_members WHERE group_id = ?").get(g.id).n, 2);
   assert.match((await s.req("/cues/new")).text, /<optgroup label="Map groups">[^]*Map test/);
-  const mode = s.db.prepare("SELECT id FROM map_groups WHERE mode_id IS NOT NULL LIMIT 1").get();
+  const mode = s.db.prepare("SELECT group_id AS id FROM ow_map_group_modes LIMIT 1").get();
   assert.equal((await s.req(`/reference/maps/groups/${mode.id}/edit`)).status, 404);
   r = await s.req(`/reference/maps/groups/${g.id}/archive`, { method: "POST" });
   assert.equal(r.status, 303);
@@ -4096,6 +4098,22 @@ test("game data: everyone can read every fact table, only admins edit, and edits
     assert.equal(r.status, 200, key);
   }
   assert.equal((await req("/reference/facts/nonsense")).status, 404);
+
+  // Roles and sub-roles are groups: the editors write entity_groups and memberships.
+  const grp = (slug) => db.prepare("SELECT id, name FROM entity_groups WHERE slug = ?").get(slug);
+  const cassidy = db.prepare("SELECT id FROM ow_heroes WHERE slug = 'cassidy'").get().id;
+  const subNow = () => db.prepare("SELECT g.slug FROM entity_group_members m JOIN entity_groups g ON g.id = m.group_id WHERE m.entity_id = ? AND g.kind = 'subrole' AND m.valid_until IS NULL").get(cassidy)?.slug;
+  assert.equal(subNow(), "sharpshooter");
+  r = await req("/reference/facts/hero-roles/edit", { method: "POST", form: { [`subrole_id_${cassidy}`]: grp("flanker").id } });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(subNow(), "flanker");
+  r = await req("/reference/facts/hero-roles/edit", { method: "POST", form: { [`subrole_id_${cassidy}`]: "" } });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(subNow(), undefined, "cleared");
+  r = await req("/reference/facts/roles/edit", { method: "POST", form: { [`name_${grp("tank").id}`]: "Tanks" } });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(grp("tank").name, "Tanks");
+  db.prepare("UPDATE entity_groups SET name = 'Tank' WHERE slug = 'tank'").run();
 
   // Seasons: edit a start by hand; the watcher's season sync must leave it alone.
   const gameId = db.prepare("SELECT id FROM games WHERE slug = 'ow2'").get().id;

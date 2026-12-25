@@ -5,6 +5,8 @@
 // cues refer to them. A part can be removed while no game or cue uses it.
 // Seeds in src/games/ow2.js only matter for a fresh database.
 import { ulid } from "../lib/ulid.js";
+import { nowIso } from "../lib/time.js";
+import { moveRoleStmts } from "./hero-roles.js";
 
 export const NAME_MAX = 40;
 export const slugify = (s) => String(s).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -34,13 +36,11 @@ export function checkNames(rows, what) {
 // rows: [{ id, name, slug, role_id }] existing; added: [{ name, role_id }].
 export async function saveHeroes(db, rows, added) {
   const stmts = [];
-  // A hero's role is its latest ow_hero_roles row. Moving it to another role
-  // clears the sub-role (it belonged to the old role); the same role keeps it.
-  const role = (heroId, roleId) => [
-    db.prepare(`UPDATE ow_hero_roles SET subrole_id = CASE WHEN role_id = ?2 THEN subrole_id END, role_id = ?2
-      WHERE hero_id = ?1 AND valid_from = (SELECT MAX(valid_from) FROM ow_hero_roles WHERE hero_id = ?1)`).bind(heroId, roleId),
-    db.prepare("INSERT INTO ow_hero_roles (hero_id, role_id) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM ow_hero_roles WHERE hero_id = ?1)").bind(heroId, roleId),
-  ];
+  // A hero's role is its open role membership (hero-roles.js). Moving it to
+  // another role ends the old role and sub-role now and starts the new role;
+  // the same role changes nothing and keeps the sub-role.
+  const at = nowIso();
+  const role = (heroId, roleId) => moveRoleStmts(db, heroId, roleId, at);
   for (const r of rows) {
     stmts.push(db.prepare("UPDATE ow_heroes SET name = ?, slug = ?, aliases = ?, art_key = ? WHERE id = ?").bind(r.name, r.slug, r.aliases, r.art_key, r.id));
     stmts.push(...role(r.id, r.role_id));

@@ -18,8 +18,8 @@ import { pickStmt } from "./scope-write.js";
 
 export const goalScopeSql = (alias = "g") =>
   `(SELECT json_group_array(ref_id) FROM (SELECT ref_id FROM item_scope WHERE goal_id = ${alias}.id ORDER BY position, ref_id)) AS gscope_json,
-   (SELECT CASE WHEN COUNT(*) = 0 THEN 'all' WHEN SUM(sr.kind = 'group') > 0 THEN 'group' ELSE 'hero' END
-      FROM item_scope s LEFT JOIN scope_refs sr ON sr.id = s.ref_id WHERE s.goal_id = ${alias}.id) AS gscope_kind`;
+   (SELECT CASE WHEN COUNT(*) = 0 THEN 'all' WHEN SUM(s.group_id IS NOT NULL) > 0 THEN 'group' ELSE 'hero' END
+      FROM item_scope s WHERE s.goal_id = ${alias}.id) AS gscope_kind`;
 
 // The picked ids as comma text (null = any hero), for a query that wants only
 // the scope of a goal and not the whole row.

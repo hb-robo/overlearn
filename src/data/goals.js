@@ -156,8 +156,8 @@ export async function slot(db, userId, gameId, { where, kind = "all", exclude = 
 // under "any" of the groups? Only the widest kind matters for ordering.
 async function scopeKind(db, ids) {
   if (!ids.length) return "all";
-  const { results } = await db.prepare(`SELECT kind FROM scope_refs WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
-  return results.some((r) => r.kind === "group") ? "group" : "hero";
+  const { results } = await db.prepare(`SELECT id FROM entity_groups WHERE id IN (${ids.map(() => "?").join(",")}) LIMIT 1`).bind(...ids).all();
+  return results.length ? "group" : "hero";
 }
 
 // A goal the player already has with the same scope and title (any case).

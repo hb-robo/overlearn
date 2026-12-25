@@ -561,37 +561,45 @@ test("0066 stashes every table that a user delete can reach (add new tables to i
   assert.deepEqual(stashed, reachedFromUsers(db));
 });
 
-test("every hero has a role and sub-role; the hero_groups views derive role and sub-role groups from them", () => {
+test("every hero has a role and sub-role as group memberships (0087)", () => {
   const db = migrated();
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ow_heroes WHERE id NOT IN (SELECT hero_id FROM ow_hero_current_roles WHERE subrole_id IS NOT NULL)").get().n, 0);
-  // Nothing about roles is stored in the custom tables.
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entity_groups WHERE kind NOT IN ('curated', 'custom')").get().n, 0);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entity_group_members WHERE group_id IN (SELECT id FROM ow_roles UNION SELECT id FROM ow_subroles)").get().n, 0);
-  // The views show them anyway, as groups of kind role and subrole.
-  const kinds = Object.fromEntries(db.prepare("SELECT kind, COUNT(*) AS n FROM hero_groups GROUP BY kind").all().map((r) => [r.kind, r.n]));
+  const open = "m.valid_until IS NULL";
+  const inKind = (kind) => db.prepare(`SELECT COUNT(DISTINCT m.entity_id) AS n FROM entity_group_members m JOIN entity_groups g ON g.id = m.group_id WHERE g.kind = ? AND ${open}`).get(kind).n;
+  const heroes = db.prepare("SELECT COUNT(*) AS n FROM ow_heroes").get().n;
+  assert.equal(inKind("role"), heroes);
+  assert.equal(inKind("subrole"), heroes);
+  const kinds = Object.fromEntries(db.prepare("SELECT kind, COUNT(*) AS n FROM entity_groups GROUP BY kind").all().map((r) => [r.kind, r.n]));
   assert.equal(kinds.role, 3);
   assert.equal(kinds.subrole, 10);
-  const inRole = db.prepare("SELECT COUNT(*) AS n FROM hero_group_members WHERE group_id IN (SELECT id FROM ow_roles) AND valid_until IS NULL").get().n;
-  assert.equal(inRole, db.prepare("SELECT COUNT(*) AS n FROM ow_heroes").get().n);
+  // Roles and sub-roles are groups, not entities, and sub-roles point at their role.
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entities WHERE kind IN ('role', 'subrole')").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entity_groups s JOIN entity_groups r ON r.id = s.parent_id AND r.kind = 'role' WHERE s.kind = 'subrole'").get().n, 10);
+  assert.equal(db.prepare("SELECT slug FROM entity_groups WHERE id = ?").get(roleGroupId("Support")).slug, "support");
 });
 
-test("moving a hero to another role ends the old membership and starts the new one", () => {
+test("a move to another role ends the old memberships and starts the new one", () => {
   const db = migrated();
   const ana = heroId("Ana");
-  const support = db.prepare("SELECT role_id AS id FROM ow_hero_roles WHERE hero_id = ?").get(ana).id;
-  const damage = db.prepare("SELECT id FROM ow_roles WHERE slug = 'damage'").get().id;
-  const flanker = db.prepare("SELECT id FROM ow_subroles WHERE slug = 'flanker'").get().id;
-  db.prepare("INSERT INTO ow_hero_roles (hero_id, role_id, subrole_id, valid_from) VALUES (?, ?, ?, '2030-01-01T00:00:00Z')").run(ana, damage, flanker);
-  const rows = db.prepare("SELECT group_id, valid_from, valid_until FROM hero_group_members WHERE hero_id = ? AND group_id IN (?, ?) ORDER BY valid_from").all(ana, support, damage);
-  assert.deepEqual(rows.map((r) => [r.group_id, r.valid_until]), [[support, "2030-01-01T00:00:00Z"], [damage, null]]);
+  const g = (slug) => db.prepare("SELECT id FROM entity_groups WHERE slug = ?").get(slug).id;
+  const [support, damage, flanker, medic] = [g("support"), g("damage"), g("flanker"), g("medic")];
+  const rows = () => db.prepare("SELECT group_id, valid_until FROM entity_group_members WHERE entity_id = ? AND group_id IN (?, ?) ORDER BY valid_from").all(ana, support, damage);
+  db.prepare("UPDATE entity_group_members SET valid_until = '2030-01-01T00:00:00Z' WHERE entity_id = ? AND group_id IN (SELECT id FROM entity_groups WHERE kind IN ('role', 'subrole'))").run(ana);
+  db.prepare("INSERT INTO entity_group_members (group_id, entity_id, valid_from) VALUES (?, ?, '2030-01-01T00:00:00Z')").run(damage, ana);
+  db.prepare("INSERT INTO entity_group_members (group_id, entity_id, valid_from) VALUES (?, ?, '2030-01-01T00:00:00Z')").run(flanker, ana);
+  assert.deepEqual(rows().map((r) => [r.group_id, r.valid_until]), [[support, "2030-01-01T00:00:00Z"], [damage, null]]);
+  // One role at a time, and a sub-role only inside its role.
+  assert.throws(() => db.prepare("INSERT INTO entity_group_members (group_id, entity_id, valid_from) VALUES (?, ?, '2031-01-01T00:00:00Z')").run(support, ana), /already in another role/);
+  assert.throws(() => db.prepare("INSERT INTO entity_group_members (group_id, entity_id, valid_from) VALUES (?, ?, '2031-01-01T00:00:00Z')").run(medic, ana), /already in another role|must belong/);
 });
 
 test("a sub-role must belong to the hero's role", () => {
   const db = migrated();
   const hero = heroId("Ana");
-  const damage = db.prepare("SELECT id FROM ow_roles WHERE slug = 'damage'").get().id;
-  const medic = db.prepare("SELECT id FROM ow_subroles WHERE slug = 'medic'").get().id;
-  assert.throws(() => db.prepare("INSERT INTO ow_hero_roles (hero_id, role_id, subrole_id, valid_from) VALUES (?, ?, ?, '2030-01-01T00:00:00Z')").run(hero, damage, medic), /sub-role must belong/);
+  const g = (slug) => db.prepare("SELECT id FROM entity_groups WHERE slug = ?").get(slug).id;
+  // Ana is a Support medic or similar; give her a later period in Damage with a Medic sub-role.
+  db.prepare("UPDATE entity_group_members SET valid_until = '2030-01-01T00:00:00Z' WHERE entity_id = ? AND group_id IN (SELECT id FROM entity_groups WHERE kind IN ('role', 'subrole'))").run(hero);
+  db.prepare("INSERT INTO entity_group_members (group_id, entity_id, valid_from) VALUES (?, ?, '2030-01-01T00:00:00Z')").run(g("damage"), hero);
+  assert.throws(() => db.prepare("INSERT INTO entity_group_members (group_id, entity_id, valid_from) VALUES (?, ?, '2030-01-01T00:00:00Z')").run(g("medic"), hero), /sub-role must belong/);
 });
 
 test("0067 copies cue and goal scopes into item_scope, and keeps goals in step afterwards", () => {
@@ -1030,13 +1038,10 @@ function entityDrift(db) {
     SELECT 'hero' AS kind, id FROM ow_heroes WHERE id NOT IN (SELECT id FROM entities)
     UNION ALL SELECT 'map', id FROM ow_maps WHERE id NOT IN (SELECT id FROM entities)
     UNION ALL SELECT 'part', id FROM ow_map_parts WHERE id NOT IN (SELECT id FROM entities)
-    UNION ALL SELECT 'role', id FROM ow_roles WHERE id NOT IN (SELECT id FROM entities)
-    UNION ALL SELECT 'subrole', id FROM ow_subroles WHERE id NOT IN (SELECT id FROM entities)
     UNION ALL SELECT 'situation', id FROM ow_situations WHERE id NOT IN (SELECT id FROM entities)`);
   const extra = q(`
     SELECT id FROM entities WHERE id NOT IN (
       SELECT id FROM ow_heroes UNION SELECT id FROM ow_maps UNION SELECT id FROM ow_map_parts
-      UNION SELECT id FROM ow_roles UNION SELECT id FROM ow_subroles
       UNION SELECT id FROM ow_situations UNION SELECT id FROM ow_abilities UNION SELECT id FROM ow_perks)`);
   const parents = q("SELECT COUNT(*) AS n FROM entity_parent WHERE parent_id IN (SELECT id FROM ow_maps)")[0].n;
   return { missing, extra, parents, parts: q("SELECT COUNT(*) AS n FROM ow_map_parts")[0].n };
@@ -1059,15 +1064,13 @@ test("entities follow inserts, renames and deletes on the ow_* tables, always as
     INSERT INTO ow_heroes (id, slug, name) VALUES ('thero', 'h', 'H');
     INSERT INTO ow_maps (id, slug, name, mode_id) VALUES ('tmap', 'm', 'M', 'tmode');
     INSERT INTO ow_map_parts (id, map_id, slug, label) VALUES ('tlaning', 'tmap', 'laning', 'Laning');
-    INSERT INTO ow_roles (id, slug, name) VALUES ('trole', 'r', 'R');
-    INSERT INTO ow_subroles (id, role_id, slug, name) VALUES ('tsub', 'trole', 's', 'S');
     INSERT INTO ow_situations (id, slug, name, kind) VALUES ('tsit', 'x', 'X', 'side');
     INSERT INTO ow_abilities (id, hero_id, slug, name, slot, valid_from, first_seen_at, last_seen_at) VALUES ('tab', 'thero', 'a', 'A', 'ability1', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
     INSERT INTO ow_perks (id, hero_id, slug, name, tier, valid_from, first_seen_at, last_seen_at) VALUES ('tperk', 'thero', 'p', 'P', 'minor', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
   `);
   assert.deepEqual(entityDrift(db).missing, []);
   const e = (id) => ({ ...db.prepare("SELECT kind, slug, name, game_id FROM entities WHERE id = ?").get(id) });
-  for (const id of ["thero", "tmap", "tlaning", "trole", "tsub", "tsit", "tab", "tperk"]) assert.equal(e(id).game_id, ow, id);
+  for (const id of ["thero", "tmap", "tlaning", "tsit", "tab", "tperk"]) assert.equal(e(id).game_id, ow, id);
   assert.deepEqual(e("tlaning"), { kind: "part", slug: "m/laning", name: "Laning", game_id: ow });
   assert.deepEqual(e("tab"), { kind: "ability", slug: "h/a", name: "A", game_id: ow });
   db.exec("UPDATE ow_maps SET slug = 'm2' WHERE id = 'tmap'; UPDATE ow_map_parts SET label = 'Lane' WHERE id = 'tlaning'; UPDATE ow_heroes SET slug = 'h2', name = 'Renamed' WHERE id = 'thero'");
@@ -1078,10 +1081,8 @@ test("entities follow inserts, renames and deletes on the ow_* tables, always as
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entities WHERE id IN ('tab', 'tperk', 'tlaning', 'thero')").get().n, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entity_parent WHERE entity_id IN ('tab', 'tperk', 'tlaning')").get().n, 0);
   assert.deepEqual(entityDrift(db).extra, []);
-  // The game's own facts hold a slug once; the sub-role must belong to the role.
+  // The game's own facts hold a slug once.
   assert.throws(() => db.exec("INSERT INTO ow_heroes (id, slug, name) VALUES ('dup', 'cassidy', 'Dup')"), /UNIQUE/);
-  db.exec(`INSERT INTO ow_hero_roles (hero_id, role_id, valid_from) VALUES ('${heroId("Ana")}', 'trole', '2027-01-01T00:00:00Z')`);
-  assert.throws(() => db.exec(`INSERT INTO ow_hero_roles (hero_id, role_id, subrole_id, valid_from) VALUES ('${heroId("Ana")}', '${roleGroupId("Tank")}', 'tsub', '2027-02-01T00:00:00Z')`), /sub-role must belong/);
 });
 
 test("game_slots has one focus subject per game, seeded for Overwatch", () => {
@@ -1649,7 +1650,7 @@ function seedBefore0084() {
 const TABLES_0084 = [
   "entities", "entity_parent", "entity_groups", "entity_group_members", "item_scope", "match_picks", "matches", "ow_matches", "ow_match_parts", "ow_pick_parts", "ow_pick_situations",
   "ow_map_group_modes", "ow_map_parts", "ow_hero_roles", "ow_abilities", "ow_perks", "ow_kit_sync", "ow_fact_edits", "goals", "cues",
-  "ow_heroes", "ow_maps", "ow_game_modes", "ow_game_formats", "ow_game_patches", "ow_seasons", "ow_ranks", "ow_rank_divisions", "ow_roles", "ow_subroles", "ow_situations",
+  "ow_heroes", "ow_maps", "ow_game_modes", "ow_game_formats", "ow_game_patches", "ow_seasons", "ow_ranks", "ow_rank_divisions", "ow_situations",
 ];
 function snapshot0084(db) {
   const out = {};
@@ -1670,7 +1671,7 @@ for (const wrapped of [false, true]) {
     assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
     assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     // No fact table keeps a game_id; the old names still show one, the Overwatch id.
-    for (const t of ["ow_heroes", "ow_maps", "ow_map_parts", "ow_game_modes", "ow_game_formats", "ow_game_patches", "ow_seasons", "ow_ranks", "ow_rank_divisions", "ow_roles", "ow_subroles", "ow_situations"]) {
+    for (const t of ["ow_heroes", "ow_maps", "ow_map_parts", "ow_game_modes", "ow_game_formats", "ow_game_patches", "ow_seasons", "ow_ranks", "ow_rank_divisions", "ow_situations"]) {
       assert.ok(!db.prepare(`PRAGMA table_info(${t})`).all().some((c) => c.name === "game_id"), t);
     }
     assert.equal(db.prepare("SELECT DISTINCT game_id FROM heroes").all().map((r) => r.game_id).join(), ow);
@@ -1692,6 +1693,82 @@ test("0084 stops before it ends when a fact row does not come across", () => {
   const db = seedBefore0084();
   const sql = readFileSync(new URL("0084_ow_facts_drop_game_id.sql", dir), "utf8");
   const broken = sql.replace("INSERT INTO ow_heroes (id, slug, name, created_at, aliases, art_key) SELECT id, slug, name, created_at, aliases, art_key FROM _s_ow_heroes;", "INSERT INTO ow_heroes (id, slug, name, created_at, aliases, art_key) SELECT id, slug, name, created_at, aliases, art_key FROM _s_ow_heroes WHERE id <> 'none';\nDELETE FROM ow_heroes WHERE slug = 'tracer';");
+  assert.notEqual(broken, sql);
+  assert.throws(() => db.exec(broken));
+});
+
+// ---- 0087: roles and sub-roles become entity_groups rows ----
+
+function seedBefore0087() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  applyMigrations(db, (f) => f < "0087");
+  const support = db.prepare("SELECT id FROM ow_roles WHERE slug = 'support'").get().id;
+  const damage = db.prepare("SELECT id FROM ow_roles WHERE slug = 'damage'").get().id;
+  const medic = db.prepare("SELECT id FROM ow_subroles WHERE slug = 'medic'").get().id;
+  const flanker = db.prepare("SELECT id FROM ow_subroles WHERE slug = 'flanker'").get().id;
+  const sombra = heroId("Sombra");
+  const curated = db.prepare("SELECT id FROM entity_groups WHERE kind = 'curated' AND member_kind = 'hero' LIMIT 1").get().id;
+  db.exec(`
+    INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U'), ('coach', 'c@example.com', 'C');
+    INSERT INTO goals (id, user_id, game_id, title, target_pct) VALUES ('g1', 'u', '${ow}', 'Role goal', 80);
+    INSERT INTO cues (id, user_id, game_id, if_text, then_text) VALUES ('c1', 'u', '${ow}', 'if', 'then');
+    INSERT INTO item_scope (goal_id, slot, position, entity_id) VALUES ('g1', 'me', 0, '${support}');
+    INSERT INTO item_scope (cue_id, slot, position, entity_id, group_id) VALUES
+      ('c1', 'me', 0, '${medic}', NULL), ('c1', 'ally', 0, NULL, '${curated}'), ('c1', 'enemy', 0, '${heroId("Orisa")}', NULL);
+    INSERT INTO coach_profiles (id, user_id) VALUES ('cp', 'coach');
+    INSERT INTO coach_profile_picks (user_id, entity_id, position) VALUES ('coach', '${support}', 0), ('coach', '${heroId("Kiriko")}', 1);
+    -- Sombra moved from Damage (Recon) to Support (Tactician) at the start of 2026.
+    UPDATE ow_hero_roles SET valid_from = '2026-01-01T00:00:00Z' WHERE hero_id = '${sombra}';
+    INSERT INTO ow_hero_roles (hero_id, role_id, subrole_id, valid_from) VALUES ('${sombra}', '${damage}', '${flanker}', '1970-01-01T00:00:00Z');
+  `);
+  const sombraNow = db.prepare("SELECT role_id FROM ow_hero_roles WHERE hero_id = ? AND valid_from = '2026-01-01T00:00:00Z'").get(sombra).role_id;
+  return { db, support, damage, medic, flanker, sombra, sombraNow, curated };
+}
+
+const snapshot0087 = (db) => ({
+  scope: db.prepare("SELECT goal_id, cue_id, slot, position, ref_id FROM item_scope ORDER BY goal_id, cue_id, slot, position").all().map((r) => ({ ...r })),
+  picks: db.prepare("SELECT user_id, position FROM coach_profile_picks ORDER BY position").all().map((r) => ({ ...r })),
+  members: db.prepare("SELECT group_id, entity_id, valid_from FROM entity_group_members m JOIN entity_groups g ON g.id = m.group_id WHERE g.kind IN ('curated', 'custom') ORDER BY 1, 2, 3").all().map((r) => JSON.stringify(r)),
+  heroes: db.prepare("SELECT COUNT(*) AS n FROM ow_heroes").get().n,
+});
+
+for (const wrapped of [false, true]) {
+  test(`0087 moves roles into entity_groups and loses nothing (${wrapped ? "in a transaction" : "on its own"})`, () => {
+    const { db, support, damage, medic, flanker, sombra, sombraNow } = seedBefore0087();
+    const before = snapshot0087(db);
+    const oldRoleRows = db.prepare("SELECT hero_id, role_id, subrole_id, valid_from FROM ow_hero_roles ORDER BY hero_id, valid_from").all().map((r) => ({ ...r }));
+    const sql = readFileSync(new URL("0087_roles_as_groups.sql", dir), "utf8");
+    db.exec(wrapped ? `BEGIN;\n${sql}\nCOMMIT;` : sql);
+    assert.deepEqual(snapshot0087(db), before, "every scope, coach pick and curated membership is the same");
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+    assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE '\\_stash\\_%' ESCAPE '\\'").get().n, 0);
+    for (const gone of ["ow_roles", "ow_subroles", "ow_hero_roles", "ow_hero_current_roles", "hero_groups", "hero_group_members", "scope_refs"]) {
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = ?").get(gone).n, 0, gone);
+    }
+    // Role picks are group picks with the same ids.
+    assert.deepEqual({ ...db.prepare("SELECT entity_id, group_id FROM item_scope WHERE goal_id = 'g1'").get() }, { entity_id: null, group_id: support });
+    assert.equal(db.prepare("SELECT group_id FROM item_scope WHERE cue_id = 'c1' AND slot = 'me'").get().group_id, medic);
+    assert.deepEqual(db.prepare("SELECT entity_id, group_id FROM coach_profile_picks ORDER BY position").all().map((r) => [r.entity_id, r.group_id]), [[null, support], [heroId("Kiriko"), null]]);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entities WHERE kind IN ('role', 'subrole')").get().n, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM game_slot_kinds WHERE kind IN ('role', 'subrole')").get().n, 0);
+    // Every old role row is one role membership (and one sub-role membership), with the old LEAD as its end.
+    const sub = (kind) => db.prepare("SELECT m.group_id, m.entity_id AS hero_id, m.valid_from, m.valid_until FROM entity_group_members m JOIN entity_groups g ON g.id = m.group_id WHERE g.kind = ? ORDER BY m.entity_id, m.valid_from").all(kind).map((r) => ({ ...r }));
+    assert.equal(sub("role").length, oldRoleRows.length);
+    assert.equal(sub("subrole").length, oldRoleRows.filter((r) => r.subrole_id).length);
+    const sombraRoles = sub("role").filter((r) => r.hero_id === sombra).map((r) => [r.group_id, r.valid_from, r.valid_until]);
+    assert.deepEqual(sombraRoles, [[damage, "1970-01-01T00:00:00Z", "2026-01-01T00:00:00Z"], [sombraNow, "2026-01-01T00:00:00Z", null]]);
+    assert.equal(sub("subrole").find((r) => r.hero_id === sombra && r.valid_from === "1970-01-01T00:00:00Z").group_id, flanker);
+    // The group kinds the pickers rely on now include the roles.
+    assert.deepEqual(db.prepare("SELECT kind, COUNT(*) AS n FROM entity_groups WHERE kind IN ('role', 'subrole') GROUP BY kind ORDER BY kind").all().map((r) => `${r.kind}:${r.n}`), ["role:3", "subrole:10"]);
+  });
+}
+
+test("0087 stops before it ends when a role membership does not come across", () => {
+  const { db } = seedBefore0087();
+  const sql = readFileSync(new URL("0087_roles_as_groups.sql", dir), "utf8");
+  const broken = sql.replace("FROM _stash_hero_roles;\nINSERT INTO entity_group_members (group_id, entity_id, valid_from, valid_until)\nSELECT subrole_id", "FROM _stash_hero_roles WHERE 0;\nINSERT INTO entity_group_members (group_id, entity_id, valid_from, valid_until)\nSELECT subrole_id");
   assert.notEqual(broken, sql);
   assert.throws(() => db.exec(broken));
 });
