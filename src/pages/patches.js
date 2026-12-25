@@ -84,7 +84,7 @@ ${p?.id ? html`<form method="post" action="/reference/patches/${p.id}/delete" cl
 
 export async function list(ctx, { errors = [], draft = null, status = 200 } = {}) {
   const tz = ctx.user?.tz ?? "UTC";
-  const patches = await listPatches(ctx.db, ctx.game.id);
+  const patches = await listPatches(ctx.db);
   const editing = ctx.params.id ? patches.find((p) => p.id === ctx.params.id) : null;
   if (ctx.params.id && !editing) throw new HttpError(404, "No such patch.");
   const next = nextWipe(patches);
@@ -114,7 +114,7 @@ ${owner ? html`<form method="post" action="/reference/patches/check" class="row"
 
 export async function save(ctx) {
   const id = ctx.params.id ?? null;
-  if (id && !(await getPatch(ctx.db, ctx.game.id, id))) throw new HttpError(404, "No such patch.");
+  if (id && !(await getPatch(ctx.db, id))) throw new HttpError(404, "No such patch.");
   const f = await readForm(ctx.request);
   const tz = ctx.user.tz;
   const local = f.get("released_at") ?? "";
@@ -135,7 +135,7 @@ export async function save(ctx) {
   if (!released_at) errors.push("Give the release date and time.");
   if (url && !/^https:\/\/\S+$/.test(url)) errors.push("The source has to be an https link.");
   if (!errors.length) {
-    const clash = (await listPatches(ctx.db, ctx.game.id)).find((x) => x.version === p.version && x.id !== id);
+    const clash = (await listPatches(ctx.db)).find((x) => x.version === p.version && x.id !== id);
     if (clash) errors.push(`There's already a patch on ${p.version}. Edit that one instead.`);
   }
   if (errors.length) return list(ctx, { errors, draft: p, status: 400 });
@@ -165,13 +165,13 @@ export async function check(ctx) {
 }
 
 export async function confirm(ctx) {
-  if (!(await getPatch(ctx.db, ctx.game.id, ctx.params.id))) throw new HttpError(404, "No such patch.");
+  if (!(await getPatch(ctx.db, ctx.params.id))) throw new HttpError(404, "No such patch.");
   await confirmPatch(ctx.db, ctx.params.id);
   return redirect("/reference/patches");
 }
 
 export async function remove(ctx) {
-  if (!(await getPatch(ctx.db, ctx.game.id, ctx.params.id))) throw new HttpError(404, "No such patch.");
+  if (!(await getPatch(ctx.db, ctx.params.id))) throw new HttpError(404, "No such patch.");
   await deletePatch(ctx.db, ctx.game.id, ctx.params.id);
   return redirect("/reference/patches");
 }

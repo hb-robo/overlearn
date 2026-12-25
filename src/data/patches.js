@@ -6,17 +6,17 @@
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { keepEdited } from "./fact-edits.js";
+import { MATCH_FROM } from "./match-sql.js";
 
-export async function listPatches(db, gameId) {
+export async function listPatches(db) {
   const { results } = await db
-    .prepare("SELECT * FROM game_patches WHERE game_id = ? ORDER BY released_at DESC")
-    .bind(gameId)
+    .prepare("SELECT * FROM ow_game_patches ORDER BY released_at DESC")
     .all();
   return results;
 }
 
-export async function getPatch(db, gameId, id) {
-  return db.prepare("SELECT * FROM game_patches WHERE id = ? AND game_id = ?").bind(id, gameId).first();
+export async function getPatch(db, id) {
+  return db.prepare("SELECT * FROM ow_game_patches WHERE id = ?").bind(id).first();
 }
 
 // Oldest first, wiping patches only.
@@ -65,7 +65,7 @@ export async function liveToReviewCount(db, game, userId, patches, toReviewSql, 
   if (game.replay_policy === "none") return 0;
   const since = replaySince(game, patches, nowMs);
   const row = await db
-    .prepare(`SELECT COUNT(*) AS n FROM ow_match_log m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND ${toReviewSql}`)
+    .prepare(`SELECT COUNT(*) AS n FROM ${MATCH_FROM} WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND ${toReviewSql}`)
     .bind(userId, game.id, since)
     .first();
   return row?.n ?? 0;
@@ -88,8 +88,8 @@ function repoint(db, gameId) {
   return db
     .prepare(
       `UPDATE ow_matches SET patch_id = (
-         SELECT p.id FROM game_patches p JOIN matches m ON m.id = ow_matches.match_id
-         WHERE p.game_id = m.game_id AND p.released_at <= m.played_at
+         SELECT p.id FROM ow_game_patches p JOIN matches m ON m.id = ow_matches.match_id
+         WHERE p.released_at <= m.played_at
          ORDER BY p.released_at DESC LIMIT 1)
        WHERE match_id IN (SELECT id FROM matches WHERE game_id = ?)`,
     )
@@ -153,7 +153,7 @@ export async function deletePatch(db, gameId, id) {
 // replay line at all), an admin confirms it. Confirmed rows are never
 // touched. Returns what changed, for the logs.
 export async function recordDetected(db, gameId, found) {
-  const known = new Map((await listPatches(db, gameId)).map((p) => [p.version, p]));
+  const known = new Map((await listPatches(db)).map((p) => [p.version, p]));
   const changes = [];
   for (const f of found) {
     const row = {

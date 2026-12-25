@@ -7,6 +7,7 @@ import { listCues, sortByProgress } from "./cues.js";
 import { goalProgress } from "./progress.js";
 import { compareGoals, rankGoals } from "./matches.js";
 import { refsOverlap } from "./ref.js";
+import { PICK_PARTS } from "./match-sql.js";
 
 export const PLAN_PAGE = 10;
 
@@ -58,10 +59,10 @@ export function heroCredit(rows) {
 async function heroShares(db, userId, gameId, now = nowIso()) {
   const { results } = await db
     .prepare(
-      `SELECT m.id AS match_id, mh.id AS mh_id, mh.hero_id, p.part_id, o.dim
+      `SELECT m.id AS match_id, mh.id AS mh_id, mh.entity_id AS hero_id, p.part_id, o.dim
        FROM (SELECT id FROM matches WHERE user_id = ? AND game_id = ? AND played_at <= ? ORDER BY played_at DESC LIMIT ?) m
-       JOIN match_heroes mh ON mh.match_id = m.id
-       LEFT JOIN match_hero_parts p ON p.match_hero_id = mh.id
+       JOIN match_picks mh ON mh.match_id = m.id AND mh.slot = 'me'
+       LEFT JOIN (${PICK_PARTS}) p ON p.pick_id = mh.id
        LEFT JOIN ow_part_order o ON o.id = p.part_id
        ORDER BY mh.ordinal`,
     )

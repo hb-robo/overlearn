@@ -11,7 +11,7 @@ import { replayTag, wipeNotice } from "./patches.js";
 // only tag a wiped replay: the coming wipe is one date for every live game,
 // so the notice says it once.
 export async function queueFor(ctx, ref) {
-  const [queue, patches] = await Promise.all([reviewQueue(ctx.db, ref, ctx.user.id, ctx.game.id), listPatches(ctx.db, ctx.game.id)]);
+  const [queue, patches] = await Promise.all([reviewQueue(ctx.db, ref, ctx.user.id, ctx.game.id), listPatches(ctx.db)]);
   for (const it of queue.items) it.replay = replayState(ctx.game, patches, it.m);
   queue.next = nextWipe(patches);
   queue.live = queue.next ? await liveToReviewCount(ctx.db, ctx.game, ctx.user.id, patches, FILTERS.to_review) : 0;

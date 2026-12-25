@@ -10,6 +10,7 @@ import { cueSentence } from "./cue-bits.js";
 import { scopePicker } from "./form-bits.js";
 import { errorBox, meter, page, slotFace } from "./layout.js";
 import { scopeJson, withScope } from "../data/cue-scope.js";
+import { MAP_ID } from "../data/match-sql.js";
 
 // An example's scope as a goal scope id ("" = every hero), or null when
 // this game has no such hero or group.
@@ -100,14 +101,14 @@ const seen = (ctx) => setFlag(ctx.db, ctx.user.id, "start_seen").run();
 export async function done(ctx) {
   const ref = await ctx.ref();
   const m = await ctx.db
-    .prepare("SELECT id, map_id FROM ow_match_log WHERE user_id = ? AND game_id = ? AND reviewed_at IS NOT NULL ORDER BY reviewed_at DESC LIMIT 1")
+    .prepare(`SELECT m.id, ${MAP_ID} AS map_id FROM matches m WHERE m.user_id = ? AND m.game_id = ? AND m.reviewed_at IS NOT NULL ORDER BY m.reviewed_at DESC LIMIT 1`)
     .bind(ctx.user.id, ctx.game.id)
     .first();
   if (!m) return redirect("/");
   const { results: goals } = await ctx.db
-    .prepare(`SELECT g.title, g.target_pct, mh.hero_id, r.correct, r.total FROM match_heroes mh
+    .prepare(`SELECT g.title, g.target_pct, mh.entity_id AS hero_id, r.correct, r.total FROM match_picks mh
       JOIN goals g ON g.id = mh.goal_id LEFT JOIN goal_counts r ON r.pick_id = mh.id AND r.kind = 'focus' AND r.goal_id = g.id
-      WHERE mh.match_id = ? ORDER BY mh.ordinal`)
+      WHERE mh.slot = 'me' AND mh.match_id = ? ORDER BY mh.ordinal`)
     .bind(m.id)
     .all();
   const cue = withScope(

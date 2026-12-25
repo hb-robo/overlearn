@@ -6,6 +6,7 @@
 import { localDay, nowIso } from "../lib/time.js";
 import { scopeJson, withScopes } from "./cue-scope.js";
 import { lessonRows } from "./matches.js";
+import { MAP_ID, MATCH_FROM } from "./match-sql.js";
 
 const RANGES = [["7 days", 7], ["14 days", 14], ["30 days", 30], ["90 days", 90]];
 export const QUEUES = { comp: "Competitive", qp: "Quick Play", stadium: "Stadium", all: "All modes" };
@@ -22,23 +23,22 @@ export function readFilter(params) {
 // Games that never recorded a queue, format or group size (older imports)
 // stay in, except under Stadium, which is its own mode. One filter drives
 // every part of the profile: summary, calendar, goal counts, last 10 games.
-// Pass alias "" for a query on matches with no alias.
-export const filterSql = (f, { alias = "m", skip = [] } = {}) => {
-  const a = alias ? `${alias}.` : "";
-  const stadium = `COALESCE(${a}mode_id, '') IN (SELECT id FROM game_modes WHERE slug = 'stadium')`;
+// The query reads FROM ${MATCH_FROM} (m = matches, o = ow_matches).
+export const filterSql = (f, { skip = [] } = {}) => {
+  const stadium = `COALESCE(o.mode_id, '') IN (SELECT id FROM ow_game_modes WHERE slug = 'stadium')`;
   const sql = [];
   const args = [];
   if (!skip.includes("q")) {
-    if (f.q === "comp") sql.push(`(${a}competitive = 1 OR ${a}competitive IS NULL) AND NOT ${stadium}`);
-    if (f.q === "qp") sql.push(`(${a}competitive = 0 OR ${a}competitive IS NULL) AND NOT ${stadium}`);
+    if (f.q === "comp") sql.push(`(o.competitive = 1 OR o.competitive IS NULL) AND NOT ${stadium}`);
+    if (f.q === "qp") sql.push(`(o.competitive = 0 OR o.competitive IS NULL) AND NOT ${stadium}`);
     if (f.q === "stadium") sql.push(stadium);
   }
   if (f.f !== "all") {
-    sql.push(`(${a}format_id IS NULL OR ${a}format_id IN (SELECT id FROM game_formats WHERE game_id = ${a}game_id AND team_size = ?))`);
+    sql.push(`(o.format_id IS NULL OR o.format_id IN (SELECT id FROM ow_game_formats WHERE team_size = ?))`);
     args.push(Number.parseInt(f.f, 10));
   }
-  if (f.s === "solo") sql.push(`(${a}stack_size IS NULL OR ${a}stack_size <= 1)`);
-  if (f.s === "stacked") sql.push(`${a}stack_size > 1`);
+  if (f.s === "solo") sql.push(`(o.stack_size IS NULL OR o.stack_size <= 1)`);
+  if (f.s === "stacked") sql.push("o.stack_size > 1");
   return { sql: sql.length ? ` AND ${sql.join(" AND ")}` : "", args };
 };
 const where = filterSql;
@@ -56,7 +56,7 @@ const median = (xs) => {
 export async function rangeRows(db, userId, gameId, tz, filter, { now = nowIso(), seasonStart = null } = {}) {
   const w = where(filter);
   const { results } = await db
-    .prepare(`SELECT m.played_at FROM ow_match_log m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at <= ?${w.sql} ORDER BY m.played_at`)
+    .prepare(`SELECT m.played_at FROM ${MATCH_FROM} WHERE m.user_id = ? AND m.game_id = ? AND m.played_at <= ?${w.sql} ORDER BY m.played_at`)
     .bind(userId, gameId, now, ...w.args)
     .all();
   const today = localDay(now, tz);
@@ -89,8 +89,8 @@ export async function breakdowns(db, userId, gameId, ref, filter, { now = nowIso
   const w = where(filter);
   const { results: rows } = await db
     .prepare(
-      `SELECT m.id AS match_id, m.competitive, m.stack_size, mh.hero_id FROM ow_match_log m
-       JOIN match_heroes mh ON mh.match_id = m.id
+      `SELECT m.id AS match_id, o.competitive, o.stack_size, mh.entity_id AS hero_id FROM ${MATCH_FROM}
+       JOIN match_picks mh ON mh.match_id = m.id AND mh.slot = 'me'
        WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND m.played_at <= ?${w.sql}`,
     )
     .bind(userId, gameId, since, now, ...w.args)
@@ -124,8 +124,8 @@ export async function modeRows(db, userId, gameId, filter = { f: "all", s: "all"
   const since = new Date(Date.parse(now) - 30 * 86400000).toISOString();
   const { results } = await db
     .prepare(
-      `SELECT m.competitive, f.slug AS fmt, mo.slug AS mode FROM ow_match_log m
-       LEFT JOIN game_formats f ON f.id = m.format_id LEFT JOIN game_modes mo ON mo.id = m.mode_id
+      `SELECT o.competitive, f.slug AS fmt, mo.slug AS mode FROM ${MATCH_FROM}
+       LEFT JOIN ow_game_formats f ON f.id = o.format_id LEFT JOIN ow_game_modes mo ON mo.id = o.mode_id
        WHERE m.user_id = ? AND m.game_id = ? AND m.played_at > ? AND m.played_at <= ?${w.sql}`,
     )
     .bind(userId, gameId, since, now, ...w.args)
@@ -142,7 +142,7 @@ export async function modeRows(db, userId, gameId, filter = { f: "all", s: "all"
 export async function lastGames(db, userId, gameId, filter, n = 10, { now = nowIso() } = {}) {
   const w = where(filter);
   const { results: ms } = await db
-    .prepare(`SELECT m.id, m.played_at, m.map_id, m.mode_id, m.competitive, m.format_id, m.stack_size, m.legacy_note FROM ow_match_log m WHERE m.user_id = ? AND m.game_id = ? AND m.played_at <= ?${w.sql} ORDER BY m.played_at DESC LIMIT ${n}`)
+    .prepare(`SELECT m.id, m.played_at, ${MAP_ID} AS map_id, o.mode_id, o.competitive, o.format_id, o.stack_size, m.legacy_note FROM ${MATCH_FROM} WHERE m.user_id = ? AND m.game_id = ? AND m.played_at <= ?${w.sql} ORDER BY m.played_at DESC LIMIT ${n}`)
     .bind(userId, gameId, now, ...w.args)
     .all();
   if (!ms.length) return [];
@@ -150,9 +150,9 @@ export async function lastGames(db, userId, gameId, filter, n = 10, { now = nowI
   const ids = ms.map((m) => m.id);
   const [heroes, lessons] = await Promise.all([
     db.prepare(
-      `SELECT mh.match_id, mh.hero_id, g.id AS goal_id, g.title AS goal_title, g.target_pct, gr.correct, gr.total, gr.note
-       FROM match_heroes mh LEFT JOIN goals g ON g.id = mh.goal_id LEFT JOIN goal_counts gr ON gr.pick_id = mh.id AND gr.kind = 'focus'
-       WHERE mh.match_id IN (${marks}) ORDER BY mh.ordinal`,
+      `SELECT mh.match_id, mh.entity_id AS hero_id, g.id AS goal_id, g.title AS goal_title, g.target_pct, gr.correct, gr.total, gr.note
+       FROM match_picks mh LEFT JOIN goals g ON g.id = mh.goal_id LEFT JOIN goal_counts gr ON gr.pick_id = mh.id AND gr.kind = 'focus'
+       WHERE mh.slot = 'me' AND mh.match_id IN (${marks}) ORDER BY mh.ordinal`,
     ).bind(...ids).all(),
     db.prepare(
       `SELECT l.match_id, l.kind, c.id AS cue_id, c.if_text, c.then_text, ${scopeJson("c")}

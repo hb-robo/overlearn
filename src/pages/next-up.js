@@ -46,7 +46,7 @@ export async function nextUp(ctx) {
   const items = queue.items.filter((it) => it.m.played_at < cut);
   const earlier = { ...queue, items, total: items.length };
   // This session is the Games table's own row, reviewed or not.
-  const patches = await listPatches(ctx.db, ctx.game.id);
+  const patches = await listPatches(ctx.db);
   const { rows } = await listMatches(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, filter: "all", liveSince: replaySince(ctx.game, patches) });
   const tonight = rows.filter((m) => m.played_at >= cut);
   const sessionList = html`<section class="session" data-rq="now" aria-labelledby="rq-now">

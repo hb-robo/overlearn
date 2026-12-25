@@ -18,6 +18,7 @@ import { queueFor, reviewList } from "./review-queue.js";
 import { errorBox, mapThumb, page, partTag, portrait } from "./layout.js";
 import { formRow as panel, seg } from "./form-bits.js";
 import { CONTROL, isSpike, moodGrid, moodText, parseMood } from "./mood.js";
+import { MAP_ID } from "../data/match-sql.js";
 
 const QUEUES = [
   { value: "competitive", label: "Competitive" },
@@ -488,7 +489,7 @@ export async function show(ctx) {
   const savedId = ctx.url.searchParams.get("saved") ?? ctx.url.searchParams.get("reviewed");
   let saved = null;
   if (savedId) {
-    const m = await ctx.db.prepare("SELECT map_id FROM ow_match_log WHERE id = ? AND user_id = ?").bind(savedId, ctx.user.id).first();
+    const m = await ctx.db.prepare(`SELECT ${MAP_ID} AS map_id FROM matches m WHERE m.id = ? AND m.user_id = ?`).bind(savedId, ctx.user.id).first();
     if (m) saved = ctx.url.searchParams.has("reviewed") ? `Review saved for ${ref.name(m.map_id)}.` : `Saved ${ref.name(m.map_id)}. Queue and format kept for the next game.`;
   }
   return logForm(ctx, { ref, v, carried, queue: await queueFor(ctx, ref), saved, queueKnown: !!last });
