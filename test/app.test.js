@@ -513,7 +513,7 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   const parts = db
     .prepare(
       `SELECT h.name AS hero, (SELECT group_concat(slug, ' ') FROM (SELECT COALESCE((SELECT slug FROM ow_map_parts WHERE id = hp.part_id), (SELECT slug FROM ow_situations WHERE id = hp.part_id)) AS slug
-         FROM match_hero_parts hp JOIN ow_part_order o ON o.id = hp.part_id WHERE hp.match_hero_id = mh.id ORDER BY o.ordinal)) AS parts
+         FROM match_hero_parts hp WHERE hp.match_hero_id = mh.id ORDER BY COALESCE((SELECT ordinal FROM ow_map_parts WHERE id = hp.part_id), (SELECT ordinal + 100 FROM ow_situations WHERE id = hp.part_id)))) AS parts
        FROM match_heroes mh JOIN ow_heroes h ON h.id = mh.hero_id WHERE mh.match_id = ? ORDER BY mh.ordinal`,
     )
     .all(gameId)
@@ -3811,10 +3811,10 @@ test("map group builder: admins make groups of maps; others get 404; mode groups
   assert.equal(r.status, 400);
   r = await s.req("/reference/maps/groups/new", { method: "POST", form: { name: "Map test", [`m_${maps[0].id}`]: "1", [`m_${maps[1].id}`]: "1" } });
   assert.equal(r.status, 303, r.text);
-  const g = s.db.prepare("SELECT id FROM map_groups WHERE name = 'Map test'").get();
-  assert.equal(s.db.prepare("SELECT COUNT(*) n FROM map_group_members WHERE group_id = ?").get(g.id).n, 2);
+  const g = s.db.prepare("SELECT id FROM entity_groups WHERE member_kind = 'map' AND name = 'Map test'").get();
+  assert.equal(s.db.prepare("SELECT COUNT(*) n FROM entity_group_members WHERE group_id = ?").get(g.id).n, 2);
   assert.match((await s.req("/cues/new")).text, /<optgroup label="Map groups">[^]*Map test/);
-  const mode = s.db.prepare("SELECT id FROM map_groups WHERE mode_id IS NOT NULL LIMIT 1").get();
+  const mode = s.db.prepare("SELECT group_id AS id FROM ow_map_group_modes LIMIT 1").get();
   assert.equal((await s.req(`/reference/maps/groups/${mode.id}/edit`)).status, 404);
   r = await s.req(`/reference/maps/groups/${g.id}/archive`, { method: "POST" });
   assert.equal(r.status, 303);
