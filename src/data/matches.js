@@ -119,8 +119,8 @@ export async function getMatches(db, userId, ids) {
     db
       .prepare(
         `SELECT hp.pick_id AS match_hero_id, hp.part_id FROM (${PICK_PARTS}) hp
-         JOIN match_picks mh ON mh.id = hp.pick_id JOIN ow_part_order p ON p.id = hp.part_id
-         WHERE ${ME} AND mh.match_id IN (${ownMarks}) ORDER BY p.ordinal`,
+         JOIN match_picks mh ON mh.id = hp.pick_id
+         WHERE ${ME} AND mh.match_id IN (${ownMarks}) ORDER BY hp.ordinal`,
       )
       .bind(...own),
     othersStmt(db, own),

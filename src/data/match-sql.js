@@ -21,13 +21,15 @@ export const MATCH_COLS = `m.id, m.user_id, m.game_id, m.played_at, o.mode_id, m
 export const PICK_COLS = "mh.id, mh.match_id, mh.entity_id AS hero_id, mh.goal_id, mh.ordinal, mh.created_at";
 export const ME = "mh.slot = 'me'";
 
-// The parts a pick was played on: map stages (ow_pick_parts) and situations
-// (ow_pick_situations) as (pick_id, part_id) rows.
-export const PICK_PARTS = "SELECT pick_id, part_id FROM ow_pick_parts UNION ALL SELECT pick_id, situation_id FROM ow_pick_situations";
+// The parts a pick was played on, as (pick_id, part_id, ordinal, dim) rows:
+// map stages (ow_pick_parts, dim 'stage') and situations (ow_pick_situations,
+// dim = the situation's kind, ordered after every stage).
+export const PICK_PARTS = `SELECT pp.pick_id, pp.part_id, mp.ordinal, 'stage' AS dim FROM ow_pick_parts pp JOIN ow_map_parts mp ON mp.id = pp.part_id
+  UNION ALL SELECT ps.pick_id, ps.situation_id, s.ordinal + 100, s.kind FROM ow_pick_situations ps JOIN ow_situations s ON s.id = ps.situation_id`;
 
 // Part ids of pick `pickRef` as a JSON array, in play order (stages first).
 export const partsJson = (pickRef) => `(SELECT json_group_array(part_id) FROM (SELECT hp.part_id FROM (${PICK_PARTS}) hp
-  JOIN ow_part_order po ON po.id = hp.part_id WHERE hp.pick_id = ${pickRef} ORDER BY po.ordinal))`;
+  WHERE hp.pick_id = ${pickRef} ORDER BY hp.ordinal))`;
 
 // Ally and enemy picks of the given games as {id, match_id, side, hero_id,
 // created_at, part_id}; part_id is the lowest part id of the pick, or null.

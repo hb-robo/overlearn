@@ -31,9 +31,6 @@ import { overviewBody, ownLinksBar } from "./profile-view.js";
 const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins", coaching: "/profile/coaching" };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-// Old list URLs (/games, /goals, /cues, /checkins) keep working.
-export const legacy = (tab) => (ctx) => redirect(PATHS[tab] + ctx.url.search, { "cache-control": "no-store" });
-
 const RANK_QUEUES = [
   ["Role queue", ["tank", "damage", "support"]],
   ["Open queue", ["open"]],

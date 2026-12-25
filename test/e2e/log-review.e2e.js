@@ -229,7 +229,7 @@ test("log form: side toggles follow the map from the server, keep ticks, and a f
   await page.unroute("**/log/parts");
   const rows = app.db.prepare("SELECT id FROM matches").all();
   assert.equal(rows.length, before + 1);
-  const saved = app.db.prepare("SELECT COUNT(*) AS n FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id WHERE mh.match_id = ?").get(rows.at(-1).id).n;
+  const saved = app.db.prepare("SELECT COUNT(*) AS n FROM ow_pick_parts hp JOIN match_picks mh ON mh.id = hp.pick_id WHERE mh.slot = 'me' AND mh.match_id = ?").get(rows.at(-1).id).n;
   // Full game: the old map's ticked boxes (Hollywood's) are not carried onto Busan.
   assert.equal(saved, 0, `Busan saved as the full game (${saved} parts)`);
 });

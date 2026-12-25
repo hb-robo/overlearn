@@ -10,7 +10,7 @@ on:
     branches: [main]
     # Docs-only merges don't change the Worker. Path filters are not applied
     # to tag pushes, so a v* tag still deploys prod.
-    paths-ignore: ["docs/**", "legacy/**", "**.md"]
+    paths-ignore: ["docs/**", "**.md"]
     tags: ["v*"]
   workflow_dispatch:
     inputs:

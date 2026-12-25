@@ -3,7 +3,7 @@
 | When | Workflow | What runs |
 | --- | --- | --- |
 | Any pull request | `ci.yml` | Each job runs only if its files changed (see below): ESLint (`npm run lint`), `npm test`, sqlfluff on `migrations/` (SQLite dialect, `.sqlfluff`), `npm audit` (high+), gitleaks over full history, Worker build (`wrangler deploy --dry-run`) for both envs |
-| Push to `main` (merge) | `deploy.yml` | no repeat of tests (the PR passed CI); skipped when only `docs/`, `legacy/` or `*.md` changed. Staging: D1 id check, D1 migrations, `wrangler deploy`, `/healthz` check. If staging succeeds, the same for prod |
+| Push to `main` (merge) | `deploy.yml` | no repeat of tests (the PR passed CI); skipped when only `docs/` or `*.md` changed. Staging: D1 id check, D1 migrations, `wrangler deploy`, `/healthz` check. If staging succeeds, the same for prod |
 | Push a `v*` tag | `deploy.yml` | prod alone (no staging). The tag must point at a commit on `main`. Useful to redeploy or mark a release |
 | Actions > Deploy > Run workflow | `deploy.yml` | redeploy staging or prod by hand (prod only from `main`) |
 
