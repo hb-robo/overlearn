@@ -87,8 +87,6 @@ const ROUTES = [
   ["GET", `/reference/maps/groups/${ID}/edit`, mapGroups.show, "admin"],
   ["POST", `/reference/maps/groups/${ID}/edit`, mapGroups.save, "admin"],
   ["POST", `/reference/maps/groups/${ID}/archive`, mapGroups.archive, "admin"],
-  ["GET", "/changelog", () => redirect("/devlog"), "public"],
-  ["GET", "/changelog/feed.xml", () => redirect("/devlog/feed.xml"), "public"],
   ["GET", "/devlog", devlog.list, "public"],
   ["GET", "/devlog/feed.xml", devlog.feed, "public"],
   ["GET", `/devlog/${ID}`, devlog.show, "public"],
@@ -145,7 +143,6 @@ const ROUTES = [
   ["GET", "/profile/goals", profile.goalsTab, "public"],
   ["GET", "/profile/cues", profile.cuesTab, "public"],
   ["GET", "/profile/progress", profile.progressTab, "public"],
-  ["GET", "/analysis", () => redirect("/games"), "user"],
   ["GET", "/plan", plan.show, "user"],
   ["POST", "/plan/move", plan.move, "user"],
   ["POST", "/plan/focus", plan.focus, "user"],
@@ -198,7 +195,6 @@ const ROUTES = [
   ["GET", "/media/ranks/[a-z]{3,12}", reference.rankEmblem, "public"],
   ["GET", "/media/(heroes|maps|modes|roles)/[a-z0-9-]{1,40}", reference.image, "public"],
   ["GET", "/games", profile.gamesPage, "public"],
-  ["GET", "/progress", () => redirect("/games"), "public"],
   ["GET", `/games/${ID}`, games.show, "user"],
   ["GET", `/games/${ID}/edit`, log.editForm, "user"],
   ["POST", `/games/${ID}/edit`, log.editSave, "user"],
@@ -234,7 +230,6 @@ const ROUTES = [
   ["GET", `/cues/${ID}`, cues.show, "user"],
   ["GET", `/cues/${ID}/edit`, cues.form, "user"],
   ["POST", `/cues/${ID}/edit`, cues.save, "user"],
-  ["GET", "/checkins", profile.legacy("checkins"), "user"],
   ["GET", `/checkins/${ID}/edit`, checkins.form, "user"],
   ["POST", `/checkins/${ID}/edit`, checkins.save, "user"],
   ["POST", `/checkins/${ID}/delete`, checkins.remove, "user"],
@@ -291,7 +286,6 @@ export default {
     }
     const asset = serveAsset(url.pathname, url);
     if (asset) return asset;
-    if (url.pathname === "/games/new") return redirect("/log");
 
     const { route, params, pathMatched } = match(request.method, url.pathname.replace(/\/+$/, "") || "/");
     if (!route) return pathMatched ? new Response("Method not allowed", { status: 405 }) : notFound(url);

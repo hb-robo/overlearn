@@ -72,10 +72,34 @@ export function migratedDb() {
   return db;
 }
 
-// Tests seed a game with one INSERT into ow_match_log (the old matches shape);
-// this test-only trigger splits it over matches and ow_matches like the app does.
+// Test fixtures only. Many tests seed a game with one INSERT into ow_match_log
+// (one row per game) and picks with INSERTs into match_heroes / match_others /
+// match_hero_parts. These TEMP views (nothing in the app or the database uses
+// them) take those inserts and split them over matches, ow_matches,
+// match_picks and ow_pick_parts / ow_pick_situations like the app does. Reads in
+// tests may use them too.
 export function asOneTable(db) {
   db.exec(`
+    CREATE TEMP VIEW ow_match_log AS
+    SELECT m.id, m.user_id, m.game_id, m.played_at, o.mode_id, m.result, m.replay_code, o.patch_id, m.reviewed_at,
+      m.created_at, m.updated_at, o.format_id, o.competitive, o.stack_size, m.legacy_note, m.source, m.coming_in_skipped, m.no_lesson,
+      (SELECT p.entity_id FROM match_picks p WHERE p.match_id = m.id AND p.slot = 'map' ORDER BY p.ordinal LIMIT 1) AS map_id
+    FROM matches m INNER JOIN ow_matches o ON o.match_id = m.id;
+    CREATE TEMP VIEW match_heroes AS
+    SELECT id, match_id, entity_id AS hero_id, goal_id, ordinal, created_at FROM match_picks WHERE slot = 'me';
+    CREATE TEMP VIEW match_others AS
+    SELECT p.id, p.match_id, p.slot AS side, p.entity_id AS hero_id, p.created_at,
+      (SELECT x.part_id FROM (
+        SELECT pp.part_id FROM ow_pick_parts AS pp WHERE pp.pick_id = p.id
+        UNION ALL
+        SELECT ps.situation_id FROM ow_pick_situations AS ps WHERE ps.pick_id = p.id) AS x ORDER BY x.part_id LIMIT 1) AS part_id
+    FROM match_picks AS p WHERE p.slot IN ('ally', 'enemy');
+    CREATE TEMP VIEW match_hero_parts AS
+    SELECT pp.pick_id AS match_hero_id, pp.part_id
+    FROM ow_pick_parts AS pp INNER JOIN match_picks AS p ON p.id = pp.pick_id WHERE p.slot = 'me'
+    UNION ALL
+    SELECT ps.pick_id AS match_hero_id, ps.situation_id AS part_id
+    FROM ow_pick_situations AS ps INNER JOIN match_picks AS p ON p.id = ps.pick_id WHERE p.slot = 'me';
     CREATE TEMP TRIGGER test_ow_match_log_ins INSTEAD OF INSERT ON ow_match_log
     BEGIN
       INSERT INTO matches (id, user_id, game_id, played_at, result, replay_code, reviewed_at, coming_in_skipped, no_lesson, legacy_note, source, created_at)
@@ -85,7 +109,6 @@ export function asOneTable(db) {
       VALUES (NEW.id, NEW.mode_id, NEW.format_id, NEW.patch_id, NEW.competitive, NEW.stack_size);
       INSERT INTO match_picks (id, match_id, slot, entity_id) VALUES ('map-' || NEW.id, NEW.id, 'map', NEW.map_id);
     END;
-    -- The same for the three old pick tables, now views over match_picks / ow_pick_parts.
     CREATE TEMP TRIGGER test_match_heroes_ins INSTEAD OF INSERT ON match_heroes
     BEGIN
       INSERT INTO match_picks (id, match_id, slot, entity_id, ordinal, goal_id)

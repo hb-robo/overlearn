@@ -172,7 +172,6 @@ test("signed out: /profile is a made-up example; the owner's data needs a login"
   assert.equal((await req("/profile/checkins")).location, "/login?next=%2Fprofile%2Fcheckins");
   assert.equal((await req("/games")).location, "/profile");
   assert.equal((await req(`/goals/${goalId}`)).status, 303, "real pages need a login");
-  assert.equal((await req("/games/new")).status, 303);
   assert.match((await req("/")).text, /href="\/profile"[^>]*>Profile</, "Profile is in the header signed out");
 });
 
@@ -515,7 +514,7 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
     .prepare(
       `SELECT h.name AS hero, (SELECT group_concat(slug, ' ') FROM (SELECT COALESCE((SELECT slug FROM ow_map_parts WHERE id = hp.part_id), (SELECT slug FROM ow_situations WHERE id = hp.part_id)) AS slug
          FROM match_hero_parts hp JOIN ow_part_order o ON o.id = hp.part_id WHERE hp.match_hero_id = mh.id ORDER BY o.ordinal)) AS parts
-       FROM match_heroes mh JOIN heroes h ON h.id = mh.hero_id WHERE mh.match_id = ? ORDER BY mh.ordinal`,
+       FROM match_heroes mh JOIN ow_heroes h ON h.id = mh.hero_id WHERE mh.match_id = ? ORDER BY mh.ordinal`,
     )
     .all(gameId)
     .map((x) => ({ ...x }));
@@ -540,7 +539,7 @@ test("heroes carry several parts; cues match any part played; Stadium uses round
   assert.match(r.text, /name="parts_1" value="defense" checked>DEF/);
 
   // A database trigger refuses a part from another map.
-  const busanPart = db.prepare("SELECT id FROM map_parts WHERE map_id = ? AND slug = 'downtown'").get(mapId("Busan")).id;
+  const busanPart = db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? AND slug = 'downtown'").get(mapId("Busan")).id;
   const mh = db.prepare("SELECT id FROM match_heroes WHERE match_id = ? LIMIT 1").get(gameId).id;
   assert.throws(() => db.prepare("INSERT INTO match_hero_parts (match_hero_id, part_id) VALUES (?, ?)").run(mh, busanPart), /not on the map/);
 
@@ -561,7 +560,7 @@ test("Quick Play on an Escort map is one side for every hero; editing shows it a
   const id = r.location.split("saved=")[1];
   const slugs = (hero) =>
     db.prepare(`SELECT group_concat(COALESCE((SELECT slug FROM ow_map_parts WHERE id = hp.part_id), (SELECT slug FROM ow_situations WHERE id = hp.part_id)), ' ') AS s
-       FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN heroes h ON h.id = mh.hero_id WHERE mh.match_id = ? AND h.name = ?`).get(id, hero).s;
+       FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN ow_heroes h ON h.id = mh.hero_id WHERE mh.match_id = ? AND h.name = ?`).get(id, hero).s;
   assert.equal(slugs("Cassidy").split(" ").sort().join(" "), "2nd defense", "the picked section plus the match's side; the stale attack chip is dropped");
   assert.equal(slugs("Sojourn"), "defense", "a full-game hero still carries the side");
   r = await req(`/games/${id}/edit`);
@@ -595,7 +594,7 @@ test("places played: a match records the sections, sub-maps or points it visited
   const id = r.location.split("saved=")[1];
   const placesOf = () => db.prepare("SELECT group_concat(slug, ' ') AS s FROM (SELECT p.slug FROM ow_match_parts mp JOIN ow_map_parts p ON p.id = mp.part_id WHERE mp.match_id = ? ORDER BY p.ordinal)").get(id).s;
   assert.equal(placesOf(), "market temple");
-  const cass = db.prepare("SELECT group_concat(p.slug, ' ') AS s FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN ow_map_parts p ON p.id = hp.part_id WHERE mh.match_id = ? AND mh.hero_id = (SELECT id FROM heroes WHERE name = 'Cassidy')").get(id).s;
+  const cass = db.prepare("SELECT group_concat(p.slug, ' ') AS s FROM match_hero_parts hp JOIN match_heroes mh ON mh.id = hp.match_hero_id JOIN ow_map_parts p ON p.id = hp.part_id WHERE mh.match_id = ? AND mh.hero_id = (SELECT id FROM ow_heroes WHERE name = 'Cassidy')").get(id).s;
   assert.equal(cass, "temple");
   // Editing shows the places ticked and hides the chips for the others.
   r = await req(`/games/${id}/edit`);
@@ -784,7 +783,7 @@ test("check-ins can be left blank, cleared when carried, or turned off", async (
 test("imported games follow the same review rules", async () => {
   const { req, db } = await signedIn();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  const map = db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
+  const map = db.prepare("SELECT id, mode_id FROM ow_maps WHERE slug = 'busan'").get();
   db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
   let r = await req("/games?f=to_review");
   assert.match(r.text, /<div class="pending"><span class="rv-desk"><a class="btn accent sm" href="[^"]+">Review<\/a><\/span><span class="tag st" title="imported"><svg[^>]*>.*?<\/svg><span class="st-l">imported<\/span><span class="st-s" aria-hidden="true">imported<\/span><\/span><span class="tag st" title="A patch wiped this replay"><svg[^>]*>.*?<\/svg><span class="st-l">replay wiped<\/span><span class="st-s" aria-hidden="true">wiped<\/span><\/span><\/div>/, "seeded patches wiped its replay long ago");
@@ -794,7 +793,7 @@ test("imported games follow the same review rules", async () => {
 
 test("D.Va is spelled right, dva still resolves, and old wording is migrated", async () => {
   const { req, db } = await signedIn();
-  assert.equal(db.prepare("SELECT name FROM heroes WHERE id = ?").get(heroId("Dva")).name, "D.Va", "same id as before the rename");
+  assert.equal(db.prepare("SELECT name FROM ow_heroes WHERE id = ?").get(heroId("Dva")).name, "D.Va", "same id as before the rename");
   let r = await req("/log", { method: "POST", form: logForm({ hero: "dva", played_at: "" }) });
   assert.equal(r.status, 303, r.text);
   assert.equal(db.prepare("SELECT hero_id FROM match_heroes").get().hero_id, heroId("Dva"));
@@ -810,7 +809,7 @@ test("check-ins list one row per game, edit in place, and can't be started on th
   const { req, db } = await signedIn();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const user = "01JZERO0000000000000000000";
-  const map = db.prepare("SELECT id, mode_id FROM maps WHERE mode_id IS NOT NULL LIMIT 1").get();
+  const map = db.prepare("SELECT id, mode_id FROM ow_maps WHERE mode_id IS NOT NULL LIMIT 1").get();
   db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id) VALUES ('M1', ?, ?, '2026-12-03T20:00:00Z', ?, ?)").run(user, game, map.id, map.mode_id);
   const ins = db.prepare("INSERT INTO checkins (id, user_id, game_id, match_id, phase, valence, arousal, in_control, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
   ins.run("01JCHECKIN0000000000000001", user, game, "M1", "coming_in", -1, 2, null, "2026-12-03T19:50:00Z");
@@ -842,7 +841,7 @@ test("Home: 'Who are you playing?' narrows the goals to that hero; the focus goa
   const any = await goal("Check corners first", "");
   await goal("Mercy: damage boost on cooldown", heroId("Mercy"));
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  const map = db.prepare("SELECT id, mode_id FROM maps WHERE mode_id IS NOT NULL LIMIT 1").get();
+  const map = db.prepare("SELECT id, mode_id FROM ow_maps WHERE mode_id IS NOT NULL LIMIT 1").get();
   for (let i = 0; i < 4; i++) {
     const m = `01JHOMEGAME00000000000000${i}`, mh = `01JHOMEHERO00000000000000${i}`;
     db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
@@ -884,7 +883,6 @@ test("old profile tab URLs forward to the pages that replaced them, query kept",
   assert.equal((await req("/profile/progress?p=all", { raw: true })).location, "/games?p=all");
   assert.equal((await req("/profile", { raw: true })).location, "/u/zero");
   assert.equal((await req("/profile/checkins", { raw: true })).location, "/u/zero/checkins");
-  assert.equal((await req("/checkins")).location, "/profile/checkins");
   // The profile has no tabs of its own for your own games, goals, cues or progress.
   for (const [tab, to] of [["goals", "/plan"], ["cues", "/plan"], ["games", "/games"], ["progress", "/games"]]) assert.equal((await req(`/u/zero/${tab}`, { raw: true })).location, to);
 });
@@ -1286,7 +1284,7 @@ test("the watcher records new patches, updates expected ones and leaves confirme
   const [report] = await watchPatches(env, Date.parse("2026-11-20T00:00:00Z"));
   assert.deepEqual(urls, ["https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/", "https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/10/"]);
   assert.deepEqual(report.errors, []);
-  const rows = Object.fromEntries(db.prepare("SELECT version, title, wipes_replays, confirmed, released_at, replay_note FROM game_patches").all().map((r) => [r.version, { ...r }]));
+  const rows = Object.fromEntries(db.prepare("SELECT version, title, wipes_replays, confirmed, released_at, replay_note FROM ow_game_patches").all().map((r) => [r.version, { ...r }]));
   assert.deepEqual(Object.keys(rows).sort(), ["2026-10-28", "2026-11-03", "2026-11-10", "2026-11-16"]);
   assert.equal(rows["2026-10-28"].confirmed, 0, "inferred from silence: an admin confirms it");
   assert.equal(rows["2026-11-03"].confirmed, 1);
@@ -1314,7 +1312,7 @@ test("patch list: public to read; the owner adds, confirms, edits and deletes", 
   clearPatches(db);
   r = await req("/reference/patches", { method: "POST", form: { released_at: "2099-03-02T14:00", title: "Season 99", wipes_replays: "1", replay_note: "", source_url: "" } });
   assert.equal(r.status, 303, r.text);
-  const p = { ...db.prepare("SELECT * FROM game_patches").get() };
+  const p = { ...db.prepare("SELECT * FROM ow_game_patches").get() };
   assert.deepEqual([p.released_at, p.version, p.wipes_replays, p.confirmed], ["2099-03-02T19:00:00Z", "2099-03-02", 1, 0], "New York 14:00 = 19:00Z; unchecked = expected");
   r = await req("/reference/patches");
   assert.match(r.text, /Season 99 \(expected\) wipes replays/);
@@ -1325,7 +1323,7 @@ test("patch list: public to read; the owner adds, confirms, edits and deletes", 
   r = await req("/reference/patches", { method: "POST", form: { released_at: "2099-03-05T09:00", source_url: "javascript:alert(1)" } });
   assert.match(r.text, /https link/);
   r = await req(`/reference/patches/${p.id}/confirm`, { method: "POST" });
-  assert.equal(db.prepare("SELECT confirmed FROM game_patches").get().confirmed, 1);
+  assert.equal(db.prepare("SELECT confirmed FROM ow_game_patches").get().confirmed, 1);
   r = await req(`/reference/patches/${p.id}/edit`);
   assert.match(r.text, /Edit 2099-03-02/);
   r = await req(`/reference/patches/${p.id}/edit`, { method: "POST", form: { released_at: "2026-12-01T14:00", title: "Old", wipes_replays: "1", confirmed: "1", source_url: "" } });
@@ -1410,9 +1408,9 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   // The games table shows the banner and portraits.
   const s = await signedIn();
   const game = s.db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  const map = s.db.prepare("SELECT id, mode_id FROM maps WHERE slug = 'busan'").get();
+  const map = s.db.prepare("SELECT id, mode_id FROM ow_maps WHERE slug = 'busan'").get();
   s.db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id, source) VALUES ('01JIMPORTED000000000000000', '01JZERO0000000000000000000', ?, '2025-06-01T20:00:00Z', ?, ?, 'owdb')").run(game, map.id, map.mode_id);
-  s.db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('MH1', '01JIMPORTED000000000000000', (SELECT id FROM heroes WHERE slug = 'ana'))").run();
+  s.db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('MH1', '01JIMPORTED000000000000000', (SELECT id FROM ow_heroes WHERE slug = 'ana'))").run();
   r = await s.req("/games");
   assert.match(r.text, /<div class="banner"><img src="\/media\/maps\/busan"[^>]*><div><b>Busan<\/b><span><span class="mi" style="--mi: url\('\/media\/modes\/control'\)" aria-hidden="true"><\/span>Control<\/span>/);
   assert.match(r.text, /<span class="portrait" data-i="A" aria-hidden="true"><img src="\/media\/heroes\/ana"/);
@@ -1421,7 +1419,7 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
 
   // Small art: the review's map tile, your hero by name, others as faces
   // named on hover; the log form's map tile and hero row portrait.
-  s.db.prepare("INSERT INTO match_others (id, match_id, side, hero_id) VALUES ('MO1', '01JIMPORTED000000000000000', 'enemy', (SELECT id FROM heroes WHERE slug = 'winston'))").run();
+  s.db.prepare("INSERT INTO match_others (id, match_id, side, hero_id) VALUES ('MO1', '01JIMPORTED000000000000000', 'enemy', (SELECT id FROM ow_heroes WHERE slug = 'winston'))").run();
   r = await s.req("/games/01JIMPORTED000000000000000/review");
   assert.match(r.text, /<h1><span class="rv-map"><span class="mapthumb lg" aria-hidden="true"><img src="\/media\/maps\/busan"/);
   assert.match(r.text, /<span class="tok"><span class="portrait sm" data-i="A"[^>]*><img src="\/media\/heroes\/ana"[^>]*><\/span>Ana<\/span>/);
@@ -1449,7 +1447,7 @@ test("group size: logged, carried to the next log, shown with queue and format",
   let r = await req("/log");
   assert.match(r.text, /<input type="radio" name="stack_size" value="1" checked>Solo/, "solo by default");
   assert.match(r.text, /value="6"><span class="n-s">6<\/span><span class="n-l">6-stack<\/span>/);
-  const fmt = db.prepare("SELECT id FROM game_formats WHERE slug = '5v5_role'").get().id;
+  const fmt = db.prepare("SELECT id FROM ow_game_formats WHERE slug = '5v5_role'").get().id;
   r = await req("/log", { method: "POST", form: logForm({ stack_size: "3", format_id: fmt }) });
   assert.equal(r.status, 303, r.text);
   assert.equal(db.prepare("SELECT stack_size FROM ow_match_log").get().stack_size, 3);
@@ -2809,11 +2807,11 @@ test("private BattleTag: settings steps + Check again, home banner, closable pro
 test("Following: button on a profile, recent games on Next up, hidden profiles and results stay out", async () => {
   const { req, db } = await signedIn();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  const map = db.prepare("SELECT id, mode_id FROM maps LIMIT 1").get();
+  const map = db.prepare("SELECT id, mode_id FROM ow_maps LIMIT 1").get();
   db.prepare("INSERT INTO users (id, email, display_name, tz, username, setup_at) VALUES ('01JFOLLOW000000000000000A', 'f@example.com', 'Fol', 'UTC', 'fol_low', '2026-01-01T00:00:00Z')").run();
   db.prepare("UPDATE user_settings SET track_results = 1 WHERE user_id = '01JFOLLOW000000000000000A'").run();
   db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id, result) VALUES ('FM1', '01JFOLLOW000000000000000A', ?, '2026-12-05T20:00:00Z', ?, ?, 'win')").run(game, map.id, map.mode_id);
-  db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('FMH1', 'FM1', (SELECT id FROM heroes WHERE slug = 'ana'))").run();
+  db.prepare("INSERT INTO match_heroes (id, match_id, hero_id) VALUES ('FMH1', 'FM1', (SELECT id FROM ow_heroes WHERE slug = 'ana'))").run();
   assert.doesNotMatch((await req("/")).text, /players you follow/, "nothing until you follow someone");
   let r = await req("/u/fol_low");
   assert.match(r.text, /action="\/u\/fol_low\/follow"/);
@@ -3119,7 +3117,7 @@ test("hero group builder: admins create, edit and archive curated groups; others
   assert.doesNotMatch((await other("/reference/heroes")).text, /New group/);
   assert.match((await s.req("/reference/heroes")).text, /href="\/reference\/heroes\/groups\/new"/);
   assert.match((await s.req("/reference/heroes/groups/new?start=all")).text, /name="h_[0-9A-Z]{26}" value="1" checked/);
-  const heroes = s.db.prepare("SELECT id, slug FROM heroes ORDER BY slug LIMIT 3").all();
+  const heroes = s.db.prepare("SELECT id, slug FROM ow_heroes ORDER BY slug LIMIT 3").all();
   const form = (extra = {}) => ({ name: "Builder test", [`h_${heroes[0].id}`]: "1", [`h_${heroes[1].id}`]: "1", [`w_${heroes[1].id}`]: "ult", ...extra });
   let r = await s.req("/reference/heroes/groups/new", { method: "POST", form: { name: "Empty" } });
   assert.equal(r.status, 400);
@@ -3201,7 +3199,7 @@ test("Player suggestions: who may send, accept lands in plan tagged, dismiss and
   const Z = "01JZERO0000000000000000000", O = "01JOTHER000000000000000000";
   db.prepare("UPDATE users SET username = 'oth_er' WHERE id = ?").run(O);
   db.prepare("UPDATE users SET username = 'zero' WHERE id = ?").run(Z);
-  const mapId = db.prepare("SELECT id FROM maps LIMIT 1").get().id;
+  const mapId = db.prepare("SELECT id FROM ow_maps LIMIT 1").get().id;
   // Default: only players zero follows may suggest, so no button and no form yet.
   assert.doesNotMatch((await other("/u/zero")).text, /Suggest a goal or cue/);
   assert.equal((await other("/u/zero/suggest")).status, 403);
@@ -3329,7 +3327,7 @@ test("Profile 'Practicing now' is the focus goal only: the Plan page's focus row
   const any = await goal("Check corners first", "");
   await goal("Mercy: damage boost on cooldown", heroId("Mercy"));
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  const map = db.prepare("SELECT id, mode_id FROM maps WHERE mode_id IS NOT NULL LIMIT 1").get();
+  const map = db.prepare("SELECT id, mode_id FROM ow_maps WHERE mode_id IS NOT NULL LIMIT 1").get();
   for (let i = 0; i < 4; i++) {
     const m = `01JPROFGAME00000000000000${i}`, mh = `01JPROFHERO00000000000000${i}`;
     db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
@@ -3350,7 +3348,7 @@ test("A group goal's focus row names the heroes it was practiced on, on the prof
   const grp = roleGroupId("support");
   const goal = (await req("/goals/new", { method: "POST", form: { title: "Keep the dive heroes in sight", scope: grp, target_pct: "70" } })).location.split("/").pop();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  const map = db.prepare("SELECT id, mode_id FROM maps WHERE mode_id IS NOT NULL LIMIT 1").get();
+  const map = db.prepare("SELECT id, mode_id FROM ow_maps WHERE mode_id IS NOT NULL LIMIT 1").get();
   ["Ana", "Mercy", "Ana"].forEach((h, i) => {
     const m = `01JVIAGAME000000000000000${i}`, mh = `01JVIAHERO000000000000000${i}`;
     db.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, map_id, mode_id) VALUES (?, '01JZERO0000000000000000000', ?, ?, ?, ?)").run(m, game, `2026-11-0${i + 1}T10:00:00Z`, map.id, map.mode_id);
@@ -3635,14 +3633,6 @@ test("devlog: admins write and publish; everyone reads the page and the Atom fee
   assert.equal((await req("/admin/devlog", { method: "POST", form: { title: "x", body: "y", action: "publish" } })).status, 404);
 });
 
-test("devlog: the old changelog addresses redirect", async () => {
-  const { req } = await signedIn();
-  let r = await req("/changelog");
-  assert.equal(r.location, "/devlog");
-  r = await req("/changelog/feed.xml");
-  assert.equal(r.location, "/devlog/feed.xml");
-});
-
 test("reference editors: admin renames and adds heroes, maps, parts, modes and formats; others get 404", async () => {
   const s = await signedIn();
   const { req, db } = s;
@@ -3651,7 +3641,6 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
     assert.equal((await other(`/reference/${p}/edit`)).status, 404);
     assert.match((await req(`/reference/${p}`)).text, new RegExp(`href="/reference/${p}/edit"`));
   }
-  const gameId = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   // heroes: rename Ana, move Sombra to Damage, add a new support
   let r = await req("/reference/heroes/edit");
   assert.equal(r.status, 200);
@@ -3662,7 +3651,7 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
     for (const m of text.matchAll(/<input[^>]*name="([^"]+)"[^>]*value="1"/g)) delete f[m[1]];
     return f;
   };
-  const hero = (slug) => db.prepare("SELECT * FROM heroes WHERE slug = ?").get(slug);
+  const hero = (slug) => db.prepare("SELECT * FROM ow_heroes WHERE slug = ?").get(slug);
   const f = form(r.text);
   const ana = hero("ana");
   const dmg = db.prepare("SELECT id FROM hero_groups WHERE kind = 'role' AND name = 'Damage'").get().id;
@@ -3687,15 +3676,15 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
   // maps: add a part, remove an unused one, add a map
   r = await req("/reference/maps/edit");
   const mf = form(r.text);
-  const busan = db.prepare("SELECT * FROM maps WHERE slug = 'busan'").get();
-  const mode = db.prepare("SELECT id FROM game_modes WHERE slug = 'control'").get().id;
+  const busan = db.prepare("SELECT * FROM ow_maps WHERE slug = 'busan'").get();
+  const mode = db.prepare("SELECT id FROM ow_game_modes WHERE slug = 'control'").get().id;
   r = await req("/reference/maps/edit", { method: "POST", form: { ...mf, [`pn_${busan.id}`]: "Rooftop", nn_0: "Test Map", nm_0: mode, np_0: "A, B" } });
   assert.equal(r.status, 303, r.text);
-  const parts = (id) => db.prepare("SELECT label FROM map_parts WHERE map_id = ? AND slug NOT LIKE 'r_' ORDER BY ordinal, label").all(id).map((x) => x.label);
+  const parts = (id) => db.prepare("SELECT label FROM ow_map_parts WHERE map_id = ? AND slug NOT LIKE 'r_' ORDER BY ordinal, label").all(id).map((x) => x.label);
   assert.ok(parts(busan.id).includes("Rooftop"));
-  const tm = db.prepare("SELECT id FROM maps WHERE slug = 'test-map'").get();
+  const tm = db.prepare("SELECT id FROM ow_maps WHERE slug = 'test-map'").get();
   assert.deepEqual(parts(tm.id).filter((x) => !/^R\d$/.test(x)), ["A", "B"]);
-  const rooftop = db.prepare("SELECT id FROM map_parts WHERE map_id = ? AND label = 'Rooftop'").get(busan.id).id;
+  const rooftop = db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? AND label = 'Rooftop'").get(busan.id).id;
   r = await req("/reference/maps/edit");
   r = await req("/reference/maps/edit", { method: "POST", form: { ...form(r.text), [`pd_${rooftop}`]: "1" } });
   assert.equal(r.status, 303, r.text);
@@ -3703,11 +3692,11 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
 
   // modes and formats
   r = await req("/reference/modes/edit");
-  const mo = db.prepare("SELECT id FROM game_formats WHERE slug = '5v5_role'").get().id;
+  const mo = db.prepare("SELECT id FROM ow_game_formats WHERE slug = '5v5_role'").get().id;
   r = await req("/reference/modes/edit", { method: "POST", form: { ...form(r.text), [`f_${mo}`]: "5v5 roles", nf_0: "3v3 arcade", nm_0: "Test Mode" } });
   assert.equal(r.status, 303, r.text);
   assert.match((await req("/reference/modes")).text, /5v5 roles[^]*3v3 arcade|3v3 arcade/);
-  assert.ok(db.prepare("SELECT 1 FROM game_modes WHERE slug = 'test-mode' AND game_id = ?").get(gameId));
+  assert.ok(db.prepare("SELECT 1 FROM ow_game_modes WHERE slug = 'test-mode'").get());
 });
 
 test("patch check button: admin-only, runs the watcher now and reports what it found", async () => {
@@ -3817,7 +3806,7 @@ test("map group builder: admins make groups of maps; others get 404; mode groups
   const other = await asOther(s);
   assert.equal((await other("/reference/maps/groups/new")).status, 404);
   assert.match((await s.req("/reference/maps")).text, /href="\/reference\/maps\/groups\/new"/);
-  const maps = s.db.prepare("SELECT id FROM maps ORDER BY slug LIMIT 2").all();
+  const maps = s.db.prepare("SELECT id FROM ow_maps ORDER BY slug LIMIT 2").all();
   let r = await s.req("/reference/maps/groups/new", { method: "POST", form: { name: "Empty" } });
   assert.equal(r.status, 400);
   r = await s.req("/reference/maps/groups/new", { method: "POST", form: { name: "Map test", [`m_${maps[0].id}`]: "1", [`m_${maps[1].id}`]: "1" } });
@@ -4038,11 +4027,11 @@ test("a rejected log marks the field that caused it, and only that one", async (
 
 test("log: 6-stack only shows with a 6v6 format", async () => {
   const { req, db } = await signedIn();
-  const five = db.prepare("SELECT id FROM game_formats WHERE slug = '5v5_role'").get().id;
+  const five = db.prepare("SELECT id FROM ow_game_formats WHERE slug = '5v5_role'").get().id;
   let r = await req("/log");
   assert.match(r.text, /<label hidden title="6-stack"><input type="radio" name="stack_size" value="6">/, "hidden on the default 5v5 format");
   assert.match(r.text, /<label title="5-stack"><input type="radio" name="stack_size" value="5">/);
-  const six = db.prepare("SELECT id FROM game_formats WHERE name LIKE '6v6%' LIMIT 1").get();
+  const six = db.prepare("SELECT id FROM ow_game_formats WHERE name LIKE '6v6%' LIMIT 1").get();
   assert.ok(six, "a 6v6 format is seeded");
   r = await req("/log", { method: "POST", form: logForm({ stack_size: "6", format_id: six.id }) });
   assert.equal(r.status, 303);

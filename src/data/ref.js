@@ -25,8 +25,10 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
        JOIN hero_groups g ON g.id = m.group_id WHERE g.game_id = ?`),
     db.prepare(`SELECT p.id, p.map_id, p.slug, p.label FROM ow_map_parts p JOIN ow_maps m ON m.id = p.map_id
        ORDER BY m.name, p.ordinal, p.label`),
-    q("SELECT id, mode_id, name FROM map_groups WHERE game_id = ? AND archived_at IS NULL ORDER BY (mode_id IS NULL), name"),
-    q("SELECT m.group_id, m.map_id FROM map_group_members m JOIN map_groups g ON g.id = m.group_id WHERE g.game_id = ?"),
+    q(`SELECT g.id, mm.mode_id, g.name FROM entity_groups g LEFT JOIN ow_map_group_modes mm ON mm.group_id = g.id
+       WHERE g.member_kind = 'map' AND g.game_id = ? AND g.archived_at IS NULL ORDER BY (mm.mode_id IS NULL), g.name`),
+    q(`SELECT m.group_id, m.entity_id AS map_id FROM entity_group_members m JOIN entity_groups g ON g.id = m.group_id
+       WHERE g.member_kind = 'map' AND g.game_id = ?`),
     db.prepare("SELECT id, slug, name, kind FROM ow_situations ORDER BY ordinal"),
   ]);
   const ref = {

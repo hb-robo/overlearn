@@ -125,11 +125,11 @@ test("0024 renames Antarctic Peninsula's Labs and Sublevel and keeps links", () 
       SELECT 'c', 'u', '${ow}', 'On Antarctic Peninsula (Sublevel)', 'T', '${ap}', id FROM map_parts WHERE map_id = '${ap}' AND slug = 'sublevel';
   `);
   for (const f of files.filter((f) => f >= "0024")) applyFile(db, readFileSync(new URL(f, dir), "utf8"));
-  const labels = db.prepare("SELECT label FROM map_parts WHERE map_id = ? AND slug NOT LIKE 'r_' ORDER BY ordinal").all(ap).map((r) => r.label);
+  const labels = db.prepare("SELECT label FROM ow_map_parts WHERE map_id = ? AND slug NOT LIKE 'r_' ORDER BY ordinal").all(ap).map((r) => r.label);
   assert.deepEqual(labels, ["Icebreaker", "Drilling Rig", "Anomaly"]);
-  const played = db.prepare("SELECT p.label FROM match_hero_parts hp JOIN map_parts p ON p.id = hp.part_id WHERE hp.match_hero_id = 'mh'").get();
+  const played = db.prepare("SELECT p.label FROM ow_pick_parts hp JOIN ow_map_parts p ON p.id = hp.part_id WHERE hp.pick_id = 'mh'").get();
   assert.equal(played.label, "Drilling Rig");
-  const cue = db.prepare("SELECT c.if_text, p.label FROM cues c JOIN item_scope s ON s.cue_id = c.id AND s.slot = 'part' JOIN map_parts p ON p.id = s.ref_id WHERE c.id = 'c'").get();
+  const cue = db.prepare("SELECT c.if_text, p.label FROM cues c JOIN item_scope s ON s.cue_id = c.id AND s.slot = 'part' JOIN ow_map_parts p ON p.id = s.ref_id WHERE c.id = 'c'").get();
   assert.deepEqual({ ...cue }, { if_text: "On Antarctic Peninsula (Anomaly)", label: "Anomaly" });
 });
 
@@ -563,7 +563,7 @@ test("0066 stashes every table that a user delete can reach (add new tables to i
 
 test("every hero has a role and sub-role; the hero_groups views derive role and sub-role groups from them", () => {
   const db = migrated();
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM heroes WHERE id NOT IN (SELECT hero_id FROM ow_hero_current_roles WHERE subrole_id IS NOT NULL)").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ow_heroes WHERE id NOT IN (SELECT hero_id FROM ow_hero_current_roles WHERE subrole_id IS NOT NULL)").get().n, 0);
   // Nothing about roles is stored in the custom tables.
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entity_groups WHERE kind NOT IN ('curated', 'custom')").get().n, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entity_group_members WHERE group_id IN (SELECT id FROM ow_roles UNION SELECT id FROM ow_subroles)").get().n, 0);
@@ -572,7 +572,7 @@ test("every hero has a role and sub-role; the hero_groups views derive role and 
   assert.equal(kinds.role, 3);
   assert.equal(kinds.subrole, 10);
   const inRole = db.prepare("SELECT COUNT(*) AS n FROM hero_group_members WHERE group_id IN (SELECT id FROM ow_roles) AND valid_until IS NULL").get().n;
-  assert.equal(inRole, db.prepare("SELECT COUNT(*) AS n FROM heroes").get().n);
+  assert.equal(inRole, db.prepare("SELECT COUNT(*) AS n FROM ow_heroes").get().n);
 });
 
 test("moving a hero to another role ends the old membership and starts the new one", () => {

@@ -91,7 +91,7 @@ test("the Progress page is gone: old URLs land on Games", async () => {
   onboard(db, uid);
   const env = { DB: d1(db) };
   const cookie = (await startSession(env, uid)).split(";")[0];
-  for (const path of ["/progress", "/profile/progress"]) {
+  for (const path of ["/profile/progress"]) {
     const res = await worker.fetch(new Request("https://overlearn.test" + path, { headers: { cookie }, redirect: "manual" }), env);
     assert.equal(res.headers.get("location"), "/games", path);
   }
@@ -152,7 +152,7 @@ test("game of the sitting: games within 90 min chain, 5th and later pooled", () 
   assert.deepEqual([rows[0].atTarget, rows[0].goalGames, rows[1].atTarget], [1, 1, 0]);
 });
 
-test("/analysis and ?view=analysis land on History (Analysis was removed)", async () => {
+test("?view=analysis lands on History (Analysis was removed)", async () => {
   const db = migratedDb();
   const uid = "01JZERO0000000000000000000";
   db.prepare("INSERT INTO users (id, email, display_name, tz, setup_at) VALUES (?, 'z@example.com', 'Zero', ?, '2026-01-01T00:00:00Z')").run(uid, TZ);
@@ -160,9 +160,6 @@ test("/analysis and ?view=analysis land on History (Analysis was removed)", asyn
   const env = { DB: d1(db) };
   const cookie = (await startSession(env, uid)).split(";")[0];
   const get = (path) => worker.fetch(new Request("https://overlearn.test" + path, { headers: { cookie }, redirect: "manual" }), env);
-  const old = await get("/analysis?role=Tank");
-  assert.equal(old.status, 303);
-  assert.equal(old.headers.get("location"), "/games");
   const text = await (await get("/games?view=analysis")).text();
   assert.match(text, /<h1>History<\/h1>/);
   assert.doesNotMatch(text, /Analysis/);

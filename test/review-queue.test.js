@@ -14,8 +14,8 @@ async function setup(n) {
   raw.prepare("INSERT INTO users (id, email, display_name, username, tz) VALUES (?, 'u@e.com', 'u', 'u', 'UTC')").run(U);
   onboard(raw, U);
   const game = raw.prepare("SELECT id FROM games LIMIT 1").get().id;
-  const hero = raw.prepare("SELECT id FROM heroes WHERE game_id = ? LIMIT 1").get(game)?.id ?? raw.prepare("SELECT id FROM heroes LIMIT 1").get().id;
-  const { id: map, mode_id: mode } = raw.prepare("SELECT id, mode_id FROM maps WHERE game_id = ? LIMIT 1").get(game);
+  const hero = raw.prepare("SELECT id FROM ow_heroes LIMIT 1").get().id;
+  const { id: map, mode_id: mode } = raw.prepare("SELECT id, mode_id FROM ow_maps LIMIT 1").get();
   for (let i = 0; i < n; i++) {
     const id = `M${String(i).padStart(3, "0")}`;
     raw.prepare("INSERT INTO ow_match_log (id, user_id, game_id, played_at, source, competitive, map_id, mode_id) VALUES (?, ?, ?, ?, 'app', 1, ?, ?)").run(id, U, game, `2026-12-0${(i % 9) + 1}T1${i % 10}:00:00Z`, map, mode);
