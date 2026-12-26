@@ -1325,7 +1325,10 @@ test("patch list: public to read; the owner adds, confirms, edits and deletes", 
   r = await req(`/reference/patches/${p.id}/confirm`, { method: "POST" });
   assert.equal(db.prepare("SELECT confirmed FROM ow_game_patches").get().confirmed, 1);
   r = await req(`/reference/patches/${p.id}/edit`);
-  assert.match(r.text, /Edit 2099-03-02/);
+  assert.match(r.text, /<h1>Edit Season 99<\/h1>/, "the edit form is its own page, headed by the patch");
+  assert.doesNotMatch(r.text, /<table class="patches">/, "the list stays on its own page");
+  assert.match((await req("/reference/patches/new")).text, /<h1>Add a patch<\/h1>/);
+  assert.match((await req("/reference/patches")).text, /href="\/reference\/patches\/new"/);
   r = await req(`/reference/patches/${p.id}/edit`, { method: "POST", form: { released_at: "2026-12-01T14:00", title: "Old", wipes_replays: "1", confirmed: "1", source_url: "" } });
   assert.equal(r.status, 303);
 
@@ -4093,7 +4096,7 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   let r = await req("/reference/facts");
   assert.equal(r.status, 200);
   for (const t of ["Seasons", "Ranks", "Abilities", "Perks", "Queue formats", "Sides and swaps", "Hero sub-roles"]) assert.match(r.text, new RegExp(t));
-  for (const key of ["seasons", "ranks", "rank-divisions", "situations", "roles", "subroles", "hero-roles", "formats"]) {
+  for (const key of ["seasons", "ranks", "rank-divisions", "situations", "roles", "subroles", "hero-roles"]) {
     r = await req(`/reference/facts/${key}`);
     assert.equal(r.status, 200, key);
   }
@@ -4165,8 +4168,74 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   r = await req("/reference/facts/ranks/edit", { method: "POST", form: { [`icon_url_${gold.id}`]: "javascript:alert(1)" } });
   assert.equal(r.status, 400);
   assert.match(r.text, /full https:\/\/ link/);
-  r = await req("/reference/facts/formats/edit", { method: "POST", form: Object.fromEntries(db.prepare("SELECT id FROM ow_game_formats").all().map((f) => [`team_size_${f.id}`, "99"])) });
+  // Modes and formats are edited on the modes page, in one form; the old fact URLs go there.
+  assert.equal((await req("/reference/facts/formats")).location, "/reference/modes");
+  assert.equal((await req("/reference/facts/modes/edit")).location, "/reference/modes/edit");
+  const fid = db.prepare("SELECT id FROM ow_game_formats").get().id;
+  r = await req("/reference/modes/edit", { method: "POST", form: { [`fs_${fid}`]: "99" } });
   assert.equal(r.status, 400);
+  assert.match(r.text, /team size is a whole number/);
+});
+
+test("game data: Add rows never block saving, and every count on the index is what its page shows", async () => {
+  const { req, db } = await signedIn();
+  // The seasons Add rows say "leave blank to skip": none of their fields may be required.
+  let r = await req("/reference/facts/seasons/edit");
+  assert.doesNotMatch(r.text, /name="new_starts_at_\d"[^>]*required/);
+  assert.match(r.text, /name="starts_at_[0-9A-Z]+"[^>]*required/, "existing rows still need a start");
+  // Index counts equal the rows on the page behind each link.
+  const idx = (await req("/reference/facts")).text;
+  const n = (label) => Number(new RegExp(`${label}</a>[^]*?<td class="r num">(\\d+)</td>`).exec(idx)?.[1]);
+  const one = (sql) => db.prepare(sql).get().n;
+  assert.equal(n("Heroes and art keys"), one("SELECT COUNT(*) n FROM ow_heroes"));
+  assert.equal(n("Maps"), one("SELECT COUNT(*) n FROM ow_maps"));
+  assert.equal(n("Modes"), one("SELECT COUNT(*) n FROM ow_game_modes"));
+  assert.equal(n("Queue formats"), one("SELECT COUNT(*) n FROM ow_game_formats"));
+  assert.equal(n("Map parts \\(sub-maps and points\\)") + n("Stadium rounds \\(R1 to R7 on every map\\)"), one("SELECT COUNT(*) n FROM ow_map_parts"));
+  const rows = (html, cls) => (html.match(new RegExp(`<tr><td><${cls}`, "g")) ?? []).length;
+  const heroes = (await req("/reference/heroes")).text;
+  assert.equal((heroes.match(/<td><span class="hero-face">/g) ?? []).length, one("SELECT COUNT(*) n FROM ow_heroes"), "the heroes page lists every hero once");
+  const maps = (await req("/reference/maps")).text;
+  assert.equal(rows(maps, 'span class="map-face"'), one("SELECT COUNT(*) n FROM ow_maps") + 0, "the maps page lists every map once");
+  assert.match(maps, new RegExp(`<h2>Stadium rounds</h2><span class="aside">${one("SELECT COUNT(*) n FROM ow_map_parts WHERE kind = 'round'")}</span>`));
+  const modes = (await req("/reference/modes")).text;
+  assert.equal((modes.match(/<td><span class="map-face">/g) ?? []).length, one("SELECT COUNT(*) n FROM ow_game_modes"));
+  // A hero group's edit page has no "Start from" shortcuts (they only apply to a new group).
+  const gid = db.prepare("SELECT id FROM entity_groups WHERE kind = 'curated' AND member_kind = 'hero' LIMIT 1").get().id;
+  assert.doesNotMatch((await req(`/reference/heroes/groups/${gid}/edit`)).text, /Start from/);
+  assert.match((await req("/reference/heroes/groups/new")).text, /Start from/);
+});
+
+test("reference editors: a new row has the same fields as an existing one", async () => {
+  const { req, db } = await signedIn();
+  const form = (text) => {
+    const f = {};
+    for (const m of text.matchAll(/<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"/g)) f[m[1]] = m[2];
+    for (const m of text.matchAll(/<select[^>]*name="([^"]+)"[^>]*>([^]*?)<\/select>/g)) f[m[1]] = /<option value="([^"]+)" selected/.exec(m[2])?.[1] ?? "";
+    return f;
+  };
+  const mode = db.prepare("SELECT id FROM ow_game_modes LIMIT 1").get().id;
+  const role = db.prepare("SELECT id FROM entity_groups WHERE kind = 'role' LIMIT 1").get().id;
+  let page = (await req("/reference/heroes/edit")).text;
+  for (const k of ["nn_0", "ns_0", "na_0", "nk_0", "nr_0"]) assert.ok(k in form(page), `new hero field ${k}`);
+  let r = await req("/reference/heroes/edit", { method: "POST", form: { ...form(page), nn_0: "Newbie", ns_0: "nb", na_0: "Noob, NB", nk_0: "newbie-art", nr_0: role } });
+  assert.equal(r.status, 303, r.text);
+  assert.deepEqual({ ...db.prepare("SELECT slug, aliases, art_key FROM ow_heroes WHERE name = 'Newbie'").get() }, { slug: "nb", aliases: "noob, nb", art_key: "newbie-art" });
+  page = (await req("/reference/maps/edit")).text;
+  r = await req("/reference/maps/edit", { method: "POST", form: { ...form(page), nn_0: "Fresh Map", ns_0: "fresh", na_0: "frsh", nk_0: "fresh-art", nm_0: mode } });
+  assert.equal(r.status, 303, r.text);
+  assert.deepEqual({ ...db.prepare("SELECT slug, aliases, art_key FROM ow_maps WHERE name = 'Fresh Map'").get() }, { slug: "fresh", aliases: "frsh", art_key: "fresh-art" });
+  page = (await req("/reference/modes/edit")).text;
+  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(page), nm_0: "Arcade Two", nk_0: "arcade-2", nr_0: "1", nf_0: "4v4 open", nft_0: "4", nfq_0: "open" } });
+  assert.equal(r.status, 303, r.text);
+  assert.deepEqual({ ...db.prepare("SELECT slug, art_key, retired FROM ow_game_modes WHERE name = 'Arcade Two'").get() }, { slug: "arcade-two", art_key: "arcade-2", retired: 1 });
+  assert.deepEqual({ ...db.prepare("SELECT team_size, queue FROM ow_game_formats WHERE name = '4v4 open'").get() }, { team_size: 4, queue: "open" });
+  // The retired flag is edited here too (it used to be on a separate page).
+  const m = db.prepare("SELECT id FROM ow_game_modes WHERE name = 'Arcade Two'").get().id;
+  page = (await req("/reference/modes/edit")).text;
+  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(page), [`r_${m}`]: "0" } });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(db.prepare("SELECT retired FROM ow_game_modes WHERE id = ?").get(m).retired, 0);
 });
 
 test("game data: a signed-in player who is not an admin can read but not edit", async () => {

@@ -18,8 +18,8 @@ function form(ctx, ref, { id, name = "", picked = new Map(), errors = [], status
 <form method="post" action="${id ? `/reference/heroes/groups/${id}/edit` : "/reference/heroes/groups/new"}" class="bld-form">
   <label class="lbl u-gap4"><span class="small muted u-fw4">Group name</span>
     <input class="inp u-mw320" name="name" value="${name}" maxlength="${GROUP_NAME_MAX}" required autocomplete="off"></label>
-  <div class="bld-start small"><span class="muted">Start from</span>
-    <a href="?start=all">every hero</a><a href="?start=none">no heroes</a></div>
+  ${id ? "" : html`<div class="bld-start small"><span class="muted">Start from</span>
+    <a href="?start=all">every hero</a><a href="?start=none">no heroes</a></div>`}
   <div class="grid3">${roles.map((r) => {
     const key = r.name.toLowerCase();
     const list = ref.heroes.filter((h) => ref.roleOf.get(h.id) === r.name);

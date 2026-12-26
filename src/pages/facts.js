@@ -45,41 +45,43 @@ export async function index(ctx) {
   const count = async (d) => ctx.db.prepare(d.count ?? `SELECT COUNT(*) AS n FROM ${d.table}${d.where ? ` WHERE ${d.where}` : ""}`).first("n");
   // One list, grouped by topic. Screens with their own page (heroes, maps,
   // modes, patches) and the fact tables sit side by side; every line has a count.
-  const own = (title, view, edit, n) => ({ title, view, edit, n, hand: null });
-  const fact = async (key) => { const d = FACTS[key]; return { title: d.title, view: `/reference/facts/${key}`, edit: `/reference/facts/${key}/edit`, n: await count(d), hand: handBy.get(d.table) ?? null }; };
+  const own = (title, view, edit, n, editLabel = "Edit") => ({ title, view, edit, n, editLabel, hand: null });
+  const fact = async (key) => { const d = FACTS[key]; return { title: d.title, view: `/reference/facts/${key}`, edit: `/reference/facts/${key}/edit`, n: await count(d), editLabel: "Edit", hand: d.cols.some((c) => c.sync) ? (handBy.get(d.table) ?? 0) : null }; };
   const note = (r, text) => ({ ...r, note: text });
   const OVERFAST = html`<a href="https://github.com/TeKrop/overfast-api" rel="noopener">OverFast</a>`;
   const sections = [
     ["From OverFast", html`An unofficial API over Blizzard's public pages (${OVERFAST}). Every 3 hours the site reads its hero and map lists and adds what is new; hero kits are read again after each patch. Existing rows are never renamed or deleted, and a role or sub-role changes only when OverFast's own answer changes, so a hand edit is not undone.`, [
-      note(own("Heroes and art keys", "/reference/heroes", "/reference/heroes/edit", ref.heroes.length), "new heroes; names, short names and shorthand are ours"),
+      note(own("Heroes and art keys", "/reference/heroes", "/reference/heroes/edit", ref.heroes.length), "new heroes; names, short names and nicknames are ours"),
       note(await fact("roles"), "the three roles; icons live"),
       note(await fact("subroles"), "a new sub-role appears with its first hero"),
       note(await fact("hero-roles"), "each hero's role and sub-role, with history"),
       note(own("Maps", "/reference/maps", "/reference/maps/edit", ref.maps.length), "new maps, retired modes included; banners live"),
-      note(await fact("modes"), "new modes, retired ones included; icons live"),
+      note(own("Modes", "/reference/modes", "/reference/modes/edit", ref.modes.length), "new modes, retired ones included; icons live"),
       note(await fact("abilities"), "hero kits"),
       note(await fact("perks"), "hero kits"),
       note(await fact("ranks"), "rank images; the ranks themselves are curated"),
       note(await fact("rank-divisions"), "division images; the divisions themselves are curated"),
     ]],
     ["Curated by hand", html`Not in OverFast: written by us from the game and edited here. Flashpoint point names follow the Overwatch wiki, and hero groups are our own reading of the game.`, [
-      own("Hero groups", "/reference/heroes#groups", "/reference/heroes/groups/new", ref.groups.filter((g) => g.kind === "curated").length),
-      own("Map parts (sub-maps, points, rounds)", "/reference/maps", "/reference/maps/edit", await ctx.db.prepare("SELECT COUNT(*) AS n FROM ow_map_parts").first("n")),
-      own("Map groups", "/reference/maps#groups", "/reference/maps/groups/new", ref.mapGroups.length),
+      own("Hero groups", "/reference/heroes#groups", "/reference/heroes/groups/new", ref.groups.filter((g) => g.kind === "curated").length, "New group"),
+      own("Map parts (sub-maps and points)", "/reference/maps", "/reference/maps/edit", await ctx.db.prepare("SELECT COUNT(*) AS n FROM ow_map_parts WHERE kind <> 'round'").first("n")),
+      note(own("Stadium rounds (R1 to R7 on every map)", "/reference/maps#rounds", null, await ctx.db.prepare("SELECT COUNT(*) AS n FROM ow_map_parts WHERE kind = 'round'").first("n")), "seeded with each map; not edited"),
+      own("Map groups", "/reference/maps#groups", "/reference/maps/groups/new", ref.mapGroups.length, "New group"),
       await fact("situations"),
-      await fact("formats"),
+      own("Queue formats", "/reference/modes#formats", "/reference/modes/edit", ref.formats.length),
     ]],
     ["From Blizzard's patch notes", html`Read every 3 hours from <a href="https://overwatch.blizzard.com/en-us/news/patch-notes/" rel="noopener">Blizzard's patch notes</a>. Rows are only added; seasons come from "Season N" patch titles.`, [
       await fact("seasons"),
-      own("Patches", "/reference/patches", "/reference/patches", await ctx.db.prepare("SELECT COUNT(*) AS n FROM ow_game_patches").first("n")),
+      own("Patches", "/reference/patches", "/reference/patches/new", await ctx.db.prepare("SELECT COUNT(*) AS n FROM ow_game_patches").first("n"), "Add"),
     ]],
   ];
   const kit = await ctx.db.prepare("SELECT COUNT(*) AS n, MAX(synced_at) AS last, SUM(error IS NOT NULL) AS bad FROM ow_kit_sync").first();
   const cat = await ctx.db.prepare("SELECT COUNT(*) AS n, MAX(seen_at) AS last FROM ow_overfast_seen").first();
-  const row = (r) => html`<tr><td><a href="${r.view}">${r.title}</a>${r.note ? html` <span class="small muted">${r.note}</span>` : ""}</td><td class="r num">${r.n ?? ""}</td><td class="r num">${r.hand ?? ""}</td>${admin ? html`<td class="r"><a class="btn sm" href="${r.edit}">Edit</a></td>` : ""}</tr>`;
+  const row = (r) => html`<tr><td><a href="${r.view}">${r.title}</a>${r.note ? html` <span class="small muted">${r.note}</span>` : ""}</td><td class="r num">${r.n ?? ""}</td><td class="r num">${r.hand ?? html`<span class="muted" title="Refreshes only add rows here, so hand edits are not tracked">–</span>`}</td>${admin ? html`<td class="r">${r.edit ? html`<a class="btn sm" href="${r.edit}">${r.editLabel}</a>` : ""}</td>` : ""}</tr>`;
   const body = html`${sections.map(([title, blurb, rows]) => html`<section class="panel"><div class="panel-h"><h2>${title}</h2><span class="aside">${rows.length}</span></div>
 <p class="small muted u-m0">${blurb}</p>
 <table class="idx"><thead><tr><th>Table</th><th class="r">Rows</th><th class="r">Edited by hand</th>${admin ? html`<th></th>` : ""}</tr></thead><tbody>${rows.map(row)}</tbody></table></section>`)}
+<p class="small muted u-m0">Rows is every row in the table, the same number its own page shows. Edited by hand counts fields an admin changed that a refresh would otherwise write; a dash means refreshes only add new rows to that table and never change one, so there is nothing to track.</p>
 <section class="panel"><div class="panel-h"><h2>OverFast refresh</h2></div>
 <p class="small muted u-m0"><strong>Hero and map lists:</strong> ${cat?.n ?? 0} entries seen${cat?.last ? html`, last at ${fmtDateTime(cat.last, ctx.user?.tz ?? "UTC")}` : ""}.</p>
 <p class="small muted u-m0"><strong>Hero kits:</strong> ${kit?.n ?? 0} heroes read${kit?.last ? html`, last at ${fmtDateTime(kit.last, ctx.user?.tz ?? "UTC")}` : ""}${kit?.bad ? html`, ${kit.bad} with an error (retried after six hours)` : ""}. The refresh only adds and updates; nothing is ever deleted, and fields you set by hand are skipped.</p></section>`;
@@ -96,15 +98,15 @@ export async function view(ctx) {
   const editHref = !d.byHero || hero ? `/reference/facts/${ctx.params.id}/edit${hero ? `?hero=${hero.slug}` : ""}` : null;
   const body = html`${d.byHero ? picker(ctx, ref, d, env, hero, `/reference/facts/${ctx.params.id}`) : ""}
 ${d.byHero && !hero ? html`<p class="sub">Pick a hero.</p>` : html`<section class="panel"><div class="panel-h"><h2>${d.title}${hero ? html` · ${hero.name}` : ""}</h2><span class="aside">${rows.length}</span></div>
-<table><thead><tr>${d.cols.map((c) => html`<th>${c.label}</th>`)}</tr></thead><tbody>${rows.map((r) => html`<tr>${d.cols.map((c) => html`<td>${cell(c, r, env, tz)}${handTag(r, c)}</td>`)}</tr>`)}</tbody></table></section>`}`;
+<div class="tscroll"><table><thead><tr>${d.cols.map((c) => html`<th>${c.label}</th>`)}</tr></thead><tbody>${rows.map((r) => html`<tr>${d.cols.map((c) => html`<td>${cell(c, r, env, tz)}${handTag(r, c)}</td>`)}</tr>`)}</tbody></table></div></section>`}`;
   return refPage(ctx, { title: d.title, intro: d.intro, body, edit: editHref, saved: ctx.url.searchParams.get("saved") ? "Saved." : "" });
 }
 
-function input(col, row, env, tz, name, value) {
+function input(col, row, env, tz, name, value, adding = false) {
   const label = col.label;
   if (col.type === "ro") return cell(col, row, env, tz);
   if (col.type === "long") return html`<textarea class="inp sm" name="${name}" rows="3" maxlength="${col.max}" aria-label="${label}">${value ?? ""}</textarea>`;
-  if (col.type === "datetime") return html`<input class="inp sm mono" type="datetime-local" name="${name}" value="${value ? toLocalInput(value, tz) : ""}"${col.nullable ? "" : raw(" required")} aria-label="${label}">`;
+  if (col.type === "datetime") return html`<input class="inp sm mono" type="datetime-local" name="${name}" value="${value ? toLocalInput(value, tz) : ""}"${col.nullable || adding ? "" : raw(" required")} aria-label="${label}">`;
   if (col.type === "int") return html`<input class="inp sm u-w80" inputmode="numeric" name="${name}" value="${val(value)}" aria-label="${label}">`;
   if (col.type === "select") return html`<select class="inp sm" name="${name}" aria-label="${label}">${col.nullable ? html`<option value="">none</option>` : ""}${col.options(row, env).map(([v, t]) => html`<option value="${v}"${String(v) === String(value) ? raw(" selected") : ""}>${t}</option>`)}</select>`;
   return html`<input class="inp sm${col.type === "url" ? " u-w220" : " u-w170"}" name="${name}" value="${val(value)}" maxlength="${col.max ?? 500}" aria-label="${label}"${col.type === "url" ? raw(' inputmode="url" placeholder="https://"') : ""}>`;
@@ -124,7 +126,7 @@ ${d.byHero && !hero ? html`<p class="sub">Pick a hero.</p>` : html`<form method=
 <section class="panel"><div class="panel-h"><h2>${d.title}${hero ? html` · ${hero.name}` : ""}</h2><span class="aside">${rows.length}</span></div>
 <table class="bld"><thead><tr>${d.cols.map((c) => html`<th>${c.label}</th>`)}</tr></thead><tbody>${rows.map((r) => html`<tr>${d.cols.map((c) => html`<td>${input(c, r, env, tz, `${c.k}_${r._id}`, post(c.k, r._id, r[c.k]))}${c.sync && r._locked.includes(c.k) ? html`<div class="tiny"><span class="tag late">by hand</span> <label class="muted"><input type="checkbox" name="rs_${c.k}_${r._id}" value="1"> use synced</label></div>` : ""}</td>`)}</tr>`)}</tbody></table></section>
 ${d.add ? html`<section class="panel"><div class="panel-h"><h2>Add</h2><span class="aside">leave blank to skip</span></div>
-<table class="bld"><thead><tr>${d.add.cols.map((c) => html`<th>${c.label}</th>`)}</tr></thead><tbody>${Array.from({ length: ADD_ROWS }, (_, i) => html`<tr>${d.add.cols.map((c) => html`<td>${input(c, {}, env, tz, `new_${c.k}_${i}`, form?.get(`new_${c.k}_${i}`) ?? "")}</td>`)}</tr>`)}</tbody></table></section>` : ""}
+<table class="bld"><thead><tr>${d.add.cols.map((c) => html`<th>${c.label}</th>`)}</tr></thead><tbody>${Array.from({ length: ADD_ROWS }, (_, i) => html`<tr>${d.add.cols.map((c) => html`<td>${input(c, {}, env, tz, `new_${c.k}_${i}`, form?.get(`new_${c.k}_${i}`) ?? "", true)}</td>`)}</tr>`)}</tbody></table></section>` : ""}
 ${formActions("Save changes", `${path}${hero ? `?hero=${hero.slug}` : ""}`)}</form>`}`;
   return refPage(ctx, { title: d.title, intro: d.intro, body, status, editing: true });
 }

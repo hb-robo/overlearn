@@ -19,7 +19,7 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
     db.prepare("SELECT id, slug, name, aliases, art_key FROM ow_heroes ORDER BY name"),
     db.prepare("SELECT m.id, m.slug, m.name, m.mode_id, m.aliases, m.art_key, (SELECT o.retired FROM ow_game_modes o WHERE o.id = m.mode_id) AS retired FROM ow_maps m ORDER BY m.name"),
     db.prepare("SELECT id, slug, name, art_key, retired FROM ow_game_modes ORDER BY name"),
-    db.prepare("SELECT id, slug, name FROM ow_game_formats ORDER BY name"),
+    db.prepare("SELECT id, slug, name, team_size, queue FROM ow_game_formats ORDER BY name"),
     q("SELECT id, kind, name, owner_id, parent_id FROM entity_groups WHERE member_kind = 'hero' AND game_id = ? AND archived_at IS NULL ORDER BY kind, name"),
     q(`SELECT m.group_id, m.entity_id AS hero_id, m.valid_from, m.valid_until, m.only_when FROM entity_group_members m
        JOIN entity_groups g ON g.id = m.group_id WHERE g.member_kind = 'hero' AND g.game_id = ?`),
@@ -76,6 +76,9 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
   const roleGroups = new Map(ref.groups.filter((g) => g.kind === "role").map((g) => [g.id, g.name]));
   ref.roleOf = new Map();
   for (const m of ref.members) if (roleGroups.has(m.group_id) && memberAt(m)) ref.roleOf.set(m.hero_id, roleGroups.get(m.group_id));
+  const subGroups = new Map(ref.groups.filter((g) => g.kind === "subrole").map((g) => [g.id, g.name]));
+  ref.subroleOf = new Map();
+  for (const m of ref.members) if (subGroups.has(m.group_id) && memberAt(m)) ref.subroleOf.set(m.hero_id, subGroups.get(m.group_id));
   const aliasList = (r) => String(r.aliases ?? "").split(",").map((a) => a.trim().toLowerCase()).filter(Boolean);
   ref.aliasList = aliasList;
   ref.heroEntries = ref.heroes.map((h) => ({ id: h.id, name: h.name, tag: ref.roleOf.get(h.id) ?? "", aliases: aliasList(h) }));
