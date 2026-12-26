@@ -312,6 +312,9 @@ tr.rowlink:hover a.stretch { color: var(--accent); }
 .ref-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
 .ref-bar .sub { flex: 1 1 360px; max-width: 70ch; }
 .ref-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-left: auto; }
+table.idx { table-layout: fixed; }
+table.idx th:nth-child(n+2), table.idx td:nth-child(n+2) { width: 130px; }
+table.idx th:nth-child(4), table.idx td:nth-child(4) { width: 90px; }
 .ref-acts form { display: contents; }
 .tabs a:hover { color: var(--text); }
 /* Cue filters: a quiet "Filters" line until opened. */

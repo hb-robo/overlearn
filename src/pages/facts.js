@@ -56,7 +56,7 @@ export async function index(ctx) {
   const kit = await ctx.db.prepare("SELECT COUNT(*) AS n, MAX(synced_at) AS last, SUM(error IS NOT NULL) AS bad FROM ow_kit_sync").first();
   const row = (r) => html`<tr><td><a href="${r.view}">${r.title}</a></td><td class="r num">${r.n ?? ""}</td><td class="r num">${r.hand ?? ""}</td>${admin ? html`<td class="r"><a class="btn sm" href="${r.edit}">Edit</a></td>` : ""}</tr>`;
   const table = (title, rows) => html`<section class="panel"><div class="panel-h"><h2>${title}</h2><span class="aside">${rows.length}</span></div>
-<table><thead><tr><th>Table</th><th class="r">Rows</th><th class="r">Edited by hand</th>${admin ? html`<th></th>` : ""}</tr></thead><tbody>${rows.map(row)}</tbody></table></section>`;
+<table class="idx"><thead><tr><th>Table</th><th class="r">Rows</th><th class="r">Edited by hand</th>${admin ? html`<th></th>` : ""}</tr></thead><tbody>${rows.map(row)}</tbody></table></section>`;
   const body = html`${table("Names, groups and patches", own)}${table("Facts about the game", facts)}
 <section class="panel"><div class="panel-h"><h2>Kit refresh</h2></div>
 <p class="small muted u-m0">${kit?.n ?? 0} heroes read${kit?.last ? html`, last at ${fmtDateTime(kit.last, ctx.user?.tz ?? "UTC")}` : ""}${kit?.bad ? html`, ${kit.bad} with an error (retried after six hours)` : ""}. The refresh only adds and updates; nothing is ever deleted, and fields you set by hand are skipped.</p></section>`;
