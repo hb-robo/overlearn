@@ -56,7 +56,7 @@ const FACT = "([a-z-]{3,20})";
 const ROUTES = [
   ["GET", "/", about.home, "public"],
   ["GET", "/methods", about.methods, "public"],
-  ["GET", "/reference", () => redirect("/reference/heroes"), "public"],
+  ["GET", "/reference", () => redirect("/reference/facts"), "public"],
   ["GET", "/reference/heroes", reference.heroes, "public"],
   ["GET", "/reference/maps", reference.maps, "public"],
   ["GET", "/reference/modes", reference.modes, "public"],
