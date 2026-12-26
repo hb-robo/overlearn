@@ -4,8 +4,10 @@
 // deletes, never renames an existing row, and never touches a hero's role
 // unless OverFast's answer itself changed since the last run
 // (ow_overfast_seen), so hand edits survive. Existing ids never change.
-// Modes are not synced: OverFast lists retired and custom modes (Assault,
-// Workshop, Deathmatch) that the game log must not offer; mode art is live.
+// Modes: a mode OverFast lists that has maps is added as retired (Assault,
+// Capture the Flag, Elimination...; they may come back), and its maps come in
+// with it; the pickers hide retired modes' maps. Workshop and Practice Range
+// are not matchmade modes and are skipped.
 import { ulid } from "../lib/ulid.js";
 import { moveRoleStmts, moveSubroleStmts } from "./hero-roles.js";
 import { slugOf } from "./ow-kit.js";
@@ -13,6 +15,7 @@ import { slugOf } from "./ow-kit.js";
 const BASE = "https://overfast-api.tekrop.fr";
 // OverFast spells D.Mon "dmon"; ours is d-mon. Compare without separators.
 const flat = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+const SKIP_MODES = new Set(["workshop", "practice-range"]);
 const STAGES = ["1st", "2nd", "3rd"]; // Escort and Hybrid sections (ow2.js sections)
 
 async function getJson(path, doFetch) {
@@ -26,7 +29,7 @@ async function getJson(path, doFetch) {
 export async function syncCatalog(env, nowMs = Date.now(), doFetch = env.FETCH ?? fetch) {
   const db = env.DB;
   const at = new Date(nowMs).toISOString();
-  const report = { heroesAdded: [], rolesMoved: [], subrolesMoved: [], mapsAdded: [], artKeys: 0, unknown: [], errors: [] };
+  const report = { heroesAdded: [], rolesMoved: [], subrolesMoved: [], modesAdded: [], mapsAdded: [], artKeys: 0, unknown: [], errors: [] };
   const q = async (sql, ...a) => (await db.prepare(sql).bind(...a).all()).results;
 
   const seen = new Map((await q("SELECT kind, key, role, subrole, modes FROM ow_overfast_seen")).map((r) => [`${r.kind}:${r.key}`, r]));
@@ -80,6 +83,21 @@ export async function syncCatalog(env, nowMs = Date.now(), doFetch = env.FETCH ?
   try {
     const list = await getJson("/maps", doFetch);
     const modes = new Map((await q("SELECT id, slug FROM ow_game_modes")).map((m) => [m.slug, m.id]));
+    // Modes OverFast has maps for but we lack: added as retired, named from /gamemodes.
+    let names = new Map();
+    try { names = new Map((await getJson("/gamemodes", doFetch)).map((g) => [g.key, g.name])); } catch (e) { report.errors.push(`gamemodes: ${e.message}`); }
+    const modeStmts = [];
+    for (const o of list) {
+      for (const g of o?.gamemodes ?? []) {
+        if (modes.has(g) || SKIP_MODES.has(g)) continue;
+        const id = ulid();
+        modes.set(g, id);
+        const name = names.get(g) ?? g.replace(/(^|-)(\w)/g, (_, sp, c) => (sp ? " " : "") + c.toUpperCase());
+        modeStmts.push(db.prepare("INSERT INTO ow_game_modes (id, slug, name, art_key, retired) VALUES (?, ?, ?, ?, 1)").bind(id, slugOf(g), name, slugOf(g) === g ? null : g));
+        report.modesAdded.push(name);
+      }
+    }
+    if (modeStmts.length) await db.batch(modeStmts);
     const maps = await q("SELECT id, slug, art_key FROM ow_maps");
     const bySlug = new Map();
     for (const m of maps) { bySlug.set(flat(m.slug), m); if (m.art_key) bySlug.set(flat(m.art_key), m); }

@@ -55,8 +55,8 @@ export async function index(ctx) {
       note(await fact("roles"), "the three roles; icons live"),
       note(await fact("subroles"), "a new sub-role appears with its first hero"),
       note(await fact("hero-roles"), "each hero's role and sub-role, with history"),
-      note(own("Maps", "/reference/maps", "/reference/maps/edit", ref.maps.length), "new maps in the modes the log offers; banners live"),
-      note(own("Modes", "/reference/modes", "/reference/modes/edit", ref.modes.length), "icons live; OverFast also lists retired and custom modes, so none are added"),
+      note(own("Maps", "/reference/maps", "/reference/maps/edit", ref.maps.length), "new maps, retired modes included; banners live"),
+      note(await fact("modes"), "new modes, retired ones included; icons live"),
       note(await fact("abilities"), "hero kits"),
       note(await fact("perks"), "hero kits"),
       note(await fact("ranks"), "rank images; the ranks themselves are curated"),
@@ -106,7 +106,7 @@ function input(col, row, env, tz, name, value) {
   if (col.type === "long") return html`<textarea class="inp sm" name="${name}" rows="3" maxlength="${col.max}" aria-label="${label}">${value ?? ""}</textarea>`;
   if (col.type === "datetime") return html`<input class="inp sm mono" type="datetime-local" name="${name}" value="${value ? toLocalInput(value, tz) : ""}"${col.nullable ? "" : raw(" required")} aria-label="${label}">`;
   if (col.type === "int") return html`<input class="inp sm u-w80" inputmode="numeric" name="${name}" value="${val(value)}" aria-label="${label}">`;
-  if (col.type === "select") return html`<select class="inp sm" name="${name}" aria-label="${label}">${col.nullable ? html`<option value="">none</option>` : ""}${col.options(row, env).map(([v, t]) => html`<option value="${v}"${v === value ? raw(" selected") : ""}>${t}</option>`)}</select>`;
+  if (col.type === "select") return html`<select class="inp sm" name="${name}" aria-label="${label}">${col.nullable ? html`<option value="">none</option>` : ""}${col.options(row, env).map(([v, t]) => html`<option value="${v}"${String(v) === String(value) ? raw(" selected") : ""}>${t}</option>`)}</select>`;
   return html`<input class="inp sm${col.type === "url" ? " u-w220" : " u-w170"}" name="${name}" value="${val(value)}" maxlength="${col.max ?? 500}" aria-label="${label}"${col.type === "url" ? raw(' inputmode="url" placeholder="https://"') : ""}>`;
 }
 

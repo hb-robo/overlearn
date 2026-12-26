@@ -9,11 +9,13 @@ const heroes = (extra = [], over = {}) => [
   ...extra,
 ].map((h) => ({ ...h, ...(over[h.key] ?? {}) }));
 const maps = (extra = []) => [
+  { key: "hanamura", name: "Hanamura", gamemodes: ["assault"] },
+  { key: "practice-range", name: "Practice Range", gamemodes: ["practice-range"] },
   { key: "busan", name: "Busan", gamemodes: ["control"] },
   { key: "workshop-island", name: "Workshop Island", gamemodes: ["workshop"] },
   ...extra,
 ];
-const fake = (h, m) => async (url) => new Response(JSON.stringify(url.endsWith("/heroes") ? h : m));
+const fake = (h, m) => async (url) => new Response(JSON.stringify(url.endsWith("/heroes") ? h : url.endsWith("/gamemodes") ? [{ key: "assault", name: "Assault" }] : m));
 const role = (raw, slug) => raw.prepare(`SELECT g.slug AS role, s.slug AS sub FROM ow_heroes h
   JOIN entity_group_members m ON m.entity_id = h.id AND m.valid_until IS NULL JOIN entity_groups g ON g.id = m.group_id AND g.kind = 'role'
   LEFT JOIN (SELECT m2.entity_id, g2.slug FROM entity_group_members m2 JOIN entity_groups g2 ON g2.id = m2.group_id AND g2.kind = 'subrole' WHERE m2.valid_until IS NULL) s ON s.entity_id = h.id
@@ -30,9 +32,12 @@ test("catalog sync: baselines, adds new heroes and maps, follows upstream change
   const r1 = await syncCatalog(env, t(26), fake(heroes([newHero]), maps([newMap])));
   assert.deepEqual(r1.errors, []);
   assert.deepEqual(r1.heroesAdded, ["Newbie"]);
-  assert.deepEqual(r1.mapsAdded, ["New Escort"]);
+  assert.deepEqual(r1.mapsAdded, ["Hanamura", "New Escort"]);
+  assert.deepEqual(r1.modesAdded, ["Assault"]);
+  assert.equal(raw.prepare("SELECT retired FROM ow_game_modes WHERE slug = 'assault'").get().retired, 1);
+  assert.equal(raw.prepare("SELECT count(*) AS n FROM ow_maps WHERE slug = 'practice-range'").get().n, 0);
   assert.equal(raw.prepare("SELECT count(*) AS n FROM ow_heroes").get().n, before + 1);
-  assert.equal(raw.prepare("SELECT count(*) AS n FROM ow_maps").get().n, mapsBefore + 1); // workshop skipped
+  assert.equal(raw.prepare("SELECT count(*) AS n FROM ow_maps").get().n, mapsBefore + 2); // workshop and practice range skipped
   assert.deepEqual({ ...role(raw, "newbie") }, { role: "damage", sub: "flanker" });
   assert.equal(raw.prepare("SELECT count(*) AS n FROM ow_map_parts p JOIN ow_maps m ON m.id = p.map_id WHERE m.slug = 'new-esc'").get().n, 3);
   // dmon matched d-mon (no duplicate) and got its art key.

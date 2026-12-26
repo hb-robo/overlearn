@@ -68,6 +68,12 @@ export const FACTS = {
     cols: [{ k: "hero_id", label: "Hero", type: "ro", show: (r, env) => env.heroes.get(r.hero_id) }, { k: "role_id", label: "Role", type: "ro", show: (r, env) => env.roles.get(r.role_id) },
       { k: "subrole_id", label: "Sub-role", type: "select", nullable: true, options: (r, env) => env.subroles.filter((s) => s.parent_id === r.role_id).map((s) => [s.id, s.name]) }],
   },
+  modes: {
+    title: "Modes", table: "ow_game_modes", order: "retired, name",
+    intro: "Game modes. Retired ones (not in the queue now) keep their maps for the day they return, but their maps are left out of the log and cue map pickers. Names and art keys are edited on the modes editor.",
+    cols: [{ k: "slug", label: "Short name", type: "ro" }, { k: "name", label: "Name", type: "ro" },
+      { k: "retired", label: "Queue", type: "select", options: () => [["0", "In the queue"], ["1", "Retired"]] }],
+  },
   formats: {
     title: "Queue formats", table: "ow_game_formats", order: "team_size, name",
     intro: "Team size and queue drive the summary filters. New formats are added on the modes editor.",

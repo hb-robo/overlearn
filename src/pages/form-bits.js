@@ -96,10 +96,12 @@ export function scopePicker(ref, { name, value = "", anyLabel = "Any hero", anyF
 export function mapPicker(ref, { name, value = "", anyLabel = "Any map", label, autosubmit = false, cls = "field", multi = false, groups = true }) {
   const picked = new Set(splitRefs(value));
   const opt = (x) => html`<option value="${x.id}"${picked.has(x.id) ? raw(" selected") : ""}>${x.name}</option>`;
+  // Maps of a retired mode are hidden unless already picked.
+  const live = ref.maps.filter((m) => !m.retired || picked.has(m.id));
   const sel = multi
-    ? html`<select class="${cls}" name="${name}" multiple${label ? html` aria-label="${label}"` : ""}>${(ref.mapGroups ?? []).length ? html`<optgroup label="Map groups">${(ref.mapGroups ?? []).map(opt)}</optgroup>` : ""}<optgroup label="Maps">${ref.maps.map(opt)}</optgroup></select>`
-    : html`<select class="${cls}" name="${name}"${label ? html` aria-label="${label}"` : ""}${autosubmit ? raw(" data-autosubmit") : ""}><option value="">${anyLabel}</option>${groups ? (ref.mapGroups ?? []).map((g) => html`<option value="${g.id}"${g.id === value ? raw(" selected") : ""}>${g.name} (maps)</option>`) : ""}${ref.maps.map((m) => html`<option value="${m.id}"${m.id === value ? raw(" selected") : ""}>${m.name}</option>`)}</select>`;
-  const rows = html`${multi ? "" : row("", "", anyLabel, html`<span class="mapthumb empty" aria-hidden="true"></span>`)}${groups ? mapGroupRows(ref) : ""}${ref.maps.map((m) => row(m.id, "Maps", m.name, mapThumb(ref, m.id), ref.name(m.mode_id) ?? ""))}`;
+    ? html`<select class="${cls}" name="${name}" multiple${label ? html` aria-label="${label}"` : ""}>${(ref.mapGroups ?? []).length ? html`<optgroup label="Map groups">${(ref.mapGroups ?? []).map(opt)}</optgroup>` : ""}<optgroup label="Maps">${live.map(opt)}</optgroup></select>`
+    : html`<select class="${cls}" name="${name}"${label ? html` aria-label="${label}"` : ""}${autosubmit ? raw(" data-autosubmit") : ""}><option value="">${anyLabel}</option>${groups ? (ref.mapGroups ?? []).map((g) => html`<option value="${g.id}"${g.id === value ? raw(" selected") : ""}>${g.name} (maps)</option>`) : ""}${live.map((m) => html`<option value="${m.id}"${m.id === value ? raw(" selected") : ""}>${m.name}</option>`)}</select>`;
+  const rows = html`${multi ? "" : row("", "", anyLabel, html`<span class="mapthumb empty" aria-hidden="true"></span>`)}${groups ? mapGroupRows(ref) : ""}${live.map((m) => row(m.id, "Maps", m.name, mapThumb(ref, m.id), ref.name(m.mode_id) ?? ""))}`;
   return pickWrap(sel, rows, { label: label ?? anyLabel, multi, any: anyLabel });
 }
 
