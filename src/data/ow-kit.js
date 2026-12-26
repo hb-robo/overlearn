@@ -85,7 +85,7 @@ export async function syncKit(env, limit = PER_RUN, nowMs = Date.now(), doFetch 
   const stale = staleBefore(latest?.at ? Date.parse(latest.at) : null, nowMs);
   const { results: heroes } = await env.DB
     .prepare(
-      `SELECT h.id, h.slug FROM ow_heroes AS h
+      `SELECT h.id, h.slug, h.art_key FROM ow_heroes AS h
        LEFT JOIN ow_kit_sync AS s ON s.hero_id = h.id
        WHERE (s.hero_id IS NULL OR (s.error IS NOT NULL AND s.synced_at < ?1) OR (s.error IS NULL AND s.synced_at < COALESCE(?2, '')))
        ORDER BY s.synced_at IS NOT NULL, s.synced_at, h.slug LIMIT ?3`,
@@ -95,7 +95,7 @@ export async function syncKit(env, limit = PER_RUN, nowMs = Date.now(), doFetch 
   const report = { read: 0, abilities: 0, perks: 0, errors: [] };
   for (const h of heroes) {
     try {
-      const res = await doFetch(`${BASE}/${encodeURIComponent(h.slug)}`, { signal: AbortSignal.timeout(8000) });
+      const res = await doFetch(`${BASE}/${encodeURIComponent(h.art_key || h.slug)}`, { signal: AbortSignal.timeout(8000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const kit = parseKit(await res.json());
       if (!kit.abilities.length && !kit.perks.length) throw new Error("no abilities or perks in payload");

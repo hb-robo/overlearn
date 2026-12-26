@@ -121,7 +121,7 @@
       "tables": [
         "ow_abilities",
         "ow_perks",
-        "ow_kit_sync",
+        "ow_kit_sync", "ow_overfast_seen",
         "ow_heroes",
         "ow_maps",
         "ow_map_parts",
@@ -234,6 +234,11 @@
     "ow_kit_sync": {
       "synced_at": {
         "note": "The cron reads the stalest heroes first"
+      }
+    },
+    "ow_overfast_seen": {
+      "role": {
+        "note": "What OverFast said last run; the catalog sync acts only when this changes"
       }
     },
     "ow_situations": {

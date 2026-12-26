@@ -49,6 +49,7 @@ import * as devlog from "./pages/devlog.js";
 import { serveAsset } from "./assets.js";
 import { watchPatches } from "./data/patch-watch.js";
 import { syncKit } from "./data/ow-kit.js";
+import { syncCatalog } from "./data/ow-catalog.js";
 
 const ID = "([0-9A-Z]{26})";
 const FACT = "([a-z-]{3,20})";
@@ -261,6 +262,12 @@ export default {
       watchPatches(env).then(
         (report) => console.log(JSON.stringify({ patchWatch: report })),
         (e) => console.error("patch watch failed", e),
+      ),
+    );
+    exec.waitUntil(
+      syncCatalog(env).then(
+        (report) => console.log(JSON.stringify({ catalogSync: report })),
+        (e) => console.error("catalog sync failed", e),
       ),
     );
     exec.waitUntil(

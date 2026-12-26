@@ -43,3 +43,19 @@ export function setSubroleStmts(db, heroId, subroleId) {
       WHERE m.entity_id = ?1 AND ${inForce("m")} AND ?2 IS NOT NULL`).bind(heroId, subroleId),
   ];
 }
+
+// Statements that move a hero to another sub-role from `at` on, keeping the
+// old one's history (the sync's change, unlike setSubroleStmts' correction).
+// The new sub-role must belong to the hero's current role.
+export function moveSubroleStmts(db, heroId, subroleId, at) {
+  const sub = "entity_id = ?1 AND group_id IN (SELECT id FROM entity_groups WHERE kind = 'subrole')";
+  const same = "NOT EXISTS (SELECT 1 FROM entity_group_members c WHERE c.group_id = ?2 AND c.entity_id = ?1 AND c.valid_until IS NULL)";
+  return [
+    db.prepare(`DELETE FROM entity_group_members WHERE ${sub} AND valid_from >= ?3 AND ${same}`).bind(heroId, subroleId, at),
+    db.prepare(`UPDATE entity_group_members SET valid_until = ?3 WHERE ${sub} AND valid_until IS NULL AND ${same}`).bind(heroId, subroleId, at),
+    db.prepare(`INSERT INTO entity_group_members (group_id, entity_id, valid_from)
+      SELECT ?2, ?1, ?3 WHERE ${same}
+        AND EXISTS (SELECT 1 FROM entity_group_members r WHERE r.entity_id = ?1 AND r.valid_until IS NULL
+          AND r.group_id = (SELECT parent_id FROM entity_groups WHERE id = ?2))`).bind(heroId, subroleId, at),
+  ];
+}

@@ -50,21 +50,24 @@ export async function index(ctx) {
   const note = (r, text) => ({ ...r, note: text });
   const OVERFAST = html`<a href="https://github.com/TeKrop/overfast-api" rel="noopener">OverFast</a>`;
   const sections = [
-    ["Curated by hand", html`Written by us from the game and edited here. Heroes, maps and modes also draw their art live from ${OVERFAST}.`, [
-      own("Heroes, roles and art keys", "/reference/heroes", "/reference/heroes/edit", ref.heroes.length),
-      own("Hero groups", "/reference/heroes#groups", "/reference/heroes/groups/new", ref.groups.filter((g) => g.kind === "curated").length),
-      await fact("roles"), await fact("subroles"), await fact("hero-roles"),
-      own("Maps and their parts", "/reference/maps", "/reference/maps/edit", ref.maps.length),
-      own("Map groups", "/reference/maps#groups", "/reference/maps/groups/new", ref.mapGroups.length),
-      await fact("situations"),
-      own("Modes", "/reference/modes", "/reference/modes/edit", ref.modes.length),
-      await fact("formats"),
-    ]],
-    ["From OverFast", html`An unofficial API over Blizzard's public pages (${OVERFAST}). The kit refresh reads it every 3 hours.`, [
+    ["From OverFast", html`An unofficial API over Blizzard's public pages (${OVERFAST}). Every 3 hours the site reads its hero and map lists and adds what is new; hero kits are read again after each patch. Existing rows are never renamed or deleted, and a role or sub-role changes only when OverFast's own answer changes, so a hand edit is not undone.`, [
+      note(own("Heroes and art keys", "/reference/heroes", "/reference/heroes/edit", ref.heroes.length), "new heroes; names, short names and shorthand are ours"),
+      note(await fact("roles"), "the three roles; icons live"),
+      note(await fact("subroles"), "a new sub-role appears with its first hero"),
+      note(await fact("hero-roles"), "each hero's role and sub-role, with history"),
+      note(own("Maps", "/reference/maps", "/reference/maps/edit", ref.maps.length), "new maps, retired modes included; banners live"),
+      note(await fact("modes"), "new modes, retired ones included; icons live"),
       note(await fact("abilities"), "hero kits"),
       note(await fact("perks"), "hero kits"),
       note(await fact("ranks"), "rank images; the ranks themselves are curated"),
       note(await fact("rank-divisions"), "division images; the divisions themselves are curated"),
+    ]],
+    ["Curated by hand", html`Not in OverFast: written by us from the game and edited here.`, [
+      own("Hero groups", "/reference/heroes#groups", "/reference/heroes/groups/new", ref.groups.filter((g) => g.kind === "curated").length),
+      own("Map parts (sub-maps, points, rounds)", "/reference/maps", "/reference/maps/edit", await ctx.db.prepare("SELECT COUNT(*) AS n FROM ow_map_parts").first("n")),
+      own("Map groups", "/reference/maps#groups", "/reference/maps/groups/new", ref.mapGroups.length),
+      await fact("situations"),
+      await fact("formats"),
     ]],
     ["From Blizzard's patch notes", html`Read every 3 hours from <a href="https://overwatch.blizzard.com/en-us/news/patch-notes/" rel="noopener">Blizzard's patch notes</a>. Rows are only added; seasons come from "Season N" patch titles.`, [
       await fact("seasons"),
@@ -72,11 +75,13 @@ export async function index(ctx) {
     ]],
   ];
   const kit = await ctx.db.prepare("SELECT COUNT(*) AS n, MAX(synced_at) AS last, SUM(error IS NOT NULL) AS bad FROM ow_kit_sync").first();
+  const cat = await ctx.db.prepare("SELECT COUNT(*) AS n, MAX(seen_at) AS last FROM ow_overfast_seen").first();
   const row = (r) => html`<tr><td><a href="${r.view}">${r.title}</a>${r.note ? html` <span class="small muted">${r.note}</span>` : ""}</td><td class="r num">${r.n ?? ""}</td><td class="r num">${r.hand ?? ""}</td>${admin ? html`<td class="r"><a class="btn sm" href="${r.edit}">Edit</a></td>` : ""}</tr>`;
   const body = html`${sections.map(([title, blurb, rows]) => html`<section class="panel"><div class="panel-h"><h2>${title}</h2><span class="aside">${rows.length}</span></div>
 <p class="small muted u-m0">${blurb}</p>
 <table class="idx"><thead><tr><th>Table</th><th class="r">Rows</th><th class="r">Edited by hand</th>${admin ? html`<th></th>` : ""}</tr></thead><tbody>${rows.map(row)}</tbody></table></section>`)}
-<section class="panel"><div class="panel-h"><h2>Kit refresh</h2></div>
+<section class="panel"><div class="panel-h"><h2>OverFast refresh</h2></div>
+<p class="small muted u-m0">Hero and map lists: ${cat?.n ?? 0} entries seen${cat?.last ? html`, last at ${fmtDateTime(cat.last, ctx.user?.tz ?? "UTC")}` : ""}.</p>
 <p class="small muted u-m0">${kit?.n ?? 0} heroes read${kit?.last ? html`, last at ${fmtDateTime(kit.last, ctx.user?.tz ?? "UTC")}` : ""}${kit?.bad ? html`, ${kit.bad} with an error (retried after six hours)` : ""}. The refresh only adds and updates; nothing is ever deleted, and fields you set by hand are skipped.</p></section>`;
   return refPage(ctx, { title: "Game data", intro: `Everything the site keeps about ${ctx.game?.name ?? "the game"}. ${admin ? "Open a table to see it, or Edit to change it." : "Open a table to see it; only admins can edit."} Facts that refresh automatically remember what an admin sets by hand.`, body });
 }
@@ -101,7 +106,7 @@ function input(col, row, env, tz, name, value) {
   if (col.type === "long") return html`<textarea class="inp sm" name="${name}" rows="3" maxlength="${col.max}" aria-label="${label}">${value ?? ""}</textarea>`;
   if (col.type === "datetime") return html`<input class="inp sm mono" type="datetime-local" name="${name}" value="${value ? toLocalInput(value, tz) : ""}"${col.nullable ? "" : raw(" required")} aria-label="${label}">`;
   if (col.type === "int") return html`<input class="inp sm u-w80" inputmode="numeric" name="${name}" value="${val(value)}" aria-label="${label}">`;
-  if (col.type === "select") return html`<select class="inp sm" name="${name}" aria-label="${label}">${col.nullable ? html`<option value="">none</option>` : ""}${col.options(row, env).map(([v, t]) => html`<option value="${v}"${v === value ? raw(" selected") : ""}>${t}</option>`)}</select>`;
+  if (col.type === "select") return html`<select class="inp sm" name="${name}" aria-label="${label}">${col.nullable ? html`<option value="">none</option>` : ""}${col.options(row, env).map(([v, t]) => html`<option value="${v}"${String(v) === String(value) ? raw(" selected") : ""}>${t}</option>`)}</select>`;
   return html`<input class="inp sm${col.type === "url" ? " u-w220" : " u-w170"}" name="${name}" value="${val(value)}" maxlength="${col.max ?? 500}" aria-label="${label}"${col.type === "url" ? raw(' inputmode="url" placeholder="https://"') : ""}>`;
 }
 

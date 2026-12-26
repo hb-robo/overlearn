@@ -17,8 +17,8 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
   const q = (sql) => db.prepare(sql).bind(gameId);
   const [heroes, maps, modes, formats, groups, members, parts, mapGroups, mapGroupMembers, situations] = await db.batch([
     db.prepare("SELECT id, slug, name, aliases, art_key FROM ow_heroes ORDER BY name"),
-    db.prepare("SELECT id, slug, name, mode_id, aliases, art_key FROM ow_maps ORDER BY name"),
-    db.prepare("SELECT id, slug, name, art_key FROM ow_game_modes ORDER BY name"),
+    db.prepare("SELECT m.id, m.slug, m.name, m.mode_id, m.aliases, m.art_key, (SELECT o.retired FROM ow_game_modes o WHERE o.id = m.mode_id) AS retired FROM ow_maps m ORDER BY m.name"),
+    db.prepare("SELECT id, slug, name, art_key, retired FROM ow_game_modes ORDER BY name"),
     db.prepare("SELECT id, slug, name FROM ow_game_formats ORDER BY name"),
     q("SELECT id, kind, name, owner_id, parent_id FROM entity_groups WHERE member_kind = 'hero' AND game_id = ? AND archived_at IS NULL ORDER BY kind, name"),
     q(`SELECT m.group_id, m.entity_id AS hero_id, m.valid_from, m.valid_until, m.only_when FROM entity_group_members m

@@ -88,7 +88,7 @@ export async function maps(ctx) {
   const ref = await ctx.ref();
     const modes = ref.modes.filter((m) => ref.maps.some((x) => x.mode_id === m.id));
   const body = html`${modes.map((mode) => html`<section class="panel">
-  <div class="panel-h"><h2>${mode.name}</h2><span class="aside">${ref.maps.filter((x) => x.mode_id === mode.id).length} maps</span></div>
+  <div class="panel-h"><h2>${mode.name}</h2><span class="aside">${mode.retired ? "not in the queue now · " : ""}${ref.maps.filter((x) => x.mode_id === mode.id).length} maps</span></div>
   <table class="refmaps"><thead><tr><th>Map</th><th>Parts</th><th class="r">Shorthand</th></tr></thead><tbody>${ref.maps
     .filter((x) => x.mode_id === mode.id)
     .map((m) => html`<tr><td><span class="map-face"><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</span></td><td>${ref.partsFor(m.id, false).map((p) => html`<span class="ptag">${partTag(p.label)}</span> `)}</td><td class="r tiny mono muted">${ref.aliasList(m).join(", ")}</td></tr>`)}</tbody></table>
