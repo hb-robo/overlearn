@@ -49,6 +49,7 @@ export function loadSchema() {
     }
     return { name, columns, fks: [...byId.values()], indexes };
   });
-  const views = db.prepare("SELECT name FROM sqlite_master WHERE type = 'view' ORDER BY name").all().map((r) => r.name);
-  return { tables, views, lastMigration: files.at(-1).slice(0, 4), migrationCount: files.length };
+  const views = db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'view' ORDER BY name").all();
+  const triggers = db.prepare("SELECT name, tbl_name AS onTable, sql FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all();
+  return { tables, views, triggers, lastMigration: files.at(-1).slice(0, 4), migrationCount: files.length };
 }

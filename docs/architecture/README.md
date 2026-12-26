@@ -8,6 +8,7 @@ All generated from the code, so they can't drift. Run `npm run diagrams` after a
 | Same, groups as mock schemas | [../data-model/overlearn-schemas.dbml](../data-model/overlearn-schemas.dbml) | same |
 | Database tables, in the browser (Mermaid) | [../data-model/er.md](../data-model/er.md) | same |
 | JavaScript files and who imports whom | [modules.md](modules.md) | `import` statements in `src/` and `scripts/` |
+| Data lineage: which pages reach which tables, which code touches each table, triggers and views | [lineage.md](lineage.md) | SQL text in `src/` followed through function calls, plus triggers and views from the migrations |
 
 Scripts live in `scripts/diagrams/`. `schema.mjs` applies every migration to an in-memory SQLite database and reads the result with PRAGMAs, so the structure is always the real one.
 
