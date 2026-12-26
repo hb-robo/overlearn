@@ -3,42 +3,10 @@
 // bundler needed. Shows (1) folder-level overview, (2) a file-level diagram per
 // folder, (3) circular imports, (4) most-depended-on files.
 //   node scripts/diagrams/gen-modules.mjs [--check]
-import { readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { ROOT, ROOTS, external, files, uniq } from "./imports.mjs";
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const ROOTS = ["src", "scripts"]; // entry: src/index.js (wrangler main)
-const EXT = /\.(m?js|mts|ts)$/;
-
-function walk(dir) {
-  return readdirSync(dir).flatMap((n) => {
-    const p = join(dir, n);
-    return statSync(p).isDirectory() ? walk(p) : EXT.test(n) ? [p] : [];
-  });
-}
-const files = ROOTS.flatMap((r) => walk(join(ROOT, r))).map((p) => relative(ROOT, p)).sort();
-const known = new Set(files);
-
-const SPEC = /(?:\bimport\s+(?:[\w*{}\s,$]+?\s+from\s+)?|\bexport\s+(?:\*|\{[^}]*\})\s*(?:as\s+\w+\s*)?from\s+|\bimport\()\s*["']([^"']+)["']/g;
-const edges = []; // [from, to]
-const external = new Map(); // package -> importers
-for (const f of files) {
-  const src = readFileSync(join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-  for (const m of src.matchAll(SPEC)) {
-    const spec = m[1];
-    if (spec.startsWith("node:") || spec.startsWith("cloudflare:")) continue;
-    if (!spec.startsWith(".")) {
-      const pkg = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
-      external.set(pkg, [...new Set([...(external.get(pkg) ?? []), f])]);
-      continue;
-    }
-    const base = relative(ROOT, resolve(ROOT, dirname(f), spec));
-    const hit = [base, `${base}.js`, `${base}.mjs`, `${base}.mts`, `${base}.ts`, join(base, "index.js")].find((c) => known.has(c));
-    if (hit) edges.push([f, hit]);
-  }
-}
-const uniq = [...new Map(edges.map((e) => [e.join(">"), e])).values()];
 const dirOf = (f) => (dirname(f) === "src" ? "src (root files)" : dirname(f));
 const id = (s) => s.replace(/[^\w]/g, "_");
 const label = (f) => f.split("/").pop();
