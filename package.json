@@ -17,6 +17,7 @@
     "lint:sql": "sqlfluff lint migrations",
     "audit": "npm audit --audit-level=high",
     "build:client": "node scripts/build-client.mjs",
+    "diagrams": "node --no-warnings scripts/diagrams/gen-dbml.mjs --schemas && node --no-warnings scripts/diagrams/gen-er.mjs && node --no-warnings scripts/diagrams/gen-modules.mjs",
     "predev": "npm run build:client",
     "pretest": "npm run build:client",
     "pree2e": "npm run build:client",

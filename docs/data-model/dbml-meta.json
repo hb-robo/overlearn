@@ -1,0 +1,751 @@
+{
+  "groups": [
+    {
+      "name": "Core_registry",
+      "color": "#37474F",
+      "note": "Games, the shared noun registry (entities), our curated groups of them, and the slots and kinds a game allows in a pick",
+      "tables": [
+        "games",
+        "entities",
+        "entity_parent",
+        "entity_groups",
+        "entity_group_members",
+        "game_slots",
+        "game_slot_kinds"
+      ]
+    },
+    {
+      "name": "Core_accounts",
+      "color": "#B85450",
+      "note": "Accounts, login, settings, linked game accounts and rank history. game_accounts (blizzard_id) and rank_snapshots (queue) still carry Overwatch fields: per-game profile data, left for the multi-game profile design",
+      "tables": [
+        "users",
+        "user_settings",
+        "user_flags",
+        "sessions",
+        "login_codes",
+        "auth_attempts",
+        "game_accounts",
+        "rank_snapshots",
+        "user_badges"
+      ]
+    },
+    {
+      "name": "Core_practice",
+      "color": "#D79B00",
+      "note": "Practice plan: goals and cues, their scope picks, and how each reached its owner",
+      "tables": [
+        "goals",
+        "cues",
+        "item_scope",
+        "item_provenance"
+      ]
+    },
+    {
+      "name": "Core_play_log",
+      "color": "#82B366",
+      "note": "Game logging and review, game-agnostic: what was played (picks), counts, cue grades",
+      "tables": [
+        "matches",
+        "match_picks",
+        "goal_counts",
+        "cue_grades",
+        "cue_grade_gaps",
+        "cue_revisions"
+      ]
+    },
+    {
+      "name": "Core_checkins",
+      "color": "#9673A6",
+      "note": "Mental check-ins",
+      "tables": [
+        "checkins"
+      ]
+    },
+    {
+      "name": "Core_social",
+      "color": "#00A3A3",
+      "note": "Follows, player suggestions, notifications",
+      "tables": [
+        "follows",
+        "suggestions",
+        "suggestion_mutes",
+        "notifications"
+      ]
+    },
+    {
+      "name": "Core_coaching",
+      "color": "#3F51B5",
+      "note": "Coach and student links, coach profiles. coach_profiles.rank_low/rank_high are Overwatch-shaped: per-game profile data, left for later",
+      "tables": [
+        "coach_students",
+        "coach_profiles",
+        "coach_profile_picks"
+      ]
+    },
+    {
+      "name": "Core_sources",
+      "color": "#C2185B",
+      "note": "Sources (external resources)",
+      "tables": [
+        "sources",
+        "source_notes",
+        "source_events"
+      ]
+    },
+    {
+      "name": "Core_site",
+      "color": "#BDBDBD",
+      "note": "Devlog",
+      "tables": [
+        "changelog_entries"
+      ]
+    },
+    {
+      "name": "Bridge_ow",
+      "color": "#8D6E63",
+      "note": "Overwatch rows that extend or connect core rows. ow_matches: what OW adds to a match (mode, format, patch, queue, stack). ow_pick_parts: the map segments a match pick was played on. ow_pick_situations: the sides and OT swap it was played in. ow_map_group_modes: which OW modes a core map group covers. Player or curation data, not Blizzard data.",
+      "tables": [
+        "ow_matches",
+        "ow_pick_parts",
+        "ow_pick_situations",
+        "ow_match_parts",
+        "ow_fact_edits",
+        "ow_map_group_modes"
+      ]
+    },
+    {
+      "name": "OW_facts",
+      "color": "#E8590C",
+      "note": "Facts Blizzard controls (ow_* tables). Old names (heroes, maps, ...) remain as read-only views; write to ow_*. Future API-sourced.",
+      "tables": [
+        "ow_abilities",
+        "ow_perks",
+        "ow_kit_sync",
+        "ow_heroes",
+        "ow_maps",
+        "ow_map_parts",
+        "ow_game_modes",
+        "ow_game_formats",
+        "ow_game_patches",
+        "ow_ranks",
+        "ow_rank_divisions",
+        "ow_seasons",
+        "ow_situations"
+      ]
+    }
+  ],
+  "tables": {
+    "games": "Supported games. Never put one game values in a CHECK; add lookup rows + src/games/<slug>.js.",
+    "ow_game_modes": "Mode lookup (Control, Push, Stadium...).",
+    "ow_game_formats": "Team format lookup: 5v5 role queue, 6v6 open queue, 6v6 role queue.",
+    "ow_heroes": "Role and sub-role are group memberships (entity_group_members), not a column.",
+    "ow_maps": "On rename keep the id and update label/slug in a new migration.",
+    "ow_map_parts": "Stretches of a map (0081). Sides and the OT swap are not here: see ow_situations.",
+    "ow_abilities": "Collected from OverFast (0079). The sync only inserts and updates text. Entity slug is \"<hero slug>/<slug>\".",
+    "ow_situations": "Game-wide, not per map (0081). A pick links to them in ow_pick_situations; a cue scopes to one in item_scope slot part. The app lists them on the maps of the modes that have them (src/games/ow2.js situations). View ow_part_order orders parts and situations and gives the dimension goal credit splits on.",
+    "ow_seasons": "Blizzard seasons (0080). ow_game_patches.season_id points here; the patch watcher adds a season when it reads a Season N patch.",
+    "ow_ranks": "Competitive ranks (0080, replaces ow_rank_emblems). View ow_rank_ladder = rank x division, 40 steps with an ordinal; not drawn.",
+    "entities": "Since 0073, kept in step with the ow_* tables by triggers. item_scope and coach_profile_picks point at it (0074); step 4 repoints the match tables and goal_counts.",
+    "entity_parent": "Containment: an Overwatch map part belongs to its map.",
+    "entity_groups": "Admin-curated groups (Squishies, hand-made map groups) and player custom groups, of any kind of entity (0075, replaces custom_hero_groups and map_groups). CHECK: owner_id set iff kind = custom. Role and sub-role groups are seeded rows (0087, replacing ow_roles / ow_subroles); the compatibility views hero_groups, hero_group_members and scope_refs are gone.",
+    "ow_map_group_modes": "Overwatch only: the mode a seeded map group stands for (Control, Push ...); those groups follow their mode and are not editable",
+    "game_slot_kinds": "Which kinds of pick a slot takes (0074); concrete says which a match may record (0077). Overwatch: me/ally/enemy take hero and hero_group (a role or sub-role is a hero_group, 0087); map takes map, map_group.",
+    "login_codes": "Emailed one-time code / magic link. No FK: rows exist before a user does.",
+    "auth_attempts": "Rate-limit ledger.",
+    "item_scope": "A goal or cue's scope picks (0067), one entity column since 0074. A new game adds rows to game_slots / game_slot_kinds, not a column or a rebuild. cues.part_id became a slot part pick in 0078.",
+    "matches": "One played match, any game (0076): who, when, result, replay, review state. What is game-specific lives in a per-game table such as ow_matches. Readers that need the Overwatch columns too read the view ow_match_log (the old matches shape).",
+    "ow_matches": "The Overwatch half of a match (0076; the map moved to match_picks in 0077). A trigger checks mode, format and patch are of the match's game.",
+    "match_picks": "What was played in a match (0077), replacing match_heroes, match_others and ow_matches.map_id. The same hero twice is allowed (a hero row per switch). Triggers check game, slot kind and goal. Read-only views keep the old shapes: match_heroes (slot me), match_others (ally/enemy), match_hero_parts.",
+    "ow_pick_parts": "Overwatch: the map segments a pick was played on (0077; was match_hero_parts and match_others.part_id). A trigger checks the part is on the match's map pick. The goal-credit split rule reads it.",
+    "ow_pick_situations": "Attack, defense and OT a pick was played in (0081). The views match_hero_parts and match_others list these together with ow_pick_parts.",
+    "ow_match_parts": "The sections, sub-maps or Flashpoint points a match visited (0082). Empty means not recorded; a hero's own parts (ow_pick_parts) are chosen from these.",
+    "ow_fact_edits": "Fields an admin set by hand (0083). The automatic refreshes (kit sync, rank images, season starts) skip them; \"use synced\" deletes the row.",
+    "goal_counts": "One count of a goal in a game (0069, replaces goal_results and goal_checks). Focus counts hang off the pick (pick_id) and go when a game is edited; spot checks name the entity (entity_id) so they survive an edit. Triggers reject a goal from another game than the match, and a hero not played in it (0077: pick_id/entity_id replace match_hero_id/hero_id).",
+    "cue_grades": "Source of truth for cue schedules; cues.due_at/interval are replayed from this.",
+    "cue_grade_gaps": "Games where a cue applied but was never graded (import, or scope widened later).",
+    "cue_revisions": "A cue's old wording. With match_id: a review rewrote it (a lesson), once per game and cue; a cue made in that game has none. Without: edited on the cue form. Replaces lessons (0072); a lesson is now cues/goals.made_in_match_id or a row here with a match_id.",
+    "checkins": "Mental check-ins (5x5 grid). Stamped at game played time. Never shown beside stats.",
+    "suggestions": "Player-to-player suggestion: an interaction that points at the sender's goal or cue (live version). Accepting copies it into the recipient's goals/cues with suggested_by.",
+    "source_events": "Feeds the follow-feed item for source activity.",
+    "changelog_entries": "Devlog posts (admin-authored, public)."
+  },
+  "columns": {
+    "games": {
+      "replay_policy": {
+        "note": "patch_wipe | ttl_days | none: how replay deadlines are computed"
+      },
+      "replay_ttl_days": {
+        "note": "Required iff replay_policy = ttl_days"
+      }
+    },
+    "ow_game_formats": {
+      "team_size": {
+        "note": "Players per team, 5 or 6 (0081); filters use this, not the slug"
+      },
+      "queue": {
+        "note": "role | open (0081)"
+      }
+    },
+    "ow_game_patches": {
+      "wipes_replays": {
+        "note": "Replay codes before this patch expire",
+        "type": "boolean"
+      },
+      "confirmed": {
+        "type": "boolean"
+      },
+      "season_id": {
+        "note": "Latest season started by released_at; set by the app (0080)"
+      }
+    },
+    "ow_heroes": {
+      "aliases": {
+        "note": "Search aliases / shorthand"
+      }
+    },
+    "ow_map_parts": {
+      "kind": {
+        "note": "stage | round. Stage: Control sub-map, Escort/Hybrid 1st, 2nd, 3rd section. Round: Stadium R1-R7"
+      }
+    },
+    "ow_abilities": {
+      "id": {
+        "note": "Same id as the entities row (kind ability, parent = hero)"
+      },
+      "slot": {
+        "note": "primary | secondary | ability1..3 | ultimate | passive; curated by hand, the source has no slot"
+      },
+      "valid_until": {
+        "note": "Set by an admin, never by the sync"
+      },
+      "last_seen_at": {
+        "note": "Behind ow_kit_sync.synced_at = the source stopped listing it"
+      }
+    },
+    "ow_perks": {
+      "id": {
+        "note": "Same id as the entities row (kind perk, parent = hero)"
+      },
+      "tier": {
+        "note": "minor | major"
+      }
+    },
+    "ow_kit_sync": {
+      "synced_at": {
+        "note": "The cron reads the stalest heroes first"
+      }
+    },
+    "ow_situations": {
+      "id": {
+        "note": "Same id as the entities row (kind situation)"
+      },
+      "kind": {
+        "note": "side (attack, defense) | swap (OT: heroes swapped in during round clutch time, not match overtime)"
+      }
+    },
+    "ow_seasons": {
+      "number": {
+        "note": "The number within its era"
+      },
+      "seq": {
+        "note": "Running count over all eras (2026 Season 6 = 26), what OverFast reports as competitive.pc.season"
+      },
+      "name": {
+        "note": "Theme, where known"
+      },
+      "starts_at": {
+        "note": "Runs until the next season starts_at. Follows the patch titled Season N"
+      }
+    },
+    "ow_ranks": {
+      "slug": {
+        "note": "bronze ... champion; rank_snapshots.rank_tier joins on it"
+      },
+      "ordinal": {
+        "note": "1 (Bronze) to 8 (Champion)"
+      },
+      "icon_url": {
+        "note": "Rank image, saved from any refresh"
+      }
+    },
+    "ow_rank_divisions": {
+      "division": {
+        "note": "5 (lowest) to 1 (highest); rank_snapshots.rank_division"
+      },
+      "icon_url": {
+        "note": "Division image, shared by every rank"
+      }
+    },
+    "entities": {
+      "id": {
+        "note": "Same id as the row in the game's own fact table (ow_heroes.id ...)"
+      },
+      "kind": {
+        "note": "Game-defined word: hero | map | part | situation | ability | perk now; lane, phase, character, opening later"
+      },
+      "slug": {
+        "note": "Map parts are \"<map slug>/<part slug>\""
+      }
+    },
+    "entity_parent": {
+      "entity_id": {
+        "note": "ON DELETE CASCADE"
+      },
+      "parent_id": {
+        "note": "ON DELETE CASCADE"
+      }
+    },
+    "entity_groups": {
+      "owner_id": {
+        "note": "Set only for kind = custom"
+      },
+      "kind": {
+        "note": "role | subrole | curated | custom (0087: roles and sub-roles are groups of heroes)"
+      },
+      "member_kind": {
+        "note": "The entity kind the group holds: hero, map ... A pick of the group has the kind member_kind + \"_group\" in game_slot_kinds"
+      },
+      "slug": {
+        "note": "The game's short name for a role or sub-role (support, medic); NULL for other groups. Unique per (game_id, kind)"
+      },
+      "parent_id": {
+        "note": "A sub-role's role; set iff kind = subrole (CHECK)"
+      }
+    },
+    "entity_group_members": {
+      "group_id": {
+        "note": "ON DELETE CASCADE"
+      },
+      "entity_id": {
+        "note": "A trigger checks it is of the group's game and member_kind"
+      },
+      "valid_from": {
+        "note": "Time-versioned: a hero's role / sub-role membership runs valid_from .. valid_until"
+      },
+      "valid_until": {
+        "note": "NULL = still in force. Triggers: one role (and one sub-role) per hero at a time; a sub-role period lies inside the hero's role period"
+      },
+      "only_when": {
+        "note": "Optional condition label, 1-40 chars"
+      }
+    },
+    "ow_map_group_modes": {
+      "group_id": {
+        "note": "ON DELETE CASCADE"
+      }
+    },
+    "game_slots": {
+      "slot": {
+        "note": "OW: me | ally | enemy | map. Other games define their own"
+      },
+      "is_focus_subject": {
+        "note": "Exactly one per game at most: the pick a goal count hangs off"
+      }
+    },
+    "game_slot_kinds": {
+      "kind": {
+        "note": "An entity kind, or hero_group, map_group ... for a group pick (member_kind plus _group)"
+      },
+      "concrete": {
+        "note": "1 = a match records this kind (hero, map); a scope may also name a role or a group (0077)",
+        "type": "boolean"
+      }
+    },
+    "users": {
+      "email": {
+        "note": "NULL for handle + password signups. Unique when set"
+      },
+      "username": {
+        "note": "Case-insensitive unique when set (partial unique index)"
+      },
+      "password_hash": {
+        "note": "PBKDF2; null for email-code-only accounts"
+      },
+      "is_admin": {
+        "type": "boolean"
+      },
+      "profile_public": {
+        "type": "boolean"
+      },
+      "banner_goal": {
+        "note": "Profile \"Reach [rank] with ...\" goal"
+      },
+      "setup_at": {
+        "note": "Finished /welcome. Gates the app and hides unfinished accounts from feeds"
+      }
+    },
+    "user_settings": {
+      "track_results": {
+        "note": "Win/loss logging, off by default",
+        "type": "boolean"
+      },
+      "track_checkins": {
+        "note": "Mental check-ins opt-out",
+        "type": "boolean"
+      },
+      "cue_grading": {
+        "note": "log | review | both"
+      },
+      "notify_email": {
+        "type": "boolean"
+      },
+      "suggest_from": {
+        "note": "following | mutual | any | nobody"
+      },
+      "queue_break_reviews": {
+        "note": "0-50: reviews waiting before the Queue break banner"
+      },
+      "queue_break_tilt": {
+        "type": "boolean"
+      },
+      "log_hints_left": {
+        "note": "First-run hints still to show"
+      }
+    },
+    "user_flags": {
+      "key": {
+        "note": "start_seen | results_asked | first_loop | private_notice_dismissed"
+      }
+    },
+    "auth_attempts": {
+      "kind": {
+        "note": "signup | password_fail"
+      },
+      "key": {
+        "note": "Username/email being attempted"
+      }
+    },
+    "game_accounts": {
+      "handle": {
+        "note": "e.g. BattleTag"
+      },
+      "blizzard_id": {
+        "note": "Used for OverFast lookups"
+      },
+      "shown": {
+        "note": "At most one shown account per user+game (partial unique index)",
+        "type": "boolean"
+      },
+      "verified": {
+        "type": "boolean"
+      },
+      "profile_json": {
+        "note": "Cached stats API profile"
+      },
+      "candidates_json": {
+        "note": "Ambiguous-name candidates"
+      }
+    },
+    "rank_snapshots": {
+      "queue": {
+        "note": "OW role queue, null where rank is per-account"
+      }
+    },
+    "user_badges": {
+      "badge": {
+        "note": "e.g. supporter"
+      }
+    },
+    "goals": {
+      "user_id": {
+        "note": "Owner / student"
+      },
+      "author_id": {
+        "note": "Who wrote it; travels with copies. How it reached the owner is item_provenance"
+      },
+      "target_pct": {
+        "note": "1-100"
+      },
+      "status": {
+        "note": "live | done | library (0071; was active | queued). library = kept but not in the plan (position NULL), never counted. A goal's scope is its item_scope rows (none = any hero)"
+      },
+      "position": {
+        "note": "The one ordering of live goals (0068), lower = earlier; NULL for done, library and archived goals. Rank per hero: coach goals, pinned, then position (default widest scope first)"
+      },
+      "pinned_at": {
+        "note": "Pinned goal is the only focus for heroes it applies to"
+      },
+      "source": {
+        "note": "app | owdb (legacy import)"
+      },
+      "made_in_match_id": {
+        "note": "The game whose review wrote this goal (a lesson). Cleared if the game is deleted (0072)"
+      }
+    },
+    "cues": {
+      "author_id": {
+        "note": "Who wrote it; travels with copies"
+      },
+      "state": {
+        "note": "library | learning | learned. library = kept, not graded until added to the plan"
+      },
+      "source": {
+        "note": "app | owdb"
+      },
+      "made_in_match_id": {
+        "note": "The game whose review wrote this cue (a lesson). Cleared if the game is deleted (0072)"
+      }
+    },
+    "item_provenance": {
+      "goal_id": {
+        "note": "Exactly one of goal_id / cue_id"
+      },
+      "kind": {
+        "note": "Delivery, decides the tag: starter | coach | player | source"
+      },
+      "from_user_id": {
+        "note": "Who handed it over (coach, player only)"
+      },
+      "source_id": {
+        "note": "Origin: where it came from; any kind may carry one, kind source requires one"
+      }
+    },
+    "item_scope": {
+      "goal_id": {
+        "note": "ON DELETE CASCADE. Exactly one of goal_id / cue_id is set"
+      },
+      "cue_id": {
+        "note": "ON DELETE CASCADE"
+      },
+      "slot": {
+        "note": "A slot of the item's game (game_slots). A goal only takes the focus-subject slot. Which kinds a slot accepts: game_slot_kinds"
+      },
+      "entity_id": {
+        "note": "Typed pick (0074): hero, map ... Exactly one of entity_id / group_id is set"
+      },
+      "group_id": {
+        "note": "A group of entities (hero group, map group ...). Exactly one of entity_id / group_id is set"
+      },
+      "ref_id": {
+        "note": "GENERATED: whichever column is set. Read it, never write it; writers use src/data/scope-write.js. A trigger checks the pick is of the item's game and a kind the slot accepts"
+      }
+    },
+    "matches": {
+      "result": {
+        "note": "win | loss | draw; only if user_settings.track_results"
+      },
+      "reviewed_at": {
+        "note": "Null = awaiting review"
+      },
+      "coming_in_skipped": {
+        "type": "boolean"
+      },
+      "no_lesson": {
+        "note": "\"Nothing new this game\"",
+        "type": "boolean"
+      },
+      "source": {
+        "note": "app | owdb"
+      }
+    },
+    "ow_matches": {
+      "match_id": {
+        "note": "Deleted with its match"
+      },
+      "mode_id": {
+        "note": "Usually the map mode; separate because arcade reuses maps"
+      },
+      "patch_id": {
+        "note": "Latest patch out when it was played; set by the app"
+      },
+      "competitive": {
+        "note": "null = unknown",
+        "type": "boolean"
+      },
+      "stack_size": {
+        "note": ">= 1"
+      }
+    },
+    "match_picks": {
+      "match_id": {
+        "note": "Deleted with its match"
+      },
+      "slot": {
+        "note": "a game_slots slot. Overwatch: me (heroes I played), ally, enemy, map"
+      },
+      "entity_id": {
+        "note": "A concrete entity of the match's game (game_slot_kinds.concrete = 1)"
+      },
+      "ordinal": {
+        "note": "Order within the slot"
+      },
+      "goal_id": {
+        "note": "Focus-subject slot only: the goal this pick carried into the game"
+      }
+    },
+    "ow_pick_parts": {
+      "pick_id": {
+        "note": "Deleted with its pick"
+      }
+    },
+    "ow_pick_situations": {
+      "pick_id": {
+        "note": "Deleted with its pick"
+      }
+    },
+    "ow_match_parts": {
+      "match_id": {
+        "note": "Deleted with its match"
+      }
+    },
+    "ow_fact_edits": {
+      "table_name": {
+        "note": "ow_abilities, ow_perks, ow_ranks, ow_rank_divisions or ow_seasons"
+      },
+      "row_id": {
+        "note": "The row's id (a division's number for ow_rank_divisions); not an FK, the table varies"
+      },
+      "edited_by": {
+        "note": "Cleared if the admin is deleted"
+      }
+    },
+    "goal_counts": {
+      "pick_id": {
+        "note": "focus counts only: the pick that carried the goal"
+      },
+      "entity_id": {
+        "note": "spot checks only: the focus entity it was asked about; NULL on checks from before 0069"
+      },
+      "kind": {
+        "note": "focus = the goal the hero carried in | check = unannounced spot check of a done goal"
+      },
+      "total": {
+        "note": "correct <= total. A check with total 0 = it did not come up for that hero; the schedule ignores it"
+      },
+      "note": {
+        "note": "The only free text in a review; focus counts only"
+      }
+    },
+    "cue_grades": {
+      "grade": {
+        "note": "missed | late | applied | automatic | not_seen"
+      }
+    },
+    "cue_grade_gaps": {
+      "old_status": {
+        "note": "learning | scheduled | due"
+      },
+      "reason": {
+        "note": "import | widened"
+      }
+    },
+    "cue_revisions": {
+      "match_id": {
+        "note": "The game whose review rewrote it; null for an edit made outside a review (history, not a lesson)"
+      },
+      "before_if": {
+        "note": "Wording before the rewrite or edit"
+      }
+    },
+    "checkins": {
+      "phase": {
+        "note": "coming_in | now"
+      },
+      "valence": {
+        "note": "-2..2"
+      },
+      "arousal": {
+        "note": "-2..2"
+      },
+      "in_control": {
+        "note": "yes | partly | no"
+      },
+      "tilt_flag": {
+        "type": "boolean"
+      }
+    },
+    "follows": {
+      "source": {
+        "note": "self | coach (students auto-follow their coach)"
+      }
+    },
+    "coach_students": {
+      "student_id": {
+        "note": "Null until an invite is accepted"
+      },
+      "status": {
+        "note": "invited | active | ended"
+      },
+      "expires_at": {
+        "note": "Invite expiry"
+      },
+      "share_checkins": {
+        "note": "Student opt-in",
+        "type": "boolean"
+      },
+      "share_results": {
+        "note": "Student opt-in",
+        "type": "boolean"
+      }
+    },
+    "coach_profiles": {
+      "accepting_students": {
+        "type": "boolean"
+      },
+      "how_json": {
+        "note": "How-I-coach sections"
+      }
+    },
+    "coach_profile_picks": {
+      "entity_id": {
+        "note": "A hero (an entity kind the game's focus slot accepts), 0074. Exactly one of entity_id / group_id"
+      },
+      "group_id": {
+        "note": "A role (a group of heroes), 0087"
+      }
+    },
+    "suggestions": {
+      "goal_id": {
+        "note": "The sender's own goal; exactly one of goal_id/cue_id while pending"
+      },
+      "cue_id": {
+        "note": "The sender's own cue"
+      },
+      "status": {
+        "note": "pending | accepted | dismissed"
+      }
+    },
+    "notifications": {
+      "kind": {
+        "note": "assigned | suggested"
+      }
+    },
+    "sources": {
+      "preview_image": {
+        "note": "Link-preview (og) fields"
+      },
+      "listed": {
+        "note": "0 = a credit: gives a tag a title and link but has no page and is in no feed"
+      }
+    },
+    "source_notes": {
+      "body": {
+        "note": "Context only; never graded or scheduled"
+      }
+    },
+    "source_events": {
+      "kind": {
+        "note": "created | added | removed | renamed | relinked"
+      },
+      "item_kind": {
+        "note": "goal | cue | note"
+      },
+      "item_id": {
+        "note": "Polymorphic, no FK"
+      }
+    },
+    "changelog_entries": {
+      "published_at": {
+        "note": "Null = draft"
+      }
+    }
+  },
+  "header": [
+    "Conventions: ids are TEXT; timestamps are ISO-8601 UTC TEXT; booleans are",
+    "INTEGER 0/1 (shown as boolean, see dbml-meta.json). Polymorphic \"*_ref\" columns have no FK.",
+    "Views (ow_game, ow_rank_ladder, hero_groups, scope_refs ...) are not drawn.",
+    "Roles and sub-roles are rows of entity_groups (kind role / subrole); a hero role over time",
+    "is entity_group_members with valid_from / valid_until (0087)."
+  ]
+}
