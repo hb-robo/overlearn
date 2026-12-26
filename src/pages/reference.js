@@ -36,12 +36,16 @@ export function refPage(ctx, { title, editing = false, heading = editing ? `Edit
   });
 }
 
-function shell(ctx, title, body, intro) {
+const OVERFAST = html`<a href="https://github.com/TeKrop/overfast-api" rel="noopener">OverFast</a>`;
+// Where a page's facts come from, shown under its intro (same split as Game data).
+const credit = (text) => html`<p class="small muted u-m0">${text}</p>`;
+
+function shell(ctx, title, body, intro, source = "") {
   const editHref = ["/reference/heroes", "/reference/maps", "/reference/modes"].find((h) => ctx.url.pathname === h);
   return refPage(ctx, {
     title,
     intro,
-    body,
+    body: html`${source ? credit(source) : ""}${body}`,
     edit: editHref ? `${editHref}/edit` : null,
     saved: SAVED[ctx.url.searchParams.get("saved")],
     share: { image: "reference", description: `${ctx.game?.name ?? "Game"} ${title.toLowerCase()} as Overlearn knows them: the names and shorthand the quick log and cues accept.` },
@@ -61,7 +65,8 @@ export async function heroes(ctx) {
 </section>`;
   })}</div>
 ${groupsPanel(ref, ctx.user?.is_admin, { group: "Group saved.", archived: "Group archived." }[ctx.url.searchParams.get("saved")])}`;
-  return shell(ctx, "Heroes", body, "Heroes by role. The right column is shorthand the quick log also accepts; initials and loose spelling match too.");
+  return shell(ctx, "Heroes", body, "Heroes by role. The right column is shorthand the quick log also accepts; initials and loose spelling match too.",
+    html`Heroes, roles, sub-roles and portraits come from ${OVERFAST}, checked every 3 hours; shorthand and hero groups are ours.`);
 }
 
 // Curated hero groups a cue or goal can scope to. Partial members (an
@@ -94,7 +99,8 @@ export async function maps(ctx) {
     .map((m) => html`<tr><td><span class="map-face"><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</span></td><td>${ref.partsFor(m.id, false).map((p) => html`<span class="ptag">${partTag(p.label)}</span> `)}</td><td class="r tiny mono muted">${ref.aliasList(m).join(", ")}</td></tr>`)}</tbody></table>
 </section>`)}
 ${mapGroupsPanel(ref, ctx.user?.is_admin, { group: "Group saved.", archived: "Group archived." }[ctx.url.searchParams.get("saved")])}`;
-  return shell(ctx, "Maps", body, "Parts are the sides or sub-maps you can tag a hero with in the quick log and scope a cue to. Stadium games use rounds R1 to R7 on any map instead.");
+  return shell(ctx, "Maps", body, "Parts are the sides or sub-maps you can tag a hero with in the quick log and scope a cue to. Stadium games use rounds R1 to R7 on any map instead.",
+    html`Maps, their modes and banners come from ${OVERFAST}, checked every 3 hours, including maps of retired modes. Parts, shorthand and map groups are ours.`);
 }
 
 // Map groups a cue can scope to: one per game mode (it follows the mode),
@@ -113,11 +119,12 @@ export async function modes(ctx) {
   const count = (id) => ref.maps.filter((m) => m.mode_id === id).length;
   const body = html`<div class="grid2">
   <section class="panel"><div class="panel-h"><h2>Modes</h2></div>
-    <table><tbody>${ref.modes.map((m) => html`<tr><td><span class="map-face"><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</span></td><td class="r num muted">${count(m.id) ? `${count(m.id)} maps` : "any map"}</td></tr>`)}</tbody></table></section>
+    <table><tbody>${ref.modes.map((m) => html`<tr><td><span class="map-face"><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</span></td><td class="r num muted">${m.retired ? "not in the queue now · " : ""}${count(m.id) ? `${count(m.id)} maps` : "any map"}</td></tr>`)}</tbody></table></section>
   <section class="panel"><div class="panel-h"><h2>Queue formats</h2></div>
     <table><tbody>${ref.formats.map((f) => html`<tr><td>${f.name}</td></tr>`)}</tbody></table></section>
 </div>`;
-  return shell(ctx, "Modes and formats", body, "The game modes and queue formats the quick log and cues accept.");
+  return shell(ctx, "Modes and formats", body, "The game modes and queue formats the quick log and cues accept.",
+    html`Modes and their icons come from ${OVERFAST}, including retired modes; queue formats are ours.`);
 }
 
 // /media/ranks/<tier>: the emblem saved for a tier (src/data/accounts.js),
