@@ -77,9 +77,9 @@ function patchForm(ctx, p, errors) {
   <label class="opt"><input type="checkbox" name="confirmed" value="1"${v.confirmed ? raw(" checked") : ""}><span><b>Confirmed</b><span class="small muted">Leave off for an expected date (a battle pass timer, a rumored patch). Expected wipes still set review-by dates, marked expected.</span></span></label>
   <label class="fields">What the notes say about replays<input class="inp" name="replay_note" value="${v.replay_note ?? ""}" placeholder="Replay codes have been wiped." maxlength="300" autocomplete="off"></label>
   <label class="fields">Source<input class="inp" type="url" name="source_url" value="${v.source_url ?? ""}" placeholder="https://overwatch.blizzard.com/en-us/news/patch-notes/" autocomplete="off"></label>
-  <div class="row u-gap10"><button class="primary">${p?.id ? "Save patch" : "Add patch"}</button>${p?.id ? html`<a class="btn" href="/reference/patches">Cancel</a>` : ""}</div>
+  <div class="row u-gap10"><button class="primary">${p?.id ? "Save patch" : "Add patch"}</button><a class="btn ghost" href="/reference/patches">Cancel</a></div>
 </form>
-${p?.id ? html`<form method="post" action="/reference/patches/${p.id}/delete" class="row"><button class="btn danger">Delete this patch</button><span class="small faint">Games' review-by dates are worked out again.</span></form>` : ""}`;
+${p?.id ? html`<form method="post" action="/reference/patches/${p.id}/delete" class="row"><button class="btn sm danger">Delete this patch</button><span class="small faint">Games' review-by dates are worked out again.</span></form>` : ""}`;
 }
 
 export async function list(ctx, { errors = [], draft = null, status = 200 } = {}) {
@@ -107,7 +107,7 @@ ${patches.length ? html`<section class="panel"><table class="patches">
   ${owner ? html`<td class="r"><div class="row u-gap6-end-nowrap">${p.confirmed ? "" : post(`/reference/patches/${p.id}/confirm`, "Confirm")}<a class="btn sm" href="/reference/patches/${p.id}/edit#patch-form">Edit</a></div></td>` : ""}
 </tr>`)}</tbody></table></section>` : html`<div class="empty">No patches recorded yet.</div>`}
 ${owner ? patchForm(ctx, draft ?? editing, errors) : ""}`;
-  return refPage(ctx, { title: "Patches", intro, actions, body, status, share: { image: "reference", description: `${ctx.game.name} patches, and which ones wiped replay codes. Overlearn uses this list to show review deadlines.` } });
+  return refPage(ctx, { title: "Patches", intro, actions, body, saved: { 1: "Patch saved.", 2: "Patch confirmed.", 3: "Patch deleted." }[ctx.url.searchParams.get("saved")] ?? "", status, share: { image: "reference", description: `${ctx.game.name} patches, and which ones wiped replay codes. Overlearn uses this list to show review deadlines.` } });
 }
 
 export async function save(ctx) {
@@ -138,7 +138,7 @@ export async function save(ctx) {
   }
   if (errors.length) return list(ctx, { errors, draft: p, status: 400 });
   await savePatch(ctx.db, ctx.game.id, p, id);
-  return redirect("/reference/patches");
+  return redirect("/reference/patches?saved=1");
 }
 
 // "seen.new.errors" from the redirect after a manual check.
@@ -165,11 +165,11 @@ export async function check(ctx) {
 export async function confirm(ctx) {
   if (!(await getPatch(ctx.db, ctx.params.id))) throw new HttpError(404, "No such patch.");
   await confirmPatch(ctx.db, ctx.params.id);
-  return redirect("/reference/patches");
+  return redirect("/reference/patches?saved=2");
 }
 
 export async function remove(ctx) {
   if (!(await getPatch(ctx.db, ctx.params.id))) throw new HttpError(404, "No such patch.");
   await deletePatch(ctx.db, ctx.game.id, ctx.params.id);
-  return redirect("/reference/patches");
+  return redirect("/reference/patches?saved=3");
 }

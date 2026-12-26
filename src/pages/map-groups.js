@@ -21,7 +21,7 @@ function form(ctx, ref, { id, name = "", picked = new Set(), errors = [], status
 </section>`)}</div>
   ${formActions(id ? "Save group" : "Create group", "/reference/maps#groups")}
 </form>
-${id ? html`<form method="post" action="/reference/maps/groups/${id}/archive"><button class="btn sm">Archive this group</button>
+${id ? html`<form method="post" action="/reference/maps/groups/${id}/archive"><button class="btn sm danger">Archive this group</button>
   <span class="small muted">Hides it from pickers. Cues already scoped to it keep working.</span></form>` : ""}`;
   return refPage(ctx, { title: `${id ? "Edit" : "New"} map group`, heading: id ? "Edit map group" : "New map group", intro: "Tick every map in the group. Each game mode is already a group, so make one here only for a set that cuts across modes (maps with a long first push, say). A cue can scope to any number of maps and groups at once.", body, status, editing: true });
 }

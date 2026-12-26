@@ -33,7 +33,7 @@ function form(ctx, ref, { id, name = "", picked = new Map(), errors = [], status
   })}</div>
   ${formActions(id ? "Save group" : "Create group", "/reference/heroes#groups")}
 </form>
-${id ? html`<form method="post" action="/reference/heroes/groups/${id}/archive"><button class="btn sm">Archive this group</button>
+${id ? html`<form method="post" action="/reference/heroes/groups/${id}/archive"><button class="btn sm danger">Archive this group</button>
   <span class="small muted">Hides it from pickers. Cues and goals already scoped to it keep working.</span></form>` : ""}`;
   return refPage(ctx, { title: `${id ? "Edit" : "New"} hero group`, heading: id ? "Edit hero group" : "New hero group", intro: "Tick every hero in the group. Add a note beside a hero who only counts some of the time (an ult, a perk) and they become a partial member: group cues still come up in their games, but group goals ignore them. Saving replaces the member list, and past games are regrouped by it.", body, status, editing: true });
 }
