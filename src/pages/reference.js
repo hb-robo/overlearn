@@ -7,15 +7,14 @@ import { mapImage, page, partTag, portrait, tabLink } from "./layout.js";
 import { refImage } from "../data/ref-media.js";
 import { emblemTiers } from "../data/accounts.js";
 
+// Two tabs: Game data (the index, and every page under it: heroes, maps,
+// modes, each fact table) and Patches.
 const TABS = [
-  ["/reference/heroes", "Heroes"],
-  ["/reference/maps", "Maps"],
-  ["/reference/modes", "Modes and formats"],
-  ["/reference/patches", "Patches"],
   ["/reference/facts", "Game data"],
+  ["/reference/patches", "Patches"],
 ];
 export const refTabs = (path) => tabs(path);
-const tabs = (path) => html`<div class="tabs">${TABS.map(([href, label]) => tabLink(href, label, path.startsWith(href)))}</div>`;
+const tabs = (path) => html`<div class="tabs">${TABS.map(([href, label]) => tabLink(href, label, href === "/reference/patches" ? path.startsWith(href) : !path.startsWith("/reference/patches")))}</div>`;
 
 const SAVED = { heroes: "Heroes saved.", maps: "Maps saved.", modes: "Modes and formats saved." };
 
@@ -31,7 +30,7 @@ export function refPage(ctx, { title, editing = false, heading = editing ? `Edit
     title: `${editing && heading === `Edit ${title.toLowerCase()}` ? "Edit " : ""}${title} · Reference`,
     heading,
     eyebrow: `${ctx.game?.name ?? ""} · reference`,
-    body: html`${tabs(ctx.url.pathname)}${notice}${saved && admin ? html`<div class="notice ok" role="status">${saved}</div>` : ""}${intro || controls ? html`<div class="ref-bar">${intro ? html`<p class="sub">${intro}</p>` : html`<span></span>`}${controls ? html`<div class="ref-acts">${controls}</div>` : ""}</div>` : ""}${body}`,
+    body: html`${tabs(ctx.url.pathname)}${ctx.url.pathname !== "/reference/facts" && !ctx.url.pathname.startsWith("/reference/patches") ? html`<p class="small u-m0"><a href="/reference/facts">All game data</a></p>` : ""}${notice}${saved && admin ? html`<div class="notice ok" role="status">${saved}</div>` : ""}${intro || controls ? html`<div class="ref-bar">${intro ? html`<p class="sub">${intro}</p>` : html`<span></span>`}${controls ? html`<div class="ref-acts">${controls}</div>` : ""}</div>` : ""}${body}`,
     status,
     ...(share ? { share } : {}),
   });

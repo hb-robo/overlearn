@@ -315,6 +315,7 @@ tr.rowlink:hover a.stretch { color: var(--accent); }
 table.idx { table-layout: fixed; }
 table.idx th:nth-child(n+2), table.idx td:nth-child(n+2) { width: 130px; }
 table.idx th:nth-child(4), table.idx td:nth-child(4) { width: 90px; }
+table.idx tr.grp th { padding-top: 18px; font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--text); font-weight: 600; text-align: left; }
 .ref-acts form { display: contents; }
 .tabs a:hover { color: var(--text); }
 /* Cue filters: a quiet "Filters" line until opened. */

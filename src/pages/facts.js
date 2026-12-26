@@ -43,21 +43,38 @@ export async function index(ctx) {
   const hand = await ctx.db.prepare("SELECT table_name, COUNT(*) AS n FROM ow_fact_edits GROUP BY table_name").all();
   const handBy = new Map(hand.results.map((r) => [r.table_name, r.n]));
   const count = async (d) => ctx.db.prepare(d.count ?? `SELECT COUNT(*) AS n FROM ${d.table}${d.where ? ` WHERE ${d.where}` : ""}`).first("n");
-  // The screens with their own page come first, then every fact table.
-  const own = [
-    ["Heroes, roles and art keys", "/reference/heroes", "/reference/heroes/edit", ref.heroes.length],
-    ["Hero groups", "/reference/heroes#groups", "/reference/heroes/groups/new", ref.groups.filter((g) => g.kind === "curated").length],
-    ["Maps and their parts", "/reference/maps", "/reference/maps/edit", ref.maps.length],
-    ["Map groups", "/reference/maps#groups", "/reference/maps/groups/new", ref.mapGroups.length],
-    ["Modes and queue formats", "/reference/modes", "/reference/modes/edit", ref.modes.length + ref.formats.length],
-    ["Patches", "/reference/patches", "/reference/patches", await ctx.db.prepare("SELECT COUNT(*) AS n FROM ow_game_patches").first("n")],
-  ].map(([title, view, edit, n]) => ({ title, view, edit, n, hand: null }));
-  const facts = await Promise.all(Object.entries(FACTS).map(async ([key, d]) => ({ title: d.title, view: `/reference/facts/${key}`, edit: `/reference/facts/${key}/edit`, n: await count(d), hand: handBy.get(d.table) ?? null })));
+  // One list, grouped by topic. Screens with their own page (heroes, maps,
+  // modes, patches) and the fact tables sit side by side; every line has a count.
+  const own = (title, view, edit, n) => ({ title, view, edit, n, hand: null });
+  const fact = async (key) => { const d = FACTS[key]; return { title: d.title, view: `/reference/facts/${key}`, edit: `/reference/facts/${key}/edit`, n: await count(d), hand: handBy.get(d.table) ?? null }; };
+  const note = (r, text) => ({ ...r, note: text });
+  const OVERFAST = html`<a href="https://github.com/TeKrop/overfast-api" rel="noopener">OverFast</a>`;
+  const sections = [
+    ["Curated by hand", html`Written by us from the game and edited here. Heroes, maps and modes also draw their art live from ${OVERFAST}.`, [
+      own("Heroes, roles and art keys", "/reference/heroes", "/reference/heroes/edit", ref.heroes.length),
+      own("Hero groups", "/reference/heroes#groups", "/reference/heroes/groups/new", ref.groups.filter((g) => g.kind === "curated").length),
+      await fact("roles"), await fact("subroles"), await fact("hero-roles"),
+      own("Maps and their parts", "/reference/maps", "/reference/maps/edit", ref.maps.length),
+      own("Map groups", "/reference/maps#groups", "/reference/maps/groups/new", ref.mapGroups.length),
+      await fact("situations"),
+      own("Modes", "/reference/modes", "/reference/modes/edit", ref.modes.length),
+      await fact("formats"),
+    ]],
+    ["From OverFast", html`An unofficial API over Blizzard's public pages (${OVERFAST}). The kit refresh reads it every 3 hours.`, [
+      note(await fact("abilities"), "hero kits"),
+      note(await fact("perks"), "hero kits"),
+      note(await fact("ranks"), "rank images; the ranks themselves are curated"),
+      note(await fact("rank-divisions"), "division images; the divisions themselves are curated"),
+    ]],
+    ["From Blizzard's patch notes", html`Read every 3 hours from <a href="https://overwatch.blizzard.com/en-us/news/patch-notes/" rel="noopener">Blizzard's patch notes</a>. Rows are only added; seasons come from "Season N" patch titles.`, [
+      await fact("seasons"),
+      own("Patches", "/reference/patches", "/reference/patches", await ctx.db.prepare("SELECT COUNT(*) AS n FROM ow_game_patches").first("n")),
+    ]],
+  ];
   const kit = await ctx.db.prepare("SELECT COUNT(*) AS n, MAX(synced_at) AS last, SUM(error IS NOT NULL) AS bad FROM ow_kit_sync").first();
-  const row = (r) => html`<tr><td><a href="${r.view}">${r.title}</a></td><td class="r num">${r.n ?? ""}</td><td class="r num">${r.hand ?? ""}</td>${admin ? html`<td class="r"><a class="btn sm" href="${r.edit}">Edit</a></td>` : ""}</tr>`;
-  const table = (title, rows) => html`<section class="panel"><div class="panel-h"><h2>${title}</h2><span class="aside">${rows.length}</span></div>
-<table class="idx"><thead><tr><th>Table</th><th class="r">Rows</th><th class="r">Edited by hand</th>${admin ? html`<th></th>` : ""}</tr></thead><tbody>${rows.map(row)}</tbody></table></section>`;
-  const body = html`${table("Names, groups and patches", own)}${table("Facts about the game", facts)}
+  const row = (r) => html`<tr><td><a href="${r.view}">${r.title}</a>${r.note ? html` <span class="small muted">${r.note}</span>` : ""}</td><td class="r num">${r.n ?? ""}</td><td class="r num">${r.hand ?? ""}</td>${admin ? html`<td class="r"><a class="btn sm" href="${r.edit}">Edit</a></td>` : ""}</tr>`;
+  const body = html`<section class="panel"><table class="idx"><thead><tr><th>Table</th><th class="r">Rows</th><th class="r">Edited by hand</th>${admin ? html`<th></th>` : ""}</tr></thead>
+${sections.map(([title, blurb, rows]) => html`<tbody><tr class="grp"><th colspan="${admin ? 4 : 3}" scope="colgroup">${title}<span class="small muted u-fw4"> ${blurb}</span></th></tr>${rows.map(row)}</tbody>`)}</table></section>
 <section class="panel"><div class="panel-h"><h2>Kit refresh</h2></div>
 <p class="small muted u-m0">${kit?.n ?? 0} heroes read${kit?.last ? html`, last at ${fmtDateTime(kit.last, ctx.user?.tz ?? "UTC")}` : ""}${kit?.bad ? html`, ${kit.bad} with an error (retried after six hours)` : ""}. The refresh only adds and updates; nothing is ever deleted, and fields you set by hand are skipped.</p></section>`;
   return refPage(ctx, { title: "Game data", intro: `Everything the site keeps about ${ctx.game?.name ?? "the game"}. ${admin ? "Open a table to see it, or Edit to change it." : "Open a table to see it; only admins can edit."} Facts that refresh automatically remember what an admin sets by hand.`, body });
@@ -73,8 +90,7 @@ export async function view(ctx) {
   const editHref = !d.byHero || hero ? `/reference/facts/${ctx.params.id}/edit${hero ? `?hero=${hero.slug}` : ""}` : null;
   const body = html`${d.byHero ? picker(ctx, ref, d, env, hero, `/reference/facts/${ctx.params.id}`) : ""}
 ${d.byHero && !hero ? html`<p class="sub">Pick a hero.</p>` : html`<section class="panel"><div class="panel-h"><h2>${d.title}${hero ? html` · ${hero.name}` : ""}</h2><span class="aside">${rows.length}</span></div>
-<table><thead><tr>${d.cols.map((c) => html`<th>${c.label}</th>`)}</tr></thead><tbody>${rows.map((r) => html`<tr>${d.cols.map((c) => html`<td>${cell(c, r, env, tz)}${handTag(r, c)}</td>`)}</tr>`)}</tbody></table></section>`}
-<p class="small"><a href="/reference/facts">All game data</a></p>`;
+<table><thead><tr>${d.cols.map((c) => html`<th>${c.label}</th>`)}</tr></thead><tbody>${rows.map((r) => html`<tr>${d.cols.map((c) => html`<td>${cell(c, r, env, tz)}${handTag(r, c)}</td>`)}</tr>`)}</tbody></table></section>`}`;
   return refPage(ctx, { title: d.title, intro: d.intro, body, edit: editHref, saved: ctx.url.searchParams.get("saved") ? "Saved." : "" });
 }
 
