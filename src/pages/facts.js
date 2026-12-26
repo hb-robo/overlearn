@@ -73,8 +73,9 @@ export async function index(ctx) {
   ];
   const kit = await ctx.db.prepare("SELECT COUNT(*) AS n, MAX(synced_at) AS last, SUM(error IS NOT NULL) AS bad FROM ow_kit_sync").first();
   const row = (r) => html`<tr><td><a href="${r.view}">${r.title}</a>${r.note ? html` <span class="small muted">${r.note}</span>` : ""}</td><td class="r num">${r.n ?? ""}</td><td class="r num">${r.hand ?? ""}</td>${admin ? html`<td class="r"><a class="btn sm" href="${r.edit}">Edit</a></td>` : ""}</tr>`;
-  const body = html`<section class="panel"><table class="idx"><thead><tr><th>Table</th><th class="r">Rows</th><th class="r">Edited by hand</th>${admin ? html`<th></th>` : ""}</tr></thead>
-${sections.map(([title, blurb, rows]) => html`<tbody><tr class="grp"><th colspan="${admin ? 4 : 3}" scope="colgroup">${title}<span class="small muted u-fw4"> ${blurb}</span></th></tr>${rows.map(row)}</tbody>`)}</table></section>
+  const body = html`${sections.map(([title, blurb, rows]) => html`<section class="panel"><div class="panel-h"><h2>${title}</h2><span class="aside">${rows.length}</span></div>
+<p class="small muted u-m0">${blurb}</p>
+<table class="idx"><thead><tr><th>Table</th><th class="r">Rows</th><th class="r">Edited by hand</th>${admin ? html`<th></th>` : ""}</tr></thead><tbody>${rows.map(row)}</tbody></table></section>`)}
 <section class="panel"><div class="panel-h"><h2>Kit refresh</h2></div>
 <p class="small muted u-m0">${kit?.n ?? 0} heroes read${kit?.last ? html`, last at ${fmtDateTime(kit.last, ctx.user?.tz ?? "UTC")}` : ""}${kit?.bad ? html`, ${kit.bad} with an error (retried after six hours)` : ""}. The refresh only adds and updates; nothing is ever deleted, and fields you set by hand are skipped.</p></section>`;
   return refPage(ctx, { title: "Game data", intro: `Everything the site keeps about ${ctx.game?.name ?? "the game"}. ${admin ? "Open a table to see it, or Edit to change it." : "Open a table to see it; only admins can edit."} Facts that refresh automatically remember what an admin sets by hand.`, body });
