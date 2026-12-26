@@ -48,7 +48,7 @@ function shell(ctx, title, body, intro, source = "") {
     body: html`${source ? credit(source) : ""}${body}`,
     edit: editHref ? `${editHref}/edit` : null,
     saved: SAVED[ctx.url.searchParams.get("saved")],
-    share: { image: "reference", description: `${ctx.game?.name ?? "Game"} ${title.toLowerCase()} as Overlearn knows them: the names and shorthand the quick log and cues accept.` },
+    share: { image: "reference", description: `${ctx.game?.name ?? "Game"} ${title.toLowerCase()} as Overlearn knows them: the names and nicknames the quick log and cues accept.` },
   });
 }
 
@@ -56,17 +56,17 @@ export async function heroes(ctx) {
   const ref = await ctx.ref();
   const order = ctx.gameModule?.roles ?? [];
   const roles = ref.groups.filter((g) => g.kind === "role").sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
-    const body = html`<div class="grid3">${roles.map((r) => {
+  const body = html`${roles.map((r) => {
     const list = ref.heroes.filter((h) => ref.roleOf.get(h.id) === r.name);
     const key = r.name.toLowerCase();
     return html`<section class="panel">
   <div class="panel-h"><h2 class="role ${key}">${raw(ROLE_ICONS[key] ?? "")}${r.name}</h2><span class="aside">${list.length}</span></div>
-  <table><tbody>${list.map((h) => html`<tr><td><span class="hero-face">${portrait(ref, h.id, "sm")}${h.name}</span></td><td class="r tiny mono muted">${ref.aliasList(h).join(", ")}</td></tr>`)}</tbody></table>
+  <div class="tscroll"><table><thead><tr><th>Hero</th><th>Sub-role</th><th>Short name</th><th>Nicknames</th><th>Art key</th></tr></thead><tbody>${list.map((h) => html`<tr><td><span class="hero-face">${portrait(ref, h.id, "sm")}${h.name}</span></td><td class="small">${ref.subroleOf.get(h.id) ?? html`<span class="muted">none</span>`}</td><td class="tiny mono muted">${h.slug}</td><td class="tiny mono muted">${ref.aliasList(h).join(", ")}</td><td class="tiny mono muted">${h.art_key ?? "same"}</td></tr>`)}</tbody></table></div>
 </section>`;
-  })}</div>
+  })}
 ${groupsPanel(ref, ctx.user?.is_admin, { group: "Group saved.", archived: "Group archived." }[ctx.url.searchParams.get("saved")])}`;
-  return shell(ctx, "Heroes", body, "Heroes by role. The right column is shorthand the quick log also accepts; initials and loose spelling match too.",
-    html`Heroes, roles, sub-roles and portraits come from ${OVERFAST}, checked every 3 hours; shorthand and hero groups are ours.`);
+  return shell(ctx, "Heroes", body, `${ref.heroes.length} heroes by role. Nicknames are what else the quick log accepts; initials and loose spelling match too. The art key is the name the art source uses, "same" when it is the short name.`,
+    html`Heroes, roles, sub-roles and portraits come from ${OVERFAST}, checked every 3 hours; nicknames and hero groups are ours.`);
 }
 
 // Curated hero groups a cue or goal can scope to. Partial members (an
@@ -83,7 +83,7 @@ function groupsPanel(ref, isAdmin, saved) {
     const ms = ref.members.filter((m) => m.group_id === g.id);
     const full = ms.filter((m) => !m.only_when).sort(byName);
     const part = ms.filter((m) => m.only_when).sort(byName);
-    return html`<tr><th scope="row">${g.name}${isAdmin ? html`<div><a class="small" href="/reference/heroes/groups/${g.id}/edit">Edit</a></div>` : ""}</th><td><div class="group-members">${full.map((m) => face(m.hero_id))}${part.map((m) => face(m.hero_id, m.only_when))}</div></td></tr>`;
+    return html`<tr><th scope="row">${g.name}<div class="small muted">${full.length} hero${full.length === 1 ? "" : "es"}${part.length ? ` + ${part.length} partial` : ""}</div>${isAdmin ? html`<div><a class="small" href="/reference/heroes/groups/${g.id}/edit">Edit</a></div>` : ""}</th><td><div class="group-members">${full.map((m) => face(m.hero_id))}${part.map((m) => face(m.hero_id, m.only_when))}</div></td></tr>`;
   })}</tbody></table>
 </section>
 <p class="sub">A hero with a note in brackets is in the group only part of the time, like Kiriko during her ult. A cue scoped to the group still comes up in their games, and you grade it Didn't come up if the moment never happened.</p>`;
@@ -94,13 +94,24 @@ export async function maps(ctx) {
     const modes = ref.modes.filter((m) => ref.maps.some((x) => x.mode_id === m.id));
   const body = html`${modes.map((mode) => html`<section class="panel">
   <div class="panel-h"><h2>${mode.name}</h2><span class="aside">${mode.retired ? "not in the queue now · " : ""}${ref.maps.filter((x) => x.mode_id === mode.id).length} maps</span></div>
-  <table class="refmaps"><thead><tr><th>Map</th><th>Parts</th><th class="r">Shorthand</th></tr></thead><tbody>${ref.maps
+  <div class="tscroll"><table class="refmaps"><thead><tr><th>Map</th><th>Parts</th><th>Short name</th><th>Nicknames</th><th>Art key</th></tr></thead><tbody>${ref.maps
     .filter((x) => x.mode_id === mode.id)
-    .map((m) => html`<tr><td><span class="map-face"><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</span></td><td>${ref.partsFor(m.id, false).map((p) => html`<span class="ptag">${partTag(p.label)}</span> `)}</td><td class="r tiny mono muted">${ref.aliasList(m).join(", ")}</td></tr>`)}</tbody></table>
+    .map((m) => html`<tr><td><span class="map-face"><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</span></td><td>${ref.partsFor(m.id, false).filter((p) => !p.situation).map((p) => html`<span class="ptag">${partTag(p.label)}</span> `)}</td><td class="tiny mono muted">${m.slug}</td><td class="tiny mono muted">${ref.aliasList(m).join(", ")}</td><td class="tiny mono muted">${m.art_key ?? "same"}</td></tr>`)}</tbody></table></div>
 </section>`)}
+${roundsPanel(ref)}
 ${mapGroupsPanel(ref, ctx.user?.is_admin, { group: "Group saved.", archived: "Group archived." }[ctx.url.searchParams.get("saved")])}`;
-  return shell(ctx, "Maps", body, "Parts are the sides or sub-maps you can tag a hero with in the quick log and scope a cue to. Stadium games use rounds R1 to R7 on any map instead.",
-    html`Maps, their modes and banners come from ${OVERFAST}, checked every 3 hours, including maps of retired modes. Parts, shorthand and map groups are ours.`);
+  return shell(ctx, "Maps", body, `${ref.maps.length} maps in ${modes.length} modes. Parts are the sub-maps or points you can tag a hero with in the quick log and scope a cue to (Attack, Defense and OT are game-wide, offered on Escort and Hybrid maps). Stadium games use rounds R1 to R7 on any map instead.`,
+    html`Maps, their modes and banners come from ${OVERFAST}, checked every 3 hours, including maps of retired modes. Parts, nicknames and map groups are ours.`);
+}
+
+// Stadium rounds are parts of every map, so the table above leaves them out;
+// this line keeps the page's numbers whole.
+function roundsPanel(ref) {
+  const rounds = ref.parts.filter((p) => !p.situation && ref.isRound(p));
+  if (!rounds.length) return "";
+  const labels = [...new Set(rounds.map((p) => p.label))];
+  return html`<section class="panel" id="rounds"><div class="panel-h"><h2>Stadium rounds</h2><span class="aside">${rounds.length}</span></div>
+  <p class="small muted u-m0">${labels.map((l) => html`<span class="ptag">${partTag(l)}</span> `)} on each of ${ref.maps.length} maps, so ${rounds.length} rows; they are not listed per map above.</p></section>`;
 }
 
 // Map groups a cue can scope to: one per game mode (it follows the mode),
@@ -109,7 +120,7 @@ function mapGroupsPanel(ref, isAdmin, saved) {
   return html`<section class="panel" id="groups">
   <div class="panel-h"><h2>Map groups</h2><span class="aside">${ref.mapGroups.length}${isAdmin ? html` <a class="btn sm" href="/reference/maps/groups/new">New group</a>` : ""}</span></div>
   ${saved && isAdmin && html`<div class="notice ok" role="status">${saved}</div>`}
-  <table class="groups"><tbody>${ref.mapGroups.map((g) => html`<tr><th scope="row">${g.name}${g.mode_id ? html`<div class="small muted">game mode</div>` : isAdmin ? html`<div><a class="small" href="/reference/maps/groups/${g.id}/edit">Edit</a></div>` : ""}</th><td><div class="group-members">${(ref.mapGroupMaps.get(g.id) ?? []).map((id) => html`<span class="map-face"><span class="thumb">${mapImage(ref, id)}</span>${ref.name(id)}</span>`)}</div></td></tr>`)}</tbody></table>
+  <table class="groups"><tbody>${ref.mapGroups.map((g) => html`<tr><th scope="row">${g.name}<div class="small muted">${(ref.mapGroupMaps.get(g.id) ?? []).length} maps</div>${g.mode_id ? html`<div class="small muted">game mode</div>` : isAdmin ? html`<div><a class="small" href="/reference/maps/groups/${g.id}/edit">Edit</a></div>` : ""}</th><td><div class="group-members">${(ref.mapGroupMaps.get(g.id) ?? []).map((id) => html`<span class="map-face"><span class="thumb">${mapImage(ref, id)}</span>${ref.name(id)}</span>`)}</div></td></tr>`)}</tbody></table>
 </section>
 <p class="sub">A cue's map can be one map, a group, or several of either at once. A group counts every map in it.</p>`;
 }
@@ -117,12 +128,10 @@ function mapGroupsPanel(ref, isAdmin, saved) {
 export async function modes(ctx) {
   const ref = await ctx.ref();
   const count = (id) => ref.maps.filter((m) => m.mode_id === id).length;
-  const body = html`<div class="grid2">
-  <section class="panel"><div class="panel-h"><h2>Modes</h2></div>
-    <table><tbody>${ref.modes.map((m) => html`<tr><td><span class="map-face"><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</span></td><td class="r num muted">${m.retired ? "not in the queue now · " : ""}${count(m.id) ? `${count(m.id)} maps` : "any map"}</td></tr>`)}</tbody></table></section>
-  <section class="panel"><div class="panel-h"><h2>Queue formats</h2></div>
-    <table><tbody>${ref.formats.map((f) => html`<tr><td>${f.name}</td></tr>`)}</tbody></table></section>
-</div>`;
+  const body = html`<section class="panel"><div class="panel-h"><h2>Modes</h2><span class="aside">${ref.modes.length}</span></div>
+    <div class="tscroll"><table><thead><tr><th>Mode</th><th>Short name</th><th>Art key</th><th>Queue</th><th class="r">Maps</th></tr></thead><tbody>${ref.modes.map((m) => html`<tr><td><span class="map-face"><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</span></td><td class="tiny mono muted">${m.slug}</td><td class="tiny mono muted">${m.art_key ?? "same"}</td><td class="small">${m.retired ? "retired" : "in the queue"}</td><td class="r num muted">${count(m.id) ? count(m.id) : "any map"}</td></tr>`)}</tbody></table></div></section>
+  <section class="panel" id="formats"><div class="panel-h"><h2>Queue formats</h2><span class="aside">${ref.formats.length}</span></div>
+    <div class="tscroll"><table><thead><tr><th>Format</th><th>Short name</th><th class="r">Team size</th><th>Queue</th></tr></thead><tbody>${ref.formats.map((f) => html`<tr><td>${f.name}</td><td class="tiny mono muted">${f.slug}</td><td class="r num">${f.team_size ?? ""}</td><td class="small">${f.queue ?? "none"}</td></tr>`)}</tbody></table></div></section>`;
   return shell(ctx, "Modes and formats", body, "The game modes and queue formats the quick log and cues accept.",
     html`Modes and their icons come from ${OVERFAST}, including retired modes; queue formats are ours.`);
 }
