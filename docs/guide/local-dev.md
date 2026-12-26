@@ -26,7 +26,7 @@ Gotcha: the session cookie is `__Host-` prefixed (Secure). Browsers accept that 
 
 `wrangler dev` always opens an inspector on port 9229 (I checked `http://localhost:9229/json` answers). Two ways in:
 
-**Chrome DevTools (no setup).** With `npm run dev` running, press `d` in the terminal, or open the `devtoolsFrontendUrl` from `http://localhost:9229/json`. The Sources tab shows your modules (`src/index.js`, `src/pages/log.js`, ...). Click a line number to set a breakpoint.
+**Chrome DevTools (no setup).** With `npm run dev` running, press `d` in its terminal if your wrangler version lists that hotkey, or open the `devtoolsFrontendUrl` from `http://localhost:9229/json` in Chrome. The Sources tab shows your modules (`src/index.js`, `src/pages/log.js`, ...). Click a line number to set a breakpoint.
 
 **VS Code.** Add `.vscode/launch.json`:
 
