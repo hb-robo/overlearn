@@ -62,7 +62,7 @@ export async function index(ctx) {
       note(await fact("ranks"), "rank images; the ranks themselves are curated"),
       note(await fact("rank-divisions"), "division images; the divisions themselves are curated"),
     ]],
-    ["Curated by hand", html`Not in OverFast: written by us from the game and edited here.`, [
+    ["Curated by hand", html`Not in OverFast: written by us from the game and edited here. Flashpoint point names follow the Overwatch wiki, and hero groups are our own reading of the game.`, [
       own("Hero groups", "/reference/heroes#groups", "/reference/heroes/groups/new", ref.groups.filter((g) => g.kind === "curated").length),
       own("Map parts (sub-maps, points, rounds)", "/reference/maps", "/reference/maps/edit", await ctx.db.prepare("SELECT COUNT(*) AS n FROM ow_map_parts").first("n")),
       own("Map groups", "/reference/maps#groups", "/reference/maps/groups/new", ref.mapGroups.length),
@@ -81,8 +81,8 @@ export async function index(ctx) {
 <p class="small muted u-m0">${blurb}</p>
 <table class="idx"><thead><tr><th>Table</th><th class="r">Rows</th><th class="r">Edited by hand</th>${admin ? html`<th></th>` : ""}</tr></thead><tbody>${rows.map(row)}</tbody></table></section>`)}
 <section class="panel"><div class="panel-h"><h2>OverFast refresh</h2></div>
-<p class="small muted u-m0">Hero and map lists: ${cat?.n ?? 0} entries seen${cat?.last ? html`, last at ${fmtDateTime(cat.last, ctx.user?.tz ?? "UTC")}` : ""}.</p>
-<p class="small muted u-m0">${kit?.n ?? 0} heroes read${kit?.last ? html`, last at ${fmtDateTime(kit.last, ctx.user?.tz ?? "UTC")}` : ""}${kit?.bad ? html`, ${kit.bad} with an error (retried after six hours)` : ""}. The refresh only adds and updates; nothing is ever deleted, and fields you set by hand are skipped.</p></section>`;
+<p class="small muted u-m0"><strong>Hero and map lists:</strong> ${cat?.n ?? 0} entries seen${cat?.last ? html`, last at ${fmtDateTime(cat.last, ctx.user?.tz ?? "UTC")}` : ""}.</p>
+<p class="small muted u-m0"><strong>Hero kits:</strong> ${kit?.n ?? 0} heroes read${kit?.last ? html`, last at ${fmtDateTime(kit.last, ctx.user?.tz ?? "UTC")}` : ""}${kit?.bad ? html`, ${kit.bad} with an error (retried after six hours)` : ""}. The refresh only adds and updates; nothing is ever deleted, and fields you set by hand are skipped.</p></section>`;
   return refPage(ctx, { title: "Game data", intro: `Everything the site keeps about ${ctx.game?.name ?? "the game"}. ${admin ? "Open a table to see it, or Edit to change it." : "Open a table to see it; only admins can edit."} Facts that refresh automatically remember what an admin sets by hand.`, body });
 }
 
