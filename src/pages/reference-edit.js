@@ -6,7 +6,8 @@ import { html, raw } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { ROLE_ICONS } from "../icons.js";
 import { checkNames, cleanAliases, cleanArtKey, NAME_MAX, saveHeroes, saveMaps, saveModes, slugify } from "../data/reference-edit.js";
-import { errorBox, mapImage, page, portrait } from "./layout.js";
+import { errorBox, mapImage, portrait } from "./layout.js";
+import { refPage } from "./reference.js";
 import { formActions } from "./form-bits.js";
 
 const NEW_ROWS = 4;
@@ -16,9 +17,8 @@ const text = (f, k) => String(f?.get(k) ?? "").trim();
 const val = (f, k, saved) => (f && f.get(k) !== null && f.get(k) !== undefined ? String(f.get(k)) : (saved ?? ""));
 
 function shell(ctx, title, backHref, intro, inner, { errors = [], status = 200 } = {}) {
-  const body = html`${errorBox(errors)}<p class="sub u-m0">${intro}</p>
-<form method="post" action="${ctx.url.pathname}" class="bld-form">${inner}${formActions("Save changes", backHref)}</form>`;
-  return page(ctx, { title: `Edit ${title.toLowerCase()} · Reference`, heading: `Edit ${title.toLowerCase()}`, eyebrow: `${ctx.game?.name ?? ""} · reference`, body, status });
+  const body = html`${errorBox(errors)}<form method="post" action="${ctx.url.pathname}" class="bld-form">${inner}${formActions("Save changes", backHref)}</form>`;
+  return refPage(ctx, { title, intro, body, editing: true, status });
 }
 
 const roles = (ctx, ref) => {

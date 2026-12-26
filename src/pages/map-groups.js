@@ -3,7 +3,8 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { archiveMapGroup, getMapGroup, MAP_GROUP_NAME_MAX, mapGroupNameTaken, saveMapGroup } from "../data/map-groups.js";
-import { errorBox, mapImage, page } from "./layout.js";
+import { errorBox, mapImage } from "./layout.js";
+import { refPage } from "./reference.js";
 import { formActions } from "./form-bits.js";
 
 const groupId = (ctx) => { const s = ctx.url.pathname.split("/")[4]; return s === "new" ? null : s; };
@@ -11,7 +12,6 @@ const groupId = (ctx) => { const s = ctx.url.pathname.split("/")[4]; return s ==
 function form(ctx, ref, { id, name = "", picked = new Set(), errors = [], status = 200 }) {
   const modes = ref.modes.filter((m) => ref.maps.some((x) => x.mode_id === m.id));
   const body = html`${errorBox(errors)}
-<p class="sub u-m0">Tick every map in the group. Each game mode is already a group, so make one here only for a set that cuts across modes (maps with a long first push, say). A cue can scope to any number of maps and groups at once.</p>
 <form method="post" action="${id ? `/reference/maps/groups/${id}/edit` : "/reference/maps/groups/new"}" class="bld-form">
   <label class="lbl u-gap4"><span class="small muted u-fw4">Group name</span>
     <input class="inp u-mw320" name="name" value="${name}" maxlength="${MAP_GROUP_NAME_MAX}" required autocomplete="off"></label>
@@ -23,7 +23,7 @@ function form(ctx, ref, { id, name = "", picked = new Set(), errors = [], status
 </form>
 ${id ? html`<form method="post" action="/reference/maps/groups/${id}/archive"><button class="btn sm">Archive this group</button>
   <span class="small muted">Hides it from pickers. Cues already scoped to it keep working.</span></form>` : ""}`;
-  return page(ctx, { title: `${id ? "Edit" : "New"} map group · Reference`, heading: id ? "Edit map group" : "New map group", eyebrow: `${ctx.game?.name ?? ""} · reference`, body, status });
+  return refPage(ctx, { title: `${id ? "Edit" : "New"} map group`, heading: id ? "Edit map group" : "New map group", intro: "Tick every map in the group. Each game mode is already a group, so make one here only for a set that cuts across modes (maps with a long first push, say). A cue can scope to any number of maps and groups at once.", body, status, editing: true });
 }
 
 export async function show(ctx) {

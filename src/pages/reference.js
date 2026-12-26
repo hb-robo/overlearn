@@ -19,15 +19,32 @@ const tabs = (path) => html`<div class="tabs">${TABS.map(([href, label]) => tabL
 
 const SAVED = { heroes: "Heroes saved.", maps: "Maps saved.", modes: "Modes and formats saved." };
 
-function shell(ctx, title, body) {
-  const editHref = ["/reference/heroes", "/reference/maps", "/reference/modes"].find((h) => ctx.url.pathname === h);
-  const saved = SAVED[ctx.url.searchParams.get("saved")];
-  const admin = ctx.user?.is_admin && editHref ? html`<div class="row u-jc-end"><a class="btn sm" href="${editHref}/edit">Edit ${title.toLowerCase()}</a></div>` : "";
+// One frame for every /reference page, view or editor, so they read alike:
+// tabs, then an intro line with the admin controls (Edit, Add...) on its
+// right, then the content. Everyone sees the content; only admins get the
+// controls and the "saved" notice. Edit pages pass editing: true and get the
+// same tabs and intro with no controls (the form has its own buttons).
+export function refPage(ctx, { title, editing = false, heading = editing ? `Edit ${title.toLowerCase()}` : title, intro = "", body, edit = null, actions = "", saved = "", status = 200, share = null, notice = "" }) {
+  const admin = !!ctx.user?.is_admin;
+  const controls = admin && !editing ? html`${actions}${edit ? html`<a class="btn sm" href="${edit}">Edit</a>` : ""}` : "";
   return page(ctx, {
-    title: `${title} · Reference`,
-    heading: title,
+    title: `${editing && heading === `Edit ${title.toLowerCase()}` ? "Edit " : ""}${title} · Reference`,
+    heading,
     eyebrow: `${ctx.game?.name ?? ""} · reference`,
-    body: html`${tabs(ctx.url.pathname)}${saved && ctx.user?.is_admin ? html`<div class="notice ok" role="status">${saved}</div>` : ""}${admin}${body}`,
+    body: html`${tabs(ctx.url.pathname)}${notice}${saved && admin ? html`<div class="notice ok" role="status">${saved}</div>` : ""}${intro || controls ? html`<div class="ref-bar">${intro ? html`<p class="sub">${intro}</p>` : html`<span></span>`}${controls ? html`<div class="ref-acts">${controls}</div>` : ""}</div>` : ""}${body}`,
+    status,
+    ...(share ? { share } : {}),
+  });
+}
+
+function shell(ctx, title, body, intro) {
+  const editHref = ["/reference/heroes", "/reference/maps", "/reference/modes"].find((h) => ctx.url.pathname === h);
+  return refPage(ctx, {
+    title,
+    intro,
+    body,
+    edit: editHref ? `${editHref}/edit` : null,
+    saved: SAVED[ctx.url.searchParams.get("saved")],
     share: { image: "reference", description: `${ctx.game?.name ?? "Game"} ${title.toLowerCase()} as Overlearn knows them: the names and shorthand the quick log and cues accept.` },
   });
 }
@@ -44,9 +61,8 @@ export async function heroes(ctx) {
   <table><tbody>${list.map((h) => html`<tr><td><span class="hero-face">${portrait(ref, h.id, "sm")}${h.name}</span></td><td class="r tiny mono muted">${ref.aliasList(h).join(", ")}</td></tr>`)}</tbody></table>
 </section>`;
   })}</div>
-<p class="sub">The right column is shorthand the quick log also accepts. Initials and loose spelling match too.</p>
 ${groupsPanel(ref, ctx.user?.is_admin, { group: "Group saved.", archived: "Group archived." }[ctx.url.searchParams.get("saved")])}`;
-  return shell(ctx, "Heroes", body);
+  return shell(ctx, "Heroes", body, "Heroes by role. The right column is shorthand the quick log also accepts; initials and loose spelling match too.");
 }
 
 // Curated hero groups a cue or goal can scope to. Partial members (an
@@ -78,9 +94,8 @@ export async function maps(ctx) {
     .filter((x) => x.mode_id === mode.id)
     .map((m) => html`<tr><td><span class="map-face"><span class="thumb">${mapImage(ref, m.id)}</span>${m.name}</span></td><td>${ref.partsFor(m.id, false).map((p) => html`<span class="ptag">${partTag(p.label)}</span> `)}</td><td class="r tiny mono muted">${ref.aliasList(m).join(", ")}</td></tr>`)}</tbody></table>
 </section>`)}
-<p class="sub">Parts are the sides or sub-maps you can tag a hero with in the quick log and scope a cue to. Stadium games use rounds R1 to R7 on any map instead.</p>
 ${mapGroupsPanel(ref, ctx.user?.is_admin, { group: "Group saved.", archived: "Group archived." }[ctx.url.searchParams.get("saved")])}`;
-  return shell(ctx, "Maps", body);
+  return shell(ctx, "Maps", body, "Parts are the sides or sub-maps you can tag a hero with in the quick log and scope a cue to. Stadium games use rounds R1 to R7 on any map instead.");
 }
 
 // Map groups a cue can scope to: one per game mode (it follows the mode),
@@ -103,7 +118,7 @@ export async function modes(ctx) {
   <section class="panel"><div class="panel-h"><h2>Queue formats</h2></div>
     <table><tbody>${ref.formats.map((f) => html`<tr><td>${f.name}</td></tr>`)}</tbody></table></section>
 </div>`;
-  return shell(ctx, "Modes and formats", body);
+  return shell(ctx, "Modes and formats", body, "The game modes and queue formats the quick log and cues accept.");
 }
 
 // /media/ranks/<tier>: the emblem saved for a tier (src/data/accounts.js),
