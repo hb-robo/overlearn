@@ -309,6 +309,14 @@ tr.rowlink:hover a.stretch { color: var(--accent); }
 .tabs { align-self: flex-start; display: inline-flex; flex-wrap: wrap; background: var(--bg); border: 1px solid var(--line-2); border-radius: 4px; padding: 3px; gap: 2px; }
 .tabs a { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 3px; font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; }
 .tabs a.on { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.ref-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+.ref-bar .sub { flex: 1 1 360px; max-width: 70ch; }
+.ref-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-left: auto; }
+table.idx { table-layout: fixed; }
+table.idx th:nth-child(n+2), table.idx td:nth-child(n+2) { width: 130px; }
+table.idx th:nth-child(4), table.idx td:nth-child(4) { width: 90px; }
+table.idx tr.grp th { padding-top: 18px; font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--text); font-weight: 600; text-align: left; }
+.ref-acts form { display: contents; }
 .tabs a:hover { color: var(--text); }
 /* Cue filters: a quiet "Filters" line until opened. */
 .cfilter { margin: 10px 0 4px; }

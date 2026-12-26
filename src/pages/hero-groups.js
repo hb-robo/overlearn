@@ -5,7 +5,8 @@ import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { ROLE_ICONS } from "../icons.js";
 import { archiveCurated, getCurated, GROUP_NAME_MAX, nameTaken, saveCurated, WHEN_MAX } from "../data/hero-groups.js";
-import { errorBox, page, portrait } from "./layout.js";
+import { errorBox, portrait } from "./layout.js";
+import { refPage } from "./reference.js";
 import { formActions } from "./form-bits.js";
 
 const groupId = (ctx) => { const s = ctx.url.pathname.split("/")[4]; return s === "new" ? null : s; };
@@ -14,7 +15,6 @@ function form(ctx, ref, { id, name = "", picked = new Map(), errors = [], status
   const order = ctx.gameModule?.roles ?? [];
   const roles = ref.groups.filter((g) => g.kind === "role").sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
   const body = html`${errorBox(errors)}
-<p class="sub u-m0">Tick every hero in the group. Add a note beside a hero who only counts some of the time (an ult, a perk) and they become a partial member: group cues still come up in their games, but group goals ignore them. Saving replaces the member list, and past games are regrouped by it.</p>
 <form method="post" action="${id ? `/reference/heroes/groups/${id}/edit` : "/reference/heroes/groups/new"}" class="bld-form">
   <label class="lbl u-gap4"><span class="small muted u-fw4">Group name</span>
     <input class="inp u-mw320" name="name" value="${name}" maxlength="${GROUP_NAME_MAX}" required autocomplete="off"></label>
@@ -33,9 +33,9 @@ function form(ctx, ref, { id, name = "", picked = new Map(), errors = [], status
   })}</div>
   ${formActions(id ? "Save group" : "Create group", "/reference/heroes#groups")}
 </form>
-${id ? html`<form method="post" action="/reference/heroes/groups/${id}/archive"><button class="btn sm">Archive this group</button>
+${id ? html`<form method="post" action="/reference/heroes/groups/${id}/archive"><button class="btn sm danger">Archive this group</button>
   <span class="small muted">Hides it from pickers. Cues and goals already scoped to it keep working.</span></form>` : ""}`;
-  return page(ctx, { title: `${id ? "Edit" : "New"} hero group · Reference`, heading: id ? "Edit hero group" : "New hero group", eyebrow: `${ctx.game?.name ?? ""} · reference`, body, status });
+  return refPage(ctx, { title: `${id ? "Edit" : "New"} hero group`, heading: id ? "Edit hero group" : "New hero group", intro: "Tick every hero in the group. Add a note beside a hero who only counts some of the time (an ult, a perk) and they become a partial member: group cues still come up in their games, but group goals ignore them. Saving replaces the member list, and past games are regrouped by it.", body, status, editing: true });
 }
 
 export async function show(ctx) {
