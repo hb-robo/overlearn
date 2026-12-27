@@ -20,7 +20,7 @@ import { profileNotice } from "./private-bits.js";
 import { coachProfile } from "../data/coaching.js";
 import { coachingTab, coachLine } from "./coach-bits.js";
 import { goalCounts, preQueue } from "../data/goals.js";
-import { compareGoals } from "../data/matches.js";
+import { compareGoals } from "../data/goal-rank.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/progress.js";
 import { planActiveRow } from "./goal-bits.js";
 import { dayCounts } from "../data/calendar.js";

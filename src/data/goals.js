@@ -3,7 +3,7 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { FIRST_CHECK_DAYS, replayGoalChecks } from "./schedule.js";
 import { refMatches } from "./ref.js";
-import { goalTier, isLive } from "./matches.js";
+import { goalTier, isLive, KIND_RANK } from "./goal-rank.js";
 import { STARTER_USER } from "../lib/system.js";
 import { goalScopeKey, goalScopeSql, goalScopeStmts, scopeIds, withGoalScope, withGoalScopes } from "./goal-scope.js";
 import { filterSql } from "./summary.js";
@@ -109,7 +109,7 @@ export async function goalResults(db, goalId, limit = 100) {
 // ---- The plan's order (Hayden, 2026-12-22) ----
 // A player's live goals (status live, not archived) have one
 // ordering, goals.position. Which goal a hero plays under is worked out from
-// it when needed (rankGoals in matches.js): coach goals, then pinned goals,
+// it when needed (rankGoals in goal-rank.js): coach goals, then pinned goals,
 // then the rest, and inside each by position. A new goal goes to the place its
 // scope calls for by default: after the coach's and pinned goals and after
 // every goal as wide or wider (Any hero, then groups, then heroes).
@@ -117,7 +117,6 @@ export async function goalResults(db, goalId, limit = 100) {
 // no regard for the tiers above it.
 
 const WITH_ORIGIN = `SELECT g.*, ${goalScopeSql("g")}, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id`;
-const KIND_RANK = { all: 0, group: 1, hero: 2 };
 
 async function getOwn(db, userId, gameId, id) {
   return withGoalScope(await db.prepare(`${WITH_ORIGIN} WHERE g.id = ? AND g.user_id = ? AND g.game_id = ?`).bind(id, userId, gameId).first());

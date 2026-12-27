@@ -1562,7 +1562,7 @@ test("curated hero groups: listed on the reference page; partial members surface
 
   // A group goal is for its full members only.
   const { loadRef } = await import("../src/data/ref.js");
-  const { pickGoal } = await import("../src/data/matches.js");
+  const { pickGoal } = await import("../src/data/goal-rank.js");
   const ref = await loadRef(env.DB, db.prepare("SELECT id FROM games LIMIT 1").get().id);
   const goals = [{ status: "live", scope_kind: "group", scope_ref: speed }];
   assert.equal(pickGoal(goals, ref, heroId("Lucio"), "2026-12-01T00:00:00Z"), goals[0]);

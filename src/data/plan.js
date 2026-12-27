@@ -5,7 +5,7 @@ import { goalCounts, goalOverlaps, listGoals, listLibraryGoals } from "./goals.j
 import { nowIso } from "../lib/time.js";
 import { listCues, sortByProgress } from "./cues.js";
 import { goalProgress } from "./progress.js";
-import { compareGoals, rankGoals } from "./matches.js";
+import { compareGoals, rankGoals } from "./goal-rank.js";
 import { refsOverlap } from "./ref.js";
 import { PICK_PARTS } from "./match-sql.js";
 
