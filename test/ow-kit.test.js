@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { parseKit, staleBefore, syncKit } from "../src/data/ow-kit.js";
+import { parseKit, staleBefore, syncKit } from "../src/data/ow/ow-kit.js";
 
 const cassidy = {
   abilities: [{ name: "Peacekeeper", description: "Revolver.", icon: "https://x/p.png" }, { name: "Combat Roll", description: "Roll." }],

@@ -3,7 +3,7 @@ import { HttpError, redirect } from "../lib/http.js";
 import { fmtDateTime, fmtPlayed } from "../lib/time.js";
 import { deleteMatch, FILTERS, getMatch, listMatches } from "../data/matches.js";
 import { reviewExpected } from "../data/review.js";
-import { listPatches, liveToReviewCount, newerGames, nextWipe, replaySince, replayState } from "../data/patches.js";
+import { listPatches, liveToReviewCount, newerGames, nextWipe, replaySince, replayState } from "../data/ow/patches.js";
 import { replayTag, replayWarn, wipeNotice } from "./patches.js";
 import { cueLine, cueParts, cueSentence } from "./cue-bits.js";
 import { heroFace, mapBadge, mapImage, meter, modeIcon, page, partTags, portrait, statusTag, tabLink } from "./layout.js";
@@ -96,7 +96,7 @@ function cueLines(cues, lessons = null, tags = [], rows = 1) {
   return html`<div class="cue-lines">${shown}${rest.length ? html`<details class="more"><summary><span class="mo-c">+${rest.length} more</span><span class="mo-o">Show less</span></summary>${rest}</details>` : ""}${tags}</div>`;
 }
 
-// st: the game's replay state (src/data/patches.js); its tag shows only
+// st: the game's replay state (src/data/ow/patches.js); its tag shows only
 // while the game still needs reviewing.
 // In the games list a finished review shows its cue strip instead of a
 // "reviewed" tag (strip: true).

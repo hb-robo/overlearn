@@ -5,8 +5,8 @@
 import { html, raw } from "../lib/html.js";
 import { readForm, redirect, HttpError } from "../lib/http.js";
 import { fmtDateTime, fromLocalInput, toLocalInput } from "../lib/time.js";
-import { ADD_ROWS, FACTS, factEnv, loadFacts, saveFacts } from "../data/fact-edits.js";
-import { seasons as syncSeasons } from "../data/patches.js";
+import { ADD_ROWS, FACTS, factEnv, loadFacts, saveFacts } from "../data/ow/fact-edits.js";
+import { seasons as syncSeasons } from "../data/ow/patches.js";
 import { errorBox, portrait } from "./layout.js";
 import { formActions } from "./form-bits.js";
 import { refPage } from "./reference.js";

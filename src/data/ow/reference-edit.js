@@ -4,8 +4,8 @@
 // renamed row. Nothing here deletes a hero, map, mode or format: games and
 // cues refer to them. A part can be removed while no game or cue uses it.
 // The migrations seeded the first rows; from then on the database is the source.
-import { ulid } from "../lib/ulid.js";
-import { nowIso } from "../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
+import { nowIso } from "../../lib/time.js";
 import { moveRoleStmts } from "./hero-roles.js";
 import { slugOf } from "./fact-keep.js";
 

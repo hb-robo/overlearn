@@ -8,8 +8,8 @@
 // verified until Battle.net sign-in lands (planned for the prod launch).
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { keepEdited } from "./fact-keep.js";
-import { OVERFAST_BASE } from "./art-source.js";
+import { keepEdited } from "./ow/fact-keep.js";
+import { OVERFAST_BASE } from "./ow/art-source.js";
 
 const STALE_MS = 24 * 60 * 60 * 1000;
 

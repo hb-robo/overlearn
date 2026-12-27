@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { recordDetected, savePatch } from "../src/data/patches.js";
+import { recordDetected, savePatch } from "../src/data/ow/patches.js";
 
 const game = (db) => db.prepare("SELECT id FROM games WHERE slug = 'ow2'").get().id;
 

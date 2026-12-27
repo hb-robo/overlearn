@@ -8,8 +8,8 @@
 // change, and which a refresh also writes (sync: true; those are remembered
 // in ow_fact_edits when edited). Rows never get deleted from here: games, cues
 // and patches point at them.
-import { ulid } from "../lib/ulid.js";
-import { nowIso } from "../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
+import { nowIso } from "../../lib/time.js";
 import { slugOf } from "./fact-keep.js";
 import { currentRolesSql, setSubroleStmts } from "./hero-roles.js";
 

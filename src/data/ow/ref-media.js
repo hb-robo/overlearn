@@ -1,5 +1,5 @@
 // Map banners, hero portraits and role icons, passed through from the
-// game's image source (src/data/art-source.js: OverFast, which serves
+// game's image source (src/data/ow/art-source.js: OverFast, which serves
 // Blizzard's own art). Pages link /media/<kind>/<slug>, so the CSP stays 'self' and only
 // slugs in the reference tables can be fetched: this is not an open proxy.
 //

@@ -4,7 +4,7 @@ import { html, raw } from "../lib/html.js";
 import { fmtDateTime } from "../lib/time.js";
 import { FILTERS } from "../data/matches.js";
 import { reviewQueue } from "../data/review-queue.js";
-import { listPatches, liveToReviewCount, nextWipe, replayState } from "../data/patches.js";
+import { listPatches, liveToReviewCount, nextWipe, replayState } from "../data/ow/patches.js";
 import { replayTag, wipeNotice } from "./patches.js";
 
 // The review queue plus each game's replay state and, when a wipe is

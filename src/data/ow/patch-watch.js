@@ -1,9 +1,9 @@
 // The patch watcher, run by the Worker's cron (wrangler.toml [triggers]).
 // For each seeded game that has a patch-notes reader, read the recent notes
-// and record new patches (src/data/patches.js recordDetected). Patches
+// and record new patches (src/data/ow/patches.js recordDetected). Patches
 // found with inferred wording show as unconfirmed on /reference/patches
 // until an admin confirms them.
-import { fetchRecent } from "../games/ow2-patch-notes.js";
+import { fetchRecent } from "../../games/ow2-patch-notes.js";
 import { recordDetected } from "./patches.js";
 
 const READERS = { ow2: fetchRecent };

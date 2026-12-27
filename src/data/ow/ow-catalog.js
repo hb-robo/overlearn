@@ -8,7 +8,7 @@
 // Capture the Flag, Elimination...; they may come back), and its maps come in
 // with it; the pickers hide retired modes' maps. Workshop and Practice Range
 // are not matchmade modes and are skipped.
-import { ulid } from "../lib/ulid.js";
+import { ulid } from "../../lib/ulid.js";
 import { OVERFAST_BASE } from "./art-source.js";
 import { moveRoleStmts, moveSubroleStmts } from "./hero-roles.js";
 import { slugOf } from "./fact-keep.js";

@@ -1,4 +1,4 @@
-import { NOW_SQL } from "../lib/time.js";
+import { NOW_SQL } from "../../lib/time.js";
 
 // A hero's role and sub-role are ordinary group memberships: rows of
 // entity_group_members in a group of kind 'role' or 'subrole', each with

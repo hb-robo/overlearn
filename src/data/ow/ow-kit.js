@@ -2,7 +2,7 @@
 // ow_perks (migration 0079). Collect-only: it inserts new rows and refreshes
 // text, and never deletes or expires. Run by the cron, a few heroes per run:
 // the first passes read every hero once, then it only reads again after a patch.
-import { ulid } from "../lib/ulid.js";
+import { ulid } from "../../lib/ulid.js";
 import { OVERFAST_BASE } from "./art-source.js";
 import { keepEdited, slugOf } from "./fact-keep.js";
 

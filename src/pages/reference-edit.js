@@ -1,12 +1,12 @@
 // /reference/heroes/edit, /reference/maps/edit, /reference/modes/edit: whole
 // page editors for the game's reference data. Admin only. Each page is one
 // form holding every row, so a pass of fixes is one save. Rows keep their
-// ids; see src/data/reference-edit.js for what can and can't change.
+// ids; see src/data/ow/reference-edit.js for what can and can't change.
 import { html, raw } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { ROLE_ICONS } from "../icons.js";
-import { checkNames, cleanAliases, cleanArtKey, NAME_MAX, QUEUES, saveHeroes, saveMaps, saveModes } from "../data/reference-edit.js";
-import { slugOf } from "../data/fact-keep.js";
+import { checkNames, cleanAliases, cleanArtKey, NAME_MAX, QUEUES, saveHeroes, saveMaps, saveModes } from "../data/ow/reference-edit.js";
+import { slugOf } from "../data/ow/fact-keep.js";
 import { errorBox, mapImage, portrait } from "./layout.js";
 import { refPage } from "./reference.js";
 import { formActions } from "./form-bits.js";
