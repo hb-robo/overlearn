@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { startSession } from "../src/lib/auth.js";
 import { cueFlags, cueLadder, goalPace, gradeMix, learnedAt, rankSeries, reviewHabit, sessionCurve, slipContexts, timeToAutomatic } from "../src/data/progress.js";
-import ow2 from "../src/games/ow2.js";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 
 const TZ = "America/New_York";
+const LADDER = { tiers: ["bronze", "silver", "gold", "platinum", "diamond", "master", "grandmaster", "champion"], divisions: 5 };
 const day = (d, h = 20) => `2026-11-${String(d).padStart(2, "0")}T${String(h).padStart(2, "0")}:00:00Z`;
 const goal = { id: "G", target_pct: 80 };
 const rows = (pcts, days) => pcts.map((p, i) => ({ correct: p, total: 100, played_at: day(days ? days[i] : i + 1) }));
@@ -78,7 +78,7 @@ test("rank series: one per queue, ordered by tier and division, starting point c
     { queue: "support", rank_tier: "platinum", rank_division: 3, taken_at: day(20) },
     { queue: "tank", rank_tier: "gold", rank_division: 2, taken_at: day(20) },
   ];
-  const s = rankSeries(snaps, ow2.ranks, day(5));
+  const s = rankSeries(snaps, LADDER, day(5));
   assert.equal(s.length, 1); // tank has one point
   assert.deepEqual(s[0].points.map((p) => p.v), [14, 15, 17]);
   assert.equal(s[0].points[0].at, day(5));

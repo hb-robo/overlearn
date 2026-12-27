@@ -27,7 +27,7 @@ const RULE = { window: GOAL_WINDOW, days: GOAL_DAYS };
 async function subject(ctx) {
   if (!ctx.params.id) return { userId: ctx.user.id, coach: false, base: "/plan", ref: await ctx.ref(), name: null };
   const link = await studentLink(ctx);
-  const ref = await loadRef(ctx.db, ctx.game.id, ctx.gameModule, link.student_id);
+  const ref = await loadRef(ctx.db, ctx.game.id, link.student_id);
   return { userId: link.student_id, coach: true, base: `/coach/plan/${link.id}`, ref, name: link.display_name || link.username, link };
 }
 

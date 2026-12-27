@@ -8,7 +8,6 @@
 // - "public": home, methods, reference pages, and /profile, which signed
 //   out shows a made-up example player (src/pages/example.js). Nobody's
 //   games, goals, cues or check-ins are shown signed out.
-import { GAMES } from "./games/index.js";
 import { currentUser } from "./lib/auth.js";
 import { loadSettings, SETTING_DEFAULTS } from "./data/user-settings.js";
 import { html } from "./lib/html.js";
@@ -324,15 +323,14 @@ export default {
         throw new HttpError(503, "No game is seeded. Run the migrations.");
       }
       if (ctx.game) {
-        ctx.gameModule = GAMES[ctx.game.slug];
         let ref;
-        ctx.ref = () => (ref ??= loadRef(env.DB, ctx.game.id, ctx.gameModule, signed?.id ?? null));
+        ctx.ref = () => (ref ??= loadRef(env.DB, ctx.game.id, signed?.id ?? null));
         // The header's account chip shows the player's shown BattleTag and
         // icon; a failed lookup only costs the picture.
         if (signed && request.method === "GET") ctx.me = await shownAccount(env.DB, signed.id, ctx.game.id).catch(() => null);
         // A private profile is checked again every 15 minutes while the
         // player browses, so the warnings clear once it's public.
-        if (ctx.me?.fetch_status === "private" && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast" && needsRefresh(ctx.me)) {
+        if (ctx.me?.fetch_status === "private" && ctx.waitUntil && needsRefresh(ctx.me)) {
           ctx.waitUntil(refreshAccount(env.DB, ctx.me, { gameId: ctx.game.id, base: env.OVERFAST_URL || undefined, fetchImpl: env.FETCH }));
         }
         // The header shows a count when something is waiting.

@@ -22,10 +22,7 @@ function shell(ctx, title, backHref, intro, inner, { errors = [], status = 200 }
   return refPage(ctx, { title, intro, body, editing: true, status });
 }
 
-const roles = (ctx, ref) => {
-  const order = ctx.gameModule?.roles ?? [];
-  return ref.groups.filter((g) => g.kind === "role").sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
-};
+const roles = (ctx, ref) => ref.roles;
 const roleSelect = (name, rs, value) => html`<select class="inp sm" name="${name}" aria-label="Role">${rs.map((r) => html`<option value="${r.id}"${r.id === value ? raw(" selected") : ""}>${r.name}</option>`)}</select>`;
 
 // ---- heroes ----------------------------------------------------------

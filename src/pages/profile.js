@@ -191,7 +191,7 @@ export async function ownProfile(ctx, tab = "home") {
     ctx.user.username ? followCounts(ctx.db, ctx.user.id) : null,
   ]);
   // Keep the banner fresh without making the page wait for it.
-  if (account && isStale(account) && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast") {
+  if (account && isStale(account) && ctx.waitUntil) {
     ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
   }
   const links = ownLinksBar({ base, fc, withCheckins, hasCoaching: !!cp });

@@ -173,7 +173,7 @@ export function logForm(ctx, { ref, v, errors = [], invalid = errors.fields, edi
   const queueSegs = html`<div class="queue-segs">
   ${seg("queue", QUEUES, v.queue, { label: "Queue" })}
   ${seg("format_id", formats, v.format_id, { label: "Format" })}
-  ${seg("stack_size", stacks(ctx.gameModule?.maxStack ?? 6, sixOk), v.stack_size, { label: "Group" })}
+  ${seg("stack_size", stacks(ctx.game.max_stack, sixOk), v.stack_size, { label: "Group" })}
 </div>`;
   sections.push(panel("Queue", null, queueKnown && !errors.length
     ? html`<details class="q-d"><summary><span data-queue-text>${queueText}</span> <span class="btn sm">Change</span></summary>${queueSegs}</details>`
@@ -466,7 +466,7 @@ function matchFields(ctx, ref, v, map, errors) {
     mode_id: v.queue === "stadium" && stadium ? stadium.id : map?.mode_id,
     format_id: v.format_id || null,
     competitive: v.queue === "competitive" ? 1 : v.queue === "quickplay" ? 0 : null,
-    stack_size: Number.isInteger(Number(v.stack_size)) && v.stack_size >= 1 && v.stack_size <= (ctx.gameModule?.maxStack ?? 6) ? Number(v.stack_size) : null,
+    stack_size: Number.isInteger(Number(v.stack_size)) && v.stack_size >= 1 && v.stack_size <= (ctx.game.max_stack) ? Number(v.stack_size) : null,
     replay_code: null,
     result: ctx.settings.track_results && ["win", "loss", "draw"].includes(v.result) ? v.result : null,
   };

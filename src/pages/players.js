@@ -50,7 +50,7 @@ function view(tab) {
       return q.has("f") || q.has("before") ? redirect(`/games${ctx.url.search}`) : ownProfile(ctx, "home");
     }
     let ref;
-    const vctx = { ...ctx, user: subject, signedIn: false, ref: () => (ref ??= loadRef(ctx.db, ctx.game.id, ctx.gameModule, subject.id)) };
+    const vctx = { ...ctx, user: subject, signedIn: false, ref: () => (ref ??= loadRef(ctx.db, ctx.game.id, subject.id)) };
     const [account, badges, cp, following, fc] = await Promise.all([
       shownAccount(ctx.db, subject.id, ctx.game.id),
       badgesFor(ctx.db, subject),
@@ -58,7 +58,7 @@ function view(tab) {
       isFollowing(ctx.db, ctx.user.id, subject.id),
       followCounts(ctx.db, subject.id),
     ]);
-    if (account && isStale(account) && ctx.waitUntil && ctx.gameModule?.profileSource === "overfast") {
+    if (account && isStale(account) && ctx.waitUntil) {
       ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
     }
     const name = account?.name ?? subject.display_name;

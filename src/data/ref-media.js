@@ -1,6 +1,6 @@
 // Map banners, hero portraits and role icons, passed through from the
-// game module's image source (OW: OverFast, which serves Blizzard's own
-// art). Pages link /media/<kind>/<slug>, so the CSP stays 'self' and only
+// game's image source (src/data/art-source.js: OverFast, which serves
+// Blizzard's own art). Pages link /media/<kind>/<slug>, so the CSP stays 'self' and only
 // slugs in the reference tables can be fetched: this is not an open proxy.
 //
 // Caching: the source image is cached at Cloudflare's edge for a week
@@ -10,6 +10,8 @@
 // The source's hero list ({ key, portrait }) changes only when a hero is
 // added, so each isolate keeps one copy for an hour on top of the edge cache.
 // Same for the role list ({ key, icon }).
+import { OW_ART } from "./art-source.js";
+
 const lists = {};
 
 async function indexUrl(url, field, key, doFetch) {
@@ -38,11 +40,11 @@ async function heroPortrait(media, key, doFetch) {
 export const resetMediaCache = () => { for (const k of Object.keys(lists)) delete lists[k]; };
 
 // kind is "heroes", "maps", "modes" or "roles"; slug is ours (heroes.slug /
-// maps.slug / the module's role name, lowercased).
-export async function refImage(env, mod, ref, kind, slug) {
-  const media = mod?.media;
+// maps.slug / the role's name, lowercased).
+export async function refImage(env, ref, kind, slug) {
+  const media = OW_ART;
   const row = ({ heroes: ref.heroes, maps: ref.maps, modes: ref.modes }[kind] ?? []).find((r) => r.slug === slug);
-  const known = kind === "roles" ? (mod?.roles ?? []).some((r) => r.toLowerCase() === slug) : !!row;
+  const known = kind === "roles" ? ref.roles.some((r) => r.name.toLowerCase() === slug) : !!row;
   const key = row?.art_key || slug; // art_key is set only where the source's key differs from our slug
   if (!media || !known) return null;
   const doFetch = env.FETCH ?? fetch;

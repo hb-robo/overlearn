@@ -3,7 +3,7 @@
 // migration. Ids never change, so games, goals and cues keep pointing at a
 // renamed row. Nothing here deletes a hero, map, mode or format: games and
 // cues refer to them. A part can be removed while no game or cue uses it.
-// Seeds in src/games/ow2.js only matter for a fresh database.
+// The migrations seeded the first rows; from then on the database is the source.
 import { ulid } from "../lib/ulid.js";
 import { nowIso } from "../lib/time.js";
 import { moveRoleStmts } from "./hero-roles.js";

@@ -5,32 +5,28 @@
 import { setFlag } from "../data/user-settings.js";
 import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
-import { saveGoal } from "../data/goals.js";
+import { listStarterGoals, saveGoal } from "../data/goals.js";
 import { cueSentence } from "./cue-bits.js";
 import { scopePicker } from "./form-bits.js";
 import { errorBox, meter, page, slotFace } from "./layout.js";
 import { scopeJson, withScope } from "../data/cue-scope.js";
 import { MAP_ID } from "../data/match-sql.js";
 
-// An example's scope as a goal scope id ("" = every hero), or null when
-// this game has no such hero or group.
-function exampleScope(ref, ex) {
-  if (!ex.scope) return "";
-  if (ex.scope.group) return ref.groups.find((g) => !g.owner_id && g.name === ex.scope.group)?.id ?? null;
-  if (ex.scope.hero) return ref.heroes.find((h) => h.slug === ex.scope.hero)?.id ?? null;
-  return null;
-}
-
-function examples(ctx, ref) {
-  return (ctx.gameModule?.starterGoals ?? [])
-    .map((ex, i) => ({ ...ex, i, scopeId: exampleScope(ref, ex) }))
-    .filter((ex) => ex.scopeId !== null);
+// One example per scope, from the starter goals: the first goal for every
+// hero, for a role and for one hero (oldest first). scopeId "" = every hero.
+async function examples(ctx, ref) {
+  const starters = await listStarterGoals(ctx.db, ctx.game.id);
+  const isHero = (id) => ref.heroes.some((h) => h.id === id);
+  const kinds = [(g) => !g.scope.length, (g) => g.scope.length === 1 && ref.roles.some((r) => r.id === g.scope[0]), (g) => g.scope.length === 1 && isHero(g.scope[0])];
+  return kinds
+    .map((fits) => starters.find(fits))
+    .filter(Boolean)
+    .map((g, i) => ({ i, title: g.title, success: g.success_text, failure: g.failure_text, scopeId: g.scope[0] ?? "" }));
 }
 
 const scopeLabel = (ref, id) => (id ? `On ${ref.name(id)}` : "Any hero");
 
-function render(ctx, { ref, v, errors = [], picked = null, status = 200 }) {
-  const exs = examples(ctx, ref);
+function render(ctx, { ref, v, exs, errors = [], picked = null, status = 200 }) {
   const body = html`<div class="start">
   <p class="sub lg u-m0">A goal is something you do every game and can count in the replay. Start with just one, since a single focus is what sticks. Write your own, or start from an example.</p>
   <div class="start-cols">
@@ -64,11 +60,12 @@ function render(ctx, { ref, v, errors = [], picked = null, status = 200 }) {
 export async function form(ctx) {
   const ref = await ctx.ref();
   const n = Number(ctx.url.searchParams.get("ex"));
-  const ex = examples(ctx, ref).find((e) => e.i === n) ?? null;
+  const exs = await examples(ctx, ref);
+  const ex = exs.find((e) => e.i === n) ?? null;
   const v = ex
     ? { title: ex.title, scope: ex.scopeId, target_pct: 80, success_text: ex.success, failure_text: ex.failure }
     : { title: "", scope: "", target_pct: 80, success_text: "", failure_text: "" };
-  return render(ctx, { ref, v, picked: ex?.i ?? null });
+  return render(ctx, { ref, v, exs, picked: ex?.i ?? null });
 }
 
 export async function save(ctx) {
@@ -80,7 +77,7 @@ export async function save(ctx) {
   const pct = Number(v.target_pct);
   if (!Number.isInteger(pct) || pct < 1 || pct > 100) errors.push("Target is a whole number from 1 to 100.");
   if (v.scope && !ref.heroes.some((h) => h.id === v.scope) && !ref.groups.some((g) => g.id === v.scope)) errors.push("Unknown hero or group.");
-  if (errors.length) return render(ctx, { ref, v, errors, status: 400 });
+  if (errors.length) return render(ctx, { ref, v, exs: await examples(ctx, ref), errors, status: 400 });
   await saveGoal(ctx.db, {
     userId: ctx.user.id,
     gameId: ctx.game.id,
