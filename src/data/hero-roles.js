@@ -1,3 +1,5 @@
+import { NOW_SQL } from "../lib/time.js";
+
 // A hero's role and sub-role are ordinary group memberships: rows of
 // entity_group_members in a group of kind 'role' or 'subrole', each with
 // valid_from / valid_until (migration 0087). A hero is in one role and one
@@ -6,7 +8,7 @@
 
 // SQL: the membership row `alias` is in force right now.
 export const inForce = (alias) =>
-  `${alias}.valid_from <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now') AND (${alias}.valid_until IS NULL OR ${alias}.valid_until > strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`;
+  `${alias}.valid_from <= ${NOW_SQL} AND (${alias}.valid_until IS NULL OR ${alias}.valid_until > ${NOW_SQL})`;
 
 // Each hero's role and sub-role right now: { hero_id, role_id, subrole_id }.
 export const currentRolesSql = `SELECT m.entity_id AS _id, m.entity_id AS hero_id, m.group_id AS role_id,

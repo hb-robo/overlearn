@@ -9,10 +9,11 @@
 // with it; the pickers hide retired modes' maps. Workshop and Practice Range
 // are not matchmade modes and are skipped.
 import { ulid } from "../lib/ulid.js";
+import { OVERFAST_BASE } from "./art-source.js";
 import { moveRoleStmts, moveSubroleStmts } from "./hero-roles.js";
-import { slugOf } from "./ow-kit.js";
+import { slugOf } from "./fact-keep.js";
 
-const BASE = "https://overfast-api.tekrop.fr";
+const BASE = OVERFAST_BASE;
 // OverFast spells D.Mon "dmon"; ours is d-mon. Compare without separators.
 const flat = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
 const SKIP_MODES = new Set(["workshop", "practice-range"]);

@@ -2,6 +2,7 @@
 // admin from the Maps reference page. Mode groups (mode_id set: Escort,
 // Control...) follow their mode and can't be edited here.
 import { ulid } from "../lib/ulid.js";
+import { NOW_SQL } from "../lib/time.js";
 
 export const MAP_GROUP_NAME_MAX = 40;
 
@@ -19,7 +20,7 @@ export async function saveMapGroup(db, { gameId, id, name, mapIds }) {
   const gid = id || ulid();
   const stmts = [];
   if (id) {
-    stmts.push(db.prepare("UPDATE entity_groups SET name = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?").bind(name, id));
+    stmts.push(db.prepare(`UPDATE entity_groups SET name = ?, updated_at = ${NOW_SQL} WHERE id = ?`).bind(name, id));
     stmts.push(db.prepare("DELETE FROM entity_group_members WHERE group_id = ?").bind(id));
   } else {
     stmts.push(db.prepare("INSERT INTO entity_groups (id, owner_id, game_id, kind, member_kind, name) VALUES (?, NULL, ?, 'curated', 'map', ?)").bind(gid, gameId, name));
@@ -31,4 +32,4 @@ export async function saveMapGroup(db, { gameId, id, name, mapIds }) {
 
 // Archived, not deleted: cues scoped to it keep their reference.
 export const archiveMapGroup = (db, id) =>
-  db.prepare("UPDATE entity_groups SET archived_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? AND member_kind = 'map' AND id NOT IN (SELECT group_id FROM ow_map_group_modes)").bind(id).run();
+  db.prepare(`UPDATE entity_groups SET archived_at = ${NOW_SQL} WHERE id = ? AND member_kind = 'map' AND id NOT IN (SELECT group_id FROM ow_map_group_modes)`).bind(id).run();

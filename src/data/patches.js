@@ -5,7 +5,7 @@
 // pages load it whole and work deadlines out in JS.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { keepEdited } from "./fact-edits.js";
+import { keepEdited } from "./fact-keep.js";
 import { MATCH_FROM } from "./match-sql.js";
 
 export async function listPatches(db) {

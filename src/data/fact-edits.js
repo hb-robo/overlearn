@@ -2,13 +2,6 @@
 // automatic refreshes (OverFast kit sync, rank images, season starts) write
 // through keepEdited(), so a hand edit survives them.
 
-// SQL for "the new value, unless this field was edited by hand". row: the
-// row's id as SQL text (default <table>.id). In an upsert, `excluded` is the
-// refreshed row; in an UPDATE, pass it the new value as `fresh`.
-export function keepEdited(table, col, { fresh = `excluded.${col}`, row = `${table}.id` } = {}) {
-  return `CASE WHEN EXISTS (SELECT 1 FROM ow_fact_edits e WHERE e.table_name = '${table}' AND e.row_id = ${row} AND e.field = '${col}') THEN ${table}.${col} ELSE ${fresh} END`;
-}
-
 // ---- the admin fact screens (src/pages/facts.js) -----------------------
 //
 // One declarative entry per fact table: which columns show, which an admin can
@@ -17,7 +10,7 @@ export function keepEdited(table, col, { fresh = `excluded.${col}`, row = `${tab
 // and patches point at them.
 import { ulid } from "../lib/ulid.js";
 import { nowIso } from "../lib/time.js";
-import { slugOf } from "./ow-kit.js";
+import { slugOf } from "./fact-keep.js";
 import { currentRolesSql, setSubroleStmts } from "./hero-roles.js";
 
 const ADD_ROWS = 2;
@@ -124,7 +117,7 @@ export async function loadFacts(db, def, heroId = null) {
 }
 
 // A posted value for a column: { value } or { error }. Empty means null when allowed.
-export function cleanFact(col, raw, row, env, tz, fromLocal) {
+function cleanFact(col, raw, row, env, tz, fromLocal) {
   const s = String(raw ?? "").trim();
   if (!s) return col.nullable ? { value: null } : { error: `${col.label} can't be empty.` };
   if (col.type === "text" || col.type === "long") return s.length > col.max ? { error: `${col.label}: keep it under ${col.max} characters.` } : { value: s };

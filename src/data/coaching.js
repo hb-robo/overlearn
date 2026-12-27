@@ -6,7 +6,7 @@
 //
 // Coaching itself is admin-granted during the pilot: having a
 // coach_profiles row is what makes an account a coach.
-import { nowIso } from "../lib/time.js";
+import { NOW_SQL, nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { scopeJson, withScopes } from "./cue-scope.js";
 import { hasTwinCue, newCue } from "./cues.js";
@@ -215,7 +215,7 @@ export function checkCoachProfile(f, { tiers, heroIds, roleIds }) {
 export async function saveCoachProfile(db, userId, v) {
   await db.batch([
     db.prepare(`UPDATE coach_profiles SET bio = ?, accepting_students = ?, rank_low = ?, rank_high = ?, languages = ?, links = ?, how_json = ?,
-      updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE user_id = ?`)
+      updated_at = ${NOW_SQL} WHERE user_id = ?`)
       .bind(v.bio, v.accepting_students, v.rank_low, v.rank_high, v.languages, v.links.join("\n") || null, v.how.length ? JSON.stringify(v.how) : null, userId),
     db.prepare("DELETE FROM coach_profile_picks WHERE user_id = ?").bind(userId),
     ...v.picks.map((id, i) =>

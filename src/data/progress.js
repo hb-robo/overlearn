@@ -9,11 +9,12 @@
 import { GOAL_GAMES } from "./goals.js";
 import { goalScopeSql, withGoalScopes } from "./goal-scope.js";
 import { replaySchedule } from "./schedule.js";
-import { localDay } from "../lib/time.js";
+import { localDay, SESSION_GAP_MIN } from "../lib/time.js";
+import { median } from "../lib/stats.js";
 import { scopeJson, withScopes } from "./cue-scope.js";
 import { MAP_ID, MATCH_FROM } from "./match-sql.js";
 
-export const MIN_GAMES = 5;
+const MIN_GAMES = 5;
 // A goal is completed when its last GOAL_WINDOW counted games pool at or
 // above target and span GOAL_DAYS separate play days (Hayden, 2026-12-07;
 // mirrors the cue rule of Automatic on 3 separate days).
@@ -23,13 +24,6 @@ export const GOAL_DAYS = 3;
 // PACE_HORIZON games isn't worth showing.
 const PACE_GAMES = 20;
 const PACE_HORIZON = 40;
-
-const median = (xs) => {
-  if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b);
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
 
 // Everything the tab needs for one player and game, all time; the page
 // narrows it to a period and a hero or group with narrow().
@@ -299,7 +293,6 @@ export function slipContexts(grades, matches, { heroesOf = new Map(), enemiesOf 
 // Games within SESSION_GAP_MIN of the one before are one sitting. For each
 // place in a sitting (1st, 2nd, ... SESSION_LAST+), the cue grade mix and
 // how many goal counts reached target. Process only: no results, no mood.
-export const SESSION_GAP_MIN = 90;
 const SESSION_LAST = 5;
 export function sessionCurve(matches, grades, results, goals) {
   const sorted = [...matches].sort((a, b) => (a.played_at < b.played_at ? -1 : 1));

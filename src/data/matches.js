@@ -99,7 +99,7 @@ export async function getMatch(db, userId, id) {
 // Several matches in one go: one lookup, then one batch of six queries over
 // every id (IN lists), grouped in JS. Same shape as getMatch; ids that aren't
 // the user's are left out. Keep ids under D1's 100 bound-parameter limit.
-export async function getMatches(db, userId, ids) {
+async function getMatches(db, userId, ids) {
   if (!ids.length) return [];
   const marks = ids.map(() => "?").join(",");
   const { results: ms } = await db.prepare(`SELECT ${MATCH_COLS} FROM ${MATCH_FROM} WHERE m.user_id = ? AND m.id IN (${marks})`).bind(userId, ...ids).all();

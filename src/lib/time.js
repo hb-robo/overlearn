@@ -1,5 +1,10 @@
 // Times are stored as UTC ISO text; forms and pages use the user's zone.
 
+// A gap between games or check-ins longer than this starts a new sitting.
+export const SESSION_GAP_MIN = 90;
+
+// SQL for "now" in the same ISO shape nowIso() writes.
+export const NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')";
 export const nowIso = (ms = Date.now()) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 function parts(ms, tz) {
