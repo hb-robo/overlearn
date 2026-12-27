@@ -8,10 +8,8 @@
 // a title and a link, but no page, nothing in anyone's feed. A copy never
 // points at a credit another player owns; it gets one of its own.
 //
-// Rows that read goals or cues add provSelect and provJoin to get the fields
-// the tag needs: origin (the kind), from_user_id, source_id, source_title,
-// source_url, source_listed, coach_name (the @handle of from_user_id) and
-// author_name (of author_id).
+// Queries that read goals or cues add provSelect and provJoin to get the tag's
+// fields (origin, from_user_id, source_id/title/url/listed, coach_name, author_name).
 import { nowIso } from "../lib/time.js";
 
 export const provSelect = `p.kind AS origin, p.from_user_id, p.source_id, ps.title AS source_title, ps.url AS source_url,

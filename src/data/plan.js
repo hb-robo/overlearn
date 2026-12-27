@@ -12,11 +12,10 @@ import { PICK_PARTS } from "./match-sql.js";
 export const PLAN_PAGE = 10;
 
 // ---- Heroes by share of recent games ----
-// Each of the last SHARE_GAMES games carries one game of credit. It splits
-// across the game's segments (the unique map parts any hero played; a game
-// with none logged is one segment), and the heroes who played a segment
-// split that segment's share evenly. A hero logged with no part played
-// every segment. A hero logged twice in a game counts once.
+// Each of the last SHARE_GAMES games carries one game of credit, split across
+// the game's segments (unique map parts any hero played; none logged = one
+// segment) and then evenly among the heroes who played each. A hero with no
+// part played every segment; a hero logged twice counts once.
 const SHARE_GAMES = 30;
 const TAB_HEROES = 5;
 
