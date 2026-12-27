@@ -4,7 +4,7 @@ import { ulid } from "../lib/ulid.js";
 import { goalScopeText, scopeJson, withScopes } from "./scope.js";
 import { rescheduleGoals } from "./goal-checks.js";
 import { gradedCueIds, reschedule } from "./review.js";
-import { MAP_ID, MATCH_COLS, MATCH_FROM, ME, othersStmt, partsJson, PICK_COLS, PICK_PARTS } from "./match-sql.js";
+import { lessonRows, MAP_ID, MATCH_COLS, MATCH_FROM, ME, othersStmt, partsJson, PICK_COLS, PICK_PARTS } from "./match-sql.js";
 
 const PAGE = 50;
 
@@ -27,20 +27,6 @@ export const FILTERS = {
   optional: `(NOT ${REVIEW_EXPECTED} AND m.reviewed_at IS NULL)`,
   reviewed: `m.reviewed_at IS NOT NULL AND ${OPEN_GAPS} = 0`,
 };
-
-// What a review left on its games, as rows: a cue or a goal it made
-// (kind new / goal) and a cue it rewrote (kind sharpen, with the old
-// wording). There is no lessons table: this reads cues.made_in_match_id,
-// goals.made_in_match_id and cue_revisions. Binds ONE parameter: the match ids
-// as a JSON array (JSON.stringify(ids)), read three times through ?1. Listing
-// the ids three times blew D1's 100-variable limit on a full page of 50.
-export const lessonRows = () => `
-  SELECT made_in_match_id AS match_id, 'new' AS kind, id AS cue_id, NULL AS goal_id, NULL AS before_if, NULL AS before_then, created_at, id AS row_id
-    FROM cues WHERE made_in_match_id IN (SELECT value FROM json_each(?1))
-  UNION ALL
-  SELECT made_in_match_id, 'goal', NULL, id, NULL, NULL, created_at, id FROM goals WHERE made_in_match_id IN (SELECT value FROM json_each(?1))
-  UNION ALL
-  SELECT match_id, 'sharpen', cue_id, NULL, before_if, before_then, created_at, id FROM cue_revisions WHERE match_id IN (SELECT value FROM json_each(?1))`;
 
 // List rows never carry the result: win/loss stays out of game lists.
 // liveSince: games played before it have lost their replay. They can't be

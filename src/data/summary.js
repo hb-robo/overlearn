@@ -6,8 +6,7 @@
 import { localDay, nowIso } from "../lib/time.js";
 import { median } from "../lib/stats.js";
 import { scopeJson, withScopes } from "./scope.js";
-import { lessonRows } from "./matches.js";
-import { MAP_ID, MATCH_FROM } from "./match-sql.js";
+import { lessonRows, MAP_ID, MATCH_FROM } from "./match-sql.js";
 
 const RANGES = [["7 days", 7], ["14 days", 14], ["30 days", 30], ["90 days", 90]];
 export const QUEUES = { comp: "Competitive", qp: "Quick Play", stadium: "Stadium", all: "All modes" };
