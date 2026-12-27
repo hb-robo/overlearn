@@ -8,10 +8,10 @@ import { cueHistory, getCue, saveCue, sortByProgress, STATES } from "../data/cue
 
 export { sortByProgress };
 import { LEARNED_STREAK } from "../data/schedule.js";
-import { owedAfterWidening } from "../data/matches.js";
+import { owedAfterWidening } from "../data/review.js";
 import { mapMatches, refsOverlap } from "../data/ref.js";
 import { cueMap, joinRefs, splitRefs } from "../lib/refs.js";
-import { scopeFromFields, scopeToFields } from "../data/cue-scope.js";
+import { scopeFromFields, scopeToFields } from "../data/scope.js";
 import { cueScope, foldOlderIf, gradeBar, gradeTag, ifParts, isMapRef, isScopeRef, olderIf, scopeArt, scopePhrase, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page, whenCell } from "./layout.js";
 import { linkedSource } from "./sources.js";

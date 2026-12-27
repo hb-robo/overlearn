@@ -7,7 +7,7 @@
 import { html } from "../lib/html.js";
 import { fmtDateTime } from "../lib/time.js";
 import { tiltDrift, BREAK_MIN } from "../data/checkins.js";
-import { oldestToReviewId } from "../data/matches.js";
+import { oldestToReviewId } from "../data/review-queue.js";
 
 const DEFAULT_REVIEW_LIMIT = 5;
 

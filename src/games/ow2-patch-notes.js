@@ -1,5 +1,5 @@
 // Reads Overwatch's patch notes for the replay-deadline watcher
-// (src/data/patch-watch.js). Blizzard titles each patch "Overwatch Retail
+// (src/data/ow/patch-watch.js). Blizzard titles each patch "Overwatch Retail
 // Patch Notes – <Month D, YYYY>" and, from Sept 2026 on, says one of:
 //   "Replay codes have been wiped."                       -> wiped
 //   "Replay codes from the November 3 patch are still available." -> kept

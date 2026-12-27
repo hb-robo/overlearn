@@ -4,7 +4,8 @@
 // (Hayden, 2026-12-11). Counts and picks only; the last-10 notes are
 // private (the caller decides who may see them).
 import { localDay, nowIso } from "../lib/time.js";
-import { scopeJson, withScopes } from "./cue-scope.js";
+import { median } from "../lib/stats.js";
+import { scopeJson, withScopes } from "./scope.js";
 import { lessonRows } from "./matches.js";
 import { MAP_ID, MATCH_FROM } from "./match-sql.js";
 
@@ -43,13 +44,6 @@ export const filterSql = (f, { skip = [] } = {}) => {
 };
 const where = filterSql;
 
-const median = (xs) => {
-  if (!xs.length) return 0;
-  const s = [...xs].sort((a, b) => a - b);
-  const mid = s.length >> 1;
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
-};
-
 // One row per window: days played, share of the window's days, games,
 // median games on a day played, average days played per week.
 // seasonStart: an ISO time, or null to leave "This season" out.
@@ -69,7 +63,7 @@ export async function rangeRows(db, userId, gameId, tz, filter, { now = nowIso()
       if (d >= from) per.set(d, (per.get(d) ?? 0) + 1);
     }
     const n = [...per.values()].reduce((a, b) => a + b, 0);
-    return { label, days: per.size, pct: Math.round((100 * per.size) / days), games: n, median: median([...per.values()]), perWeek: Math.round((10 * per.size) / (days / 7)) / 10 };
+    return { label, days: per.size, pct: Math.round((100 * per.size) / days), games: n, median: median([...per.values()]) ?? 0, perWeek: Math.round((10 * per.size) / (days / 7)) / 10 };
   };
   const back = (n) => localDay(new Date(Date.parse(now) - (n - 1) * 86400000).toISOString(), tz);
   const rows = RANGES.map(([label, n]) => ({ key: String(n), ...row(`Last ${label}`, back(n), n) }));

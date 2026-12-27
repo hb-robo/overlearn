@@ -4,8 +4,7 @@
 // a plan before then. Coach assignment (coaching.js) is separate.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { scopeJson, withScope } from "./cue-scope.js";
-import { goalScopeSql, withGoalScope } from "./goal-scope.js";
+import { goalScopeSql, scopeJson, withGoalScope, withScope } from "./scope.js";
 import { hasTwinCue, newCue } from "./cues.js";
 import { hasGoal, newGoal } from "./goals.js";
 import { originOf } from "./provenance.js";

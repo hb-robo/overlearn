@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { saveReview } from "../src/data/matches.js";
+import { saveReview } from "../src/data/review.js";
 import { replaySchedule } from "../src/data/schedule.js";
 
 const U = "01JUUUUUUUUUUUUUUUUUUUUUUU";

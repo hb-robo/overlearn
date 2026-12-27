@@ -5,7 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { loadRef } from "../src/data/ref.js";
-import { cueRates, getMatch, listMatches, reviewQueue } from "../src/data/matches.js";
+import { getMatch, listMatches } from "../src/data/matches.js";
+import { cueRates } from "../src/data/review.js";
+import { reviewQueue } from "../src/data/review-queue.js";
 
 const U = "01JUUUUUUUUUUUUUUUUUUUUUUU";
 

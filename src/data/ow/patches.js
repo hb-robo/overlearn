@@ -3,10 +3,10 @@
 // watched until the first patch after it that wipes replays; ttl_days games
 // get a fixed number of days. The table is small (a few rows a month), so
 // pages load it whole and work deadlines out in JS.
-import { nowIso } from "../lib/time.js";
-import { ulid } from "../lib/ulid.js";
-import { keepEdited } from "./fact-edits.js";
-import { MATCH_FROM } from "./match-sql.js";
+import { nowIso } from "../../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
+import { keepEdited } from "./fact-keep.js";
+import { MATCH_FROM } from "../match-sql.js";
 
 export async function listPatches(db) {
   const { results } = await db

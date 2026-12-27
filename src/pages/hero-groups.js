@@ -4,7 +4,7 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { ROLE_ICONS } from "../icons.js";
-import { archiveCurated, getCurated, GROUP_NAME_MAX, nameTaken, saveCurated, WHEN_MAX } from "../data/hero-groups.js";
+import { archiveGroup, getGroup, GROUP_NAME_MAX, nameTaken, saveGroup, WHEN_MAX } from "../data/entity-groups.js";
 import { errorBox, portrait } from "./layout.js";
 import { refPage } from "./reference.js";
 import { formActions } from "./form-bits.js";
@@ -44,32 +44,32 @@ export async function show(ctx) {
     const start = ctx.url.searchParams.get("start");
     return form(ctx, ref, { picked: new Map(start === "all" ? ref.heroes.map((h) => [h.id, ""]) : []) });
   }
-  const g = await getCurated(ctx.db, ctx.game.id, id);
+  const g = await getGroup(ctx.db, "hero", ctx.game.id, id);
   if (!g) throw new HttpError(404, "No such group");
-  const picked = new Map(g.members.map((m) => [m.hero_id, m.only_when ?? ""]));
+  const picked = new Map(g.members.map((m) => [m.entity_id, m.only_when ?? ""]));
   return form(ctx, ref, { id, name: g.name, picked });
 }
 
 export async function save(ctx) {
   const ref = await ctx.ref();
   const id = groupId(ctx);
-  if (id && !(await getCurated(ctx.db, ctx.game.id, id))) throw new HttpError(404, "No such group");
+  if (id && !(await getGroup(ctx.db, "hero", ctx.game.id, id))) throw new HttpError(404, "No such group");
   const f = await readForm(ctx.request);
   const name = (f.get("name") ?? "").trim();
-  const members = ref.heroes.filter((h) => f.get(`h_${h.id}`)).map((h) => ({ hero_id: h.id, only_when: (f.get(`w_${h.id}`) ?? "").trim().slice(0, WHEN_MAX) || null }));
+  const members = ref.heroes.filter((h) => f.get(`h_${h.id}`)).map((h) => ({ entity_id: h.id, only_when: (f.get(`w_${h.id}`) ?? "").trim().slice(0, WHEN_MAX) || null }));
   const errors = [];
   if (!name) errors.push("Name the group.");
   else if (name.length > GROUP_NAME_MAX) errors.push(`Keep the name under ${GROUP_NAME_MAX} characters.`);
-  else if (await nameTaken(ctx.db, ctx.game.id, name, id ?? "")) errors.push(`A group called ${name} already exists.`);
+  else if (await nameTaken(ctx.db, "hero", ctx.game.id, name, id ?? "")) errors.push(`A group called ${name} already exists.`);
   if (!members.some((m) => !m.only_when)) errors.push("Tick at least one hero who is always in the group.");
-  if (errors.length) return form(ctx, ref, { id, name, picked: new Map(members.map((m) => [m.hero_id, m.only_when ?? ""])), errors, status: 400 });
-  await saveCurated(ctx.db, { gameId: ctx.game.id, id, name, members });
+  if (errors.length) return form(ctx, ref, { id, name, picked: new Map(members.map((m) => [m.entity_id, m.only_when ?? ""])), errors, status: 400 });
+  await saveGroup(ctx.db, "hero", { gameId: ctx.game.id, id, name, members });
   return redirect("/reference/heroes?saved=group#groups");
 }
 
 export async function archive(ctx) {
   const id = groupId(ctx);
-  if (!(await getCurated(ctx.db, ctx.game.id, id))) throw new HttpError(404, "No such group");
-  await archiveCurated(ctx.db, id);
+  if (!(await getGroup(ctx.db, "hero", ctx.game.id, id))) throw new HttpError(404, "No such group");
+  await archiveGroup(ctx.db, "hero", id);
   return redirect("/reference/heroes?saved=archived#groups");
 }

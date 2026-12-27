@@ -3,12 +3,12 @@
 // keys match our slugs except where a row sets art_key (editable on the
 // reference edit pages). Separate from the game's data: it is config for one
 // art source, and a game with another source gets another file like it.
-const BASE = "https://overfast-api.tekrop.fr";
+export const OVERFAST_BASE = "https://overfast-api.tekrop.fr";
 
 export const OW_ART = {
-  heroIndex: `${BASE}/heroes`,
-  roleIndex: `${BASE}/roles`,
-  map: (key) => `${BASE}/static/maps/${key}.jpg`,
+  heroIndex: `${OVERFAST_BASE}/heroes`,
+  roleIndex: `${OVERFAST_BASE}/roles`,
+  map: (key) => `${OVERFAST_BASE}/static/maps/${key}.jpg`,
   // Stadium has no icon there.
-  mode: (key) => (key === "stadium" ? null : `${BASE}/static/gamemodes/${key}-icon.svg`),
+  mode: (key) => (key === "stadium" ? null : `${OVERFAST_BASE}/static/gamemodes/${key}-icon.svg`),
 };

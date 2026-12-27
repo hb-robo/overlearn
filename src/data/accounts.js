@@ -8,9 +8,9 @@
 // verified until Battle.net sign-in lands (planned for the prod launch).
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { keepEdited } from "./fact-edits.js";
+import { keepEdited } from "./ow/fact-keep.js";
+import { OVERFAST_BASE } from "./ow/art-source.js";
 
-const OVERFAST = "https://overfast-api.tekrop.fr";
 const STALE_MS = 24 * 60 * 60 * 1000;
 
 // "Name#1234", the form Battle.net shows. Names are 3-12 characters and may
@@ -164,7 +164,7 @@ function summaryToProfile(s) {
 // fetch_status so the page can say why the banner is plain.
 const isBlizzardId = (s) => /^[0-9a-f]{8,64}%7C[0-9a-f]{8,64}$/i.test(String(s ?? ""));
 
-export async function refreshAccount(db, account, { fetchImpl = fetch, base = OVERFAST, gameId } = {}) {
+export async function refreshAccount(db, account, { fetchImpl = fetch, base = OVERFAST_BASE, gameId } = {}) {
   let status = "error";
   let profile = null;
   let candidates = null;

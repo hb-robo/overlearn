@@ -20,12 +20,12 @@ import { profileNotice } from "./private-bits.js";
 import { coachProfile } from "../data/coaching.js";
 import { coachingTab, coachLine } from "./coach-bits.js";
 import { goalCounts, preQueue } from "../data/goals.js";
-import { compareGoals } from "../data/matches.js";
+import { compareGoals } from "../data/goal-rank.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/progress.js";
 import { planActiveRow } from "./goal-bits.js";
 import { dayCounts } from "../data/calendar.js";
 import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/summary.js";
-import { listPatches } from "../data/patches.js";
+import { listPatches } from "../data/ow/patches.js";
 import { overviewBody, ownLinksBar } from "./profile-view.js";
 
 const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins", coaching: "/profile/coaching" };

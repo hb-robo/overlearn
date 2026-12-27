@@ -46,9 +46,9 @@ import { unreadCount } from "./data/notifications.js";
 import * as patches from "./pages/patches.js";
 import * as devlog from "./pages/devlog.js";
 import { serveAsset } from "./assets.js";
-import { watchPatches } from "./data/patch-watch.js";
-import { syncKit } from "./data/ow-kit.js";
-import { syncCatalog } from "./data/ow-catalog.js";
+import { watchPatches } from "./data/ow/patch-watch.js";
+import { syncKit } from "./data/ow/ow-kit.js";
+import { syncCatalog } from "./data/ow/ow-catalog.js";
 
 const ID = "([0-9A-Z]{26})";
 const FACT = "([a-z-]{3,20})";

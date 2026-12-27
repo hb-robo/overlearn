@@ -6,7 +6,7 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { PILOT_NOTE } from "./login-codes.js";
 
-export const LIMITS = { signupPerIpHour: 5, failPerHandle: 8, failPerIp: 30, failWindowMs: 15 * 60 * 1000 };
+const LIMITS = { signupPerIpHour: 5, failPerHandle: 8, failPerIp: 30, failWindowMs: 15 * 60 * 1000 };
 
 const record = (db, kind, key, ip) =>
   db.prepare("INSERT INTO auth_attempts (id, kind, key, ip) VALUES (?, ?, ?, ?)").bind(ulid(), kind, key, ip ?? null).run();

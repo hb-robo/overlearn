@@ -9,7 +9,7 @@ export const CODE_TTL_MS = 15 * 60 * 1000;
 const MAX_TRIES = 5;
 // Sends allowed: one per email per minute, five per email and twenty per
 // IP per hour.
-export const LIMITS = { emailGapMs: 60 * 1000, emailPerHour: 5, ipPerHour: 20 };
+const LIMITS = { emailGapMs: 60 * 1000, emailPerHour: 5, ipPerHour: 20 };
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const sha = async (s) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));

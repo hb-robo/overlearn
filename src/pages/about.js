@@ -16,7 +16,7 @@ import { heroFace, mapImage, mapThumb, modeIcon, page, portrait } from "./layout
 import { GRADES } from "../data/cues.js";
 import { gradeChip, rgWhat, score } from "./review.js";
 import { moodGrid } from "./mood.js";
-import { goalScopeSql, withGoalScope } from "../data/goal-scope.js";
+import { goalScopeSql, withGoalScope } from "../data/scope.js";
 
 // key -> citation. url is a DOI or a stable record (PubMed, publisher,
 // university repository). A source without a url is cited, not linked.

@@ -1,4 +1,4 @@
-import { nowIso } from "../lib/time.js";
+import { nowIso, SESSION_GAP_MIN } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { MAP_ID } from "./match-sql.js";
 
@@ -59,7 +59,6 @@ export async function deleteCheckin(db, userId, id) {
 }
 
 export const BREAK_MIN = 30; // the recommended break after a drifting session
-const SESSION_GAP_MIN = 90; // a longer gap between check-ins starts a new session
 
 // Session-long drift toward tilt, from self-reports only. A session is the
 // run of check-ins with no gap over 90 minutes; it counts only while its

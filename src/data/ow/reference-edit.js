@@ -4,12 +4,12 @@
 // renamed row. Nothing here deletes a hero, map, mode or format: games and
 // cues refer to them. A part can be removed while no game or cue uses it.
 // The migrations seeded the first rows; from then on the database is the source.
-import { ulid } from "../lib/ulid.js";
-import { nowIso } from "../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
+import { nowIso } from "../../lib/time.js";
 import { moveRoleStmts } from "./hero-roles.js";
+import { slugOf } from "./fact-keep.js";
 
 export const NAME_MAX = 40;
-export const slugify = (s) => String(s).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const SLUG = /^[a-z0-9-]+$/;
 
 // Checks a list of { name, slug } for blanks, length, slug shape and repeats.
@@ -60,7 +60,7 @@ export async function saveMaps(db, rows, added) {
   const stmts = [];
   const addParts = (mapId, labels, ordinal, taken) => {
     for (const label of labels) {
-      let slug = slugify(label) || "part";
+      let slug = slugOf(label) || "part";
       while (taken.has(slug)) slug += "-2";
       taken.add(slug);
       stmts.push(db.prepare("INSERT INTO ow_map_parts (id, map_id, slug, label, ordinal) VALUES (?, ?, ?, ?, ?)").bind(ulid(), mapId, slug, label, ordinal++));

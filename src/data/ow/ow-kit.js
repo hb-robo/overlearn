@@ -2,14 +2,12 @@
 // ow_perks (migration 0079). Collect-only: it inserts new rows and refreshes
 // text, and never deletes or expires. Run by the cron, a few heroes per run:
 // the first passes read every hero once, then it only reads again after a patch.
-import { ulid } from "../lib/ulid.js";
-import { keepEdited } from "./fact-edits.js";
+import { ulid } from "../../lib/ulid.js";
+import { OVERFAST_BASE } from "./art-source.js";
+import { keepEdited, slugOf } from "./fact-keep.js";
 
-const BASE = "https://overfast-api.tekrop.fr/heroes";
+const BASE = `${OVERFAST_BASE}/heroes`;
 const PER_RUN = 20; // a Worker run has a small subrequest budget
-
-export const slugOf = (name) =>
-  String(name).toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 // OverFast hero JSON -> { abilities: [...], perks: [...] }. Rows with no usable name are skipped.
 export function parseKit(hero) {
@@ -24,7 +22,7 @@ export function parseKit(hero) {
 
 // Builds the statements that record one hero's kit. Same-slug duplicates in one
 // payload collapse to the first.
-export function kitStatements(db, heroId, kit, nowIso) {
+function kitStatements(db, heroId, kit, nowIso) {
   const stmts = [];
   const seen = new Set();
   for (const a of kit.abilities) {

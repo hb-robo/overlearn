@@ -3,7 +3,7 @@ import { HttpError, readForm, redirect } from "../lib/http.js";
 import { addToPlan, goalCounts, goalOverlaps, listGoals, moveGoal, pinGoal } from "../data/goals.js";
 import { listCues, removeCue, sortByProgress, startCue } from "../data/cues.js";
 import { loadPlan, PLAN_PAGE } from "../data/plan.js";
-import { goalTier } from "../data/matches.js";
+import { goalTier } from "../data/goal-rank.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalProgress, sortByProjection } from "../data/progress.js";
 import { refsOverlap } from "../data/ref.js";
 import { loadRef } from "../data/ref.js";
