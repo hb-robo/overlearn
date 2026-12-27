@@ -6,7 +6,8 @@ import { cueMap } from "../lib/refs.js";
 import { scopeJson, scopeStmts, withScopes } from "./scope.js";
 import { replaySchedule } from "./schedule.js";
 import { newCue } from "./cues.js";
-import { newGoal, rescheduleGoals } from "./goals.js";
+import { newGoal } from "./goals.js";
+import { rescheduleGoals } from "./goal-checks.js";
 import { MAP_ID, MATCH_FROM, ME, othersStmt, PICK_PARTS } from "./match-sql.js";
 
 export const reviewExpected = (m) => m.competitive !== 0;

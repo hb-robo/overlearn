@@ -2,7 +2,7 @@
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { goalScopeText, scopeJson, withScopes } from "./scope.js";
-import { rescheduleGoals } from "./goals.js";
+import { rescheduleGoals } from "./goal-checks.js";
 import { gradedCueIds, reschedule } from "./review.js";
 import { MAP_ID, MATCH_COLS, MATCH_FROM, ME, othersStmt, partsJson, PICK_COLS, PICK_PARTS } from "./match-sql.js";
 

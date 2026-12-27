@@ -5,7 +5,8 @@
 import { setFlag } from "../data/user-settings.js";
 import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
-import { listStarterGoals, saveGoal } from "../data/goals.js";
+import { saveGoal } from "../data/goals.js";
+import { listStarterGoals } from "../data/starter-goals.js";
 import { cueSentence } from "./cue-bits.js";
 import { scopePicker } from "./form-bits.js";
 import { errorBox, meter, page, slotFace } from "./layout.js";
