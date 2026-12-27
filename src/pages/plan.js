@@ -1,7 +1,7 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { addToPlan, goalCounts, goalOverlaps, listGoals, moveGoal, pinGoal } from "../data/goals.js";
-import { listCues, removeCue, sortByProgress, startCue } from "../data/cues.js";
+import { listCues, deleteCue, sortByProgress, startCue } from "../data/cues.js";
 import { loadPlan, PLAN_PAGE } from "../data/plan.js";
 import { goalTier } from "../data/goal-rank.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalProgress, sortByProjection } from "../data/progress.js";
@@ -260,6 +260,6 @@ export async function cueAction(ctx) {
   const f = await readForm(ctx.request);
   const id = f.get("c");
   if (f.get("do") === "start") await startCue(ctx.db, ctx.user.id, id);
-  else if (f.get("do") === "remove") await removeCue(ctx.db, ctx.user.id, id);
+  else if (f.get("do") === "remove") await deleteCue(ctx.db, ctx.user.id, id);
   return back({ base: "/plan" }, f.get("h"));
 }

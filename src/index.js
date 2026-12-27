@@ -13,7 +13,7 @@ import { loadSettings, SETTING_DEFAULTS } from "./data/user-settings.js";
 import { html } from "./lib/html.js";
 import { HttpError, redirect, sameOrigin } from "./lib/http.js";
 import { currentGame, loadRef } from "./data/ref.js";
-import { needsRefresh, refreshAccount, shownAccount } from "./data/accounts.js";
+import { needsRefresh, refreshGameAccount, shownGameAccount } from "./data/game-accounts.js";
 import { page } from "./pages/layout.js";
 import * as admin from "./pages/admin.js";
 import * as heroGroups from "./pages/hero-groups.js";
@@ -47,8 +47,8 @@ import * as patches from "./pages/patches.js";
 import * as devlog from "./pages/devlog.js";
 import { serveAsset } from "./assets.js";
 import { watchPatches } from "./data/ow/patch-watch.js";
-import { syncKit } from "./data/ow/ow-kit.js";
-import { syncCatalog } from "./data/ow/ow-catalog.js";
+import { syncKit } from "./data/ow/kit-sync.js";
+import { syncCatalog } from "./data/ow/catalog-sync.js";
 
 const ID = "([0-9A-Z]{26})";
 const FACT = "([a-z-]{3,20})";
@@ -327,11 +327,11 @@ export default {
         ctx.ref = () => (ref ??= loadRef(env.DB, ctx.game.id, signed?.id ?? null));
         // The header's account chip shows the player's shown BattleTag and
         // icon; a failed lookup only costs the picture.
-        if (signed && request.method === "GET") ctx.me = await shownAccount(env.DB, signed.id, ctx.game.id).catch(() => null);
+        if (signed && request.method === "GET") ctx.me = await shownGameAccount(env.DB, signed.id, ctx.game.id).catch(() => null);
         // A private profile is checked again every 15 minutes while the
         // player browses, so the warnings clear once it's public.
         if (ctx.me?.fetch_status === "private" && ctx.waitUntil && needsRefresh(ctx.me)) {
-          ctx.waitUntil(refreshAccount(env.DB, ctx.me, { gameId: ctx.game.id, base: env.OVERFAST_URL || undefined, fetchImpl: env.FETCH }));
+          ctx.waitUntil(refreshGameAccount(env.DB, ctx.me, { gameId: ctx.game.id, base: env.OVERFAST_URL || undefined, fetchImpl: env.FETCH }));
         }
         // The header shows a count when something is waiting.
         if (signed && request.method === "GET") ctx.unread = await unreadCount(env.DB, signed.id).catch(() => 0);

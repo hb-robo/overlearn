@@ -8,9 +8,9 @@ import { startSession } from "../src/lib/auth.js";
 import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replayGoalChecks, replaySchedule } from "../src/data/schedule.js";
-import { syncKit } from "../src/data/ow/ow-kit.js";
+import { syncKit } from "../src/data/ow/kit-sync.js";
 import { seasons as seasonsSync } from "../src/data/ow/patches.js";
-import { saveEmblems } from "../src/data/accounts.js";
+import { saveEmblems } from "../src/data/game-accounts.js";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
@@ -2637,13 +2637,13 @@ test("Cues tab: Suggested and Needs review tabs show only when something is in t
 });
 
 test("rank emblems: saved per tier from any refresh, served publicly, used in the coach line", async () => {
-  const { refreshAccount, emblemTiers } = await import("../src/data/accounts.js");
+  const { refreshGameAccount, emblemTiers } = await import("../src/data/game-accounts.js");
   const { db, env } = setup();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown) VALUES ('ACC1', '01JZERO0000000000000000000', ?, 'Zero#1234', 1)").run(game);
   const summary = { avatar: "https://cdn.test/a.png", competitive: { pc: { season: 1, tank: { division: "Gold", tier: 4, rank_icon: "https://cdn.test/gold4.png", tier_icon: "https://cdn.test/div4.png" }, damage: { division: "Gold", tier: 2, rank_icon: "https://cdn.test/gold2.png" }, support: { division: "Bronze", tier: 3, rank_icon: "https://cdn.test/bronze3.png" } } } };
   const acc = db.prepare("SELECT * FROM game_accounts WHERE id = 'ACC1'").get();
-  await refreshAccount(env.DB, acc, { gameId: game, fetchImpl: async () => new Response(JSON.stringify(summary), { status: 200 }) });
+  await refreshGameAccount(env.DB, acc, { gameId: game, fetchImpl: async () => new Response(JSON.stringify(summary), { status: 200 }) });
   const tiers = await emblemTiers(env.DB);
   assert.deepEqual(tiers.map((t) => [t.division, t.icon_url]).sort(), [["bronze", "https://cdn.test/bronze3.png"], ["gold", "https://cdn.test/gold2.png"]], "one image per rank");
   assert.deepEqual(db.prepare("SELECT division, icon_url FROM ow_rank_divisions WHERE icon_url IS NOT NULL").all().map((r) => [r.division, r.icon_url]), [[4, "https://cdn.test/div4.png"]], "division image stored once per number");
@@ -3943,7 +3943,7 @@ test("source preview image is proxied from our own address, raster only", async 
 
 test("provenance chain: written by player 2 from a source, suggested to a coach, assigned to player 1", async () => {
   const { db, env } = await signedIn();
-  const { newCue } = await import("../src/data/cues.js");
+  const { createCueStmts } = await import("../src/data/cues.js");
   const { createSuggestion, acceptSuggestion } = await import("../src/data/suggestions.js");
   const { assignCues } = await import("../src/data/coaching.js");
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
@@ -3957,7 +3957,7 @@ test("provenance chain: written by player 2 from a source, suggested to a coach,
     db.prepare("DELETE FROM cues").run();
     db.prepare("INSERT OR REPLACE INTO sources (id, user_id, game_id, title, url, created_at, updated_at) VALUES ('S1', ?, ?, 'A guide', 'https://example.com/g', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')").run(P2, game);
     const prov = withCredit ? { credit: { text: "Tale review", url: "https://example.com/t" } } : { kind: "source", sourceId: "S1" };
-    const made = newCue(env.DB, { userId: P2, gameId: game, if_text: "if", then_text: `${kind} chain cue`, scope, prov });
+    const made = createCueStmts(env.DB, { userId: P2, gameId: game, if_text: "if", then_text: `${kind} chain cue`, scope, prov });
     await env.DB.batch(made.stmts);
     // Suggested to the coach, who accepts.
     const sid = await createSuggestion(env.DB, { fromId: P2, toId: COACH, gameId: game, cueId: made.id });
@@ -3973,7 +3973,7 @@ test("provenance chain: written by player 2 from a source, suggested to a coach,
   assert.deepEqual(a.coach, { kind: "player", from: P2, author: P2, title: "A guide", listed: 1, source_owner: P2 });
   assert.deepEqual(a.one, { kind: "coach", from: COACH, author: P2, title: "A guide", listed: 1, source_owner: P2 }, "delivery is the coach; origin is player 2's source");
   // Player 2 leaves: the coach and player 1 keep their tags, with credits of their own.
-  const { deleteAccount } = await import("../src/data/account.js");
+  const { deleteAccount } = await import("../src/data/user-account.js");
   await deleteAccount(env.DB, { id: P2, email: "player2@e.com" });
   const left = db.prepare("SELECT p.kind, p.from_user_id AS \"from\", s.title, s.listed, c.user_id AS owner, s.user_id AS source_owner FROM cues c JOIN item_provenance p ON p.cue_id = c.id JOIN sources s ON s.id = p.source_id ORDER BY c.user_id").all().map((r) => ({ ...r }));
   assert.deepEqual(left, [

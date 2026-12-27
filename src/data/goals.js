@@ -3,7 +3,7 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { goalTier, isLive, KIND_RANK } from "./goal-rank.js";
 import { goalScopeKey, goalScopeSql, goalScopeStmts, scopeIds, withGoalScope, withGoalScopes } from "./scope.js";
-import { filterSql } from "./summary.js";
+import { filterSql } from "./profile-summary.js";
 import { provJoin, provSelect, provenanceStmts, setCredit } from "./provenance.js";
 import { MAP_ID } from "./match-sql.js";
 
@@ -197,7 +197,7 @@ export async function moveGoal(db, userId, gameId, id, dir, visible, { coach = f
   return true;
 }
 
-// Edit a goal, or save a new one (see newGoal). goal.scope is a list or comma
+// Edit a goal, or save a new one (see createGoalStmts). goal.scope is a list or comma
 // text; none = any hero.
 export async function saveGoal(db, { userId, gameId, id, goal }) {
   const now = nowIso();
@@ -229,7 +229,7 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
     return id;
   }
   const prov = goal.source_id ? { kind: "source", sourceId: goal.source_id } : goal.credit_text ? { credit: { text: goal.credit_text, url: goal.credit_url } } : null;
-  const { id: newId, stmts } = await newGoal(db, { userId, gameId, ...goal, prov, archived_at: archived }, { makeActive: goal.makeActive, now });
+  const { id: newId, stmts } = await createGoalStmts(db, { userId, gameId, ...goal, prov, archived_at: archived }, { makeActive: goal.makeActive, now });
   await db.batch(stmts);
   return newId;
 }
@@ -241,7 +241,7 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
 // fields: userId, gameId, scope (list or comma text; none = any hero), title,
 // success_text, failure_text, target_pct, and optionally archived_at, authorId
 // (default the owner) and prov (see provenanceStmts).
-export async function newGoal(db, g, { makeActive = false, queue = false, library = false } = {}) {
+export async function createGoalStmts(db, g, { makeActive = false, queue = false, library = false } = {}) {
   const ids = scopeIds(g);
   const status = library ? "library" : "live";
   const placed = !library && !g.archived_at;

@@ -20,7 +20,7 @@ export function parseBattleTag(raw) {
   return m ? `${m[1]}#${m[2]}` : null;
 }
 
-export async function listAccounts(db, userId, gameId) {
+export async function listGameAccounts(db, userId, gameId) {
   const { results } = await db
     .prepare("SELECT * FROM game_accounts WHERE user_id = ? AND game_id = ? ORDER BY shown DESC, created_at")
     .bind(userId, gameId)
@@ -28,12 +28,12 @@ export async function listAccounts(db, userId, gameId) {
   return results.map(withProfile);
 }
 
-export async function shownAccount(db, userId, gameId) {
+export async function shownGameAccount(db, userId, gameId) {
   const row = await db.prepare("SELECT * FROM game_accounts WHERE user_id = ? AND game_id = ? AND shown = 1").bind(userId, gameId).first();
   return row ? withProfile(row) : null;
 }
 
-export async function getAccount(db, id) {
+export async function getGameAccount(db, id) {
   const row = await db.prepare("SELECT * FROM game_accounts WHERE id = ?").bind(id).first();
   return row ? withProfile(row) : null;
 }
@@ -79,7 +79,7 @@ function withProfile(row) {
 }
 
 // Adds a handle. The first one added is shown on the profile.
-export async function addAccount(db, { userId, gameId, handle }) {
+export async function createGameAccount(db, { userId, gameId, handle }) {
   const dup = await db
     .prepare("SELECT id FROM game_accounts WHERE user_id = ? AND game_id = ? AND handle = ? COLLATE NOCASE")
     .bind(userId, gameId, handle)
@@ -94,7 +94,7 @@ export async function addAccount(db, { userId, gameId, handle }) {
   return { id, existed: false };
 }
 
-export async function showAccount(db, userId, id) {
+export async function showGameAccount(db, userId, id) {
   const a = await db.prepare("SELECT game_id FROM game_accounts WHERE id = ? AND user_id = ?").bind(id, userId).first();
   if (!a) return false;
   const now = nowIso();
@@ -106,7 +106,7 @@ export async function showAccount(db, userId, id) {
 }
 
 // Removing the shown account shows the oldest remaining one.
-export async function removeAccount(db, userId, id) {
+export async function deleteGameAccount(db, userId, id) {
   const a = await db.prepare("SELECT game_id, shown FROM game_accounts WHERE id = ? AND user_id = ?").bind(id, userId).first();
   if (!a) return false;
   await db.prepare("DELETE FROM game_accounts WHERE id = ? AND user_id = ?").bind(id, userId).run();
@@ -163,7 +163,7 @@ function summaryToProfile(s) {
 // fetch_status so the page can say why the banner is plain.
 const isBlizzardId = (s) => /^[0-9a-f]{8,64}%7C[0-9a-f]{8,64}$/i.test(String(s ?? ""));
 
-export async function refreshAccount(db, account, { fetchImpl = fetch, base = OVERFAST_BASE, gameId } = {}) {
+export async function refreshGameAccount(db, account, { fetchImpl = fetch, base = OVERFAST_BASE, gameId } = {}) {
   let status = "error";
   let profile = null;
   let candidates = null;

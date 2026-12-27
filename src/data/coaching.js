@@ -7,7 +7,7 @@
 import { NOW_SQL, nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { goalScopeSql, goalScopeStmts, scopeIds, scopeJson, withGoalScopes, withScopes } from "./scope.js";
-import { hasTwinCue, newCue } from "./cues.js";
+import { hasTwinCue, createCueStmts } from "./cues.js";
 import { hasGoal, slot } from "./goals.js";
 import { originOf, provenanceStmts } from "./provenance.js";
 
@@ -280,7 +280,7 @@ export async function assignCues(db, { coachId, studentId, gameId, cues }) {
       continue;
     }
     const origin = c.id ? await originOf(db, "cue", c.id, coachId) : { authorId: null, source: {} };
-    const made = newCue(db, { userId: studentId, gameId, authorId: origin.authorId ?? coachId, prov: { kind: "coach", from: coachId, ...origin.source }, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope });
+    const made = createCueStmts(db, { userId: studentId, gameId, authorId: origin.authorId ?? coachId, prov: { kind: "coach", from: coachId, ...origin.source }, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope });
     await db.batch(made.stmts);
     added++;
   }

@@ -6,8 +6,8 @@
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { goalScopeSql, scopeJson, withGoalScope, withGoalScopes, withScope, withScopes } from "./scope.js";
-import { newCue } from "./cues.js";
-import { newGoal } from "./goals.js";
+import { createCueStmts } from "./cues.js";
+import { createGoalStmts } from "./goals.js";
 import { provenanceStmts, pruneCredits } from "./provenance.js";
 
 // Counts of what hangs off source s (the owner's own items only).
@@ -142,7 +142,7 @@ export async function deleteSource(db, userId, id) {
   return true;
 }
 
-export async function addNote(db, userId, sourceId, body) {
+export async function createNote(db, userId, sourceId, body) {
   const id = ulid();
   const r = await db.prepare("INSERT INTO source_notes (id, source_id, body, created_at) SELECT ?, id, ?, ? FROM sources WHERE id = ? AND user_id = ?").bind(id, body, nowIso(), sourceId, userId).run();
   if (!r.meta.changes) return;
@@ -206,14 +206,14 @@ export async function adoptItem(db, viewerId, gameId, source, kind, itemId) {
   if (kind === "cue") {
     const c = withScope(await db.prepare(`SELECT i.*, ${scopeJson("i")} FROM cues i JOIN item_provenance p ON p.cue_id = i.id WHERE i.id = ?1 AND p.source_id = ?2 ${own}`).bind(itemId, source.id, source.user_id).first());
     if (!c) return null;
-    const made = newCue(db, { userId: viewerId, gameId, authorId: c.author_id ?? source.user_id, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope, state: "library", prov });
+    const made = createCueStmts(db, { userId: viewerId, gameId, authorId: c.author_id ?? source.user_id, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope, state: "library", prov });
     await db.batch(made.stmts);
     return made.id;
   }
   const g = withGoalScope(await db.prepare(`SELECT i.*, ${goalScopeSql("i")} FROM goals i JOIN item_provenance p ON p.goal_id = i.id WHERE i.id = ?1 AND p.source_id = ?2 ${own}`).bind(itemId, source.id, source.user_id).first());
   if (!g) return null;
   if (await db.prepare("SELECT 1 AS y FROM goals g JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = ? AND g.game_id = ? AND p.source_id = ? AND g.title = ? AND g.archived_at IS NULL").bind(viewerId, gameId, source.id, g.title).first()) return null;
-  const { id, stmts } = await newGoal(db, { userId: viewerId, gameId, authorId: g.author_id ?? source.user_id, scope: g.scope, title: g.title, success_text: g.success_text, failure_text: g.failure_text, target_pct: g.target_pct, prov }, { queue: true });
+  const { id, stmts } = await createGoalStmts(db, { userId: viewerId, gameId, authorId: g.author_id ?? source.user_id, scope: g.scope, title: g.title, success_text: g.success_text, failure_text: g.failure_text, target_pct: g.target_pct, prov }, { queue: true });
   await db.batch(stmts);
   return id;
 }

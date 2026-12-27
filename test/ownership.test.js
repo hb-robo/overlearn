@@ -4,8 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { pickProfile, removeAccount, showAccount } from "../src/data/accounts.js";
-import { addNote, deleteNote, deleteSource } from "../src/data/sources.js";
+import { pickProfile, deleteGameAccount, showGameAccount } from "../src/data/game-accounts.js";
+import { createNote, deleteNote, deleteSource } from "../src/data/sources.js";
 import { setCredit } from "../src/data/provenance.js";
 import { saveReview } from "../src/data/review.js";
 import { pinGoal } from "../src/data/goals.js";
@@ -27,8 +27,8 @@ test("a wrong user can't pick, show or remove another player's account", async (
   const account = { id: "ACC", candidates: [{ blizzard_id: "p" }] };
   assert.equal(await pickProfile(db, B, account, "p"), false);
   assert.equal(raw.prepare("SELECT blizzard_id FROM game_accounts WHERE id = 'ACC'").get().blizzard_id, null);
-  assert.equal(await showAccount(db, B, "ACC"), false);
-  assert.equal(await removeAccount(db, B, "ACC"), false);
+  assert.equal(await showGameAccount(db, B, "ACC"), false);
+  assert.equal(await deleteGameAccount(db, B, "ACC"), false);
   assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM game_accounts").get().n, 1);
   assert.equal(await pickProfile(db, A, account, "p"), true);
   assert.equal(raw.prepare("SELECT blizzard_id FROM game_accounts WHERE id = 'ACC'").get().blizzard_id, "p");
@@ -38,12 +38,12 @@ test("a wrong user can't add or delete notes on, or delete, another player's sou
   const { raw, db, game } = setup();
   raw.prepare("INSERT INTO sources (id, user_id, game_id, title, url, created_at, updated_at) VALUES ('S', ?, ?, 'T', 'https://e.com', 'x', 'x')").run(A, game);
   raw.prepare("INSERT INTO source_notes (id, source_id, body, created_at) VALUES ('N', 'S', 'keep', 'x')").run();
-  await addNote(db, B, "S", "intruder");
+  await createNote(db, B, "S", "intruder");
   await deleteNote(db, B, "S", "N");
   await deleteSource(db, B, "S");
   assert.deepEqual(raw.prepare("SELECT body FROM source_notes").all().map((r) => r.body), ["keep"]);
   assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM sources").get().n, 1);
-  await addNote(db, A, "S", "mine");
+  await createNote(db, A, "S", "mine");
   assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM source_notes").get().n, 2);
   await deleteNote(db, A, "S", "N");
   assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM source_notes").get().n, 1);

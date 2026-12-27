@@ -5,8 +5,8 @@
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { goalScopeSql, scopeJson, withGoalScope, withScope } from "./scope.js";
-import { hasTwinCue, newCue } from "./cues.js";
-import { hasGoal, newGoal } from "./goals.js";
+import { hasTwinCue, createCueStmts } from "./cues.js";
+import { hasGoal, createGoalStmts } from "./goals.js";
 import { originOf } from "./provenance.js";
 import { notifySuggested } from "./notifications.js";
 
@@ -95,13 +95,13 @@ export async function acceptSuggestion(db, userId, id, now = nowIso()) {
   if (s.kind === "goal") {
     if (await hasGoal(db, userId, s.game_id, s)) result = "duplicate";
     else {
-      const { stmts } = await newGoal(db, { userId, gameId: s.game_id, scope: s.scope, title: s.title, success_text: s.success_text, failure_text: s.failure_text, target_pct: s.target_pct, authorId: origin.authorId, prov });
+      const { stmts } = await createGoalStmts(db, { userId, gameId: s.game_id, scope: s.scope, title: s.title, success_text: s.success_text, failure_text: s.failure_text, target_pct: s.target_pct, authorId: origin.authorId, prov });
       await db.batch(stmts);
     }
   } else {
     if (await hasTwinCue(db, userId, s.game_id, s)) result = "duplicate";
     else {
-      const made = newCue(db, { userId, gameId: s.game_id, if_text: s.if_text, then_text: s.then_text, part_id: s.part_id, scope: s.scope, state: "library", authorId: origin.authorId, prov });
+      const made = createCueStmts(db, { userId, gameId: s.game_id, if_text: s.if_text, then_text: s.then_text, part_id: s.part_id, scope: s.scope, state: "library", authorId: origin.authorId, prov });
       await db.batch(made.stmts);
     }
   }

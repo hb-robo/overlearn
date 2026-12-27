@@ -8,7 +8,7 @@ import { BADGES, GRANTABLE, findByUsername, grantBadge, listUsers, revokeBadge }
 import { fallbackUsername } from "../lib/textcheck.js";
 import { BADGE_ICONS } from "../icons.js";
 import { grantCoach, revokeCoach } from "../data/coaching.js";
-import { deleteAccount } from "../data/account.js";
+import { deleteAccount } from "../data/user-account.js";
 import { hasEmail } from "../lib/password.js";
 import { errorBox, page } from "./layout.js";
 

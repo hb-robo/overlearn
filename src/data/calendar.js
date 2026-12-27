@@ -1,5 +1,5 @@
 import { localDay, nowIso } from "../lib/time.js";
-import { filterSql } from "./summary.js";
+import { filterSql } from "./profile-summary.js";
 import { MATCH_FROM } from "./match-sql.js";
 
 export const CAL_DAYS = 30; // phones

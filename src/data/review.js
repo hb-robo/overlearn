@@ -5,8 +5,8 @@ import { mapMatches, partialMembers, refMatches } from "./ref.js";
 import { cueMap } from "../lib/refs.js";
 import { scopeJson, scopeStmts, withScopes } from "./scope.js";
 import { replaySchedule } from "./schedule.js";
-import { newCue } from "./cues.js";
-import { newGoal } from "./goals.js";
+import { createCueStmts } from "./cues.js";
+import { createGoalStmts } from "./goals.js";
 import { rescheduleGoals } from "./goal-checks.js";
 import { MAP_ID, MATCH_FROM, ME, othersStmt, PICK_PARTS } from "./match-sql.js";
 
@@ -265,7 +265,7 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   let lessonCueId = null;
   if (lesson?.kind === "new") {
     const c = lesson.cue;
-    const made = newCue(db, { userId: m.user_id, gameId: m.game_id, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope, madeInMatchId: m.id });
+    const made = createCueStmts(db, { userId: m.user_id, gameId: m.game_id, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope, madeInMatchId: m.id });
     lessonCueId = made.id;
     stmts.push(...made.stmts);
   } else if (lesson?.kind === "sharpen") {
@@ -295,7 +295,7 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   } else if (lesson?.kind === "goal") {
     // A hero-only lesson becomes a hero goal at the back of the queue.
     const g = lesson.goal;
-    const made = await newGoal(db, { userId: m.user_id, gameId: m.game_id, scope: g.scope_ref, title: g.title, madeInMatchId: m.id }, { queue: g.queue });
+    const made = await createGoalStmts(db, { userId: m.user_id, gameId: m.game_id, scope: g.scope_ref, title: g.title, madeInMatchId: m.id }, { queue: g.queue });
     stmts.push(...made.stmts);
   }
   stmts.push(
