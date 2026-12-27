@@ -1,7 +1,8 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, redirect } from "../lib/http.js";
 import { fmtDateTime, fmtPlayed } from "../lib/time.js";
-import { deleteMatch, FILTERS, getMatch, listMatches, reviewExpected } from "../data/matches.js";
+import { deleteMatch, FILTERS, getMatch, listMatches } from "../data/matches.js";
+import { reviewExpected } from "../data/review.js";
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replaySince, replayState } from "../data/patches.js";
 import { replayTag, replayWarn, wipeNotice } from "./patches.js";
 import { cueLine, cueParts, cueSentence } from "./cue-bits.js";

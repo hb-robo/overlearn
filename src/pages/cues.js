@@ -8,7 +8,7 @@ import { cueHistory, getCue, saveCue, sortByProgress, STATES } from "../data/cue
 
 export { sortByProgress };
 import { LEARNED_STREAK } from "../data/schedule.js";
-import { owedAfterWidening } from "../data/matches.js";
+import { owedAfterWidening } from "../data/review.js";
 import { mapMatches, refsOverlap } from "../data/ref.js";
 import { cueMap, joinRefs, splitRefs } from "../lib/refs.js";
 import { scopeFromFields, scopeToFields } from "../data/scope.js";

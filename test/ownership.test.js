@@ -7,7 +7,7 @@ import { d1, migratedDb } from "./helpers/d1.js";
 import { pickProfile, removeAccount, showAccount } from "../src/data/accounts.js";
 import { addNote, deleteNote, deleteSource } from "../src/data/sources.js";
 import { setCredit } from "../src/data/provenance.js";
-import { saveReview } from "../src/data/matches.js";
+import { saveReview } from "../src/data/review.js";
 import { markDone, pinGoal } from "../src/data/goals.js";
 
 const A = "01JAAAAAAAAAAAAAAAAAAAAAAA";
