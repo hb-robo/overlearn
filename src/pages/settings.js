@@ -71,9 +71,9 @@ const IDEAS = ["Go pro", "Prove it to myself", "Be the best I can be", "Climb ev
 // The coach's own profile: what students see on the invite page and the
 // profile's Coaching tab. cp: the saved profile, or the rejected form.
 function coachForm(ctx, ref, cp) {
-  const tiers = ctx.gameModule?.ranks?.tiers ?? [];
+  const tiers = ref.rankLadder.tiers;
   const picked = new Set(cp.picks.map((p) => p.id ?? p));
-  const roles = ctx.gameModule?.roles ?? [];
+  const roles = ref.roles.map((r) => r.name);
   const byRole = [...roles, ""].map((r) => [r, ref.heroes.filter((h) => (ref.roleOf.get(h.id) ?? "") === r)]).filter(([, hs]) => hs.length);
   const roleGroups = roles.map((r) => ref.groups.find((g) => g.kind === "role" && g.name === r)).filter(Boolean);
   const all = roleGroups.length > 1 && roleGroups.every((g) => picked.has(g.id));
@@ -119,7 +119,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
   const pwError = ctx.url.searchParams.get("pw_error")?.slice(0, 200);
   const emailError = ctx.url.searchParams.get("email_error")?.slice(0, 200);
   const val = (k) => v[k] ?? u[k] ?? "";
-  const formats = (ctx.gameModule?.formats ?? []).map((f) => f.name);
+  const formats = ref.formats.map((f) => f.name);
   const goalNow = v.bg_rank !== undefined ? null : parseBannerGoal(ref, formats, val("banner_goal"));
   const bg = v.bg_rank !== undefined ? { rank: v.bg_rank, scope: v.bg_scope ?? "", format: v.bg_format ?? "" } : goalNow;
   const customLine = v.bg_rank !== undefined ? val("banner_goal") : goalNow ? "" : val("banner_goal");
@@ -297,7 +297,7 @@ export async function savePassword(ctx) {
 export async function saveProfile(ctx) {
   const f = await readForm(ctx.request);
   const ref = await ctx.ref();
-  const formats = (ctx.gameModule?.formats ?? []).map((x) => x.name);
+  const formats = ref.formats.map((x) => x.name);
   const rank = RANKS.includes(f.get("bg_rank")) ? f.get("bg_rank") : "";
   const scope = ref.heroes.some((h) => h.id === f.get("bg_scope")) || ref.groups.some((g) => g.id === f.get("bg_scope")) ? f.get("bg_scope") : "";
   const format = formats.includes(f.get("bg_format")) ? f.get("bg_format") : "";
@@ -348,7 +348,7 @@ export async function addHandle(ctx) {
   const handle = parseBattleTag(f.get("handle"));
   if (!handle) return render(ctx, { errors: ["A BattleTag looks like Name#1234."], v: { handle: f.get("handle") }, status: 400 });
   const { id, existed } = await addAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, handle });
-  if (!existed && ctx.gameModule?.profileSource === "overfast") await refreshAccount(ctx.db, await getAccount(ctx.db, id), fetchOpts(ctx));
+  if (!existed) await refreshAccount(ctx.db, await getAccount(ctx.db, id), fetchOpts(ctx));
   return redirect(settingsUrl("accounts", "added"));
 }
 
@@ -374,7 +374,7 @@ export async function pickHandle(ctx) {
   const a = await own(ctx);
   const f = await readForm(ctx.request);
   if (!(await pickProfile(ctx.db, ctx.user.id, a, String(f.get("blizzard_id") ?? "")))) throw new HttpError(400, "That profile isn't in the list.");
-  if (ctx.gameModule?.profileSource === "overfast") await refreshAccount(ctx.db, await getAccount(ctx.db, a.id), fetchOpts(ctx));
+  await refreshAccount(ctx.db, await getAccount(ctx.db, a.id), fetchOpts(ctx));
   return redirect(settingsUrl("accounts", "picked"));
 }
 
@@ -385,7 +385,7 @@ export async function dismissPrivateNotice(ctx) {
 
 export async function refreshHandle(ctx) {
   const a = await own(ctx);
-  if (ctx.gameModule?.profileSource === "overfast") await refreshAccount(ctx.db, a, fetchOpts(ctx));
+  await refreshAccount(ctx.db, a, fetchOpts(ctx));
   return redirect(settingsUrl("accounts", "refreshed"));
 }
 
@@ -433,7 +433,7 @@ export async function saveCoach(ctx) {
   if (!ctx.user.is_coach) throw new HttpError(404, "Not found");
   const f = await readForm(ctx.request);
   const ref = await ctx.ref();
-  const { errors, value } = checkCoachProfile(f, { tiers: ctx.gameModule?.ranks?.tiers ?? [], heroIds: ref.heroes.map((h) => h.id), roleIds: (ctx.gameModule?.roles ?? []).map((r) => ref.groups.find((g) => g.kind === "role" && g.name === r)?.id).filter(Boolean) });
+  const { errors, value } = checkCoachProfile(f, { tiers: ref.rankLadder.tiers, heroIds: ref.heroes.map((h) => h.id), roleIds: ref.roles.map((r) => r.id) });
   if (errors.length) return render(ctx, { errors, status: 400, coachV: value, tab: "coaching" });
   await saveCoachProfile(ctx.db, ctx.user.id, value);
   return redirect(settingsUrl("coach-profile", "coach_profile"));

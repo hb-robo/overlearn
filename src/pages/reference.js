@@ -54,8 +54,7 @@ function shell(ctx, title, body, intro, source = "") {
 
 export async function heroes(ctx) {
   const ref = await ctx.ref();
-  const order = ctx.gameModule?.roles ?? [];
-  const roles = ref.groups.filter((g) => g.kind === "role").sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  const roles = ref.roles;
   const body = html`${roles.map((r) => {
     const list = ref.heroes.filter((h) => ref.roleOf.get(h.id) === r.name);
     const key = r.name.toLowerCase();
@@ -153,6 +152,6 @@ export async function rankEmblem(ctx) {
 // /media/heroes/<slug>, /media/maps/<slug>, /media/roles/<role>: see src/data/ref-media.js.
 export async function image(ctx) {
   const [, , kind, slug] = ctx.url.pathname.split("/");
-  const res = await refImage(ctx.env, ctx.gameModule, await ctx.ref(), kind, slug);
+  const res = await refImage(ctx.env, await ctx.ref(), kind, slug);
   return res ?? new Response("Not found", { status: 404, headers: { "cache-control": "public, max-age=3600" } });
 }

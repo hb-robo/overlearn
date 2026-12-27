@@ -4,6 +4,7 @@ import { ulid } from "../lib/ulid.js";
 import { FIRST_CHECK_DAYS, replayGoalChecks } from "./schedule.js";
 import { refMatches } from "./ref.js";
 import { goalTier, isLive } from "./matches.js";
+import { STARTER_USER } from "../lib/system.js";
 import { goalScopeKey, goalScopeSql, goalScopeStmts, scopeIds, withGoalScope, withGoalScopes } from "./goal-scope.js";
 import { filterSql } from "./summary.js";
 import { provJoin, provSelect, provenanceStmts, setCredit } from "./provenance.js";
@@ -158,6 +159,17 @@ async function scopeKind(db, ids) {
   if (!ids.length) return "all";
   const { results } = await db.prepare(`SELECT id FROM entity_groups WHERE id IN (${ids.map(() => "?").join(",")}) LIMIT 1`).bind(...ids).all();
   return results.length ? "group" : "hero";
+}
+
+// The starter goals: library-status goals owned by a system account that never
+// signs in (migration 0090). They are ordinary goals with a scope; adding one
+// copies it to the player, tagged "starter". Oldest first.
+export async function listStarterGoals(db, gameId) {
+  const { results } = await db
+    .prepare(`SELECT g.*, ${goalScopeSql("g")} FROM goals g WHERE g.user_id = ? AND g.game_id = ? AND g.status = 'library' AND g.archived_at IS NULL ORDER BY g.created_at, g.id`)
+    .bind(STARTER_USER, gameId)
+    .all();
+  return withGoalScopes(results);
 }
 
 // A goal the player already has with the same scope and title (any case).

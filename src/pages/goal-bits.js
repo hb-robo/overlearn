@@ -256,3 +256,6 @@ ${shown.map((r, i) => html`<circle class="pc-dot" cx="${x(i).toFixed(1)}" cy="${
 <path class="pc-line" d="${line}"/>
 </svg>`;
 }
+
+// The starter library's heading for goals that fit every hero.
+export const ALL_HEROES_LABEL = "Every hero";

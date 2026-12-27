@@ -25,7 +25,7 @@ function roles(ref, cp, order) {
   return order.filter((r) => have.has(r));
 }
 const pickedRoles = (cp) => cp.picks.filter((p) => p.kind === "role");
-const allRoles = (ctx, cp) => (ctx.gameModule?.roles ?? []).length > 1 && pickedRoles(cp).length === (ctx.gameModule?.roles ?? []).length;
+const allRoles = (ref, cp) => ref.roles.length > 1 && pickedRoles(cp).length === ref.roles.length;
 const roleChip = (r) => html`<span class="role ${r.toLowerCase()}">${raw(ROLE_ICONS[r.toLowerCase()] ?? "")}${r}</span>`;
 
 // The line under the profile banner: a green band. Left: what they coach
@@ -47,10 +47,10 @@ function rankIcons(cp, emblems) {
   return html`<span class="cl-ranks">${hi ? html`<span aria-hidden="true">up to</span>` : ""}${tierIcon(lo || hi, emblems)}${lo ? html`<span aria-hidden="true">and up</span>` : ""}${text}</span>`;
 }
 export function coachLine(ctx, ref, cp, emblems) {
-  const rs = roles(ref, cp, ctx.gameModule?.roles ?? []);
+  const rs = roles(ref, cp, ref.roles.map((r) => r.name));
   const left = [
     html`<span><b>Coaching</b> ${ctx.game.name}</span>`,
-    allRoles(ctx, cp) ? html`<span>All roles</span>` : rs.length ? html`<span class="cl-roles">${rs.map(roleIcon)}</span>` : null,
+    allRoles(ref, cp) ? html`<span>All roles</span>` : rs.length ? html`<span class="cl-roles">${rs.map(roleIcon)}</span>` : null,
     rankIcons(cp, emblems),
   ].filter(Boolean);
   const right = [
@@ -67,7 +67,7 @@ export function coachLine(ctx, ref, cp, emblems) {
 export function coachFacts(ctx, ref, cp, { links = true } = {}) {
   const heroes = cp.picks.filter((p) => p.kind === "hero");
   const rows = [
-    pickedRoles(cp).length && ["Roles", allRoles(ctx, cp) ? "All roles" : pickedRoles(cp).map((p) => roleChip(p.name))],
+    pickedRoles(cp).length && ["Roles", allRoles(ref, cp) ? "All roles" : pickedRoles(cp).map((p) => roleChip(p.name))],
     heroes.length && ["Specializes in", heroes.map((p) => tok(slotFace(ref, p.id, "xs"), p.name))],
     rankRange(cp) && ["Ranks", rankRange(cp)],
     cp.languages && ["Languages", cp.languages],

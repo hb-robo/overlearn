@@ -2,7 +2,7 @@ import { logEvent } from "../data/sources.js";
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { addToPlan, getGoal, goalCheckHistory, goalResults, listGoals, markDone, moveToLibrary, saveGoal, addStarterGoals } from "../data/goals.js";
+import { addToPlan, getGoal, goalCheckHistory, goalResults, listGoals, markDone, moveToLibrary, saveGoal, addStarterGoals, listStarterGoals } from "../data/goals.js";
 import { GOAL_WINDOW, goalPace } from "../data/progress.js";
 import { fmtDate } from "../lib/time.js";
 import { originLine, originTag } from "./origin-bits.js";
@@ -10,7 +10,7 @@ import { creditEditable, creditOf } from "../data/provenance.js";
 import { linkedSource } from "./sources.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 
-import { goalFace, goalScopeCell, goalScopeName, goalStateTag, markDoneButton } from "./goal-bits.js";
+import { ALL_HEROES_LABEL, goalFace, goalScopeCell, goalScopeName, goalStateTag, markDoneButton } from "./goal-bits.js";
 import { splitRefs } from "../lib/refs.js";
 import { creditRow, formActions, formRow, noteRow, readCredit, scopePicker } from "./form-bits.js";
 
@@ -178,16 +178,16 @@ export async function done(ctx) {
 // One section for every hero and one per role (Hayden, 2026-12-09). What you
 // add is yours to edit and is tagged "Starter pack" wherever it shows.
 
-export function librarySections(ctx, ref) {
-  return (ctx.gameModule?.starterLibrary ?? [])
-    .map((s) => {
-      const scope = s.section ? ref.groups.find((g) => !g.owner_id && g.name === s.section) : null;
-      if (s.section && !scope) return null;
-      const scope_kind = scope ? "group" : "all";
-      const scope_ref = scope ? scope.id : null;
-      return { ...s, scope_ref, goals: s.goals.map((g, i) => ({ ...g, key: `${s.section ?? "all"}:${i}`, scope_kind, scope_ref, success_text: g.success, failure_text: g.failure })) };
-    })
-    .filter(Boolean);
+// Sections: every hero, then one per role (in role order). A goal for a single
+// hero is a starter too (the first-goal page shows one) but has no section.
+export async function librarySections(ctx, ref) {
+  const starters = await listStarterGoals(ctx.db, ctx.game.id);
+  const mk = (g, scope_kind, scope_ref) => ({ ...g, key: g.id, scope_kind, scope_ref, success_text: g.success_text, failure_text: g.failure_text });
+  const sections = [{ label: ALL_HEROES_LABEL, goals: starters.filter((g) => !g.scope.length).map((g) => mk(g, "all", null)) }];
+  for (const role of ref.roles) {
+    sections.push({ label: role.name, goals: starters.filter((g) => g.scope.length === 1 && g.scope[0] === role.id).map((g) => mk(g, "group", role.id)) });
+  }
+  return sections.filter((s) => s.goals.length);
 }
 
 const libId = (key) => `lib-${key.replace(/[^A-Za-z0-9]/g, "-")}`;
@@ -196,7 +196,7 @@ async function renderLibrary(ctx, { errors = [], status = 200 } = {}) {
   const ref = await ctx.ref();
   const mine = await listGoals(ctx.db, ctx.user.id, ctx.game.id);
   const have = new Set(mine.map((g) => `${g.scope_ref ?? ""}|${g.title.toLowerCase()}`));
-  const sections = librarySections(ctx, ref);
+  const sections = await librarySections(ctx, ref);
   // After an add: say where it landed (focus goal, or queued behind one).
   const justKey = ctx.url.searchParams.get("added");
   const just = justKey && sections.flatMap((s) => s.goals).find((g) => g.key === justKey);
@@ -224,7 +224,7 @@ export const library = (ctx) => renderLibrary(ctx);
 export async function addFromLibrary(ctx) {
   const ref = await ctx.ref();
   const want = new Set((await readForm(ctx.request)).getAll("g"));
-  const goals = librarySections(ctx, ref).flatMap((s) => s.goals).filter((g) => want.has(g.key));
+  const goals = (await librarySections(ctx, ref)).flatMap((s) => s.goals).filter((g) => want.has(g.key));
   if (!goals.length) return renderLibrary(ctx, { errors: ["Pick a goal to add."], status: 400 });
   await addStarterGoals(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, goals });
   return redirect(`/goals/library?added=${encodeURIComponent(goals[0].key)}#${libId(goals[0].key)}`);

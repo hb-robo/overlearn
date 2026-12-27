@@ -67,7 +67,7 @@ export async function save(ctx) {
     .run();
   if (tag && ctx.game) {
     const { id, existed } = await addAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, handle: tag });
-    if (!existed && ctx.gameModule?.profileSource === "overfast") {
+    if (!existed) {
       // Best effort: a slow or failing lookup shouldn't block sign-up.
       const refresh = refreshAccount(ctx.db, await getAccount(ctx.db, id), { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }).catch(() => {});
       ctx.waitUntil ? ctx.waitUntil(refresh) : await refresh;

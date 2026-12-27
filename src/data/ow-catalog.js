@@ -16,7 +16,7 @@ const BASE = "https://overfast-api.tekrop.fr";
 // OverFast spells D.Mon "dmon"; ours is d-mon. Compare without separators.
 const flat = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
 const SKIP_MODES = new Set(["workshop", "practice-range"]);
-const STAGES = ["1st", "2nd", "3rd"]; // Escort and Hybrid sections (ow2.js sections)
+const STAGES = ["1st", "2nd", "3rd"]; // Escort and Hybrid sections
 
 async function getJson(path, doFetch) {
   const res = await doFetch(`${BASE}${path}`, { signal: AbortSignal.timeout(8000) });

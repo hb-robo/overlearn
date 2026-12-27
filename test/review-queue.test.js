@@ -37,7 +37,7 @@ async function setup(n) {
     },
     batch: (list) => (counter.trips++, base.batch(list)),
   };
-  const ref = await loadRef(base, game, {}, U);
+  const ref = await loadRef(base, game, U);
   return { raw, db, base, ref, game, counter };
 }
 

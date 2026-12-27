@@ -13,23 +13,25 @@ import { memberAt } from "../lib/member-at.js";
 // Custom hero groups belong to one user: only that user's (and the system
 // and curated ones) are loaded. Signed out (userId null) sees no custom
 // groups.
-export async function loadRef(db, gameId, mod = {}, userId = null) {
+export async function loadRef(db, gameId, userId = null) {
   const q = (sql) => db.prepare(sql).bind(gameId);
-  const [heroes, maps, modes, formats, groups, members, parts, mapGroups, mapGroupMembers, situations] = await db.batch([
+  const [heroes, maps, modes, formats, groups, members, parts, mapGroups, mapGroupMembers, situations, ranks, divisions] = await db.batch([
     db.prepare("SELECT id, slug, name, aliases, art_key FROM ow_heroes ORDER BY name"),
     db.prepare("SELECT m.id, m.slug, m.name, m.mode_id, m.aliases, m.art_key, (SELECT o.retired FROM ow_game_modes o WHERE o.id = m.mode_id) AS retired FROM ow_maps m ORDER BY m.name"),
-    db.prepare("SELECT id, slug, name, art_key, retired FROM ow_game_modes ORDER BY name"),
+    db.prepare("SELECT id, slug, name, art_key, retired, offers_situations FROM ow_game_modes ORDER BY name"),
     db.prepare("SELECT id, slug, name, team_size, queue FROM ow_game_formats ORDER BY name"),
-    q("SELECT id, kind, name, owner_id, parent_id FROM entity_groups WHERE member_kind = 'hero' AND game_id = ? AND archived_at IS NULL ORDER BY kind, name"),
+    q("SELECT id, kind, name, owner_id, parent_id, ordinal FROM entity_groups WHERE member_kind = 'hero' AND game_id = ? AND archived_at IS NULL ORDER BY kind, name"),
     q(`SELECT m.group_id, m.entity_id AS hero_id, m.valid_from, m.valid_until, m.only_when FROM entity_group_members m
        JOIN entity_groups g ON g.id = m.group_id WHERE g.member_kind = 'hero' AND g.game_id = ?`),
-    db.prepare(`SELECT p.id, p.map_id, p.slug, p.label FROM ow_map_parts p JOIN ow_maps m ON m.id = p.map_id
+    db.prepare(`SELECT p.id, p.map_id, p.slug, p.label, p.kind FROM ow_map_parts p JOIN ow_maps m ON m.id = p.map_id
        ORDER BY m.name, p.ordinal, p.label`),
     q(`SELECT g.id, mm.mode_id, g.name FROM entity_groups g LEFT JOIN ow_map_group_modes mm ON mm.group_id = g.id
        WHERE g.member_kind = 'map' AND g.game_id = ? AND g.archived_at IS NULL ORDER BY (mm.mode_id IS NULL), g.name`),
     q(`SELECT m.group_id, m.entity_id AS map_id FROM entity_group_members m JOIN entity_groups g ON g.id = m.group_id
        WHERE g.member_kind = 'map' AND g.game_id = ?`),
     db.prepare("SELECT id, slug, name, kind FROM ow_situations ORDER BY ordinal"),
+    db.prepare("SELECT slug, name FROM ow_ranks ORDER BY ordinal"),
+    db.prepare("SELECT COUNT(*) AS n FROM ow_rank_divisions"),
   ]);
   const ref = {
     heroes: heroes.results,
@@ -40,14 +42,16 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
     members: [],
     parts: parts.results,
     mapGroups: mapGroups.results,
+    // Competitive ranks lowest first, and how many divisions each has.
+    ranks: ranks.results,
+    rankLadder: { tiers: ranks.results.map((r) => r.slug), divisions: divisions.results[0]?.n ?? 5 },
   };
   // Sides and the clutch-time swap are game-wide (ow_situations), but a pick
   // is logged and a cue scoped per map, so every map of a mode that has them
   // lists them after its own parts. Those entries carry situation: true.
-  const sideModes = new Set(mod.situations?.modes ?? []);
-  const modeSlug = new Map(ref.modes.map((m) => [m.id, m.slug]));
+  const sideModes = new Set(ref.modes.filter((m) => m.offers_situations).map((m) => m.id));
   for (const m of ref.maps) {
-    if (!sideModes.has(modeSlug.get(m.mode_id))) continue;
+    if (!sideModes.has(m.mode_id)) continue;
     for (const s of situations.results) ref.parts.push({ id: s.id, map_id: m.id, slug: s.slug, label: s.name, situation: true, kind: s.kind });
   }
   const seen = new Set(ref.groups.map((g) => g.id));
@@ -73,7 +77,9 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
   };
   // Role of each hero (from role groups) and mode of each map, for the tags
   // the quick log shows next to suggestions.
-  const roleGroups = new Map(ref.groups.filter((g) => g.kind === "role").map((g) => [g.id, g.name]));
+  // Roles in their own order (ordinal), not alphabetical: Tank, Damage, Support.
+  ref.roles = ref.groups.filter((g) => g.kind === "role").sort((a, b) => (a.ordinal ?? 99) - (b.ordinal ?? 99) || a.name.localeCompare(b.name));
+  const roleGroups = new Map(ref.roles.map((g) => [g.id, g.name]));
   ref.roleOf = new Map();
   for (const m of ref.members) if (roleGroups.has(m.group_id) && memberAt(m)) ref.roleOf.set(m.hero_id, roleGroups.get(m.group_id));
   const subGroups = new Map(ref.groups.filter((g) => g.kind === "subrole").map((g) => [g.id, g.name]));
@@ -84,10 +90,8 @@ export async function loadRef(db, gameId, mod = {}, userId = null) {
   ref.heroEntries = ref.heroes.map((h) => ({ id: h.id, name: h.name, tag: ref.roleOf.get(h.id) ?? "", aliases: aliasList(h) }));
   ref.mapEntries = ref.maps.map((m) => ({ id: m.id, name: m.name, tag: ref.name(m.mode_id) ?? "", aliases: aliasList(m) }));
   // Parts a hero can be logged on for a map: Stadium rounds in Stadium,
-  // the map's sides or sub-maps otherwise (mod.parts.rounds says which
-  // part slugs are rounds).
-  const roundSlugs = new Set((mod.parts?.rounds ?? []).map((l) => l.toLowerCase()));
-  ref.isRound = (p) => roundSlugs.has(p.slug);
+  // the map's sub-maps or points otherwise (ow_map_parts.kind says which).
+  ref.isRound = (p) => p.kind === "round";
   ref.partsFor = (mapId, stadium = false) => ref.parts.filter((p) => p.map_id === mapId && ref.isRound(p) === !!stadium);
   const byName = (entries) => new Map(entries.map((e) => [e.name, e]));
   const heroByName = byName(ref.heroEntries);

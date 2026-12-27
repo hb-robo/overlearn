@@ -5,6 +5,7 @@
 //   under the banner shows it.)
 // - granted: an admin hands them out at /admin/badges (user_badges).
 // The catalog lives here, not in SQL, so adding a badge is a code change.
+import { STARTER_USER } from "../lib/system.js";
 import { nowIso } from "../lib/time.js";
 
 // Order here is display order. icon names are keys of BADGE_ICONS
@@ -29,7 +30,7 @@ export async function badgesFor(db, user) {
 // Every account with its badges and coach status, for User management.
 export async function listUsers(db) {
   const [users, coaches, granted] = await db.batch([
-    db.prepare("SELECT id, username, display_name, email, is_admin, created_at FROM users ORDER BY created_at DESC"),
+    db.prepare("SELECT id, username, display_name, email, is_admin, created_at FROM users WHERE id <> ?1 ORDER BY created_at DESC").bind(STARTER_USER),
     db.prepare("SELECT user_id FROM coach_profiles"),
     db.prepare(`SELECT b.user_id, b.badge, b.note, g.username AS granted_by_name
       FROM user_badges b LEFT JOIN users g ON g.id = b.granted_by ORDER BY b.granted_at`),

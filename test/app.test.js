@@ -14,6 +14,10 @@ import { saveEmblems } from "../src/data/accounts.js";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
+// The starter goals live in the database, owned by a system account (migration 0090).
+const STARTER = "0000000000000000000STARTER";
+const starterId = (db, title) => db.prepare("SELECT id FROM goals WHERE user_id = ? AND title = ?").get(STARTER, title).id;
+
 // A focus count for a hero row, the way a review saves it.
 const addCount = (db, id, mh, goal, correct, total) =>
   db.prepare("INSERT INTO goal_counts (id, match_id, pick_id, goal_id, kind, correct, total) SELECT ?, match_id, id, ?, 'focus', ?, ? FROM match_picks WHERE id = ?").run(id, goal, correct, total, mh);
@@ -137,7 +141,7 @@ test("an existing account signs in by email code; the old password page is gone"
   r = await req("/login/code", { method: "POST", form: { c: id, code: codeIn(box.sent[0]), next: "//evil.example" } });
   assert.equal(r.status, 303);
   assert.equal(r.location, "/");
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users").get().n, 1, "no second account");
+  assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM users WHERE id <> '0000000000000000000STARTER'`).get().n, 1, "no second account");
   assert.match(r.setCookie, /^__Host-overlearn-session=[\w-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax/);
   // Only the hash of the token is stored.
   const row = db.prepare("SELECT token_hash FROM sessions").get();
@@ -158,7 +162,7 @@ test("signed out: /profile is a made-up example; the owner's data needs a login"
   const { req, db } = await signedIn();
   const r0 = await req("/goals/new", { method: "POST", form: { title: "Owner secret goal", scope: "", target_pct: "80", status: "active" } });
   const goalId = r0.location.split("/").pop();
-  db.prepare("UPDATE users SET banner_goal = 'Owner banner', username = 'owner'").run();
+  db.prepare("UPDATE users SET banner_goal = 'Owner banner', username = 'owner' WHERE id <> '0000000000000000000STARTER'").run();
   await req("/logout", { method: "POST" });
   for (const path of ["/profile"]) {
     const r = await req(path);
@@ -876,7 +880,7 @@ test("home and methods pages are public and cite their sources", async () => {
 
 test("old profile tab URLs forward to the pages that replaced them, query kept", async () => {
   const { req, db } = await signedIn();
-  db.prepare("UPDATE users SET username = 'zero'").run();
+  db.prepare("UPDATE users SET username = 'zero' WHERE id <> '0000000000000000000STARTER'").run();
   assert.equal((await req("/profile?f=to_review", { raw: true })).location, "/games?f=to_review");
   assert.equal((await req("/profile/goals?archived=1", { raw: true })).location, "/plan?h=*#goals");
   assert.equal((await req("/profile/cues", { raw: true })).location, "/plan?h=*#cues");
@@ -926,7 +930,7 @@ test("header: Play, History, Plan, Quick log and the account chip (Methods in it
 
 test("settings: username, banner goal and Twitch are checked; tracking saves both toggles", async () => {
   const { req, db } = await signedIn();
-  const user = () => db.prepare("SELECT u.username, u.banner_goal, u.twitch, s.track_checkins, s.track_results FROM users u JOIN user_settings s ON s.user_id = u.id").get();
+  const user = () => db.prepare("SELECT u.username, u.banner_goal, u.twitch, s.track_checkins, s.track_results FROM users u JOIN user_settings s ON s.user_id = u.id WHERE u.id <> ?").get(STARTER);
   let r = await req("/settings");
   assert.equal(r.status, 200);
   assert.match(r.text, /name="bg_rank"/);
@@ -1635,7 +1639,7 @@ test("email link: shows a button, signs in on POST, and the owner keeps their ac
   assert.equal(r.status, 303);
   assert.equal(r.location, "/", "existing accounts skip the handle step");
   assert.equal(db.prepare("SELECT user_id FROM sessions").get().user_id, "01JZERO0000000000000000000");
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users").get().n, 1);
+  assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM users WHERE id <> '0000000000000000000STARTER'`).get().n, 1);
   r = await req("/login/verify", { method: "POST", form: { t: link.searchParams.get("t") } });
   assert.equal(r.status, 400, "single use");
 });
@@ -1755,14 +1759,16 @@ test("account: download everything as JSON; delete removes it all, and the only 
   assert.match((await s.req("/settings")).text, /Delete account/);
   r = await s.req("/settings/delete", { method: "POST", form: { confirm: "zero@example.com" } });
   assert.match(r.text, /only admin/);
-  s.db.prepare("UPDATE users SET is_admin = 0").run();
+  s.db.prepare("UPDATE users SET is_admin = 0 WHERE id <> '0000000000000000000STARTER'").run();
   r = await s.req("/settings/delete", { method: "POST", form: { confirm: "someone" } });
   assert.equal(r.status, 400);
   r = await s.req("/settings/delete", { method: "POST", form: { confirm: "ZERO@example.com" } });
   assert.equal(r.status, 303);
   assert.equal(r.location, "/?deleted=1");
   for (const t of ["users", "matches", "match_heroes", "goals", "goal_counts", "cues", "cue_revisions", "sessions"]) {
-    assert.equal(s.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, t);
+    // The starter-goals account and its goals are not anyone's data.
+    const own = t === "users" ? `WHERE id <> '${STARTER}'` : t === "goals" ? `WHERE user_id <> '${STARTER}'` : "";
+    assert.equal(s.db.prepare(`SELECT COUNT(*) AS n FROM ${t} ${own}`).get().n, 0, t);
   }
   assert.match((await s.req("/?deleted=1")).text, /were deleted/);
 });
@@ -1796,7 +1802,7 @@ test("link previews: absolute OG tags per section, private links say so, staging
 
 test("profile badges: admin and coach follow the account; pilot and supporter are granted by an admin", async () => {
   const { req, db, signIn } = await signedIn();
-  db.prepare("UPDATE users SET username = 'zero'").run();
+  db.prepare("UPDATE users SET username = 'zero' WHERE id <> '0000000000000000000STARTER'").run();
   let r = await req("/profile");
   assert.match(r.text, /<ul class="badges" aria-label="Badges"><li class="bdg bdg-admin" title="Runs Overlearn/);
   assert.match(r.text, /href="\/admin\/users">Users</, "admins get the gear link");
@@ -2089,9 +2095,10 @@ test("coaching: assign goals and cues without a review, tagged from the coach", 
   assert.equal((await s.req(`${L}/pick`, { method: "POST", form: {} })).status, 400, "nothing picked");
   assert.equal((await s.req(`${L}/pick`, { method: "POST", form: { pick: "g:01JNOTMINE00000000000000000" } })).status, 400, "only what the search offers");
 
-  for (const pick of [`g:${myGoal}`, `c:${myCue}`, "s:all:0", "s:all:2"]) {
+  const teamCheck = `s:${starterId(s.db, "Team check before every engagement")}`;
+  for (const pick of [`g:${myGoal}`, `c:${myCue}`, teamCheck, `s:${starterId(s.db, "Check the enemy ult count at every fight")}`]) {
     r = await s.req(`${L}/pick`, { method: "POST", form: { pick } });
-    assert.equal(r.location, pick === "s:all:0" ? "/coach?saved=already" : "/coach?saved=assigned");
+    assert.equal(r.location, pick === teamCheck ? "/coach?saved=already" : "/coach?saved=assigned");
   }
   const rows = s.db.prepare("SELECT g.title, g.status, p.kind AS origin, p.from_user_id, g.author_id, g.position FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id = '01JOTHER000000000000000000' ORDER BY g.position").all();
   // "Team check..." is the student's already (skipped). The coach's goals
@@ -2646,7 +2653,7 @@ test("rank emblems: saved per tier from any refresh, served publicly, used in th
   assert.equal((await anon("/media/ranks/platinum")).status, 404, "no emblem seen for that tier yet");
   const { coachLine } = await import("../src/pages/coach-bits.js");
   const cp = { students: 0, accepting_students: 1, rank_low: "bronze", rank_high: "platinum", languages: "", picks: [] };
-  const line = String(coachLine({ game: { name: "Overwatch 2" }, gameModule: { roles: [] } }, { roleOf: new Map(), heroes: [], groups: [] }, cp, new Set(["bronze"])));
+  const line = String(coachLine({ game: { name: "Overwatch 2" }, }, { roleOf: new Map(), heroes: [], groups: [], roles: [] }, cp, new Set(["bronze"])));
   assert.match(line, /<img src="\/media\/ranks\/bronze"/);
   assert.match(line, /<svg/, "a tier with no emblem yet keeps the coloured badge");
 });
@@ -2718,14 +2725,14 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   let r = await s.req("/goals/library");
   assert.equal(r.status, 200);
   for (const h of ["Every hero", "Tank", "Damage", "Support"]) assert.match(r.text, new RegExp(`<h2>${h}</h2>`));
-  for (const [, k] of r.text.matchAll(/name="g" value="([^"]+)"/g)) assert.match(k, /^(all|Tank|Damage|Support):\d+$/, "no single-hero goals");
+  for (const [, k] of r.text.matchAll(/name="g" value="([^"]+)"/g)) assert.notEqual(k, starterId(s.db, "Dodge roll towards cover, not to advance"), "no single-hero goals");
   assert.doesNotMatch(r.text, /type="checkbox"/, "one Add button per goal, no tick boxes");
   assert.equal((await s.req("/goals/library", { method: "POST", form: {} })).status, 400);
   // The student already has one of them by hand, active on any hero.
   await s.req("/goals/new", { method: "POST", form: { title: "Mine", scope: "", target_pct: "80", status: "active" } });
-  r = await s.req("/goals/library", { method: "POST", form: [["g", "all:0"], ["g", "Support:0"], ["g", "Support:1"]] });
+  r = await s.req("/goals/library", { method: "POST", form: [["g", starterId(s.db, "Team check before every engagement")], ["g", starterId(s.db, "Healbot during first peeks and power spikes")], ["g", starterId(s.db, "Use your defensive cooldown on the first big threat")]] });
   assert.match(r.location, /^\/goals\/library\?added=/);
-  const rows = s.db.prepare("SELECT g.title, g.status, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id ORDER BY g.position").all();
+  const rows = s.db.prepare("SELECT g.title, g.status, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id WHERE g.user_id <> ? ORDER BY g.position").all(STARTER);
   assert.equal(rows.length, 4);
   const by = Object.fromEntries(rows.map((x) => [x.title, x]));
   assert.equal(by["Team check before every engagement"].origin, "starter");
@@ -2733,8 +2740,8 @@ test("starter library: add goals tagged 'Starter pack', skip ones you have, show
   assert.ok(rows.every((x) => x.status === "live"), "every goal in the plan is simply live");
   assert.equal(by.Mine.origin, null);
   // Again: nothing doubled, and ticked-already goals show as on the list.
-  await s.req("/goals/library", { method: "POST", form: [["g", "all:0"]] });
-  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM goals").get().n, 4);
+  await s.req("/goals/library", { method: "POST", form: [["g", starterId(s.db, "Team check before every engagement")]] });
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM goals WHERE user_id <> ?").get(STARTER).n, 4);
   assert.match((await s.req("/goals/library")).text, /On your list/);
   // The tag shows in the Goals tab and on the goal page, not on the hand-made one.
   r = await s.req("/plan?h=*");
@@ -2959,7 +2966,7 @@ test("Practice plan: goals in order, live cues, backlog, cues 10 at a time, reor
   // 13 live cues for Kiriko and one suggested: 10 per page.
   const ins = db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, state) VALUES (?, ?, ?, 'As Kiriko', ?, ?)");
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  const uid = db.prepare("SELECT user_id FROM goals LIMIT 1").get().user_id;
+  const uid = db.prepare("SELECT user_id FROM goals WHERE user_id <> ? LIMIT 1").get(STARTER).user_id;
   for (let i = 1; i <= 13; i++) {
     const id = `01JCUE${String(i).padStart(21, "0")}`;
     ins.run(id, uid, gid, `then number ${String(i).padStart(2, "0")}`, "learning");
@@ -3034,7 +3041,7 @@ test("Practice plan for a student: the coach edits it, the student can't move co
 
 test("signed-in nav never links to a profile tab; the profile is identity plus what you're practicing now", async () => {
   const { req, db } = await signedIn();
-  db.prepare("UPDATE users SET username = 'zero'").run();
+  db.prepare("UPDATE users SET username = 'zero' WHERE id <> '0000000000000000000STARTER'").run();
   await req("/goals/new", { method: "POST", form: { title: "Count the first fight", scope: "", target_pct: "80", status: "active" } });
   await req("/cues/new", { method: "POST", form: { then_text: "Cue text stays off the profile", me_ref: "", enemy_ref: "", map_id: "", ally_ref: "", part_id: "", state: "learning" } });
   const r = await req("/u/zero");
@@ -3103,7 +3110,7 @@ test("Practice plan: tabs follow what you play, the selector lists every hero, c
   assert.match(r.text.slice(r.text.indexOf('aria-label="Quick picks"')), /aria-current="page"[^>]*>[^]*Zarya/);
   // Cues use the Cues tab's table: Automatic days and the grade bar.
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  const uid = db.prepare("SELECT id FROM users LIMIT 1").get().id;
+  const uid = db.prepare("SELECT id FROM users WHERE id <> '0000000000000000000STARTER' LIMIT 1").get().id;
   db.prepare("INSERT INTO cues (id, user_id, game_id, if_text, then_text, state, automatic_streak) VALUES ('01JCUEGR000000000000000001', ?, ?, 'x', 'wait for the dive', 'learning', 2)").run(uid, gid);
   putScope(db, "01JCUEGR000000000000000001", "me", heroId("Wuyang"));
   putScope(db, "01JCUEGR000000000000000001", "enemy", heroId("Genji"));
@@ -3149,7 +3156,7 @@ test("hero group builder can edit the seeded Squishies group", async () => {
 
 test("Practice plan: live cues in the Cues tab's order; the focus goal is the large one; queued goals with counts keep their plot", async () => {
   const { req, db } = await signedIn();
-  const uid = db.prepare("SELECT id FROM users LIMIT 1").get().id;
+  const uid = db.prepare("SELECT id FROM users WHERE id <> '0000000000000000000STARTER' LIMIT 1").get().id;
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const game = (await req("/log", { method: "POST", form: logForm({ hero: "wu", played_at: "2026-12-03T21:15" }) })).location.split("saved=")[1];
   const cue = (id, then, streak, state = "learning") => {
@@ -3470,12 +3477,12 @@ test("queue break: review banner at the limit (default 5, adjustable, 0 off); ti
   await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "2", queue_break_tilt: "1" } });
   assert.match((await req("/")).text, /data-intervention="reviews"/, "lowered limit");
   await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "99", queue_break_tilt: "" } });
-  assert.equal(db.prepare("SELECT queue_break_reviews AS n, queue_break_tilt AS t FROM user_settings").get().n, 50, "clamped to 50");
+  assert.equal(db.prepare("SELECT queue_break_reviews AS n, queue_break_tilt AS t FROM user_settings WHERE user_id <> ?").get(STARTER).n, 50, "clamped to 50");
   await req("/settings/queue-break", { method: "POST", form: { queue_break_reviews: "0", queue_break_tilt: "1" } });
   assert.doesNotMatch((await req("/")).text, /data-intervention="reviews"/, "0 turns it off");
 
   // Tilt: two games with after check-ins, feeling 2 steps below the first coming-in reading.
-  const u = db.prepare("SELECT id FROM users").get().id;
+  const u = db.prepare("SELECT id FROM users WHERE id <> '0000000000000000000STARTER'").get().id;
   const gid = db.prepare("SELECT game_id FROM matches LIMIT 1").get().game_id;
   const at = (minAgo) => new Date(Date.now() - minAgo * 60000).toISOString();
   const ins = (phase, v, a, minAgo, tilt = 0) => db.prepare("INSERT INTO checkins (id, user_id, match_id, game_id, phase, valence, arousal, in_control, tilt_flag, created_at) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, ?, ?)").run(`ck${phase}${minAgo}`, u, gid, phase, v, a, tilt, at(minAgo));
@@ -4050,7 +4057,7 @@ test("plan and play: no arrows for a lone goal, Show is a no-JS fallback, one ba
   const plan = (await req("/plan")).text;
   assert.doesNotMatch(plan, /class="mvb"/, "a single goal has nothing to move past");
   assert.match(plan, /<button class="btn sm nojs">Show<\/button>/);
-  const goal = db.prepare("SELECT id FROM goals LIMIT 1").get().id;
+  const goal = db.prepare("SELECT id FROM goals WHERE user_id <> ? LIMIT 1").get(STARTER).id;
   const m = (await req("/log", { method: "POST", form: logForm() })).location.split("saved=")[1];
   const pick = db.prepare("SELECT id FROM match_picks WHERE match_id = ? AND slot = 'me'").get(m).id;
   addCount(db, "gc1", pick, goal, 2, 2);

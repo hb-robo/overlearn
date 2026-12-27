@@ -12,8 +12,7 @@ import { formActions } from "./form-bits.js";
 const groupId = (ctx) => { const s = ctx.url.pathname.split("/")[4]; return s === "new" ? null : s; };
 
 function form(ctx, ref, { id, name = "", picked = new Map(), errors = [], status = 200 }) {
-  const order = ctx.gameModule?.roles ?? [];
-  const roles = ref.groups.filter((g) => g.kind === "role").sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  const roles = ref.roles;
   const body = html`${errorBox(errors)}
 <form method="post" action="${id ? `/reference/heroes/groups/${id}/edit` : "/reference/heroes/groups/new"}" class="bld-form">
   <label class="lbl u-gap4"><span class="small muted u-fw4">Group name</span>

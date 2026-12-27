@@ -32,7 +32,7 @@ async function searchItems(ctx, ref, kind, { starter }) {
   if (kind === "cue") return own.cues.map((c) => ({ value: `c:${c.id}`, group: "Your cues", name: c.then_text, hint: cueHint(ref, c), face: cueFace(ref, c) }));
   const mine = own.goals.map((g) => ({ value: `g:${g.id}`, group: "Your goals", name: g.title, hint: `${scopeName(ref, g)} · ${g.target_pct}%`, face: goalFace(ref, g) }));
   if (!starter) return mine;
-  const lib = librarySections(ctx, ref).flatMap((s) => s.goals.map((g) => ({ value: `s:${g.key}`, group: `Starter goals: ${s.label}`, name: g.title, hint: "Starter pack", face: goalFace(ref, g) })));
+  const lib = (await librarySections(ctx, ref)).flatMap((s) => s.goals.map((g) => ({ value: `s:${g.key}`, group: `Starter goals: ${s.label}`, name: g.title, hint: "Starter pack", face: goalFace(ref, g) })));
   return [...mine, ...lib];
 }
 
@@ -42,7 +42,7 @@ export async function resolvePick(ctx, ref, key, { starter }) {
   if (key?.startsWith("g:")) { const g = own.goals.find((x) => x.id === key.slice(2)); return g && pickGoal(g); }
   if (key?.startsWith("c:")) { const c = own.cues.find((x) => x.id === key.slice(2)); return c && pickCue(c); }
   if (starter && key?.startsWith("s:")) {
-    const g = librarySections(ctx, ref).flatMap((s) => s.goals).find((x) => `s:${x.key}` === key);
+    const g = (await librarySections(ctx, ref)).flatMap((s) => s.goals).find((x) => `s:${x.key}` === key);
     return g && pickGoal({ ...g, target_pct: g.target_pct ?? 80 });
   }
   return null;
