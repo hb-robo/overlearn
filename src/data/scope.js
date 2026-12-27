@@ -1,16 +1,12 @@
-// How a goal's or cue's scope is stored and read: rows of item_scope (migrations
-// 0067, 0070, 0074, 0075), one row per pick. A pick is an entity (hero, role,
-// sub-role, map ...: entities, shared by every game) or a group of entities
-// (entity_groups). Writers don't know which, so pickStmt fills each column by
-// looking the id up in its own table; an id in none of them leaves every column
-// empty, which the table's CHECK rejects. The slot and the pick's game are
-// checked by a trigger against game_slot_kinds.
+// A goal's or cue's scope is rows of item_scope, one per pick. A pick is an
+// entity (hero, role, map ...) or an entity group; pickStmt looks the id up in
+// each table to fill the right column (an id in neither fails the CHECK), and a
+// trigger checks the slot against game_slot_kinds.
 //
-// Two shapes share the table. A GOAL has one list of heroes/groups (slot 'me'):
-// the first section. A CUE has up to four lists (me, ally, enemy, map) plus a
-// Part: the second section. Every query that returns goals adds goalScopeSql()
-// to its SELECT and passes rows through withGoalScope(); every query that
-// returns cues adds scopeJson() and passes rows through withScope().
+// A GOAL has one list of heroes/groups (slot 'me'); a CUE has up to four lists
+// (me, ally, enemy, map) plus a Part. Queries returning goals select
+// goalScopeSql() and pass rows through withGoalScope(); queries returning cues
+// select scopeJson() and pass rows through withScope().
 import { emptyScope, SLOTS, splitRefs, toScope } from "../lib/refs.js";
 
 // ---- picks (shared) ----

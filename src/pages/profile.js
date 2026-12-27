@@ -7,7 +7,7 @@ import { cap } from "../lib/text.js";
 import { html, raw } from "../lib/html.js";
 import { redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
-import { emblemTiers, isStale, refreshAccount, shownAccount } from "../data/accounts.js";
+import { emblemTiers, isStale, refreshGameAccount, shownGameAccount } from "../data/game-accounts.js";
 import { followCounts } from "../data/follows.js";
 import { fallbackUsername } from "../lib/textcheck.js";
 import { BADGE_ICONS, ROLE_ICONS } from "../icons.js";
@@ -24,7 +24,7 @@ import { compareGoals } from "../data/goal-rank.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/progress.js";
 import { planActiveRow } from "./goal-bits.js";
 import { dayCounts } from "../data/calendar.js";
-import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/summary.js";
+import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/profile-summary.js";
 import { listPatches } from "../data/ow/patches.js";
 import { overviewBody, ownLinksBar } from "./profile-view.js";
 
@@ -184,7 +184,7 @@ export async function ownProfile(ctx, tab = "home") {
   if (tab === "checkins" && !withCheckins) return redirect(base);
   if (tab === "coaching" && !ctx.user.is_coach) return redirect(base);
   const [account, badges, cp, ref, fc] = await Promise.all([
-    shownAccount(ctx.db, ctx.user.id, ctx.game.id),
+    shownGameAccount(ctx.db, ctx.user.id, ctx.game.id),
     badgesFor(ctx.db, ctx.user),
     ctx.user.is_coach ? coachProfile(ctx.db, ctx.user.id, ctx.game.id) : null,
     ctx.user.is_coach ? ctx.ref() : null,
@@ -192,7 +192,7 @@ export async function ownProfile(ctx, tab = "home") {
   ]);
   // Keep the banner fresh without making the page wait for it.
   if (account && isStale(account) && ctx.waitUntil) {
-    ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
+    ctx.waitUntil(refreshGameAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
   }
   const links = ownLinksBar({ base, fc, withCheckins, hasCoaching: !!cp });
   const sec = tab === "checkins" ? await checkins.section(ctx) : null;

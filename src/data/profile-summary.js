@@ -1,13 +1,12 @@
 // The profile's Summary: how much someone plays (range table), what they
 // play (role, hero, mode and group breakdowns) and their last 10 games with
 // the goal they worked on. Modeled on Tale's alpha spreadsheet Summary tab
-// (Hayden, 2026-12-11). Counts and picks only; the last-10 notes are
+//. Counts and picks only; the last-10 notes are
 // private (the caller decides who may see them).
 import { localDay, nowIso } from "../lib/time.js";
 import { median } from "../lib/stats.js";
 import { scopeJson, withScopes } from "./scope.js";
-import { lessonRows } from "./matches.js";
-import { MAP_ID, MATCH_FROM } from "./match-sql.js";
+import { lessonRows, MAP_ID, MATCH_FROM } from "./match-sql.js";
 
 const RANGES = [["7 days", 7], ["14 days", 14], ["30 days", 30], ["90 days", 90]];
 export const QUEUES = { comp: "Competitive", qp: "Quick Play", stadium: "Stadium", all: "All modes" };

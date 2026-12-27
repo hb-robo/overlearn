@@ -5,7 +5,7 @@
 import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
-import { addNote, adoptItem, deleteNote, deleteSource, linkItem, listSources, ownedSource, saveSource, sourceItems, unlinkedItems, viewableSource } from "../data/sources.js";
+import { createNote, adoptItem, deleteNote, deleteSource, linkItem, listSources, ownedSource, saveSource, sourceItems, unlinkedItems, viewableSource } from "../data/sources.js";
 import { fetchPreview } from "../lib/link-preview.js";
 import { cueLine } from "./cue-bits.js";
 import { goalScopeCell } from "./goal-bits.js";
@@ -107,7 +107,7 @@ ${mine ? html`<div class="small faint u-actions"><span>Players who can open your
 export async function note(ctx) {
   const s = await own(ctx);
   const body = String((await readForm(ctx.request)).get("body") ?? "").trim().slice(0, 1000);
-  if (body) await addNote(ctx.db, ctx.user.id, s.id, body);
+  if (body) await createNote(ctx.db, ctx.user.id, s.id, body);
   return redirect(`/sources/${s.id}`);
 }
 

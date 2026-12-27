@@ -1,15 +1,13 @@
-// Coaching links: who coaches whom, in which game (coach_students). A row
-// starts as an unused invite (status 'invited', no student), becomes the
-// active link when a student accepts, and ends when either side ends it.
-// Ended rows are kept, so later features can credit past assignments; they
-// grant nothing.
+// Coaching links (coach_students): a row starts as an unused invite (status
+// 'invited', no student), becomes the active link when a student accepts, and
+// ends when either side ends it. Ended rows are kept for crediting past
+// assignments; they grant nothing.
 //
-// Coaching itself is admin-granted during the pilot: having a
-// coach_profiles row is what makes an account a coach.
+// Coaching is admin-granted during the pilot: a coach_profiles row makes a coach.
 import { NOW_SQL, nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { goalScopeSql, goalScopeStmts, scopeIds, scopeJson, withGoalScopes, withScopes } from "./scope.js";
-import { hasTwinCue, newCue } from "./cues.js";
+import { hasTwinCue, createCueStmts } from "./cues.js";
 import { hasGoal, slot } from "./goals.js";
 import { originOf, provenanceStmts } from "./provenance.js";
 
@@ -240,10 +238,9 @@ export async function coachOwn(db, coachId, gameId) {
   return { goals: withGoalScopes(goals.results), cues: withScopes(cues.results) };
 }
 
-// Assign goals to a student (provenance kind 'coach', from the coach). Rules
-// (Hayden, 2026-12-07): live at once; coach goals rank ahead of the student's
-// own, in assignment order (the student's goals move down behind them). A goal
-// the student has 1:1 (same scope and title) is skipped.
+// Assign goals to a student (provenance kind 'coach'). They go live at once and
+// rank ahead of the student's own, in assignment order. A goal the student
+// already has (same scope and title) is skipped.
 // goals: [{ scope (list or comma text), title, success_text, failure_text, target_pct }].
 export async function assignGoals(db, { coachId, studentId, gameId, goals }) {
   let added = 0;
@@ -271,10 +268,9 @@ export async function assignGoals(db, { coachId, studentId, gameId, goals }) {
   return { added, skipped };
 }
 
-// Assign cues: a copy on the student's account, live at once (coach cues are
-// assigned, not suggested), tagged 'coach'; the author stays whoever wrote the cue.
-// The student can edit or delete it like any cue. A cue the student already
-// has with the same If/Then slots is skipped.
+// Assign cues: a live copy on the student's account, tagged 'coach' (the author
+// stays whoever wrote it). The student can edit or delete it like any cue. A cue
+// with the same If/Then slots is skipped.
 export async function assignCues(db, { coachId, studentId, gameId, cues }) {
   let added = 0;
   let skipped = 0;
@@ -284,7 +280,7 @@ export async function assignCues(db, { coachId, studentId, gameId, cues }) {
       continue;
     }
     const origin = c.id ? await originOf(db, "cue", c.id, coachId) : { authorId: null, source: {} };
-    const made = newCue(db, { userId: studentId, gameId, authorId: origin.authorId ?? coachId, prov: { kind: "coach", from: coachId, ...origin.source }, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope });
+    const made = createCueStmts(db, { userId: studentId, gameId, authorId: origin.authorId ?? coachId, prov: { kind: "coach", from: coachId, ...origin.source }, if_text: c.if_text, then_text: c.then_text, part_id: c.part_id, scope: c.scope });
     await db.batch(made.stmts);
     added++;
   }

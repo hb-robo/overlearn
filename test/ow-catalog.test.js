@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { syncCatalog } from "../src/data/ow/ow-catalog.js";
+import { syncCatalog } from "../src/data/ow/catalog-sync.js";
 
 const heroes = (extra = [], over = {}) => [
   { key: "ana", name: "Ana", role: "support", subrole: "tactician" },

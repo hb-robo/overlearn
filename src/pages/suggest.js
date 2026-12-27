@@ -5,11 +5,11 @@ import { updateSettings } from "../data/user-settings.js";
 import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
-import { mayView, playerByUsername } from "../data/profile.js";
+import { mayView, playerByUsername } from "../data/players.js";
 import { acceptSuggestion, createSuggestion, dismissSuggestion, limitBlock, SUGGEST_MODES, suggestBlock } from "../data/suggestions.js";
 import { suggestedEmail } from "../lib/assigned-email.js";
 import { saveCue } from "../data/cues.js";
-import { newGoal } from "../data/goals.js";
+import { createGoalStmts } from "../data/goals.js";
 import { cueLine } from "./cue-bits.js";
 import { readCueForm, readGoalForm, renderGive, resolvePick } from "./give.js";
 import { page } from "./layout.js";
@@ -82,7 +82,7 @@ export async function send(ctx) {
   // (not in their plan); the suggestion points at it.
   const own = { userId: ctx.user.id, gameId: ctx.game.id };
   if (kind === "goal") {
-    const made = await newGoal(ctx.db, { ...own, ...item }, { library: true });
+    const made = await createGoalStmts(ctx.db, { ...own, ...item }, { library: true });
     await ctx.db.batch(made.stmts);
     return finish(ctx, to, { goalId: made.id }, note);
   }

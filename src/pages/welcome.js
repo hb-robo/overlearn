@@ -5,7 +5,7 @@
 import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { nowIso } from "../lib/time.js";
-import { addAccount, getAccount, parseBattleTag, refreshAccount } from "../data/accounts.js";
+import { createGameAccount, getGameAccount, parseBattleTag, refreshGameAccount } from "../data/game-accounts.js";
 import { checkUsername } from "../lib/textcheck.js";
 import { safeNext } from "./login.js";
 import { errorBox, page } from "./layout.js";
@@ -66,10 +66,10 @@ export async function save(ctx) {
     .bind(name.value, name.value, validTz(v.tz) || ctx.user.tz || "UTC", nowIso(), nowIso(), ctx.user.id)
     .run();
   if (tag && ctx.game) {
-    const { id, existed } = await addAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, handle: tag });
+    const { id, existed } = await createGameAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, handle: tag });
     if (!existed) {
       // Best effort: a slow or failing lookup shouldn't block sign-up.
-      const refresh = refreshAccount(ctx.db, await getAccount(ctx.db, id), { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }).catch(() => {});
+      const refresh = refreshGameAccount(ctx.db, await getGameAccount(ctx.db, id), { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }).catch(() => {});
       ctx.waitUntil ? ctx.waitUntil(refresh) : await refresh;
     }
   }

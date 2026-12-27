@@ -6,16 +6,16 @@ import { standaloneIcon } from "../lib/svg-icon.js";
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
-import { addAccount, getAccount, listAccounts, parseBattleTag, pickProfile, refreshAccount, removeAccount, showAccount } from "../data/accounts.js";
+import { createGameAccount, getGameAccount, listGameAccounts, parseBattleTag, pickProfile, refreshGameAccount, deleteGameAccount, showGameAccount } from "../data/game-accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
 import { settingsBox } from "./private-bits.js";
 import { settingsSection as settingsSuggestions } from "./suggest.js";
 import { scopePicker } from "./form-bits.js";
 import { errorBox, page, portrait, slotFace } from "./layout.js";
-import { canDelete, deleteAccount, exportAccount } from "../data/account.js";
+import { canDelete, deleteAccount, exportAccount } from "../data/user-account.js";
 import { BIO_MAX, checkCoachProfile, coachProfile, HOW_MAX, PICK_MAX, LANG_MAX, LINK_MAX, listCoaches, saveCoachProfile, setSharing } from "../data/coaching.js";
 import { initialPic, who } from "./coach.js";
-import { mayView, playerById } from "../data/profile.js";
+import { mayView, playerById } from "../data/players.js";
 import { endSession } from "../lib/auth.js";
 import { checkPassword, hashPassword, hasEmail, MAX_LEN, MIN_LEN, verifyPassword } from "../lib/password.js";
 
@@ -110,7 +110,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
   const u = ctx.user;
   const s = ctx.settings;
   const [accounts, coaches, cp, ref] = await Promise.all([
-    listAccounts(ctx.db, u.id, ctx.game.id),
+    listGameAccounts(ctx.db, u.id, ctx.game.id),
     listCoaches(ctx.db, u.id, ctx.game.id),
     u.is_coach && !coachV ? coachProfile(ctx.db, u.id, ctx.game.id) : coachV,
     ctx.ref(),
@@ -347,26 +347,26 @@ export async function addHandle(ctx) {
   const f = await readForm(ctx.request);
   const handle = parseBattleTag(f.get("handle"));
   if (!handle) return render(ctx, { errors: ["A BattleTag looks like Name#1234."], v: { handle: f.get("handle") }, status: 400 });
-  const { id, existed } = await addAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, handle });
-  if (!existed) await refreshAccount(ctx.db, await getAccount(ctx.db, id), fetchOpts(ctx));
+  const { id, existed } = await createGameAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, handle });
+  if (!existed) await refreshGameAccount(ctx.db, await getGameAccount(ctx.db, id), fetchOpts(ctx));
   return redirect(settingsUrl("accounts", "added"));
 }
 
 async function own(ctx) {
-  const a = await getAccount(ctx.db, ctx.params.id);
+  const a = await getGameAccount(ctx.db, ctx.params.id);
   if (!a || a.user_id !== ctx.user.id) throw new HttpError(404, "No such BattleTag.");
   return a;
 }
 
 export async function showHandle(ctx) {
   await own(ctx);
-  await showAccount(ctx.db, ctx.user.id, ctx.params.id);
+  await showGameAccount(ctx.db, ctx.user.id, ctx.params.id);
   return redirect(settingsUrl("accounts", "shown"));
 }
 
 export async function removeHandle(ctx) {
   await own(ctx);
-  await removeAccount(ctx.db, ctx.user.id, ctx.params.id);
+  await deleteGameAccount(ctx.db, ctx.user.id, ctx.params.id);
   return redirect(settingsUrl("accounts", "removed"));
 }
 
@@ -374,7 +374,7 @@ export async function pickHandle(ctx) {
   const a = await own(ctx);
   const f = await readForm(ctx.request);
   if (!(await pickProfile(ctx.db, ctx.user.id, a, String(f.get("blizzard_id") ?? "")))) throw new HttpError(400, "That profile isn't in the list.");
-  await refreshAccount(ctx.db, await getAccount(ctx.db, a.id), fetchOpts(ctx));
+  await refreshGameAccount(ctx.db, await getGameAccount(ctx.db, a.id), fetchOpts(ctx));
   return redirect(settingsUrl("accounts", "picked"));
 }
 
@@ -385,7 +385,7 @@ export async function dismissPrivateNotice(ctx) {
 
 export async function refreshHandle(ctx) {
   const a = await own(ctx);
-  await refreshAccount(ctx.db, a, fetchOpts(ctx));
+  await refreshGameAccount(ctx.db, a, fetchOpts(ctx));
   return redirect(settingsUrl("accounts", "refreshed"));
 }
 
@@ -393,7 +393,7 @@ export async function refreshHandle(ctx) {
 // page's CSP stays 'self' and only URLs we stored can be fetched.
 export async function media(ctx) {
   const [, , , id, kind, n] = ctx.url.pathname.split("/");
-  const a = await getAccount(ctx.db, id);
+  const a = await getGameAccount(ctx.db, id);
   const owner = a && (a.user_id === ctx.user.id ? null : await playerById(ctx.db, a.user_id));
   // Other players' pictures show on the profiles they've left public (or
   // that a coach has been linked to).

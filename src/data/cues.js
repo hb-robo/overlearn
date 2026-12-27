@@ -93,7 +93,7 @@ export async function saveCue(db, { userId, gameId, id, cue }) {
     return id;
   }
   const prov = cue.source_id ? { kind: "source", sourceId: cue.source_id } : cue.credit_text ? { credit: { text: cue.credit_text, url: cue.credit_url } } : null;
-  const made = newCue(db, { userId, gameId, ...cue, prov, archived_at: archived });
+  const made = createCueStmts(db, { userId, gameId, ...cue, prov, archived_at: archived });
   await db.batch(made.stmts);
   return made.id;
 }
@@ -106,7 +106,7 @@ export async function saveCue(db, { userId, gameId, id, cue }) {
 // state ('learning', or 'library' to keep it out of reviews), authorId (who
 // wrote it, default the owner), prov (how it got here, see provenanceStmts),
 // archived_at, madeInMatchId (the game whose review wrote it).
-export function newCue(db, c) {
+export function createCueStmts(db, c) {
   const id = ulid();
   return {
     id,
@@ -139,7 +139,7 @@ export async function startCue(db, userId, id, now = nowIso()) {
   const r = await db.prepare("UPDATE cues SET state = 'learning', updated_at = ? WHERE id = ? AND user_id = ? AND state = 'library' AND archived_at IS NULL").bind(now, id, userId).run();
   return r.meta?.changes > 0;
 }
-export async function removeCue(db, userId, id, now = nowIso()) {
+export async function deleteCue(db, userId, id, now = nowIso()) {
   const r = await db.prepare("UPDATE cues SET archived_at = ?1, updated_at = ?1 WHERE id = ?2 AND user_id = ?3 AND state = 'library' AND archived_at IS NULL").bind(now, id, userId).run();
   return r.meta?.changes > 0;
 }

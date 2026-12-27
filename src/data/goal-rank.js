@@ -1,6 +1,6 @@
 import { refMatches } from "./ref.js";
 
-// One ranked list of goals per hero (Hayden, 2026-12-12). A goal fits a hero
+// One ranked list of goals per hero. A goal fits a hero
 // when any of its picks does (no picks = any hero). Order: (1) coach-assigned
 // goals; (2) pinned goals (Make focus); (3) everything else. Inside each of
 // those the player's one ordering (goals.position) decides; it starts out

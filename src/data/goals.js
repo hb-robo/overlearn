@@ -3,19 +3,18 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { goalTier, isLive, KIND_RANK } from "./goal-rank.js";
 import { goalScopeKey, goalScopeSql, goalScopeStmts, scopeIds, withGoalScope, withGoalScopes } from "./scope.js";
-import { filterSql } from "./summary.js";
+import { filterSql } from "./profile-summary.js";
 import { provJoin, provSelect, provenanceStmts, setCredit } from "./provenance.js";
 import { MAP_ID } from "./match-sql.js";
 
-// goal_counts (kind 'focus') has one row per hero played, so a game with two heroes that
-// share a goal has two rows for it. A game counts once: pool them per
-// (goal, match). Use as a table: FROM ${GOAL_GAMES} r ... (r.id = a result id).
+// goal_counts (kind 'focus') has a row per hero played, so a game with two heroes
+// sharing a goal has two rows. A game counts once: pool them per (goal, match).
+// Use as a table: FROM ${GOAL_GAMES} r.
 export const GOAL_GAMES = `(SELECT MIN(gr.id) AS id, gr.goal_id, SUM(gr.correct) AS correct, SUM(gr.total) AS total, MIN(gr.note) AS note,
     mh.match_id, MIN(mh.entity_id) AS hero_id, MIN(mh.id) AS pick_id
   FROM goal_counts gr JOIN match_picks mh ON mh.id = gr.pick_id AND mh.slot = 'me' WHERE gr.kind = 'focus' GROUP BY gr.goal_id, mh.match_id)`;
 
-// Goals with their all-time counts. Aggregates only; per-game rows are on
-// the goal page.
+// Goals with their all-time counts (aggregates only).
 export async function listGoals(db, userId, gameId, { archived = false } = {}) {
   const { results } = await db
     .prepare(
@@ -30,9 +29,8 @@ export async function listGoals(db, userId, gameId, { archived = false } = {}) {
   return withGoalScopes(results);
 }
 
-// Goals kept in the library: they exist but are in no queue, never count in a
-// game and are never a focus. Add to plan joins the queue; Move to library
-// takes one out of it.
+// Library goals are in no queue and never count or focus. addToPlan joins the
+// queue; moveToLibrary takes a goal out.
 export async function listLibraryGoals(db, userId, gameId) {
   const { results } = await db
     .prepare(
@@ -44,9 +42,8 @@ export async function listLibraryGoals(db, userId, gameId) {
   return withGoalScopes(results);
 }
 
-// A library goal joins the plan like a new goal, in the place its scope calls
-// for by default (widest first). Returns the status it got, or null if there
-// was nothing to add.
+// A library goal joins the plan in its default place (widest first). Returns
+// the status it got, or null if there was nothing to add.
 export async function addToPlan(db, userId, gameId, id, now = nowIso()) {
   const g = await getOwn(db, userId, gameId, id);
   if (!g || g.status !== "library" || g.archived_at) return null;
@@ -55,8 +52,8 @@ export async function addToPlan(db, userId, gameId, id, now = nowIso()) {
   return "live";
 }
 
-// Take a goal out of the plan without losing it. A coach's goal can't be taken
-// out by the player, and a done goal has its own spot checks.
+// Take a goal out of the plan without losing it. A player can't move a coach's
+// goal, and a done goal has its own spot checks.
 export async function moveToLibrary(db, userId, gameId, id, now = nowIso()) {
   const g = await getOwn(db, userId, gameId, id);
   if (!g || g.archived_at || g.origin === "coach" || !isLive(g)) return false;
@@ -64,8 +61,7 @@ export async function moveToLibrary(db, userId, gameId, id, now = nowIso()) {
   return true;
 }
 
-// Every counted game of the player's goals (current or archived), oldest
-// first, for the Goals tab's trend charts. Same shape as loadProgress results.
+// Every counted game of the player's goals, oldest first, for the trend charts.
 export async function goalCounts(db, userId, gameId, { archived = false, filter = null } = {}) {
   const w = filter ? filterSql(filter) : { sql: "", args: [] };
   const { results } = await db
@@ -80,8 +76,7 @@ export async function goalCounts(db, userId, gameId, { archived = false, filter 
   return results;
 }
 
-// Does the goal's scope share a hero with a hero or group filter? An
-// "any hero" goal overlaps everything.
+// Does the goal's scope share a hero with the filter? "Any hero" overlaps everything.
 export function goalOverlaps(ref, goal, scope) {
   if (!scope || goal.scope_kind === "all" || !goal.scope_ref) return true;
   return refsOverlap(ref, scope, goal.scope_ref);
@@ -103,15 +98,12 @@ export async function goalResults(db, goalId, limit = 100) {
   return results;
 }
 
-// ---- The plan's order (Hayden, 2026-12-22) ----
-// A player's live goals (status live, not archived) have one
-// ordering, goals.position. Which goal a hero plays under is worked out from
-// it when needed (rankGoals in goal-rank.js): coach goals, then pinned goals,
-// then the rest, and inside each by position. A new goal goes to the place its
-// scope calls for by default: after the coach's and pinned goals and after
-// every goal as wide or wider (Any hero, then groups, then heroes).
-// Position is only ever compared inside one tier, so a goal can be placed with
-// no regard for the tiers above it.
+// ---- The plan's order ----
+// Live goals have one ordering, goals.position; which goal a hero plays under
+// is worked out from it (rankGoals in goal-rank.js): coach goals, pinned goals,
+// then the rest, each by position. A new goal goes after the coach's and pinned
+// goals and after every goal as wide or wider (Any hero, groups, heroes).
+// Position is only compared inside one tier.
 
 const WITH_ORIGIN = `SELECT g.*, ${goalScopeSql("g")}, p.kind AS origin FROM goals g LEFT JOIN item_provenance p ON p.goal_id = g.id`;
 
@@ -167,10 +159,9 @@ export async function hasGoal(db, userId, gameId, g) {
   return withGoalScopes(results).some((r) => goalScopeKey(r) === key);
 }
 
-// Pin a goal as the focus for every hero it fits: it ranks above the
-// unpinned goals (below the coach's), newest pin first. unpin clears it and
-// puts the goal back in the place its scope calls for.
-// A coach's own goals are already first and can't be pinned.
+// Pin a goal as the focus for every hero it fits: above unpinned goals, below
+// the coach's, newest pin first. unpin puts it back in its default place.
+// Coach goals are already first and can't be pinned.
 export async function pinGoal(db, userId, gameId, id, { unpin = false, now = new Date().toISOString() } = {}) {
   const g = await getOwn(db, userId, gameId, id);
   if (!g || g.archived_at || !isLive(g) || g.origin === "coach") return false;
@@ -179,10 +170,9 @@ export async function pinGoal(db, userId, gameId, id, { unpin = false, now = new
   return true;
 }
 
-// Move a goal one place up or down in the ranked list a page shows
-// (`visible`: goal ids in the order shown). It only trades places with a
-// neighbour of its own kind (coach-assigned, pinned, or the rest), by
-// position. A player can't move a coach's goals; a coach can.
+// Move a goal one place up or down in the shown list (`visible`: goal ids in
+// order). It only trades places with a neighbour of its own tier. A player
+// can't move a coach's goals; a coach can.
 export async function moveGoal(db, userId, gameId, id, dir, visible, { coach = false } = {}) {
   const { results } = await db
     .prepare(`${WITH_ORIGIN} WHERE g.user_id = ? AND g.game_id = ? AND g.status = 'live' AND g.archived_at IS NULL`)
@@ -207,9 +197,8 @@ export async function moveGoal(db, userId, gameId, id, dir, visible, { coach = f
   return true;
 }
 
-// Edit a goal, or save a new one (see newGoal). goal.scope (a list or comma
-// text; none = any hero). goal.makeActive on a new goal
-// puts it first of the player's own goals.
+// Edit a goal, or save a new one (see createGoalStmts). goal.scope is a list or comma
+// text; none = any hero.
 export async function saveGoal(db, { userId, gameId, id, goal }) {
   const now = nowIso();
   const archived = goal.archived ? now : null;
@@ -240,23 +229,19 @@ export async function saveGoal(db, { userId, gameId, id, goal }) {
     return id;
   }
   const prov = goal.source_id ? { kind: "source", sourceId: goal.source_id } : goal.credit_text ? { credit: { text: goal.credit_text, url: goal.credit_url } } : null;
-  const { id: newId, stmts } = await newGoal(db, { userId, gameId, ...goal, prov, archived_at: archived }, { makeActive: goal.makeActive, now });
+  const { id: newId, stmts } = await createGoalStmts(db, { userId, gameId, ...goal, prov, archived_at: archived }, { makeActive: goal.makeActive, now });
   await db.batch(stmts);
   return newId;
 }
 
-// The one way a goal joins a plan. It goes in the place its scope calls for
-// (see slot); makeActive puts it first of the player's own goals; queue puts it
-// at the very back (a goal adopted from a source or written as a lesson waits
-// its turn, Hayden's rule); library keeps it out of the plan altogether (no
-// position, never a focus, nothing counted) until addToPlan. Returns the new
-// id, the status it got and the statements to run (in a batch with whatever
-// else the caller is saving).
-// fields: userId, gameId, scope (list or comma text; none = any hero),
-// title, success_text, failure_text, target_pct, and optionally
-// archived_at, authorId (who wrote it, default the owner) and prov (how it got
-// here, see provenanceStmts).
-export async function newGoal(db, g, { makeActive = false, queue = false, library = false } = {}) {
+// The one way a goal joins a plan: in its default place (see slot). makeActive
+// puts it first of the player's own; queue puts it at the very back (adopted
+// or lesson goals wait their turn); library keeps it out of the plan until
+// addToPlan. Returns the new id, its status and the statements to batch.
+// fields: userId, gameId, scope (list or comma text; none = any hero), title,
+// success_text, failure_text, target_pct, and optionally archived_at, authorId
+// (default the owner) and prov (see provenanceStmts).
+export async function createGoalStmts(db, g, { makeActive = false, queue = false, library = false } = {}) {
   const ids = scopeIds(g);
   const status = library ? "library" : "live";
   const placed = !library && !g.archived_at;
@@ -278,8 +263,7 @@ export async function newGoal(db, g, { makeActive = false, queue = false, librar
   return { id, status, stmts };
 }
 
-// Goals with their counts over the last PREQUEUE_GAMES counted games
-// (?1 user, ?2 game, ?3 games), for picking the one furthest along.
+// Goals with counts over the last PREQUEUE_GAMES counted games (?1 user, ?2 game, ?3 games).
 const COUNTED_GOALS = `SELECT g.*, ${goalScopeSql("g")}, ${provSelect}, COUNT(r.id) AS games, COALESCE(SUM(r.correct), 0) AS correct, COALESCE(SUM(r.total), 0) AS total
          FROM goals g ${provJoin("goal", "g")} LEFT JOIN (
            SELECT r.id, r.goal_id, r.correct, r.total,
@@ -297,10 +281,8 @@ export async function goalsForPicking(db, userId, gameId) {
   return withGoalScopes(results);
 }
 
-// What the pre-queue panel on /log needs: live goals with their counts
-// over the last few counted games, and the heroes played most recently
-// in the last RECENT_DAYS days for the "Playing" picker, most recent first,
-// at most PLAYING_HEROES of them (Hayden: more than that is too busy).
+// What the pre-queue panel on /log needs: live goals with recent counts, and
+// the PLAYING_HEROES most recent heroes from the last RECENT_DAYS days.
 const PREQUEUE_GAMES = 5;
 const RECENT_DAYS = 30;
 const PLAYING_HEROES = 5;

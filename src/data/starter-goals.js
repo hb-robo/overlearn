@@ -1,5 +1,5 @@
 // The starter goal library (migrations 0034, 0090).
-import { hasGoal, newGoal } from "./goals.js";
+import { hasGoal, createGoalStmts } from "./goals.js";
 import { STARTER_USER } from "../lib/system.js";
 import { goalScopeSql, withGoalScopes } from "./scope.js";
 
@@ -26,7 +26,7 @@ export async function addStarterGoals(db, { userId, gameId, goals }) {
       skipped++;
       continue;
     }
-    const { stmts } = await newGoal(db, { userId, gameId, ...g, target_pct: 80, prov: { kind: "starter" } });
+    const { stmts } = await createGoalStmts(db, { userId, gameId, ...g, target_pct: 80, prov: { kind: "starter" } });
     await db.batch(stmts);
     added++;
   }

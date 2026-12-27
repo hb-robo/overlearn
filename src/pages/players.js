@@ -10,14 +10,14 @@
 // cue (owner-only pages) are dropped.
 import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { emblemTiers, isStale, refreshAccount, shownAccount } from "../data/accounts.js";
+import { emblemTiers, isStale, refreshGameAccount, shownGameAccount } from "../data/game-accounts.js";
 import { badgesFor } from "../data/badges.js";
 import { coachProfile } from "../data/coaching.js";
 import { loadRef } from "../data/ref.js";
 import { followedSources } from "../data/sources.js";
 import { suggestBlock } from "../data/suggestions.js";
 import { follow, followCounts, followedGames, followList, isFollowing, suggestions, unfollow } from "../data/follows.js";
-import { mayView, newestPlayers, playerByUsername, searchPlayers } from "../data/profile.js";
+import { mayView, newestPlayers, playerByUsername, searchPlayers } from "../data/players.js";
 import * as games from "./games.js";
 import { countText } from "./sources.js";
 import { coachLine } from "./coach-bits.js";
@@ -52,14 +52,14 @@ function view(tab) {
     let ref;
     const vctx = { ...ctx, user: subject, signedIn: false, ref: () => (ref ??= loadRef(ctx.db, ctx.game.id, subject.id)) };
     const [account, badges, cp, following, fc] = await Promise.all([
-      shownAccount(ctx.db, subject.id, ctx.game.id),
+      shownGameAccount(ctx.db, subject.id, ctx.game.id),
       badgesFor(ctx.db, subject),
       subject.is_coach ? coachProfile(ctx.db, subject.id, ctx.game.id) : null,
       isFollowing(ctx.db, ctx.user.id, subject.id),
       followCounts(ctx.db, subject.id),
     ]);
     if (account && isStale(account) && ctx.waitUntil) {
-      ctx.waitUntil(refreshAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
+      ctx.waitUntil(refreshGameAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
     }
     const name = account?.name ?? subject.display_name;
     // The full games list is still there for other players.
