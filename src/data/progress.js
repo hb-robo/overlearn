@@ -1,11 +1,7 @@
-// The Progress tab (profile): growth in the process, never results.
-// Ground rules (Hayden, 2026-12-07):
-// - Win/loss never appears here; neither do check-ins or mood, so stats
-//   never sit beside a self-report.
-// - Every number carries how many games it rests on, and below MIN_GAMES
-//   the page says so instead of guessing.
-// SQL loads the raw rows; the pure functions below do the math so tests can
-// feed them plain arrays.
+// The Progress tab: growth in the process, never results. No win/loss, check-ins
+// or mood here (stats never sit beside a self-report), and every number carries
+// the games it rests on; under MIN_GAMES the page says so instead of guessing.
+// SQL loads the rows; the pure functions below do the math on plain arrays.
 import { GOAL_GAMES } from "./goals.js";
 import { goalScopeSql, scopeJson, withGoalScopes, withScopes } from "./scope.js";
 import { replaySchedule } from "./schedule.js";
@@ -15,8 +11,8 @@ import { MAP_ID, MATCH_FROM } from "./match-sql.js";
 
 const MIN_GAMES = 5;
 // A goal is completed when its last GOAL_WINDOW counted games pool at or
-// above target and span GOAL_DAYS separate play days (Hayden, 2026-12-07;
-// mirrors the cue rule of Automatic on 3 separate days).
+// above target and span GOAL_DAYS separate play days (the cue rule for
+// Automatic uses 3 days too).
 export const GOAL_WINDOW = 10;
 export const GOAL_DAYS = 3;
 // The pace line is fit over this many recent games; an estimate past
@@ -24,8 +20,7 @@ export const GOAL_DAYS = 3;
 const PACE_GAMES = 20;
 const PACE_HORIZON = 40;
 
-// Everything the tab needs for one player and game, all time; the page
-// narrows it to a period and a hero or group with narrow().
+// All the tab's rows for one player and game; narrow() cuts them to a period and hero/group.
 export async function loadProgress(db, userId, gameId) {
   const [matches, heroes, enemies, grades, cues, goals, results, ranks] = await db.batch([
     db.prepare(`SELECT m.id, m.played_at, m.reviewed_at, o.competitive, o.stack_size, ${MAP_ID} AS map_id FROM ${MATCH_FROM} WHERE m.user_id = ? AND m.game_id = ? ORDER BY m.played_at`).bind(userId, gameId),
@@ -56,11 +51,9 @@ export async function loadProgress(db, userId, gameId) {
   };
 }
 
-// Narrow to a hero or hero group (games where the player was on it; a
-// goal's counts only from those heroes) and a period. "Last 20 games"
-// means the last 20 on that hero or group. Cue learned dates still come
-// from every grade: a cue is learned or not, whatever was played.
-//   fits(scopeRef, heroIds, at): src/data/ref.js refMatches bound to ref.
+// Narrow to a hero or group (goal counts only from those heroes) and a period;
+// "Last 20 games" means the last 20 on that hero or group. Learned dates still
+// use every grade: a cue is learned or not, whatever was played.
 export function narrow(data, { scope = "", period = "20", fits, nowMs = Date.now() }) {
   const heroesOf = new Map();
   for (const h of data.heroes) {
@@ -146,10 +139,8 @@ export function gradeMix(grades, since, bars = 10) {
   return { games: games.length, groups: groups.map((b) => ({ ...b, games: b.games.size, n: b.missed + b.late + b.applied + b.automatic })) };
 }
 
-// Per cue: its learned date, recent grades (oldest first) and the games it
-// took to learn. The ladder table and time to automatic both read this.
-// shown: the grades to list (narrowed to a hero or group); learned dates
-// use every grade.
+// Per cue: learned date, recent grades (oldest first) and games taken to learn.
+// shown: the grades to list (narrowed); learned dates use every grade.
 export function cueLadder(cues, grades, shown = grades) {
   const per = byCue(grades);
   const perShown = shown === grades ? per : byCue(shown);
@@ -187,17 +178,13 @@ export function timeToAutomatic(ladder) {
 
 // ---- Cues to look at ----
 
-// Cues that need a decision, not more games: three kinds, most urgent first.
-// Only the games where a cue came up count: a cue tests the player when its
-// context happens, so a cue whose context didn't happen isn't behind.
-//   slipped: learned, then a Missed in the period put it back to learning
-//     (and it hasn't been learned again). Notes a patch released in the
-//     SLIP_PATCH_DAYS before the slip: a balance change can move a cue.
-//   stuck: learning, came up STUCK_SEEN+ times, and no Automatic in the
-//     last STUCK_RECENT times it came up.
-//   rare: its context happened (the review asked for a grade) RARE_ASKED+
-//     times and the player answered Didn't come up in at least RARE_SHARE
-//     of them: the situation in its Then rarely happens within its If.
+// Cues that need a decision, not more games, most urgent first. Only games where
+// the cue came up count, so a cue whose context didn't happen isn't behind.
+//   slipped: learned, then a Missed put it back to learning. Notes a patch
+//     within SLIP_PATCH_DAYS before the slip (a balance change can move a cue).
+//   stuck: learning, came up STUCK_SEEN+ times, no Automatic in the last STUCK_RECENT.
+//   rare: asked for a grade RARE_ASKED+ times and answered Didn't come up in
+//     RARE_SHARE or more: the Then rarely happens within its If.
 // ladder: cueLadder rows; grades: every grade (for slips).
 const STUCK_SEEN = 10;
 const STUCK_RECENT = 5;
@@ -247,10 +234,9 @@ export function cueFlags(ladder, grades, { since = "", patches = [] } = {}) {
 
 // ---- Where cues slip ----
 
-// Cue grades in the period split by the game's context: the map, each enemy
-// hero, and the player's own hero. slip = share of Missed + Late. Only
-// contexts with MIN_GAMES graded games are kept, worst first, so one bad
-// game can't top the list. overall: the same share across every grade.
+// Cue grades split by the game's context (map, each enemy hero, own hero).
+// slip = share of Missed + Late. Only contexts with MIN_GAMES graded games
+// are kept, worst first; overall is the same share across every grade.
 export function slipContexts(grades, matches, { heroesOf = new Map(), enemiesOf = new Map(), top = 3 } = {}) {
   const byMatch = new Map(matches.map((m) => [m.id, m]));
   const seen = grades.filter((g) => byMatch.has(g.match_id) && SEEN.includes(g.grade));
@@ -289,9 +275,8 @@ export function slipContexts(grades, matches, { heroesOf = new Map(), enemiesOf 
 
 // ---- Game of the session ----
 
-// Games within SESSION_GAP_MIN of the one before are one sitting. For each
-// place in a sitting (1st, 2nd, ... SESSION_LAST+), the cue grade mix and
-// how many goal counts reached target. Process only: no results, no mood.
+// Games within SESSION_GAP_MIN of the one before are one sitting. Per place in
+// a sitting (1st, 2nd, ... SESSION_LAST+): the cue grade mix and how many goal counts hit target.
 const SESSION_LAST = 5;
 export function sessionCurve(matches, grades, results, goals) {
   const sorted = [...matches].sort((a, b) => (a.played_at < b.played_at ? -1 : 1));
@@ -393,12 +378,10 @@ export function sortByProjection(items) {
 
 // ---- Review habit ----
 
-// Of the period's games: how many are reviewed, how many were reviewed
-// while the replay still played (games whose replay is gone unreviewed
-// count against; unreviewed games with a live replay aren't decided yet),
-// and the median days from playing to reviewing.
-// Quick Play reviews are optional, so an unreviewed Quick Play game
-// doesn't count at all; a reviewed one does.
+// Of the period's games: how many are reviewed, how many in time (replay still
+// playing; an unreviewed game whose replay is gone counts against, one with a
+// live replay isn't decided yet), and the median days from play to review.
+// An unreviewed Quick Play game doesn't count (review is optional there).
 export function reviewHabit(all, replayOf) {
   const matches = all.filter((m) => m.reviewed_at || m.competitive !== 0);
   const reviewed = matches.filter((m) => m.reviewed_at);

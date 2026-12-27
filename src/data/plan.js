@@ -11,7 +11,7 @@ import { PICK_PARTS } from "./match-sql.js";
 
 export const PLAN_PAGE = 10;
 
-// ---- Heroes by share of recent games (Hayden, 2026-12-10) ----
+// ---- Heroes by share of recent games ----
 // Each of the last SHARE_GAMES games carries one game of credit. It splits
 // across the game's segments (the unique map parts any hero played; a game
 // with none logged is one segment), and the heroes who played a segment

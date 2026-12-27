@@ -2,10 +2,9 @@
 // profile banner: icon, namecard, title and current-season ranks.
 //
 // Overwatch has no official profile API. OverFast
-// (https://github.com/TeKrop/overfast-api) reads the player's public career
-// page on overwatch.blizzard.com and returns it as JSON; it only works when
-// the player's career profile is public. The handle is typed in and not
-// verified until Battle.net sign-in lands (planned for the prod launch).
+// (https://github.com/TeKrop/overfast-api) reads the public career page as JSON,
+// so it only works for public profiles. The handle is typed in and unverified
+// until Battle.net sign-in lands.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { keepEdited } from "./ow/fact-keep.js";

@@ -1,4 +1,4 @@
-// Player-to-player suggestions (Hayden, 2026-12-10). A suggestion is a pending
+// Player-to-player suggestions. A suggestion is a pending
 // row until the recipient accepts (a goal at the back of their queue, or a cue
 // in their library, tagged "From @name") or dismisses it. Nothing here touches
 // a plan before then. Coach assignment (coaching.js) is separate.

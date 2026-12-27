@@ -1,7 +1,7 @@
 // The profile's Summary: how much someone plays (range table), what they
 // play (role, hero, mode and group breakdowns) and their last 10 games with
 // the goal they worked on. Modeled on Tale's alpha spreadsheet Summary tab
-// (Hayden, 2026-12-11). Counts and picks only; the last-10 notes are
+//. Counts and picks only; the last-10 notes are
 // private (the caller decides who may see them).
 import { localDay, nowIso } from "../lib/time.js";
 import { median } from "../lib/stats.js";

@@ -13,9 +13,8 @@ const PAGE = 50;
 const OPEN_GAPS = `(SELECT COUNT(*) FROM cue_grade_gaps g WHERE g.match_id = m.id
   AND NOT EXISTS (SELECT 1 FROM cue_grades c WHERE c.cue_id = g.cue_id AND c.match_id = g.match_id))`;
 
-// Reviews are expected of Competitive games (and Stadium, or a queue not
-// logged) but optional for Quick Play (Hayden): an unreviewed Quick Play
-// game never counts as owing a review, a cue grade or a replay deadline.
+// Reviews are expected of Competitive games (and Stadium, or a queue not logged)
+// but optional for Quick Play, which never counts as owing a review, grade or deadline.
 const REVIEW_EXPECTED = "COALESCE(o.competitive, 1) = 1";
 
 export const FILTERS = {
@@ -77,9 +76,8 @@ export async function getMatch(db, userId, id) {
   return (await getMatches(db, userId, [id]))[0] ?? null;
 }
 
-// Several matches in one go: one lookup, then one batch of six queries over
-// every id (IN lists), grouped in JS. Same shape as getMatch; ids that aren't
-// the user's are left out. Keep ids under D1's 100 bound-parameter limit.
+// Several matches at once (IN lists, grouped in JS), same shape as getMatch;
+// ids that aren't the user's are left out. Keep ids under D1's 100-parameter limit.
 export async function getMatches(db, userId, ids) {
   if (!ids.length) return [];
   const marks = ids.map(() => "?").join(",");
@@ -147,10 +145,9 @@ export async function getMatches(db, userId, ids) {
 // Latest patch released at or before played_at (drives replay deadlines).
 const PATCH_AT = "(SELECT id FROM ow_game_patches WHERE released_at <= ?2 ORDER BY released_at DESC LIMIT 1)";
 
-// Create or replace a match from a validated form. Its picks (map, heroes,
-// allies, enemies) are rewritten whole: deleting match_picks cascades their
-// focus counts and map segments, and the new rows are inserted in the same
-// batch (one transaction). Spot checks name a hero, not a pick, so they stay.
+// Create or replace a match from a validated form. Picks are rewritten whole in
+// one batch (deleting match_picks cascades their counts and map segments).
+// Spot checks name a hero, not a pick, so they stay.
 export async function saveMatch(db, { userId, gameId, id = null, match, heroes, others, places = [], checkins = [] }) {
   const stmts = [];
   const matchId = id ?? ulid(Date.parse(match.played_at));
@@ -236,8 +233,7 @@ export async function saveMatch(db, { userId, gameId, id = null, match, heroes, 
   return matchId;
 }
 
-// Replace the lobby (Played with / against) of a saved game, leaving the
-// heroes, map and counts alone.
+// Replace the lobby (Played with / against) of a saved game; heroes, map and counts stay.
 export async function saveLobby(db, { userId, matchId, others }) {
   const own = "match_id = ?1 AND match_id IN (SELECT id FROM matches WHERE user_id = ?2)";
   const perSide = { ally: 0, enemy: 0 };

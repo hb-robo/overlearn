@@ -17,16 +17,14 @@ export async function gradedCueIds(db, matchId) {
   return results.map((r) => r.cue_id);
 }
 
-// Cues that apply to a match: scope matches (me = heroes played, ally /
-// enemy = logged others, map, part = any part a logged hero played) and
-// the cue is learning or due by the time the game was played. Suggested
-// and archived cues never surface.
+// Cues that apply to a match: the scope fits (me = heroes played, ally / enemy =
+// logged others, map, part = any part a hero played) and the cue is learning
+// or due by the game's time. Suggested and archived cues never surface.
 export async function surfacedCues(db, ref, m) {
   return surfaceFrom(ref, await cueCandidates(db, m.user_id, m.game_id), m);
 }
 
 // Every non-library cue a user has in a game: the pool surfacedCues filters.
-// reviewQueue loads it once and filters per match.
 export async function cueCandidates(db, userId, gameId) {
   const { results } = await db
     .prepare(`SELECT c.*, ${scopeJson("c")}, p.kind AS origin FROM cues c LEFT JOIN item_provenance p ON p.cue_id = c.id
@@ -42,19 +40,17 @@ export function surfaceFrom(ref, cues, m) {
   return cues.filter((c) => !made.has(c.id) && (c.state === "learning" || !c.due_at || c.due_at <= m.played_at) && scopeMatches(ref, c, m));
 }
 
-// Does a cue's scope (me / ally / enemy / map / part) fit a match? m needs
-// heroes (with parts), others, map_id and played_at. full: hero groups
-// count only their always-on members (see refMatches).
+// Does a cue's scope fit a match? m needs heroes (with parts), others, map_id
+// and played_at. full: hero groups count only always-on members (see refMatches).
 const sides = (m) => ({
   me: m.heroes.map((h) => h.hero_id),
   ally: m.others.filter((o) => o.side === "ally").map((o) => o.hero_id),
   enemy: m.others.filter((o) => o.side === "enemy").map((o) => o.hero_id),
 });
-// Did a part (section, sub-map, point, side or OT) come up in the match? A hero
-// who played "Some of game" has the parts picked. A hero on for the full game
-// has none saved and covers every place the match visited (Places played), and
-// on a map with sides both sides in Competitive. A match with no Places played
-// can't say which places came up, so a cue scoped to one can't come up there.
+// Did a part (section, sub-map, point, side or OT) come up in the match? "Some of
+// game" heroes have their parts picked; a full-game hero has none saved and
+// covers every place visited (and both sides in Competitive). A match with no
+// Places played can't say which came up, so a part-scoped cue can't come up.
 function partCame(ref, m, partId) {
   if (m.heroes.some((h) => (h.parts ?? []).includes(partId)) || m.others.some((o) => o.part_id === partId)) return true;
   if (!m.heroes.some((h) => !(h.parts ?? []).length)) return false;
@@ -75,10 +71,9 @@ function scopeMatches(ref, c, m, opts = {}) {
   );
 }
 
-// A cue that fits a match only through partial group members (Kiriko in
-// Speed supports): the moment may never have happened, so "Didn't come
-// up" there says nothing about the cue. Returns those members, or [] when
-// the cue fits in full (or not at all).
+// A cue that fits only through partial group members (Kiriko in Speed supports):
+// the moment may never have happened, so "Didn't come up" says nothing about
+// it. Returns those members, or [] when the cue fits in full (or not at all).
 export function partialOnly(ref, c, m) {
   if (!scopeMatches(ref, c, m) || scopeMatches(ref, c, m, { full: true })) return [];
   const s = sides(m);
@@ -87,10 +82,8 @@ export function partialOnly(ref, c, m) {
   );
 }
 
-// Matches whose replay can still be watched: they have a code and no
-// replay-wiping patch has come out since (an expected one doesn't count
-// until its date passes) or the TTL hasn't run out,
-// with their heroes, parts and others loaded.
+// Matches whose replay can still be watched (a code, and no replay-wiping patch
+// since or the TTL not run out), with heroes, parts and others loaded.
 async function liveReplayMatches(db, game, userId) {
   const live =
     game.replay_policy === "ttl_days"
@@ -159,10 +152,9 @@ export async function recentGoalNotes(db, goalId, matchId, limit = 5) {
   return results;
 }
 
-// Narrow-cue check: in how many graded games (other than this one) the
-// cue's situation came up. Ungraded games don't count, and neither does a
-// "Didn't come up" from a game the cue fit only through partial group
-// members (pass ref and the cue rows to check that).
+// Narrow-cue check: in how many other graded games the cue's situation came up.
+// A "Didn't come up" from a partial-member-only game doesn't count (pass ref
+// and the cue rows to check).
 export async function cueRates(db, cueIds, matchId, { ref = null, cues = [] } = {}) {
   if (!cueIds.length) return {};
   // The ids go in as one JSON array: a heavy player can have 100+ cues in scope.
@@ -208,9 +200,9 @@ export function reviewGaps(m, surfaced, grades, lesson, checks = []) {
   return missing;
 }
 
-// Save a self VOD review in one batch: replay code, goal counts, cue grades,
-// a lesson to add (a new cue, a sharpened one, or a hero goal; a review
-// can add several, one save at a time) and reviewed_at. Then replay the schedule of every cue whose grades changed.
+// Save a VOD review in one batch: replay code, goal counts, cue grades, one
+// lesson (a review can add several, one save at a time) and reviewed_at; then
+// replay the schedule of every cue whose grades changed.
 //   goals:   [{ pick_id, goal_id, correct, total, note }]
 //   grades:  { cueId: grade | "" }
 //   lesson:  { kind: "new", cue: {...new cue fields} }
@@ -317,9 +309,8 @@ export async function saveReview(db, { m, replay_code, goals = [], grades = {}, 
   return lessonCueId;
 }
 
-// Replays each cue's whole grade history. Two reads for all the cues (their
-// states, then their grades, as IN lists) and one batch of updates, however
-// many cues were graded. IN lists are chunked: D1 allows 100 bound parameters.
+// Replays each cue's whole grade history: two reads and one batch of updates
+// however many cues were graded. IN lists are chunked (D1 allows 100 bound parameters).
 export async function reschedule(db, userId, cueIds) {
   const ids = [...new Set(cueIds)];
   if (!ids.length) return;
