@@ -8,9 +8,8 @@
 // coach_profiles row is what makes an account a coach.
 import { NOW_SQL, nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { scopeJson, withScopes } from "./cue-scope.js";
+import { goalScopeSql, goalScopeStmts, scopeIds, scopeJson, withGoalScopes, withScopes } from "./scope.js";
 import { hasTwinCue, newCue } from "./cues.js";
-import { goalScopeSql, goalScopeStmts, scopeIds, withGoalScopes } from "./goal-scope.js";
 import { hasGoal, slot } from "./goals.js";
 import { originOf, provenanceStmts } from "./provenance.js";
 

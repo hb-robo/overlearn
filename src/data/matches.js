@@ -3,11 +3,10 @@ import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
 import { mapMatches, partialMembers, refMatches } from "./ref.js";
 import { cueMap } from "../lib/refs.js";
-import { scopeJson, scopeStmts, withScopes } from "./cue-scope.js";
+import { goalScopeText, scopeJson, scopeStmts, withScopes } from "./scope.js";
 import { replaySchedule } from "./schedule.js";
 import { newCue } from "./cues.js";
 import { newGoal, rescheduleGoals } from "./goals.js";
-import { goalScopeText } from "./goal-scope.js";
 import { MAP_ID, MATCH_COLS, MATCH_FROM, ME, othersStmt, partsJson, PICK_COLS, PICK_PARTS } from "./match-sql.js";
 
 const PAGE = 50;

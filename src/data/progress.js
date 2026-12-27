@@ -7,11 +7,10 @@
 // SQL loads the raw rows; the pure functions below do the math so tests can
 // feed them plain arrays.
 import { GOAL_GAMES } from "./goals.js";
-import { goalScopeSql, withGoalScopes } from "./goal-scope.js";
+import { goalScopeSql, scopeJson, withGoalScopes, withScopes } from "./scope.js";
 import { replaySchedule } from "./schedule.js";
 import { localDay, SESSION_GAP_MIN } from "../lib/time.js";
 import { median } from "../lib/stats.js";
-import { scopeJson, withScopes } from "./cue-scope.js";
 import { MAP_ID, MATCH_FROM } from "./match-sql.js";
 
 const MIN_GAMES = 5;

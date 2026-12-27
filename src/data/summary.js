@@ -5,7 +5,7 @@
 // private (the caller decides who may see them).
 import { localDay, nowIso } from "../lib/time.js";
 import { median } from "../lib/stats.js";
-import { scopeJson, withScopes } from "./cue-scope.js";
+import { scopeJson, withScopes } from "./scope.js";
 import { lessonRows } from "./matches.js";
 import { MAP_ID, MATCH_FROM } from "./match-sql.js";
 

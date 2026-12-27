@@ -21,7 +21,7 @@ import { errorBox, mapThumb, page, partTags, portrait, tok } from "./layout.js";
 import { moodText } from "./mood.js";
 import { GRADE_ICONS } from "../icons.js";
 import { partialLabel } from "../data/ref.js";
-import { scopeJson, withScope, withScopes } from "../data/cue-scope.js";
+import { scopeJson, withScope, withScopes } from "../data/scope.js";
 
 const GRADE_HINT = {
   missed: "only saw it in the VOD",

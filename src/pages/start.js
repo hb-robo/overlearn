@@ -9,7 +9,7 @@ import { listStarterGoals, saveGoal } from "../data/goals.js";
 import { cueSentence } from "./cue-bits.js";
 import { scopePicker } from "./form-bits.js";
 import { errorBox, meter, page, slotFace } from "./layout.js";
-import { scopeJson, withScope } from "../data/cue-scope.js";
+import { scopeJson, withScope } from "../data/scope.js";
 import { MAP_ID } from "../data/match-sql.js";
 
 // One example per scope, from the starter goals: the first goal for every

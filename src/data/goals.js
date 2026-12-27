@@ -5,7 +5,7 @@ import { FIRST_CHECK_DAYS, replayGoalChecks } from "./schedule.js";
 import { refMatches } from "./ref.js";
 import { goalTier, isLive, KIND_RANK } from "./goal-rank.js";
 import { STARTER_USER } from "../lib/system.js";
-import { goalScopeKey, goalScopeSql, goalScopeStmts, scopeIds, withGoalScope, withGoalScopes } from "./goal-scope.js";
+import { goalScopeKey, goalScopeSql, goalScopeStmts, scopeIds, withGoalScope, withGoalScopes } from "./scope.js";
 import { filterSql } from "./summary.js";
 import { provJoin, provSelect, provenanceStmts, setCredit } from "./provenance.js";
 import { MAP_ID } from "./match-sql.js";

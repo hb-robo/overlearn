@@ -7,9 +7,8 @@
 // link for the tag, but no page and no place in any feed.
 import { nowIso } from "../lib/time.js";
 import { ulid } from "../lib/ulid.js";
-import { scopeJson, withScope, withScopes } from "./cue-scope.js";
+import { goalScopeSql, scopeJson, withGoalScope, withGoalScopes, withScope, withScopes } from "./scope.js";
 import { newCue } from "./cues.js";
-import { goalScopeSql, withGoalScope, withGoalScopes } from "./goal-scope.js";
 import { newGoal } from "./goals.js";
 import { provenanceStmts, pruneCredits } from "./provenance.js";
 
