@@ -11,6 +11,7 @@
 
 import { serveAsset } from "./assets.js";
 import { syncCatalog } from "./data/ow/catalog-sync.ts";
+import { syncHeroStats } from "./data/ow/hero-stats-sync.ts";
 import { syncKit } from "./data/ow/kit-sync.js";
 import { watchPatches } from "./data/patch-watch.js";
 import { currentGame, loadRef } from "./data/ref.js";
@@ -277,6 +278,12 @@ export default {
       syncKit(env).then(
         (report) => console.log(JSON.stringify({ kitSync: report })),
         (e) => console.error("kit sync failed", e),
+      ),
+    );
+    exec.waitUntil(
+      syncHeroStats(env).then(
+        (report) => console.log(JSON.stringify({ heroStatsSync: report })),
+        (e) => console.error("hero stats sync failed", e),
       ),
     );
   },

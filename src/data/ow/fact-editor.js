@@ -101,6 +101,18 @@ export const FACTS = {
       { k: "valid_from", label: "From", type: "datetime" }, { k: "valid_until", label: "Until", type: "datetime", nullable: true },
     ],
   },
+  // Measurements, not facts to correct: shown, never edited.
+  "hero-stats": {
+    title: "Hero stats", table: "ow_hero_stats", byHero: true, readOnly: true,
+    idExpr: "platform || gamemode || region || rank_slug", order: "platform DESC, gamemode, rank_slug <> 'all', (SELECT r.ordinal FROM ow_ranks r WHERE r.slug = rank_slug), region",
+    where: `day = (SELECT max(x.day) FROM ow_hero_stats x WHERE x.hero_id = ow_hero_stats.hero_id AND x.platform = ow_hero_stats.platform
+      AND x.gamemode = ow_hero_stats.gamemode AND x.region = ow_hero_stats.region AND x.rank_slug = ow_hero_stats.rank_slug)`,
+    intro: "How often each hero is picked, wins and is banned across all players, in percent. Role queue only, read from OverFast about once a week; this is the latest reading. Grandmaster includes Champion.",
+    cols: [
+      { k: "platform", label: "Platform", type: "ro" }, { k: "gamemode", label: "Mode", type: "ro" }, { k: "rank_slug", label: "Rank", type: "ro" }, { k: "region", label: "Region", type: "ro" },
+      { k: "pickrate", label: "Pick %", type: "ro" }, { k: "winrate", label: "Win %", type: "ro" }, { k: "banrate", label: "Ban %", type: "ro" }, { k: "day", label: "Read", type: "ro" },
+    ],
+  },
 };
 
 // Lists the pages need around a table: role names, hero names, sub-roles.

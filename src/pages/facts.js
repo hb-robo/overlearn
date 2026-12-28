@@ -47,7 +47,7 @@ export async function index(ctx) {
   // modes, patches) and the fact tables sit side by side; every line has a count.
   const own = (title, view, edit, n, editLabel = "Edit") => ({ title, view, edit, n, editLabel, hand: null });
   const synced = (table, r) => ({ ...r, hand: handBy.get(table) ?? 0 });
-  const fact = async (key) => { const d = FACTS[key]; return { title: d.title, view: `/reference/facts/${key}`, edit: `/reference/facts/${key}/edit`, n: await count(d), editLabel: "Edit", hand: d.cols.some((c) => c.sync) ? (handBy.get(d.editTable ? key : d.table) ?? 0) : null }; };
+  const fact = async (key) => { const d = FACTS[key]; return { title: d.title, view: `/reference/facts/${key}`, edit: d.readOnly ? null : `/reference/facts/${key}/edit`, n: await count(d), editLabel: "Edit", hand: d.cols.some((c) => c.sync) ? (handBy.get(d.editTable ? key : d.table) ?? 0) : null }; };
   const note = (r, text) => ({ ...r, note: text });
   const OVERFAST = html`<a href="https://github.com/TeKrop/overfast-api" rel="noopener">OverFast</a>`;
   const sections = [
@@ -61,6 +61,7 @@ export async function index(ctx) {
       note(await fact("abilities"), "hero kits"),
       note(await fact("perks"), "hero kits"),
       note(await fact("stadium-powers"), "hero kits"),
+      note(await fact("hero-stats"), "pick, win and ban rates, read weekly; the count is the latest reading"),
       note(await fact("ranks"), "rank images; the ranks themselves are curated"),
       note(await fact("rank-divisions"), "division images; the divisions themselves are curated"),
     ]],
@@ -97,7 +98,7 @@ export async function view(ctx) {
   const hero = await heroFor(ctx, d, env);
   const rows = !d.byHero || hero ? await loadFacts(ctx.db, d, hero?.id) : [];
   const tz = ctx.user?.tz ?? "UTC";
-  const editHref = !d.byHero || hero ? `/reference/facts/${ctx.params.id}/edit${hero ? `?hero=${hero.slug}` : ""}` : null;
+  const editHref = !d.readOnly && (!d.byHero || hero) ? `/reference/facts/${ctx.params.id}/edit${hero ? `?hero=${hero.slug}` : ""}` : null;
   const body = html`${d.byHero ? picker(ctx, ref, d, env, hero, `/reference/facts/${ctx.params.id}`) : ""}
 ${d.byHero && !hero ? html`<p class="sub">Pick a hero.</p>` : html`<section class="panel"><div class="panel-h"><h2>${d.title}${hero ? html` · ${hero.name}` : ""}</h2><span class="aside">${rows.length}</span></div>
 <div class="tscroll"><table><thead><tr>${d.cols.map((c) => html`<th>${c.label}</th>`)}</tr></thead><tbody>${rows.map((r) => html`<tr>${d.cols.map((c) => html`<td>${cell(c, r, env, tz)}${handTag(r, c)}</td>`)}</tr>`)}</tbody></table></div></section>`}`;
@@ -133,10 +134,16 @@ ${formActions("Save changes", `${path}${hero ? `?hero=${hero.slug}` : ""}`)}</fo
   return refPage(ctx, { title: d.title, intro: d.intro, body, status, editing: true });
 }
 
-export async function editShow(ctx) { return editPage(ctx, def(ctx)); }
+function editableDef(ctx) {
+  const d = def(ctx);
+  if (d.readOnly) throw new HttpError(404, "This table can't be edited.");
+  return d;
+}
+
+export async function editShow(ctx) { return editPage(ctx, editableDef(ctx)); }
 
 export async function editSave(ctx) {
-  const d = def(ctx);
+  const d = editableDef(ctx);
   const env = await factEnv(ctx.db);
   const hero = await heroFor(ctx, d, env);
   if (d.byHero && !hero) throw new HttpError(400, "Pick a hero first.");

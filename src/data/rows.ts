@@ -109,3 +109,27 @@ export interface OwFactEditRow {
   edited_by: string | null;
   edited_at: string;
 }
+
+/** One hero's rates in one slice, as read on one day. */
+export interface OwHeroStatsRow {
+  hero_id: string;
+  platform: "pc" | "console";
+  gamemode: "quickplay" | "competitive";
+  region: "americas" | "europe" | "asia";
+  /** "all" or an ow_ranks slug; grandmaster includes champion. */
+  rank_slug: string;
+  /** YYYY-MM-DD, UTC. */
+  day: string;
+  pickrate: number;
+  winrate: number;
+  /** Null in Quick Play. */
+  banrate: number | null;
+}
+
+/** When one slice of the hero stats was last read. */
+export interface OwHeroStatsSyncRow extends Pick<OwHeroStatsRow, "platform" | "gamemode" | "region" | "rank_slug"> {
+  tried_at: string;
+  /** Last success; null if it never worked. */
+  synced_at: string | null;
+  error: string | null;
+}

@@ -13,6 +13,15 @@ export interface OverfastHero {
   gamemodes?: Array<string>;
 }
 
+/** One hero in /heroes/stats, for the slice asked for. Rates are percentages. */
+export interface OverfastHeroStats {
+  hero: string;
+  pickrate: number;
+  winrate: number;
+  /** Null in Quick Play */
+  banrate?: number | null;
+}
+
 /** One entry of /roles */
 export interface OverfastRole {
   key: string;

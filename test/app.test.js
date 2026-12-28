@@ -4115,6 +4115,14 @@ test("game data: everyone can read every fact table, only admins edit, and edits
     assert.equal(r.status, 200, key);
   }
   assert.equal((await req("/reference/facts/nonsense")).status, 404);
+  // Hero stats: the latest reading, and no editor.
+  const stat = db.prepare("INSERT INTO ow_hero_stats (hero_id, platform, gamemode, region, rank_slug, day, pickrate, winrate, banrate) VALUES ((SELECT id FROM ow_heroes WHERE slug = 'ana'), 'pc', 'competitive', 'europe', 'all', ?, ?, 46.8, 9.3)");
+  stat.run("2026-12-20", 11.1);
+  stat.run("2026-12-27", 23.1);
+  r = await req("/reference/facts/hero-stats?hero=ana");
+  assert.match(r.text, /<td>23\.1<\/td>/);
+  assert.doesNotMatch(r.text, /11\.1|hero-stats\/edit/);
+  assert.equal((await req("/reference/facts/hero-stats/edit?hero=ana")).status, 404);
 
   // Roles and sub-roles are groups: the editors write entity_groups and memberships.
   const grp = (slug) => db.prepare("SELECT id, name FROM entity_groups WHERE slug = ?").get(slug);
