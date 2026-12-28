@@ -4,7 +4,8 @@
 // the first passes read every hero once, then it only reads again after a patch.
 import { ulid } from "../../lib/ulid.js";
 import { OVERFAST_BASE } from "./art-source.js";
-import { keepEdited, slugOf } from "./fact-keep.js";
+import { keepEdited } from "./fact-keep.js";
+import { slugOf } from "../../lib/text.js";
 
 const BASE = `${OVERFAST_BASE}/heroes`;
 const PER_RUN = 20; // a Worker run has a small subrequest budget
@@ -74,7 +75,7 @@ export function staleBefore(latestPatchMs, nowMs) {
 // Heroes never read, failed at least RETRY_MS ago, or last read before the
 // stale line (stalest first), up to limit per run. A hero whose page has no
 // abilities (an empty payload) is recorded as an error and writes nothing.
-export async function syncKit(env, limit = PER_RUN, nowMs = Date.now(), doFetch = env.FETCH ?? fetch) {
+export async function syncKit(env, { limit = PER_RUN, nowMs = Date.now(), doFetch = env.FETCH ?? fetch } = {}) {
   const nowIso = new Date(nowMs).toISOString();
   const latest = await env.DB
     .prepare("SELECT max(p.released_at) AS at FROM ow_game_patches AS p WHERE p.released_at <= ?")
