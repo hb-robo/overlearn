@@ -6,7 +6,7 @@ import { html, raw } from "../lib/html.js";
 import { readForm, redirect, HttpError } from "../lib/http.js";
 import { fmtDateTime, fromLocalInput, toLocalInput } from "../lib/time.js";
 import { ADD_ROWS, FACTS, factEnv, loadFacts, saveFacts } from "../data/ow/fact-editor.js";
-import { seasons as syncSeasons } from "../data/ow/patches.js";
+import { seasonStmts } from "../data/ow/patches.js";
 import { errorBox, portrait } from "./layout.js";
 import { formActions } from "./form-bits.js";
 import { refPage } from "./reference.js";
@@ -142,6 +142,6 @@ export async function editSave(ctx) {
   const res = await saveFacts(ctx.db, d, { userId: ctx.user.id, form, env, tz: ctx.user.tz, fromLocal: fromLocalInput, heroId: hero?.id ?? null });
   if (res.errors) return editPage(ctx, d, { errors: res.errors, status: 400, form });
   // A season's start moves the patches that belong to it.
-  if (ctx.params.id === "seasons") await ctx.db.batch(syncSeasons(ctx.db));
+  if (ctx.params.id === "seasons") await ctx.db.batch(seasonStmts(ctx.db));
   return redirect(`/reference/facts/${ctx.params.id}?saved=1${hero ? `&hero=${hero.slug}` : ""}`);
 }

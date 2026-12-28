@@ -9,7 +9,7 @@ import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replayGoalChecks, replaySchedule } from "../src/data/practice/schedule.js";
 import { syncKit } from "../src/data/ow/kit-sync.js";
-import { seasons as seasonsSync } from "../src/data/ow/patches.js";
+import { seasonStmts } from "../src/data/ow/patches.js";
 import { saveEmblems } from "../src/data/people/game-accounts.js";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
@@ -4126,7 +4126,6 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   db.prepare("UPDATE entity_groups SET name = 'Tank' WHERE slug = 'tank'").run();
 
   // Seasons: edit a start by hand; the watcher's season sync must leave it alone.
-  const gameId = db.prepare("SELECT id FROM games WHERE slug = 'ow2'").get().id;
   const s6 = db.prepare("SELECT id, starts_at FROM ow_seasons WHERE era = '2026' AND number = 6").get();
   db.prepare("INSERT INTO ow_game_patches (id, released_at, version, title, created_at) VALUES ('p-s6', ?, 's6', 'Season 6', ?)").run(s6.starts_at, s6.starts_at);
   r = await req("/reference/facts/seasons/edit", { method: "POST", form: { [`starts_at_${s6.id}`]: "2026-12-09T12:00", [`name_${s6.id}`]: "Test season" } });
@@ -4135,10 +4134,10 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   assert.equal(mine.name, "Test season");
   assert.equal(mine.starts_at, "2026-12-09T17:00:00Z", "entered in the admin's time zone (New York)");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ow_fact_edits WHERE table_name = 'ow_seasons'").get().n, 1);
-  await env.DB.batch(seasonsSync(env.DB, gameId));
+  await env.DB.batch(seasonStmts(env.DB));
   assert.equal(db.prepare("SELECT starts_at FROM ow_seasons WHERE id = ?").get(s6.id).starts_at, mine.starts_at, "the patch sync keeps the hand-set start");
   r = await req("/reference/facts/seasons/edit", { method: "POST", form: { [`rs_starts_at_${s6.id}`]: "1" } });
-  await env.DB.batch(seasonsSync(env.DB, gameId));
+  await env.DB.batch(seasonStmts(env.DB));
   assert.equal(db.prepare("SELECT starts_at FROM ow_seasons WHERE id = ?").get(s6.id).starts_at, s6.starts_at, "use synced: the patch decides again");
 
   // Perks and abilities: add by hand, edit a refreshed field, and the kit refresh keeps both.

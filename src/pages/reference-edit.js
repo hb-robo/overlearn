@@ -5,7 +5,7 @@
 import { html, raw } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { ROLE_ICONS } from "../icons.js";
-import { checkNames, cleanAliases, cleanArtKey, NAME_MAX, QUEUES, saveHeroes, saveMaps, saveModes } from "../data/ow/reference-editor.js";
+import { checkNames, cleanAliases, cleanArtKey, NAME_MAX, FORMAT_QUEUES, saveHeroes, saveMaps, saveModes } from "../data/ow/reference-editor.js";
 import { slugOf } from "../lib/text.js";
 import { errorBox, mapImage, portrait } from "./layout.js";
 import { refPage } from "./reference.js";
@@ -155,7 +155,7 @@ export async function mapsSave(ctx) {
 
 const NEW_MODES = 2;
 const NEW_FORMATS = 2;
-const queueSelect = (name, value, blank) => html`<select class="inp sm" name="${name}" aria-label="Queue">${blank ? html`<option value="">${blank}</option>` : ""}${QUEUES.map((q) => html`<option value="${q}"${q === value ? raw(" selected") : ""}>${q}</option>`)}</select>`;
+const queueSelect = (name, value, blank) => html`<select class="inp sm" name="${name}" aria-label="Queue">${blank ? html`<option value="">${blank}</option>` : ""}${FORMAT_QUEUES.map((q) => html`<option value="${q}"${q === value ? raw(" selected") : ""}>${q}</option>`)}</select>`;
 const retiredSelect = (name, value) => html`<select class="inp sm" name="${name}" aria-label="In the queue"><option value="0"${String(value) !== "1" ? raw(" selected") : ""}>In the queue</option><option value="1"${String(value) === "1" ? raw(" selected") : ""}>Retired</option></select>`;
 
 function modesForm(ctx, ref, f, errors = [], status = 200) {
@@ -191,13 +191,13 @@ export async function modesSave(ctx) {
   const f = await readForm(ctx.request);
   const modes = ref.modes.map((m) => ({ id: m.id, name: text(f, `n_${m.id}`), art_key: cleanArtKey(f.get(`k_${m.id}`)).value, retired: text(f, `r_${m.id}`) === "1" }));
   const size = (v) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 12 ? n : NaN; };
-  const formats = ref.formats.map((m) => ({ id: m.id, name: text(f, `f_${m.id}`), team_size: size(text(f, `fs_${m.id}`)), queue: QUEUES.includes(text(f, `fq_${m.id}`)) ? text(f, `fq_${m.id}`) : null }));
+  const formats = ref.formats.map((m) => ({ id: m.id, name: text(f, `f_${m.id}`), team_size: size(text(f, `fs_${m.id}`)), queue: FORMAT_QUEUES.includes(text(f, `fq_${m.id}`)) ? text(f, `fq_${m.id}`) : null }));
   const newModes = Array.from({ length: NEW_MODES }, (_, i) => ({ name: text(f, `nm_${i}`), key: i })).filter((m) => m.name).map((m) => ({ name: m.name, slug: text(f, `ns_${m.key}`).toLowerCase() || slugOf(m.name), art_key: cleanArtKey(f.get(`nk_${m.key}`)).value, retired: text(f, `nr_${m.key}`) === "1" }));
   const newFormats = Array.from({ length: NEW_FORMATS }, (_, i) => ({ name: text(f, `nf_${i}`), key: i })).filter((m) => m.name).map((m) => {
     const slug = text(f, `nfs_${m.key}`).toLowerCase() || slugOf(m.name);
     const rawSize = text(f, `nft_${m.key}`);
     const q = text(f, `nfq_${m.key}`);
-    return { name: m.name, slug, team_size: rawSize ? size(rawSize) : null, queue: QUEUES.includes(q) ? q : null };
+    return { name: m.name, slug, team_size: rawSize ? size(rawSize) : null, queue: FORMAT_QUEUES.includes(q) ? q : null };
   });
   const errors = [
     ...checkNames([...modes, ...newModes], "mode"),

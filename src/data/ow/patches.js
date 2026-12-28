@@ -31,7 +31,7 @@ function repoint(db) {
 // a season starts with the patch titled "Season N" (the watcher, or an admin
 // moving that patch, moves the season). Patch titles carry no year, so "Season
 // N" means the newest era's season N. Run after any patch change.
-export function seasons(db) {
+export function seasonStmts(db) {
   return [
     db
       .prepare(
@@ -60,7 +60,7 @@ export async function savePatch(db, p, id = null) {
     : db
         .prepare(`INSERT INTO ow_game_patches (id, ${FIELDS.join(", ")}) VALUES (?, ${FIELDS.map(() => "?").join(", ")})`)
         .bind(ulid(Date.parse(p.released_at) || Date.now()), ...vals);
-  await db.batch([stmt, ...seasons(db), repoint(db)]);
+  await db.batch([stmt, ...seasonStmts(db), repoint(db)]);
 }
 
 export async function confirmPatch(db, id) {
@@ -71,7 +71,7 @@ export async function deletePatch(db, id) {
   await db.batch([
     db.prepare("UPDATE ow_matches SET patch_id = NULL WHERE patch_id = ?").bind(id),
     db.prepare("DELETE FROM ow_game_patches WHERE id = ?").bind(id),
-    ...seasons(db),
+    ...seasonStmts(db),
     repoint(db),
   ]);
 }

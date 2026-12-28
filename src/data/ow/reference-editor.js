@@ -90,7 +90,7 @@ export const cleanArtKey = (s) => { const v = String(s ?? "").trim().toLowerCase
 // The team size and queue a new format gets when none is typed: "5v5_role" is 5 and role.
 const sizeOf = (slug) => { const m = /^(\d+)v\d+/.exec(slug); return m ? Number(m[1]) : null; };
 const queueOf = (slug) => (/_role$/.test(slug) ? "role" : /_open$/.test(slug) ? "open" : null);
-export const QUEUES = ["role", "open"];
+export const FORMAT_QUEUES = ["role", "open"];
 
 // modes: [{ id, name, art_key, retired }]; formats: [{ id, name, team_size, queue }];
 // newModes: [{ name, slug, art_key, retired }]; newFormats: [{ name, slug, team_size, queue }].
