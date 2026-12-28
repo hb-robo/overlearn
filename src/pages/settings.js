@@ -1,21 +1,21 @@
 // /settings: the game accounts shown on the profile, the profile's own
 // fields (@username, banner goal, Twitch), and what the log asks for.
 import { cap } from "../lib/text.js";
-import { setFlag, updateSettings } from "../data/people/user-settings.js";
+import { setFlag, updateSettings } from "../data/social/user-settings.js";
 import { standaloneIcon } from "../lib/svg-icon.js";
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
-import { createGameAccount, getGameAccount, listGameAccounts, parseBattleTag, pickProfile, refreshGameAccount, deleteGameAccount, showGameAccount } from "../data/people/game-accounts.js";
+import { createGameAccount, getGameAccount, listGameAccounts, parseBattleTag, pickProfile, refreshGameAccount, deleteGameAccount, showGameAccount } from "../data/social/game-accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
 import { settingsBox } from "./private-bits.js";
 import { settingsSection as settingsSuggestions } from "./suggest.js";
 import { scopePicker } from "./form-bits.js";
 import { errorBox, page, portrait, slotFace } from "./layout.js";
-import { canDelete, deleteAccount, exportAccount } from "../data/people/user-account.js";
+import { canDelete, deleteAccount, exportAccount } from "../data/social/user-account.js";
 import { BIO_MAX, checkCoachProfile, coachProfile, HOW_MAX, PICK_MAX, LANG_MAX, LINK_MAX, listCoaches, saveCoachProfile, setSharing } from "../data/social/coaching.js";
 import { initialPic, who } from "./coach.js";
-import { mayView, playerById } from "../data/people/players.js";
+import { mayView, playerById } from "../data/social/players.js";
 import { endSession } from "../lib/auth.js";
 import { checkPassword, hashPassword, hasEmail, MAX_LEN, MIN_LEN, verifyPassword } from "../lib/password.js";
 

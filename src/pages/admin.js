@@ -4,11 +4,11 @@
 import { html, raw } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
-import { BADGES, GRANTABLE, findByUsername, grantBadge, listUsers, revokeBadge } from "../data/people/badges.js";
+import { BADGES, GRANTABLE, findByUsername, grantBadge, listUsers, revokeBadge } from "../data/social/badges.js";
 import { fallbackUsername } from "../lib/textcheck.js";
 import { BADGE_ICONS } from "../icons.js";
 import { grantCoach, revokeCoach } from "../data/social/coaching.js";
-import { deleteAccount } from "../data/people/user-account.js";
+import { deleteAccount } from "../data/social/user-account.js";
 import { hasEmail } from "../lib/password.js";
 import { errorBox, page } from "./layout.js";
 

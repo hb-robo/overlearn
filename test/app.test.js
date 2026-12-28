@@ -10,7 +10,7 @@ import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replayGoalChecks, replaySchedule } from "../src/data/practice/schedule.js";
 import { syncKit } from "../src/data/ow/kit-sync.js";
 import { seasons as seasonsSync } from "../src/data/ow/patches.js";
-import { saveEmblems } from "../src/data/people/game-accounts.js";
+import { saveEmblems } from "../src/data/social/game-accounts.js";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
@@ -2637,7 +2637,7 @@ test("Cues tab: Suggested and Needs review tabs show only when something is in t
 });
 
 test("rank emblems: saved per tier from any refresh, served publicly, used in the coach line", async () => {
-  const { refreshGameAccount, emblemTiers } = await import("../src/data/people/game-accounts.js");
+  const { refreshGameAccount, emblemTiers } = await import("../src/data/social/game-accounts.js");
   const { db, env } = setup();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown) VALUES ('ACC1', '01JZERO0000000000000000000', ?, 'Zero#1234', 1)").run(game);
@@ -3973,7 +3973,7 @@ test("provenance chain: written by player 2 from a source, suggested to a coach,
   assert.deepEqual(a.coach, { kind: "player", from: P2, author: P2, title: "A guide", listed: 1, source_owner: P2 });
   assert.deepEqual(a.one, { kind: "coach", from: COACH, author: P2, title: "A guide", listed: 1, source_owner: P2 }, "delivery is the coach; origin is player 2's source");
   // Player 2 leaves: the coach and player 1 keep their tags, with credits of their own.
-  const { deleteAccount } = await import("../src/data/people/user-account.js");
+  const { deleteAccount } = await import("../src/data/social/user-account.js");
   await deleteAccount(env.DB, { id: P2, email: "player2@e.com" });
   const left = db.prepare("SELECT p.kind, p.from_user_id AS \"from\", s.title, s.listed, c.user_id AS owner, s.user_id AS source_owner FROM cues c JOIN item_provenance p ON p.cue_id = c.id JOIN sources s ON s.id = p.source_id ORDER BY c.user_id").all().map((r) => ({ ...r }));
   assert.deepEqual(left, [

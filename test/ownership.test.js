@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { pickProfile, deleteGameAccount, showGameAccount } from "../src/data/people/game-accounts.js";
+import { pickProfile, deleteGameAccount, showGameAccount } from "../src/data/social/game-accounts.js";
 import { createNote, deleteNote, deleteSource } from "../src/data/practice/sources.js";
 import { setCredit } from "../src/data/practice/provenance.js";
 import { saveReview } from "../src/data/log/review.js";

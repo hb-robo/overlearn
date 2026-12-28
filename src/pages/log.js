@@ -4,7 +4,7 @@
 // after the game. Check-ins fold into one optional row at the end. Works
 // without JavaScript; /app.js adds shorthand suggestions, hero chips, the
 // swapped-hero rows and the tilt prompt.
-import { setFlag } from "../data/people/user-settings.js";
+import { setFlag } from "../data/social/user-settings.js";
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";

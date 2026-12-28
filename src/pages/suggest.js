@@ -1,11 +1,11 @@
 // Player-to-player suggestions (Hayden, 2026-12-10): the sender's forms on
 // /u/<name>/suggest, the recipient's list on the Practice plan, and the
 // Settings choice of who may suggest. Data rules live in data/social/suggestions.js.
-import { updateSettings } from "../data/people/user-settings.js";
+import { updateSettings } from "../data/social/user-settings.js";
 import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
-import { mayView, playerByUsername } from "../data/people/players.js";
+import { mayView, playerByUsername } from "../data/social/players.js";
 import { acceptSuggestion, createSuggestion, dismissSuggestion, limitBlock, SUGGEST_MODES, suggestBlock } from "../data/social/suggestions.js";
 import { suggestedEmail } from "../lib/assigned-email.js";
 import { saveCue } from "../data/practice/cues.js";

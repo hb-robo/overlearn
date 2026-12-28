@@ -7,7 +7,7 @@ import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { endSession, startSession } from "../lib/auth.js";
 import { EmailError, sendEmail, turnstileOk } from "../lib/email.js";
-import { CODE_TTL_MS, createCode, looksLikeEmail, normalEmail, useCode, userForEmail, useToken, waitFor } from "../data/people/login-codes.js";
+import { CODE_TTL_MS, createCode, looksLikeEmail, normalEmail, useCode, userForEmail, useToken, waitFor } from "../data/social/login-codes.js";
 import { errorBox, page } from "./layout.js";
 import { authPage } from "./auth-page.js";
 

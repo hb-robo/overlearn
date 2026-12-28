@@ -5,7 +5,7 @@ import { html, raw } from "../lib/html.js";
 import { ROLE_ICONS } from "../icons.js";
 import { mapImage, page, partTag, portrait, tabLink } from "./layout.js";
 import { refImage } from "../data/ow/ref-media.js";
-import { emblemTiers } from "../data/people/game-accounts.js";
+import { emblemTiers } from "../data/social/game-accounts.js";
 
 // Two tabs: Game data (the index, and every page under it: heroes, maps,
 // modes, each fact table) and Patches.

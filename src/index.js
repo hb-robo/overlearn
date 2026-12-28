@@ -9,11 +9,11 @@
 //   out shows a made-up example player (src/pages/example.js). Nobody's
 //   games, goals, cues or check-ins are shown signed out.
 import { currentUser } from "./lib/auth.js";
-import { loadSettings, SETTING_DEFAULTS } from "./data/people/user-settings.js";
+import { loadSettings, SETTING_DEFAULTS } from "./data/social/user-settings.js";
 import { html } from "./lib/html.js";
 import { HttpError, redirect, sameOrigin } from "./lib/http.js";
 import { currentGame, loadRef } from "./data/ref.js";
-import { needsRefresh, refreshGameAccount, shownGameAccount } from "./data/people/game-accounts.js";
+import { needsRefresh, refreshGameAccount, shownGameAccount } from "./data/social/game-accounts.js";
 import { page } from "./pages/layout.js";
 import * as admin from "./pages/admin.js";
 import * as heroGroups from "./pages/hero-groups.js";

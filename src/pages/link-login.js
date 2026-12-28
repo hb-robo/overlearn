@@ -2,13 +2,13 @@
 //  - email account -> add a password (so the handle + password form works),
 //  - password account -> add an email (proved with a code, like sign-in).
 // Both stay usable afterwards; nothing is removed.
-import { updateSettings } from "../data/people/user-settings.js";
+import { updateSettings } from "../data/social/user-settings.js";
 import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { EmailError, sendEmail } from "../lib/email.js";
 import { checkPassword, hashPassword, MAX_LEN } from "../lib/password.js";
 import { nowIso } from "../lib/time.js";
-import { CODE_TTL_MS, createCode, looksLikeEmail, normalEmail, useCode, waitFor } from "../data/people/login-codes.js";
+import { CODE_TTL_MS, createCode, looksLikeEmail, normalEmail, useCode, waitFor } from "../data/social/login-codes.js";
 import { errorBox, page } from "./layout.js";
 
 const ipOf = (ctx) => ctx.request.headers.get("cf-connecting-ip") || null;
