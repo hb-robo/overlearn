@@ -38,7 +38,7 @@ export const FACTS = {
   },
   ranks: {
     title: "Ranks", table: "ow_ranks", order: "ordinal",
-    intro: "The eight ranks, lowest first, with the image the rank is drawn with. Images refresh from players' profiles; an image you set by hand is kept.",
+    intro: "The nine ranks, lowest first, with the image the rank is drawn with. Images refresh from players' profiles; an image you set by hand is kept.",
     cols: [{ k: "slug", label: "Short name", type: "ro" }, { k: "ordinal", label: "Order", type: "ro" }, { k: "name", label: "Name", type: "text", max: 30 }, { k: "icon_url", label: "Image", type: "url", nullable: true, sync: true }],
   },
   "rank-divisions": {
@@ -62,17 +62,17 @@ export const FACTS = {
     cols: [{ k: "parent_id", label: "Role", type: "ro", show: (r, env) => env.roles.get(r.parent_id) }, { k: "slug", label: "Short name", type: "ro" }, { k: "name", label: "Name", type: "text", max: 30 }],
   },
   "hero-roles": {
-    title: "Hero sub-roles", table: "entity_group_members", rows: currentRolesSql, count: `SELECT COUNT(*) AS n FROM (${currentRolesSql})`,
+    title: "Hero sub-roles", table: "entity_group_members", editTable: "ow_heroes", rows: currentRolesSql, count: `SELECT COUNT(*) AS n FROM (${currentRolesSql})`,
     saveRow: (db, row, set) => ("subrole_id" in set ? setSubroleStmts(db, row._id, set.subrole_id) : []),
-    intro: "Each hero's current sub-role. The role itself is changed on the heroes editor; a role change starts a new role history row.",
+    intro: "Each hero's current sub-role, from OverFast; one you set by hand is kept until you tick \"use synced\". The role itself is changed on the heroes editor; a role change starts a new role history row.",
     cols: [{ k: "hero_id", label: "Hero", type: "ro", show: (r, env) => env.heroes.get(r.hero_id) }, { k: "role_id", label: "Role", type: "ro", show: (r, env) => env.roles.get(r.role_id) },
-      { k: "subrole_id", label: "Sub-role", type: "select", nullable: true, options: (r, env) => env.subroles.filter((s) => s.parent_id === r.role_id).map((s) => [s.id, s.name]) }],
+      { k: "subrole_id", label: "Sub-role", type: "select", nullable: true, sync: true, options: (r, env) => env.subroles.filter((s) => s.parent_id === r.role_id).map((s) => [s.id, s.name]) }],
   },
   abilities: {
     title: "Abilities", table: "ow_abilities", order: "slot, name", byHero: true,
     intro: "Each hero's abilities, refreshed from the game's art source after patches. Fields you edit by hand are kept through refreshes; tick \"use synced\" to hand one back.",
     cols: [
-      { k: "name", label: "Name", type: "text", max: 60 }, { k: "slot", label: "Slot", type: "text", max: 20, nullable: true },
+      { k: "name", label: "Name", type: "text", max: 60, sync: true }, { k: "slot", label: "Slot", type: "text", max: 20, nullable: true },
       { k: "description", label: "Description", type: "long", max: 1200, nullable: true, sync: true }, { k: "icon_url", label: "Icon", type: "url", nullable: true, sync: true },
       { k: "valid_from", label: "From", type: "datetime" }, { k: "valid_until", label: "Until", type: "datetime", nullable: true },
     ],
@@ -84,13 +84,22 @@ export const FACTS = {
     title: "Perks", table: "ow_perks", order: "tier, name", byHero: true,
     intro: "Each hero's minor and major perks, refreshed from the game's art source after patches. Fields you edit by hand are kept through refreshes; tick \"use synced\" to hand one back.",
     cols: [
-      { k: "name", label: "Name", type: "text", max: 60 }, { k: "tier", label: "Tier", type: "select", options: () => [["minor", "minor"], ["major", "major"]], sync: true },
+      { k: "name", label: "Name", type: "text", max: 60, sync: true }, { k: "tier", label: "Tier", type: "select", options: () => [["minor", "minor"], ["major", "major"]], sync: true },
       { k: "description", label: "Description", type: "long", max: 1200, nullable: true, sync: true }, { k: "icon_url", label: "Icon", type: "url", nullable: true, sync: true },
       { k: "valid_from", label: "From", type: "datetime" }, { k: "valid_until", label: "Until", type: "datetime", nullable: true },
     ],
     add: { cols: [{ k: "name", label: "Name", type: "text", max: 60 }, { k: "tier", label: "Tier", type: "select", options: () => [["minor", "minor"], ["major", "major"]] }, { k: "description", label: "Description", type: "long", max: 1200, nullable: true }, { k: "icon_url", label: "Icon", type: "url", nullable: true }],
       insert: (db, v, hero) => db.prepare("INSERT INTO ow_perks (id, hero_id, slug, name, tier, description, icon_url, valid_from, first_seen_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?8)").bind(ulid(), hero, slugOf(v.name), v.name, v.tier, v.description, v.icon_url, nowIso()),
       slug: (v) => slugOf(v.name) },
+  },
+  "stadium-powers": {
+    title: "Stadium powers", table: "ow_stadium_powers", order: "name", byHero: true,
+    intro: "Each hero's Stadium powers, refreshed from OverFast after patches. Fields you edit by hand are kept through refreshes; tick \"use synced\" to hand one back.",
+    cols: [
+      { k: "name", label: "Name", type: "text", max: 60, sync: true },
+      { k: "description", label: "Description", type: "long", max: 1200, nullable: true, sync: true }, { k: "icon_url", label: "Icon", type: "url", nullable: true, sync: true },
+      { k: "valid_from", label: "From", type: "datetime" }, { k: "valid_until", label: "Until", type: "datetime", nullable: true },
+    ],
   },
 };
 
@@ -115,7 +124,7 @@ export async function loadFacts(db, def, heroId = null) {
   const { results } = await db.prepare(sql).bind(...(byHero ? [heroId] : [])).all();
   const syncs = def.cols.filter((c) => c.sync).length;
   if (syncs && results.length) {
-    const { results: locks } = await db.prepare("SELECT row_id, field FROM ow_fact_edits WHERE table_name = ?").bind(def.table).all();
+    const { results: locks } = await db.prepare("SELECT row_id, field FROM ow_fact_edits WHERE table_name = ?").bind(def.editTable ?? def.table).all();
     const by = new Map();
     for (const l of locks) by.set(l.row_id, [...(by.get(l.row_id) ?? []), l.field]);
     for (const r of results) r._locked = by.get(r._id) ?? [];
@@ -158,7 +167,7 @@ export async function saveFacts(db, def, { userId, form, env, tz, fromLocal, her
     for (const col of def.cols) {
       if (col.type === "ro") continue;
       if (col.sync && form.get(`rs_${col.k}_${row._id}`)) {
-        stmts.push(db.prepare("DELETE FROM ow_fact_edits WHERE table_name = ? AND row_id = ? AND field = ?").bind(def.table, row._id, col.k));
+        stmts.push(db.prepare("DELETE FROM ow_fact_edits WHERE table_name = ? AND row_id = ? AND field = ?").bind(def.editTable ?? def.table, row._id, col.k));
         continue;
       }
       if (!form.has(`${col.k}_${row._id}`)) continue;
@@ -169,7 +178,7 @@ export async function saveFacts(db, def, { userId, form, env, tz, fromLocal, her
       changed[col.k] = r.value;
       set.push(`${col.k} = ?${args.length + 2}`);
       args.push(r.value);
-      if (col.sync) stmts.push(db.prepare("INSERT OR REPLACE INTO ow_fact_edits (table_name, row_id, field, edited_by, edited_at) VALUES (?, ?, ?, ?, ?)").bind(def.table, row._id, col.k, userId, nowIso()));
+      if (col.sync) stmts.push(db.prepare("INSERT OR REPLACE INTO ow_fact_edits (table_name, row_id, field, edited_by, edited_at) VALUES (?, ?, ?, ?, ?)").bind(def.editTable ?? def.table, row._id, col.k, userId, nowIso()));
     }
     if (set.length) {
       if (def.saveRow) stmts.push(...def.saveRow(db, row, changed));

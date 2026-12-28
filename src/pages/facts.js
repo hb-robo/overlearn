@@ -40,25 +40,27 @@ const handTag = (row, col) => (row._locked?.includes(col.k) ? html` <span class=
 export async function index(ctx) {
   const ref = await ctx.ref();
   const admin = !!ctx.user?.is_admin;
-  const hand = await ctx.db.prepare("SELECT table_name, COUNT(*) AS n FROM ow_fact_edits GROUP BY table_name").all();
-  const handBy = new Map(hand.results.map((r) => [r.table_name, r.n]));
+  const hand = await ctx.db.prepare("SELECT CASE field WHEN 'subrole_id' THEN 'hero-roles' ELSE table_name END AS t, COUNT(*) AS n FROM ow_fact_edits GROUP BY t").all();
+  const handBy = new Map(hand.results.map((r) => [r.t, r.n]));
   const count = async (d) => ctx.db.prepare(d.count ?? `SELECT COUNT(*) AS n FROM ${d.table}${d.where ? ` WHERE ${d.where}` : ""}`).first("n");
   // One list, grouped by topic. Screens with their own page (heroes, maps,
   // modes, patches) and the fact tables sit side by side; every line has a count.
   const own = (title, view, edit, n, editLabel = "Edit") => ({ title, view, edit, n, editLabel, hand: null });
-  const fact = async (key) => { const d = FACTS[key]; return { title: d.title, view: `/reference/facts/${key}`, edit: `/reference/facts/${key}/edit`, n: await count(d), editLabel: "Edit", hand: d.cols.some((c) => c.sync) ? (handBy.get(d.table) ?? 0) : null }; };
+  const synced = (table, r) => ({ ...r, hand: handBy.get(table) ?? 0 });
+  const fact = async (key) => { const d = FACTS[key]; return { title: d.title, view: `/reference/facts/${key}`, edit: `/reference/facts/${key}/edit`, n: await count(d), editLabel: "Edit", hand: d.cols.some((c) => c.sync) ? (handBy.get(d.editTable ? key : d.table) ?? 0) : null }; };
   const note = (r, text) => ({ ...r, note: text });
   const OVERFAST = html`<a href="https://github.com/TeKrop/overfast-api" rel="noopener">OverFast</a>`;
   const sections = [
-    ["From OverFast", html`An unofficial API over Blizzard's public pages (${OVERFAST}). Every 3 hours the site reads its hero and map lists and adds what is new; hero kits are read again after each patch. Existing rows are never renamed or deleted, and a role or sub-role changes only when OverFast's own answer changes, so a hand edit is not undone.`, [
-      note(own("Heroes and art keys", "/reference/heroes", "/reference/heroes/edit", ref.heroes.length), "new heroes; names, short names and nicknames are ours"),
-      note(await fact("roles"), "the three roles; icons live"),
+    ["From OverFast", html`An unofficial API over Blizzard's public pages (${OVERFAST}). Every 3 hours the site reads its role, hero, map and mode lists and makes ours match; hero pages are read again after each patch. A field an admin set by hand is left alone, and nothing is deleted.`, [
+      note(synced("ow_heroes", own("Heroes and art keys", "/reference/heroes", "/reference/heroes/edit", ref.heroes.length)), "names, roles, portraits, hit points and story; short names and nicknames are ours"),
+      note(await fact("roles"), "the three roles, with icons and descriptions"),
       note(await fact("subroles"), "a new sub-role appears with its first hero"),
       note(await fact("hero-roles"), "each hero's role and sub-role, with history"),
-      note(own("Maps", "/reference/maps", "/reference/maps/edit", ref.maps.length), "new maps, retired modes included; banners live"),
-      note(own("Modes", "/reference/modes", "/reference/modes/edit", ref.modes.length), "new modes, retired ones included; icons live"),
+      note(synced("ow_maps", own("Maps", "/reference/maps", "/reference/maps/edit", ref.maps.length)), "names, modes, banners, location and where each is played"),
+      note(synced("ow_game_modes", own("Modes", "/reference/modes", "/reference/modes/edit", ref.modes.length)), "names, icons, descriptions and whether each is in the queue"),
       note(await fact("abilities"), "hero kits"),
       note(await fact("perks"), "hero kits"),
+      note(await fact("stadium-powers"), "hero kits"),
       note(await fact("ranks"), "rank images; the ranks themselves are curated"),
       note(await fact("rank-divisions"), "division images; the divisions themselves are curated"),
     ]],
@@ -76,14 +78,14 @@ export async function index(ctx) {
     ]],
   ];
   const kit = await ctx.db.prepare("SELECT COUNT(*) AS n, MAX(synced_at) AS last, SUM(error IS NOT NULL) AS bad FROM ow_kit_sync").first();
-  const cat = await ctx.db.prepare("SELECT COUNT(*) AS n, MAX(seen_at) AS last FROM ow_overfast_seen").first();
+  const cat = await ctx.db.prepare("SELECT kind, entries, synced_at, error FROM ow_catalog_sync ORDER BY kind").all();
   const row = (r) => html`<tr><td><a href="${r.view}">${r.title}</a>${r.note ? html` <span class="small muted">${r.note}</span>` : ""}</td><td class="r num">${r.n ?? ""}</td><td class="r num">${r.hand ?? html`<span class="muted" title="Refreshes only add rows here, so hand edits are not tracked">–</span>`}</td>${admin ? html`<td class="r">${r.edit ? html`<a class="btn sm" href="${r.edit}">${r.editLabel}</a>` : ""}</td>` : ""}</tr>`;
   const body = html`${sections.map(([title, blurb, rows]) => html`<section class="panel"><div class="panel-h"><h2>${title}</h2><span class="aside">${rows.length}</span></div>
 <p class="small muted u-m0">${blurb}</p>
 <table class="idx"><thead><tr><th>Table</th><th class="r">Rows</th><th class="r">Edited by hand</th>${admin ? html`<th></th>` : ""}</tr></thead><tbody>${rows.map(row)}</tbody></table></section>`)}
 <p class="small muted u-m0">Rows is every row in the table, the same number its own page shows. Edited by hand counts fields an admin changed that a refresh would otherwise write; a dash means refreshes only add new rows to that table and never change one, so there is nothing to track.</p>
 <section class="panel"><div class="panel-h"><h2>OverFast refresh</h2></div>
-<p class="small muted u-m0"><strong>Hero and map lists:</strong> ${cat?.n ?? 0} entries seen${cat?.last ? html`, last at ${fmtDateTime(cat.last, ctx.user?.tz ?? "UTC")}` : ""}.</p>
+<p class="small muted u-m0"><strong>Lists:</strong> ${cat.results.length ? cat.results.map((c, i) => html`${i ? "; " : ""}${c.entries} ${c.kind}${c.synced_at ? html`, last at ${fmtDateTime(c.synced_at, ctx.user?.tz ?? "UTC")}` : ""}${c.error ? " (the latest try failed)" : ""}`) : "not read yet"}.</p>
 <p class="small muted u-m0"><strong>Hero kits:</strong> ${kit?.n ?? 0} heroes read${kit?.last ? html`, last at ${fmtDateTime(kit.last, ctx.user?.tz ?? "UTC")}` : ""}${kit?.bad ? html`, ${kit.bad} with an error (retried after six hours)` : ""}. The refresh only adds and updates; nothing is ever deleted, and fields you set by hand are skipped.</p></section>`;
   return refPage(ctx, { title: "Game data", intro: `Everything the site keeps about ${ctx.game?.name ?? "the game"}. ${admin ? "Open a table to see it, or Edit to change it." : "Open a table to see it; only admins can edit."} Facts that refresh automatically remember what an admin sets by hand.`, body });
 }

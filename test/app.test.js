@@ -1405,6 +1405,12 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   assert.deepEqual([r.status, r.headers.get("content-type")], [200, "image/svg+xml"]);
   r = await req("/media/roles/tank");
   assert.deepEqual([r.status, r.headers.get("content-type")], [200, "image/svg+xml"]);
+  // A synced row carries the image's address: no lookup.
+  const synced = setup({ FETCH });
+  synced.db.prepare("UPDATE ow_heroes SET portrait_url = 'https://cdn.test/mercy.png' WHERE slug = 'mercy'").run();
+  const lookups = calls.length;
+  assert.equal((await synced.req("/media/heroes/mercy")).status, 200);
+  assert.deepEqual(calls.slice(lookups), ["https://cdn.test/mercy.png"]);
   const before = calls.length;
   assert.equal((await req("/media/heroes/not-a-hero")).status, 404);
   assert.equal((await req("/media/maps/evil")).status, 404);
@@ -3668,6 +3674,7 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
   r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`n_${ana.id}`]: "Ana B", [`r_${hero("sombra").id}`]: dmg, [`a_${ana.id}`]: " Anaa, ANA-B ,anaa", [`k_${ana.id}`]: "ana-art", nn_0: "Test Hero" } });
   assert.equal(r.status, 303, r.text);
   assert.equal(hero("ana").name, "Ana B");
+  assert.match((await req("/reference/heroes/edit")).text, new RegExp(`name="u_${ana.id}"`), "a hand-set row can be handed back");
   assert.equal(hero("ana").id, ana.id, "id kept");
   assert.equal(hero("dva").aliases, "dva", "seeded shorthand lives in the table");
   assert.equal(hero("d-mon").art_key, "dmon");
@@ -4117,6 +4124,8 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   r = await req("/reference/facts/hero-roles/edit", { method: "POST", form: { [`subrole_id_${cassidy}`]: grp("flanker").id } });
   assert.equal(r.status, 303, r.text);
   assert.equal(subNow(), "flanker");
+  assert.equal(db.prepare("SELECT field FROM ow_fact_edits WHERE table_name = 'ow_heroes' AND row_id = ?").get(cassidy).field, "subrole_id", "remembered, so the sync leaves it");
+  assert.match((await req("/reference/facts/hero-roles")).text, /by hand/);
   r = await req("/reference/facts/hero-roles/edit", { method: "POST", form: { [`subrole_id_${cassidy}`]: "" } });
   assert.equal(r.status, 303, r.text);
   assert.equal(subNow(), undefined, "cleared");

@@ -16,11 +16,15 @@ import { memberAt } from "../lib/member-at.js";
 export async function loadRef(db, gameId, userId = null) {
   const q = (sql) => db.prepare(sql).bind(gameId);
   const [heroes, maps, modes, formats, groups, members, parts, mapGroups, mapGroupMembers, situations, ranks, divisions] = await db.batch([
-    db.prepare("SELECT id, slug, name, aliases, art_key FROM ow_heroes ORDER BY name"),
-    db.prepare("SELECT m.id, m.slug, m.name, m.mode_id, m.aliases, m.art_key, (SELECT o.retired FROM ow_game_modes o WHERE o.id = m.mode_id) AS retired FROM ow_maps m ORDER BY m.name"),
-    db.prepare("SELECT id, slug, name, art_key, retired, offers_situations FROM ow_game_modes ORDER BY name"),
+    db.prepare("SELECT id, slug, name, aliases, art_key, portrait_url FROM ow_heroes ORDER BY name"),
+    // retired: not offered in the pickers. Its mode is out of the queue, or
+    // OverFast lists the map as arcade only.
+    db.prepare(`SELECT m.id, m.slug, m.name, m.mode_id, m.aliases, m.art_key, m.screenshot_url,
+        (o.retired OR (m.uses IS NOT NULL AND NOT EXISTS (SELECT 1 FROM json_each(m.uses) u WHERE u.value IN ('standard', 'stadium')))) AS retired
+       FROM ow_maps m JOIN ow_game_modes o ON o.id = m.mode_id ORDER BY m.name`),
+    db.prepare("SELECT id, slug, name, art_key, icon_url, retired, offers_situations FROM ow_game_modes ORDER BY name"),
     db.prepare("SELECT id, slug, name, team_size, queue FROM ow_game_formats ORDER BY name"),
-    q("SELECT id, kind, name, owner_id, parent_id, ordinal FROM entity_groups WHERE member_kind = 'hero' AND game_id = ? AND archived_at IS NULL ORDER BY kind, name"),
+    q("SELECT id, kind, name, owner_id, parent_id, ordinal, (SELECT f.icon_url FROM ow_role_facts f WHERE f.group_id = entity_groups.id) AS icon_url FROM entity_groups WHERE member_kind = 'hero' AND game_id = ? AND archived_at IS NULL ORDER BY kind, name"),
     q(`SELECT m.group_id, m.entity_id AS hero_id, m.valid_from, m.valid_until, m.only_when FROM entity_group_members m
        JOIN entity_groups g ON g.id = m.group_id WHERE g.member_kind = 'hero' AND g.game_id = ?`),
     db.prepare(`SELECT p.id, p.map_id, p.slug, p.label, p.kind FROM ow_map_parts p JOIN ow_maps m ON m.id = p.map_id

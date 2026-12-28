@@ -36,7 +36,7 @@ const roleChip = (r) => html`<span class="role ${r.toLowerCase()}">${raw(ROLE_IC
 const roleIcon = (r) => html`<span class="role ${r.toLowerCase()}" title="${r}">${raw(ROLE_ICONS[r.toLowerCase()] ?? "")}<span class="vh">${r}</span></span>`;
 // One tier emblem on a dark chip: the saved game emblem (emblems: Set of
 // tiers, see emblemTiers) or a tier-coloured badge until one is seen.
-const TIER_COLORS = { bronze: "#C98A55", silver: "#B4BDC8", gold: "#F0C24B", platinum: "#7FD6E4", diamond: "#6FA2FF", master: "#B98CF0", grandmaster: "#F07BA0", champion: "#FFB454" };
+const TIER_COLORS = { bronze: "#C98A55", silver: "#B4BDC8", gold: "#F0C24B", platinum: "#7FD6E4", emerald: "#4FC98A", diamond: "#6FA2FF", master: "#B98CF0", grandmaster: "#F07BA0", champion: "#FFB454" };
 const tierIcon = (t, emblems) => html`<span class="tier${emblems?.has(t) ? " real" : ""}" title="${cap(t)}">${emblems?.has(t) ? html`<img src="/media/ranks/${t}" alt="">` : html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l5.5 2.8v4.4c0 2.7-2.4 4.6-5.5 5.8-3.1-1.2-5.5-3.1-5.5-5.8V4.3z" fill="${TIER_COLORS[t] ?? "#B4BDC8"}"/></svg>`}</span>`;
 function rankIcons(cp, emblems) {
   const lo = cp.rank_low, hi = cp.rank_high;

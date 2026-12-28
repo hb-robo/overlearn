@@ -49,14 +49,15 @@ const STATUS = {
   pick: "Overwatch can't look this BattleTag up by its number. Pick your profile below",
   error: "Couldn't reach the profile source; it retries on its own",
 };
-const RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Master", "Grandmaster", "Champion", "Top 500"];
+// The ladder's ranks, plus Top 500, which is a leaderboard and not a rank.
+const goalRanks = (ref) => [...ref.ranks.map((r) => r.name), "Top 500"];
 // The banner goal builder writes one plain line, "Reach Grandmaster with
 // Support in 5v5 role queue"; the line is what's stored. Any hero is left out.
 const composeBannerGoal = (ref, { rank, scope, format }) => `Reach ${rank}${scope ? ` with ${ref.name(scope)}` : ""}${format ? ` in ${format}` : ""}`;
 // The builder's fields back from a stored line, or null when it is free text.
 function parseBannerGoal(ref, formats, line) {
   const text = String(line ?? "");
-  const rank = RANKS.find((r) => text === `Reach ${r}` || text.startsWith(`Reach ${r} `));
+  const rank = goalRanks(ref).find((r) => text === `Reach ${r}` || text.startsWith(`Reach ${r} `));
   if (!rank) return null;
   let rest = text.slice(`Reach ${rank}`.length);
   let format = "";
@@ -164,7 +165,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
     <span class="small faint">Shown under your BattleTag. 3 to 20 lowercase letters, numbers or underscores.</span></label>
   <div class="fields" role="group" aria-labelledby="bg-k"><span id="bg-k">Banner goal</span>
     <div class="bg-build"><span class="bg-w">Reach</span>
-      <select class="inp" name="bg_rank" aria-label="Rank"><option value="">No rank goal</option>${RANKS.map((r) => html`<option${bg?.rank === r ? raw(" selected") : ""}>${r}</option>`)}</select>
+      <select class="inp" name="bg_rank" aria-label="Rank"><option value="">No rank goal</option>${goalRanks(ref).map((r) => html`<option${bg?.rank === r ? raw(" selected") : ""}>${r}</option>`)}</select>
       <span class="bg-w">with</span>${scopePicker(ref, { name: "bg_scope", value: bg?.scope ?? "", anyLabel: "Any hero", label: "Hero, role or group", cls: "inp" })}
       <span class="bg-w">in</span>
       <select class="inp" name="bg_format" aria-label="Competitive format"><option value="">Any format</option>${formats.map((f) => html`<option${bg?.format === f ? raw(" selected") : ""}>${f}</option>`)}</select></div>
@@ -298,7 +299,7 @@ export async function saveProfile(ctx) {
   const f = await readForm(ctx.request);
   const ref = await ctx.ref();
   const formats = ref.formats.map((x) => x.name);
-  const rank = RANKS.includes(f.get("bg_rank")) ? f.get("bg_rank") : "";
+  const rank = goalRanks(ref).includes(f.get("bg_rank")) ? f.get("bg_rank") : "";
   const scope = ref.heroes.some((h) => h.id === f.get("bg_scope")) || ref.groups.some((g) => g.id === f.get("bg_scope")) ? f.get("bg_scope") : "";
   const format = formats.includes(f.get("bg_format")) ? f.get("bg_format") : "";
   const v = { username: f.get("username"), banner_goal: f.get("banner_goal"), twitch: f.get("twitch"), bg_rank: rank, bg_scope: scope, bg_format: format };

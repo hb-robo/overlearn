@@ -9,6 +9,7 @@ import { nowIso } from "../../lib/time.js";
 import { ulid } from "../../lib/ulid.js";
 import { keepEdited } from "../ow/fact-keep.js";
 import { OVERFAST_BASE } from "../ow/art-source.js";
+import { rankSlug } from "../ow/overfast.ts";
 
 const STALE_MS = 24 * 60 * 60 * 1000;
 
@@ -144,7 +145,7 @@ function summaryToProfile(s) {
   // division, so it can't be built from the name).
   const rank = (r) =>
     r && typeof r.division === "string"
-      ? { division: r.division.toLowerCase(), tier: Number.isInteger(r.tier) ? r.tier : null, ...(url(r.rank_icon) ? { icon: url(r.rank_icon) } : {}), ...(url(r.tier_icon) ? { divisionIcon: url(r.tier_icon) } : {}), ...(url(r.role_icon) ? { roleIcon: url(r.role_icon) } : {}) }
+      ? { division: rankSlug(r.division), tier: Number.isInteger(r.tier) ? r.tier : null, ...(url(r.rank_icon) ? { icon: url(r.rank_icon) } : {}), ...(url(r.tier_icon) ? { divisionIcon: url(r.tier_icon) } : {}), ...(url(r.role_icon) ? { roleIcon: url(r.role_icon) } : {}) }
       : null;
   const ranks = plat
     ? Object.fromEntries(["tank", "damage", "support", "open"].map((q) => [q, rank(plat[q])]).filter(([, r]) => r))

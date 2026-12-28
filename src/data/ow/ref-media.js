@@ -3,8 +3,10 @@
 // Blizzard's own art). Pages link /media/<kind>/<slug>, so the CSP stays 'self' and only
 // slugs in the reference tables can be fetched: this is not an open proxy.
 //
-// Caching: see proxyImage. A hero added mid-season
-// shows initials until its slug is seeded and the source has its art.
+// The image's address is the one the syncs saved on the row. A row not synced
+// yet is looked up at the source instead.
+//
+// Caching: see proxyImage.
 
 // The source's hero list ({ key, portrait }) changes only when a hero is
 // added, so each isolate keeps one copy for an hour on top of the edge cache.
@@ -44,13 +46,16 @@ export const resetMediaCache = () => { for (const k of Object.keys(lists)) delet
 export async function refImage(env, ref, kind, slug) {
   const media = OW_ART;
   const row = ({ heroes: ref.heroes, maps: ref.maps, modes: ref.modes }[kind] ?? []).find((r) => r.slug === slug);
-  const known = kind === "roles" ? ref.roles.some((r) => r.name.toLowerCase() === slug) : !!row;
+  const role = kind === "roles" ? ref.roles.find((r) => r.name.toLowerCase() === slug) : null;
+  const known = !!(row ?? role);
+  const saved = row?.portrait_url ?? row?.screenshot_url ?? row?.icon_url ?? role?.icon_url;
   const key = row?.art_key || slug; // art_key is set only where the source's key differs from our slug
   if (!media || !known) return null;
   const doFetch = env.FETCH ?? fetch;
   let src;
   try {
-    src = kind === "heroes" ? await heroPortrait(media, key, doFetch)
+    src = saved ? saved
+      : kind === "heroes" ? await heroPortrait(media, key, doFetch)
       : kind === "roles" ? await indexUrl(media.roleIndex, "icon", slug, doFetch)
       : kind === "modes" ? media.mode?.(key)
       : media.map(key);

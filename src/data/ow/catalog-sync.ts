@@ -1,13 +1,12 @@
-// Keeps the Overwatch catalog in step with OverFast (/heroes and /maps): new
-// heroes (with role and sub-role), role and sub-role changes, new maps, and
-// the art key where OverFast spells a name differently. Collect-only: it never
-// deletes, never renames an existing row, and never touches a hero's role
-// unless OverFast's answer itself changed since the last run
-// (ow_overfast_seen), so hand edits survive. Existing ids never change.
-// Modes: a mode OverFast lists that has maps is added as retired (Assault,
-// Capture the Flag, Elimination...; they may come back), and its maps come in
-// with it; the pickers hide retired modes' maps. Workshop and Practice Range
-// are not matchmade modes and are skipped.
+// Keeps the Overwatch catalog the same as OverFast's (/roles, /heroes, /maps
+// and /gamemodes). OverFast decides: a name, role, sub-role, mode or image that
+// differs from its answer is changed to match, unless an admin set that field
+// by hand (ow_fact_edits). Role changes are dated moves, so old games keep the
+// old role. No hero, map or mode is ever deleted, and ids and slugs never change.
+//
+// A map's `uses` say where it is played. A mode with no Standard or Stadium map
+// is retired, and the pickers hide its maps. Workshop and Practice Range are
+// not matchmade modes and are skipped.
 
 import type { Env } from "../../env.js";
 import { runInBatches, selectRows } from "../../lib/db.ts";
@@ -22,16 +21,20 @@ import {
 } from "../role-groups.js";
 import type {
   EntityGroupRow,
+  OwCatalogSyncRow,
+  OwFactEditRow,
   OwGameModeRow,
   OwHeroRow,
+  OwMapModeRow,
   OwMapRow,
-  OwOverfastSeenRow,
+  OwRoleFactsRow,
 } from "../rows.js";
 import { OVERFAST_BASE } from "./art-source.js";
-import type { 
-  OverfastGameMode, 
-  OverfastHero, 
-  OverfastMap 
+import type {
+  OverfastGameMode,
+  OverfastHero,
+  OverfastMap,
+  OverfastRole
 } from "./overfast.js";
 
 // Game modes assigned to maps that aren't used for normal gameplay
@@ -47,6 +50,16 @@ const PAYLOAD_POINTS: Array<string> = [
   "3rd",
 ];
 
+const STADIUM_ROUNDS: Array<string> = [
+  "R1",
+  "R2",
+  "R3",
+  "R4",
+  "R5",
+  "R6",
+  "R7",
+];
+
 /** What one sync run changed, logged by the cron handler */
 interface CatalogSyncReport {
   heroesAdded: string[];
@@ -54,34 +67,359 @@ interface CatalogSyncReport {
   subrolesMoved: string[];
   modesAdded: string[];
   mapsAdded: string[];
-  artKeys: number;
+  /** Existing rows brought in line with OverFast: "ow_maps paraiso: name" */
+  updated: string[];
   unknown: string[];
   errors: string[];
 }
 
-/** An answer to save: heroes leave out modes, maps leave out the roles */
-type SeenEntry = Pick<OwOverfastSeenRow, "kind" | "key"> &
-  Partial<Pick<OwOverfastSeenRow, "role" | "subrole" | "modes">>;
+type FetchFn = typeof globalThis.fetch;
+type SyncKind = OwCatalogSyncRow["kind"];
+type Column = string | number | null | undefined;
 
-/** Statement that saves OverFast's current answer, for the next run to compare against */
-function recordSeenStmt(
+/** One run's shared state */
+interface Run {
+  db: D1Database;
+  doFetch: FetchFn;
+  at: string;
+  /** "table:row_id:field" of every field set by hand */
+  handEdits: Set<string>;
+  report: CatalogSyncReport;
+}
+
+/** A usable string, or undefined (leave the column alone) when OverFast sent none */
+function text(
+  value: unknown
+) {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function httpsUrl(
+  value: unknown
+) {
+  return typeof value === "string" && value.startsWith("https://") ? value : undefined;
+}
+
+/** A list of keys as the JSON the database keeps */
+function jsonList(
+  value: unknown
+) {
+  return Array.isArray(value) ? JSON.stringify(value) : undefined;
+}
+
+/** In Quick Play or Competitive, or in Stadium. Null when OverFast doesn't say. */
+function isPlayable(
+  map: OverfastMap
+) {
+  if (!Array.isArray(map.uses)) return null;
+  return map.uses.includes("standard") || map.uses.includes("stadium");
+}
+
+/** Statement that inserts one row; undefined columns are saved as null */
+function insertRowStatement(
   db: D1Database,
-  { kind, key, role, subrole, modes }: SeenEntry,
-  at: string
+  table: string,
+  row: Record<string, Column>
+) {
+  const columns = Object.keys(row);
+  return db
+    .prepare(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`)
+    .bind(...columns.map((c) => row[c] ?? null));
+}
+
+/** The update for the columns OverFast has different, leaving out fields set by hand. Empty when nothing changed. */
+function updateChangedStatements(
+  { db, handEdits, report }: Run,
+  table: string,
+  row: { id: string; slug: string },
+  fresh: Record<string, Column>
+) {
+  const current = row as unknown as Record<string, Column>;
+  const changed = Object.keys(fresh).filter((c) =>
+    fresh[c] !== undefined &&
+    fresh[c] !== current[c] &&
+    !handEdits.has(`${table}:${row.id}:${c}`)
+  );
+  if (!changed.length) return [];
+  report.updated.push(`${table} ${row.slug}: ${changed.join(", ")}`);
+  return [
+    db
+      .prepare(`UPDATE ${table} SET ${changed.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`)
+      .bind(...changed.map((c) => fresh[c] ?? null), row.id),
+  ];
+}
+
+function saveSyncedStatement(
+  { db, at }: Run,
+  kind: SyncKind,
+  entries: number
 ) {
   return db
     .prepare(`
-      INSERT INTO ow_overfast_seen (kind, key, role, subrole, modes, seen_at) 
-      VALUES (?, ?, ?, ?, ?, ?) 
-      ON CONFLICT (kind, key) 
-      DO UPDATE SET 
-        role = excluded.role, 
-        subrole = excluded.subrole, 
-        modes = excluded.modes, 
-        seen_at = excluded.seen_at;
+      INSERT INTO ow_catalog_sync (kind, entries, synced_at, error)
+      VALUES (?, ?, ?, NULL)
+      ON CONFLICT (kind)
+      DO UPDATE SET
+        entries = excluded.entries,
+        synced_at = excluded.synced_at,
+        error = NULL
       `,
     )
-    .bind(kind, key, role ?? null, subrole ?? null, modes ?? null, at);
+    .bind(kind, entries, at);
+}
+
+/** Runs one list's sync. A failure is reported and saved, and doesn't stop the others. */
+async function attempt(
+  run: Run,
+  kind: SyncKind,
+  sync: (run: Run) => Promise<void>
+) {
+  try {
+    await sync(run);
+  } catch (e) {
+    const message = errorMessage(e);
+    run.report.errors.push(`${kind}: ${message}`);
+    try {
+      await run.db
+        .prepare("INSERT INTO ow_catalog_sync (kind, error) VALUES (?, ?) ON CONFLICT (kind) DO UPDATE SET error = excluded.error")
+        .bind(kind, message.slice(0, 200))
+        .run();
+    } catch (saving) {
+      run.report.errors.push(`${kind}: ${errorMessage(saving)}`);
+    }
+  }
+}
+
+async function syncRoles(
+  run: Run
+) {
+  const { db, doFetch, report } = run;
+  const list = await getJsonList<OverfastRole>(`${OVERFAST_BASE}/roles`, doFetch);
+  const roles = await selectRows<EntityGroupRow>(db, "SELECT * FROM entity_groups WHERE kind = 'role'");
+  const facts = new Map(
+    (await selectRows<OwRoleFactsRow>(db, "SELECT * FROM ow_role_facts")).map((f) => [
+      f.group_id,
+      f,
+    ]),
+  );
+  const stmts = [];
+  for (const o of list) {
+    const role = roles.find((r) => r.slug === o?.key);
+    if (!role) {
+      report.unknown.push(`role ${o?.key}`);
+      continue;
+    }
+    const mine = facts.get(role.id);
+    const description = text(o.description) ?? mine?.description ?? null;
+    const icon = httpsUrl(o.icon) ?? mine?.icon_url ?? null;
+    if (mine && mine.description === description && mine.icon_url === icon) continue;
+    stmts.push(
+      db
+        .prepare("INSERT INTO ow_role_facts (group_id, description, icon_url) VALUES (?, ?, ?) ON CONFLICT (group_id) DO UPDATE SET description = excluded.description, icon_url = excluded.icon_url")
+        .bind(role.id, description, icon),
+    );
+  }
+  stmts.push(saveSyncedStatement(run, "roles", list.length));
+  await runInBatches(db, stmts);
+}
+
+async function syncHeroes(
+  run: Run
+) {
+  const { db, doFetch, at, handEdits, report } = run;
+  const list = await getJsonList<OverfastHero>(`${OVERFAST_BASE}/heroes`, doFetch);
+  const bySlug = indexBySlug(await selectRows<OwHeroRow>(db, "SELECT * FROM ow_heroes"));
+  const groups = await selectRows<EntityGroupRow>(db, "SELECT * FROM entity_groups WHERE kind IN ('role', 'subrole')");
+  const roles = new Map(groups.filter((g) => g.kind === "role").map((g) => [g.slug, g]));
+  const subroles = new Map(groups.filter((g) => g.kind === "subrole").map((g) => [`${g.parent_id}:${g.slug}`, g.id]));
+
+  // The role and sub-role each hero is in now: "hero_id:role" -> group id
+  const current = new Map(
+    (await selectRows<{ entity_id: string; group_id: string; kind: string }>(
+      db,
+      `SELECT m.entity_id, m.group_id, g.kind FROM entity_group_members m
+       INNER JOIN entity_groups g ON g.id = m.group_id
+       WHERE g.kind IN ('role', 'subrole') AND m.valid_until IS NULL`,
+    )).map((m) => [
+      `${m.entity_id}:${m.kind}`,
+      m.group_id,
+    ]),
+  );
+
+  const stmts = [];
+  for (const o of list) {
+    if (!o?.key || !o?.name) continue;
+    const role = roles.get(o.role);
+    if (!role) {
+      report.unknown.push(`hero ${o.key}: role ${o.role}`);
+      continue;
+    }
+
+    // A sub-role Blizzard adds becomes a group under its role (name from the key).
+    let subId = o.subrole ? subroles.get(`${role.id}:${o.subrole}`) : null;
+    if (o.subrole && !subId) {
+      subId = ulid();
+      subroles.set(`${role.id}:${o.subrole}`, subId);
+      stmts.push(
+        db
+          .prepare(
+            "INSERT INTO entity_groups (id, owner_id, game_id, kind, member_kind, name, slug, parent_id) VALUES (?, NULL, (SELECT g.id FROM ow_game AS g), 'subrole', 'hero', ?, ?, ?)",
+          )
+          .bind(subId, nameFromKey(o.subrole), o.subrole, role.id),
+      );
+      report.unknown.push(`new sub-role ${o.subrole} added`);
+    }
+
+    const facts = {
+      name: o.name,
+      portrait_url: httpsUrl(o.portrait),
+      gamemodes: jsonList(o.gamemodes),
+    };
+    const mine = bySlug.get(flattenString(o.key));
+    if (!mine) {
+      const id = ulid();
+      stmts.push(insertRowStatement(db, "ow_heroes", { id, slug: slugOf(o.key), art_key: artKeyFor(o.key), ...facts }));
+      stmts.push(...moveRoleStmts(db, id, role.id, at));
+      if (subId) stmts.push(...moveSubroleStmts(db, id, subId, "1970-01-01T00:00:00Z"));
+      report.heroesAdded.push(o.name);
+      continue;
+    }
+
+    stmts.push(...updateChangedStatements(run, "ow_heroes", mine, {
+      ...facts,
+      art_key: !mine.art_key && mine.slug !== o.key ? o.key : undefined,
+    }));
+
+    const roleNow = current.get(`${mine.id}:role`);
+    const roleDiffers = roleNow !== role.id;
+    if (roleDiffers && handEdits.has(`ow_heroes:${mine.id}:role_id`)) continue; // the sub-role belongs to the other role
+    if (roleDiffers) {
+      stmts.push(...moveRoleStmts(db, mine.id, role.id, at));
+      report.rolesMoved.push(`${o.name}: ${groups.find((g) => g.id === roleNow)?.slug ?? "none"} -> ${o.role}`);
+    }
+    const subNow = current.get(`${mine.id}:subrole`);
+    if (subId && subNow !== subId && !handEdits.has(`ow_heroes:${mine.id}:subrole_id`)) {
+      stmts.push(...moveSubroleStmts(db, mine.id, subId, at));
+      if (!roleDiffers) report.subrolesMoved.push(`${o.name}: ${groups.find((g) => g.id === subNow)?.slug ?? "none"} -> ${o.subrole}`);
+    }
+  }
+  stmts.push(saveSyncedStatement(run, "heroes", list.length));
+  await runInBatches(db, stmts);
+}
+
+/** Brings the modes the maps are played in up to date. Returns mode ids by OverFast key. */
+async function syncModes(
+  run: Run,
+  maps: Array<OverfastMap>
+) {
+  const { db, doFetch, report } = run;
+  const bySlug = indexBySlug(await selectRows<OwGameModeRow>(db, "SELECT * FROM ow_game_modes"));
+  // Without /gamemodes the maps can still be synced: new modes are named from their key.
+  let details = new Map<string, OverfastGameMode>();
+  try {
+    details = new Map(
+      (await getJsonList<OverfastGameMode>(`${OVERFAST_BASE}/gamemodes`, doFetch)).map((mode) => [
+        mode.key,
+        mode,
+      ]),
+    );
+  } catch (e) {
+    report.errors.push(`gamemodes: ${errorMessage(e)}`);
+  }
+
+  const ids = new Map<string, string>();
+  const stmts = [];
+  const keys = new Set(maps.flatMap((m) => m?.gamemodes ?? []).filter((key) => !SKIP_MODES.has(key)));
+  for (const key of keys) {
+    const playable = maps.filter((m) => m?.gamemodes?.includes(key)).map(isPlayable);
+    const retired = playable.includes(true) ? 0 : playable.includes(null) ? undefined : 1;
+    const detail = details.get(key);
+    const facts = {
+      name: text(detail?.name),
+      description: text(detail?.description),
+      icon_url: httpsUrl(detail?.icon),
+      screenshot_url: httpsUrl(detail?.screenshot),
+      retired,
+    };
+    const mine = bySlug.get(flattenString(key));
+    if (mine) {
+      ids.set(key, mine.id);
+      stmts.push(...updateChangedStatements(run, "ow_game_modes", mine, facts));
+      continue;
+    }
+    const id = ulid();
+    const name = facts.name ?? nameFromKey(key);
+    ids.set(key, id);
+    stmts.push(insertRowStatement(db, "ow_game_modes", { id, slug: slugOf(key), art_key: artKeyFor(key), ...facts, name, retired: retired ?? 1 }));
+    report.modesAdded.push(name);
+  }
+  await runInBatches(db, stmts);
+  return ids;
+}
+
+async function syncMaps(
+  run: Run
+) {
+  const { db, doFetch, report } = run;
+  const list = await getJsonList<OverfastMap>(`${OVERFAST_BASE}/maps`, doFetch);
+  const modes = await syncModes(run, list);
+  const bySlug = indexBySlug(await selectRows<OwMapRow>(db, "SELECT * FROM ow_maps"));
+  const mapModes = new Map<string, Set<string>>();
+  for (const { map_id, mode_id } of await selectRows<OwMapModeRow>(db, "SELECT * FROM ow_map_modes")) {
+    mapModes.set(map_id, (mapModes.get(map_id) ?? new Set()).add(mode_id));
+  }
+  const withRounds = new Set(
+    (await selectRows<{ map_id: string }>(db, "SELECT DISTINCT map_id FROM ow_map_parts WHERE kind = 'round'")).map((p) => p.map_id),
+  );
+
+  const stmts: Array<D1PreparedStatement> = [];
+  const addParts = (mapId: string, labels: Array<string>, kind: "stage" | "round", firstOrdinal: number) => {
+    labels.forEach((label, i) => {
+      stmts.push(insertRowStatement(db, "ow_map_parts", { id: ulid(), map_id: mapId, slug: slugOf(label), label, ordinal: firstOrdinal + i, kind }));
+    });
+  };
+  for (const o of list) {
+    if (!o?.key || !o?.name) continue;
+    const modeKeys = (o.gamemodes ?? []).filter((key) => modes.has(key));
+    if (!modeKeys.length) continue;
+    const modeIds = modeKeys.map((key) => modes.get(key) as string);
+    const facts = {
+      name: o.name,
+      uses: jsonList(o.uses),
+      location: text(o.location),
+      country_code: text(o.country_code),
+      screenshot_url: httpsUrl(o.screenshot),
+    };
+    const mine = bySlug.get(flattenString(o.key));
+    const id = mine?.id ?? ulid();
+    if (mine) {
+      stmts.push(...updateChangedStatements(run, "ow_maps", mine, {
+        ...facts,
+        mode_id: modeIds.includes(mine.mode_id) ? undefined : modeIds[0],
+        art_key: !mine.art_key && mine.slug !== o.key ? o.key : undefined,
+      }));
+    } else {
+      stmts.push(insertRowStatement(db, "ow_maps", { id, slug: slugOf(o.key), art_key: artKeyFor(o.key), mode_id: modeIds[0], ...facts }));
+      const standard = o.uses?.includes("standard") ?? true;
+      if (modeKeys[0] === "escort" || modeKeys[0] === "hybrid") addParts(id, PAYLOAD_POINTS, "stage", 0);
+      else if (standard && (modeKeys[0] === "control" || modeKeys[0] === "flashpoint"))
+        report.unknown.push(
+          `map ${o.name}: add its ${modeKeys[0] === "control" ? "sub-maps" : "points"} on the maps editor`,
+        );
+      report.mapsAdded.push(o.name);
+    }
+    if (o.uses?.includes("stadium") && !withRounds.has(id)) addParts(id, STADIUM_ROUNDS, "round", 10);
+
+    const had = mapModes.get(id) ?? new Set();
+    for (const modeId of modeIds) {
+      if (!had.has(modeId)) stmts.push(insertRowStatement(db, "ow_map_modes", { map_id: id, mode_id: modeId }));
+    }
+    for (const modeId of had) {
+      if (!modeIds.includes(modeId)) stmts.push(db.prepare("DELETE FROM ow_map_modes WHERE map_id = ? AND mode_id = ?").bind(id, modeId));
+    }
+  }
+  stmts.push(saveSyncedStatement(run, "maps", list.length));
+  await runInBatches(db, stmts);
 }
 
 export async function syncCatalog(
@@ -89,219 +427,26 @@ export async function syncCatalog(
   { nowMs = Date.now(), doFetch = env.FETCH ?? fetch } = {},
 ): Promise<CatalogSyncReport> {
   const db: D1Database = env.DB;
-  const at: string = new Date(nowMs).toISOString();
-  const report: CatalogSyncReport = {
-    heroesAdded: [],
-    rolesMoved: [],
-    subrolesMoved: [],
-    modesAdded: [],
-    mapsAdded: [],
-    artKeys: 0,
-    unknown: [],
-    errors: [],
+  const run: Run = {
+    db,
+    doFetch,
+    at: new Date(nowMs).toISOString(),
+    handEdits: new Set(
+      (await selectRows<OwFactEditRow>(db, "SELECT * FROM ow_fact_edits")).map((e) => `${e.table_name}:${e.row_id}:${e.field}`),
+    ),
+    report: {
+      heroesAdded: [],
+      rolesMoved: [],
+      subrolesMoved: [],
+      modesAdded: [],
+      mapsAdded: [],
+      updated: [],
+      unknown: [],
+      errors: [],
+    },
   };
-
-  const seen: Map<string, OwOverfastSeenRow> = new Map(
-    (
-      await selectRows<OwOverfastSeenRow>(db, "SELECT * FROM ow_overfast_seen")
-    ).map((r) => [
-      `${r.kind}:${r.key}`,
-      r,
-    ]),
-  );
-
-  // ---- heroes ----
-  try {
-    const list = await getJsonList<OverfastHero>(`${OVERFAST_BASE}/heroes`, doFetch);
-    const heroes = await selectRows<OwHeroRow>(db, "SELECT * FROM ow_heroes");
-    const bySlug = indexBySlug(heroes);
-    const roles = new Map(
-      (await selectRows<EntityGroupRow>(db, "SELECT * FROM entity_groups WHERE kind = 'role'")).map(
-        (r) => [
-          r.slug,
-          r.id,
-        ],
-      ),
-    );
-    const subroles = new Map(
-      (
-        await selectRows<EntityGroupRow>(
-          db,
-          "SELECT * FROM entity_groups WHERE kind = 'subrole'",
-        )
-      ).map((r) => [
-        `${r.parent_id}:${r.slug}`,
-        r.id,
-      ]),
-    );
-    const stmts = [];
-    for (const o of list) {
-      if (!o?.key || !o?.name) continue;
-      const roleId = roles.get(o.role);
-      if (!roleId) {
-        report.unknown.push(`hero ${o.key}: role ${o.role}`);
-        continue;
-      }
-      // A sub-role Blizzard adds becomes a group under its role (name from the key).
-      let subId = o.subrole ? subroles.get(`${roleId}:${o.subrole}`) : null;
-      if (o.subrole && !subId) {
-        subId = ulid();
-        subroles.set(`${roleId}:${o.subrole}`, subId);
-        const name = nameFromKey(o.subrole);
-        stmts.push(
-          db
-            .prepare(
-              "INSERT INTO entity_groups (id, owner_id, game_id, kind, member_kind, name, slug, parent_id) VALUES (?, NULL, (SELECT g.id FROM ow_game AS g), 'subrole', 'hero', ?, ?, ?)",
-            )
-            .bind(subId, name, o.subrole, roleId),
-        );
-        report.unknown.push(`new sub-role ${o.subrole} added`);
-      }
-      const last = seen.get(`hero:${o.key}`);
-      const mine = bySlug.get(flattenString(o.key));
-      if (!mine) {
-        const id = ulid();
-        const slug = slugOf(o.key);
-        stmts.push(
-          db
-            .prepare(
-              "INSERT INTO ow_heroes (id, slug, name, art_key) VALUES (?, ?, ?, ?)",
-            )
-            .bind(id, slug, o.name, artKeyFor(o.key)),
-        );
-        stmts.push(...moveRoleStmts(db, id, roleId, at));
-        if (subId)
-          stmts.push(
-            ...moveSubroleStmts(db, id, subId, "1970-01-01T00:00:00Z"),
-          );
-        report.heroesAdded.push(o.name);
-      } else {
-        if (!mine.art_key && mine.slug !== o.key) {
-          stmts.push(
-            db
-              .prepare(
-                "UPDATE ow_heroes SET art_key = ? WHERE id = ? AND art_key IS NULL",
-              )
-              .bind(o.key, mine.id),
-          );
-          report.artKeys++;
-        }
-        // Act only on a change in OverFast's own answer since last time.
-        if (last && last.role !== o.role) {
-          stmts.push(...moveRoleStmts(db, mine.id, roleId, at));
-          if (subId) stmts.push(...moveSubroleStmts(db, mine.id, subId, at));
-          report.rolesMoved.push(`${o.name}: ${last.role} -> ${o.role}`);
-        } else if (
-          last &&
-          (last.subrole ?? null) !== (o.subrole ?? null) &&
-          subId
-        ) {
-          stmts.push(...moveSubroleStmts(db, mine.id, subId, at));
-          report.subrolesMoved.push(
-            `${o.name}: ${last.subrole} -> ${o.subrole}`,
-          );
-        }
-      }
-      stmts.push(recordSeenStmt(db, { kind: "hero", key: o.key, role: o.role, subrole: o.subrole }, at));
-    }
-    await runInBatches(db, stmts);
-  } catch (e) {
-    report.errors.push(`heroes: ${errorMessage(e)}`);
-  }
-
-  // ---- maps: only those in a mode the game log offers ----
-  try {
-    const list = await getJsonList<OverfastMap>(`${OVERFAST_BASE}/maps`, doFetch);
-    const modes = new Map(
-      (await selectRows<OwGameModeRow>(db, "SELECT * FROM ow_game_modes")).map((m) => [
-        m.slug,
-        m.id,
-      ]),
-    );
-    // Modes OverFast has maps for but we lack: added as retired, named from /gamemodes.
-    let names = new Map();
-    try {
-      names = new Map(
-        (await getJsonList<OverfastGameMode>(`${OVERFAST_BASE}/gamemodes`, doFetch)).map((game) => [
-          game.key,
-          game.name,
-        ]),
-      );
-    } catch (e) {
-      report.errors.push(`gamemodes: ${errorMessage(e)}`);
-    }
-    const modeStmts = [];
-    for (const o of list) {
-      for (const g of o?.gamemodes ?? []) {
-        if (modes.has(g) || SKIP_MODES.has(g)) continue;
-        const id = ulid();
-        modes.set(g, id);
-        const name = names.get(g) ?? nameFromKey(g);
-        modeStmts.push(
-          db
-            .prepare(
-              "INSERT INTO ow_game_modes (id, slug, name, art_key, retired) VALUES (?, ?, ?, ?, 1)",
-            )
-            .bind(id, slugOf(g), name, artKeyFor(g)),
-        );
-        report.modesAdded.push(name);
-      }
-    }
-    if (modeStmts.length) await db.batch(modeStmts);
-    const maps = await selectRows<OwMapRow>(db, "SELECT * FROM ow_maps");
-    const bySlug = indexBySlug(maps);
-    const stmts = [];
-    for (const o of list) {
-      if (!o?.key || !o?.name) continue;
-      const modeSlug = (o.gamemodes ?? []).find((g) => modes.has(g));
-      if (!modeSlug) continue;
-      const mine = bySlug.get(flattenString(o.key));
-      if (!mine) {
-        const id = ulid();
-        const slug = slugOf(o.key);
-        stmts.push(
-          db
-            .prepare(
-              "INSERT INTO ow_maps (id, slug, name, mode_id, art_key) VALUES (?, ?, ?, ?, ?)",
-            )
-            .bind(
-              id,
-              slug,
-              o.name,
-              modes.get(modeSlug),
-              artKeyFor(o.key),
-            ),
-        );
-        if (modeSlug === "escort" || modeSlug === "hybrid")
-          PAYLOAD_POINTS.forEach((s, i) => {
-            stmts.push(
-              db
-                .prepare(
-                  "INSERT INTO ow_map_parts (id, map_id, slug, label, ordinal, kind) VALUES (?, ?, ?, ?, ?, 'stage')",
-                )
-                .bind(ulid(), id, s, s, i),
-            );
-          });
-        else if (modeSlug === "control" || modeSlug === "flashpoint")
-          report.unknown.push(
-            `map ${o.name}: add its ${modeSlug === "control" ? "sub-maps" : "points"} on the maps editor`,
-          );
-        report.mapsAdded.push(o.name);
-      } else if (!mine.art_key && mine.slug !== o.key) {
-        stmts.push(
-          db
-            .prepare(
-              "UPDATE ow_maps SET art_key = ? WHERE id = ? AND art_key IS NULL",
-            )
-            .bind(o.key, mine.id),
-        );
-        report.artKeys++;
-      }
-      stmts.push(recordSeenStmt(db, { kind: "map", key: o.key, modes: (o.gamemodes ?? []).join(",") }, at));
-    }
-    await runInBatches(db, stmts);
-  } catch (e) {
-    report.errors.push(`maps: ${errorMessage(e)}`);
-  }
-  return report;
+  await attempt(run, "roles", syncRoles);
+  await attempt(run, "heroes", syncHeroes);
+  await attempt(run, "maps", syncMaps);
+  return run.report;
 }

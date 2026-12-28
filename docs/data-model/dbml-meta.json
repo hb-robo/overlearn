@@ -121,7 +121,10 @@
       "tables": [
         "ow_abilities",
         "ow_perks",
-        "ow_kit_sync", "ow_overfast_seen",
+        "ow_stadium_powers",
+        "ow_kit_sync", "ow_catalog_sync", "ow_overfast_seen",
+        "ow_role_facts",
+        "ow_map_modes",
         "ow_heroes",
         "ow_maps",
         "ow_map_parts",
@@ -139,13 +142,18 @@
     "games": "Supported games. Never put one game values in a CHECK; add lookup rows + src/games/<slug>.js.",
     "ow_game_modes": "Mode lookup (Control, Push, Stadium...).",
     "ow_game_formats": "Team format lookup: 5v5 role queue, 6v6 open queue, 6v6 role queue.",
-    "ow_heroes": "Role and sub-role are group memberships (entity_group_members), not a column.",
-    "ow_maps": "On rename keep the id and update label/slug in a new migration.",
+    "ow_heroes": "OverFast decides every column it publishes, unless set by hand (ow_fact_edits); id, slug and aliases are ours (0091). Role and sub-role are group memberships (entity_group_members), not a column.",
+    "ow_maps": "Name, mode, uses, location and screenshot follow OverFast (0091). On rename keep the id and update label/slug in a new migration.",
     "ow_map_parts": "Stretches of a map (0081). Sides and the OT swap are not here: see ow_situations.",
     "ow_abilities": "Collected from OverFast (0079). The sync only inserts and updates text. Entity slug is \"<hero slug>/<slug>\".",
+    "ow_stadium_powers": "Each hero's Stadium powers from OverFast (0091). No entities rows: nothing scopes to a power.",
+    "ow_map_modes": "Every mode a map is played in, from OverFast (0091). ow_maps.mode_id is the main one.",
+    "ow_role_facts": "OverFast's icon and description for a role group (0091); kept out of the game-neutral entity_groups.",
+    "ow_catalog_sync": "When each OverFast list was last read, and the latest error (0091).",
+    "ow_overfast_seen": "No longer read or written since 0091; to be dropped in a later migration.",
     "ow_situations": "Game-wide, not per map (0081). A pick links to them in ow_pick_situations; a cue scopes to one in item_scope slot part. The app lists them on the maps of the modes that have them (src/games/ow2.js situations). View ow_part_order orders parts and situations and gives the dimension goal credit splits on.",
     "ow_seasons": "Blizzard seasons (0080). ow_game_patches.season_id points here; the patch watcher adds a season when it reads a Season N patch.",
-    "ow_ranks": "Competitive ranks (0080, replaces ow_rank_emblems). View ow_rank_ladder = rank x division, 40 steps with an ordinal; not drawn.",
+    "ow_ranks": "Competitive ranks (0080, replaces ow_rank_emblems; Emerald added in 0091). OverFast calls Champion \"ultimate\"; rankSlug() in overfast.ts translates. View ow_rank_ladder = rank x division, 45 steps with an ordinal; not drawn.",
     "entities": "Since 0073, kept in step with the ow_* tables by triggers. item_scope and coach_profile_picks point at it (0074); step 4 repoints the match tables and goal_counts.",
     "entity_parent": "Containment: an Overwatch map part belongs to its map.",
     "entity_groups": "Admin-curated groups (Squishies, hand-made map groups) and player custom groups, of any kind of entity (0075, replaces custom_hero_groups and map_groups). CHECK: owner_id set iff kind = custom. Role and sub-role groups are seeded rows (0087, replacing ow_roles / ow_subroles); the compatibility views hero_groups, hero_group_members and scope_refs are gone.",
@@ -160,7 +168,7 @@
     "ow_pick_parts": "Overwatch: the map segments a pick was played on (0077; was match_hero_parts and match_others.part_id). A trigger checks the part is on the match's map pick. The goal-credit split rule reads it.",
     "ow_pick_situations": "Attack, defense and OT a pick was played in (0081). The views match_hero_parts and match_others list these together with ow_pick_parts.",
     "ow_match_parts": "The sections, sub-maps or Flashpoint points a match visited (0082). Empty means not recorded; a hero's own parts (ow_pick_parts) are chosen from these.",
-    "ow_fact_edits": "Fields an admin set by hand (0083). The automatic refreshes (kit sync, rank images, season starts) skip them; \"use synced\" deletes the row.",
+    "ow_fact_edits": "Fields an admin set by hand (0083). The automatic refreshes (catalog and kit syncs, rank images, season starts) skip them; \"use synced\" deletes the row.",
     "goal_counts": "One count of a goal in a game (0069, replaces goal_results and goal_checks). Focus counts hang off the pick (pick_id) and go when a game is edited; spot checks name the entity (entity_id) so they survive an edit. Triggers reject a goal from another game than the match, and a hero not played in it (0077: pick_id/entity_id replace match_hero_id/hero_id).",
     "cue_grades": "Source of truth for cue schedules; cues.due_at/interval are replayed from this.",
     "cue_grade_gaps": "Games where a cue applied but was never graded (import, or scope widened later).",
@@ -238,7 +246,7 @@
     },
     "ow_overfast_seen": {
       "role": {
-        "note": "What OverFast said last run; the catalog sync acts only when this changes"
+        "note": "Unused since 0091"
       }
     },
     "ow_situations": {
@@ -268,7 +276,7 @@
         "note": "bronze ... champion; rank_snapshots.rank_tier joins on it"
       },
       "ordinal": {
-        "note": "1 (Bronze) to 8 (Champion)"
+        "note": "1 (Bronze) to 9 (Champion)"
       },
       "icon_url": {
         "note": "Rank image, saved from any refresh"
@@ -596,7 +604,7 @@
     },
     "ow_fact_edits": {
       "table_name": {
-        "note": "ow_abilities, ow_perks, ow_ranks, ow_rank_divisions or ow_seasons"
+        "note": "The ow_ table the field is in. For ow_heroes, role_id and subrole_id stand for its group memberships"
       },
       "row_id": {
         "note": "The row's id (a division's number for ow_rank_divisions); not an FK, the table varies"

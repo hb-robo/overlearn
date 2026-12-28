@@ -6,19 +6,49 @@
 export interface OverfastHero {
   key: string;
   name: string;
+  portrait?: string | null;
   role: string;
   subrole?: string | null;
+  /** "quickplay", "stadium" */
+  gamemodes?: Array<string>;
+}
+
+/** One entry of /roles */
+export interface OverfastRole {
+  key: string;
+  name: string;
+  icon?: string;
+  description?: string;
 }
 
 /** One entry of /maps */
 export interface OverfastMap {
   key: string;
   name: string;
+  screenshot?: string;
   gamemodes?: Array<string>;
+  /** Where it is played: "standard", "stadium", "arcade", "training", "workshop" */
+  uses?: Array<string>;
+  location?: string;
+  country_code?: string | null;
 }
 
 /** One entry of /gamemodes */
 export interface OverfastGameMode {
   key: string;
   name: string;
+  icon?: string;
+  description?: string;
+  screenshot?: string;
+}
+
+/**
+ * Our slug for a rank OverFast names. Blizzard's career pages call Champion
+ * "ultimate" internally and OverFast passes that on; the game never shows it.
+ */
+export function rankSlug(
+  division: string
+) {
+  const slug = division.toLowerCase();
+  return slug === "ultimate" ? "champion" : slug;
 }

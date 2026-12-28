@@ -33,6 +33,20 @@ export interface OwHeroRow {
   aliases: string | null;
   /** OverFast's key, where it differs from slug. */
   art_key: string | null;
+  portrait_url: string | null;
+  /** JSON array: "quickplay", "stadium". */
+  gamemodes: string | null;
+  description: string | null;
+  location: string | null;
+  birthday: string | null;
+  age: number | null;
+  health: number | null;
+  armor: number | null;
+  shields: number | null;
+  /** JSON, as OverFast sends it. */
+  backgrounds: string | null;
+  /** JSON, as OverFast sends it. */
+  story: string | null;
 }
 
 export interface OwGameModeRow {
@@ -43,26 +57,55 @@ export interface OwGameModeRow {
   art_key: string | null;
   retired: Flag;
   offers_situations: Flag;
+  description: string | null;
+  icon_url: string | null;
+  screenshot_url: string | null;
 }
 
 export interface OwMapRow {
   id: string;
   slug: string;
   name: string;
+  /** Its main mode; ow_map_modes has all of them. */
   mode_id: string;
   created_at: string;
   aliases: string | null;
   /** OverFast's key, where it differs from slug. */
   art_key: string | null;
+  /** JSON array: "standard", "stadium", "arcade"... */
+  uses: string | null;
+  location: string | null;
+  country_code: string | null;
+  screenshot_url: string | null;
 }
 
-/** What OverFast last said about one hero or map. */
-export interface OwOverfastSeenRow {
-  kind: "hero" | "map";
-  key: string;
-  role: string | null;
-  subrole: string | null;
-  /** Comma-separated mode keys. */
-  modes: string | null;
-  seen_at: string;
+export interface OwMapModeRow {
+  map_id: string;
+  mode_id: string;
+}
+
+/** What OverFast says about a role. */
+export interface OwRoleFactsRow {
+  group_id: string;
+  description: string | null;
+  icon_url: string | null;
+}
+
+/** When one of OverFast's lists was last read. */
+export interface OwCatalogSyncRow {
+  kind: "roles" | "heroes" | "maps";
+  entries: number;
+  /** Last success; null if it never worked. */
+  synced_at: string | null;
+  /** Why the latest try failed; null if it worked. */
+  error: string | null;
+}
+
+/** A field an admin set by hand, which the syncs leave alone. */
+export interface OwFactEditRow {
+  table_name: string;
+  row_id: string;
+  field: string;
+  edited_by: string | null;
+  edited_at: string;
 }

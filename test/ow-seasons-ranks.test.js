@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { d1, migratedDb } from "./helpers/d1.js";
+import { applyMigrations, d1, migratedDb } from "./helpers/d1.js";
+import { refreshGameAccount } from "../src/data/social/game-accounts.js";
 import { recordDetected, savePatch } from "../src/data/ow/patches.js";
 
 const game = (db) => db.prepare("SELECT id FROM games WHERE slug = 'ow2'").get().id;
@@ -45,13 +46,35 @@ test("a new Season patch from the watcher starts a season; a moved start follows
   assert.deepEqual({ ...raw.prepare("SELECT era, seq FROM ow_seasons WHERE starts_at = '2027-12-07T19:00:00Z'").get() }, { era: "2027", seq: 28 });
 });
 
-test("the rank ladder has 40 ordered steps", () => {
+test("the rank ladder has 45 ordered steps, Emerald between Platinum and Diamond", () => {
   const db = migratedDb();
   const ladder = db.prepare("SELECT rank_slug, division, ordinal FROM ow_rank_ladder ORDER BY ordinal").all();
-  assert.equal(ladder.length, 40);
+  assert.equal(ladder.length, 45);
+  assert.deepEqual([ladder[19], ladder[20], ladder[25]].map((l) => l.rank_slug), ["platinum", "emerald", "diamond"]);
   assert.deepEqual({ ...ladder[0] }, { rank_slug: "bronze", division: 5, ordinal: 1 });
-  assert.deepEqual({ ...ladder[39] }, { rank_slug: "champion", division: 1, ordinal: 40 });
-  assert.deepEqual(ladder.map((l) => l.ordinal), Array.from({ length: 40 }, (_, i) => i + 1));
+  assert.deepEqual({ ...ladder[44] }, { rank_slug: "champion", division: 1, ordinal: 45 });
+  assert.deepEqual(ladder.map((l) => l.ordinal), Array.from({ length: 45 }, (_, i) => i + 1));
+});
+
+test("OverFast's \"ultimate\" is saved as Champion, new and old", async () => {
+  const dir = new URL("../migrations/", import.meta.url);
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  applyMigrations(db, (f) => f < "0091");
+  const g = game(db);
+  db.exec("INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U')");
+  db.prepare("INSERT INTO rank_snapshots (id, user_id, game_id, queue, rank_tier, rank_division, source, taken_at) VALUES ('s', 'u', ?, 'tank', 'ultimate', 3, 'overfast', '2026-12-01T00:00:00Z')").run(g);
+  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, profile_json) VALUES ('a', 'u', ?, 'Robo#1234', ?)").run(g, JSON.stringify({ ranks: { tank: { division: "ultimate", tier: 3 } } }));
+  db.exec(`BEGIN;${readFileSync(new URL("0091_ow_overfast_facts.sql", dir), "utf8")}COMMIT;`);
+  assert.equal(db.prepare("SELECT rank_tier FROM rank_snapshots").get().rank_tier, "champion");
+  assert.equal(JSON.parse(db.prepare("SELECT profile_json FROM game_accounts").get().profile_json).ranks.tank.division, "champion");
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  const rank = (division) => ({ division, tier: 3, rank_icon: `https://x/${division}.png`, tier_icon: "https://x/3.png" });
+  const fetchImpl = async () => Response.json({ avatar: "https://x/a.png", competitive: { pc: { tank: rank("ultimate"), support: rank("emerald") } } });
+  await refreshGameAccount(d1(db), db.prepare("SELECT * FROM game_accounts").get(), { gameId: g, fetchImpl });
+  assert.equal(db.prepare("SELECT count(*) AS n FROM rank_snapshots WHERE queue = 'tank'").get().n, 1, "still Champion 3: no new snapshot");
+  assert.equal(db.prepare("SELECT icon_url FROM ow_ranks WHERE slug = 'champion'").get().icon_url, "https://x/ultimate.png");
+  assert.equal(db.prepare("SELECT icon_url FROM ow_ranks WHERE slug = 'emerald'").get().icon_url, "https://x/emerald.png");
 });
 
 test("0080 carries saved rank emblems into ow_ranks", () => {

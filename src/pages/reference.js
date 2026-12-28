@@ -100,7 +100,7 @@ export async function maps(ctx) {
 ${roundsPanel(ref)}
 ${mapGroupsPanel(ref, ctx.user?.is_admin, { group: "Group saved.", archived: "Group archived." }[ctx.url.searchParams.get("saved")])}`;
   return shell(ctx, "Maps", body, `${ref.maps.length} maps in ${modes.length} modes. Parts are the sub-maps or points you can tag a hero with in the quick log and scope a cue to (Attack, Defense and OT are game-wide, offered on Escort and Hybrid maps). Stadium games use rounds R1 to R7 on any map instead.`,
-    html`Maps, their modes and banners come from ${OVERFAST}, checked every 3 hours, including maps of retired modes. Parts, nicknames and map groups are ours.`);
+    html`Maps, their modes and banners come from ${OVERFAST}, checked every 3 hours, including maps not played now. Parts, nicknames and map groups are ours.`);
 }
 
 // Stadium rounds are parts of every map, so the table above leaves them out;
@@ -110,7 +110,7 @@ function roundsPanel(ref) {
   if (!rounds.length) return "";
   const labels = [...new Set(rounds.map((p) => p.label))];
   return html`<section class="panel" id="rounds"><div class="panel-h"><h2>Stadium rounds</h2><span class="aside">${rounds.length}</span></div>
-  <p class="small muted u-m0">${labels.map((l) => html`<span class="ptag">${partTag(l)}</span> `)} on each of ${ref.maps.length} maps, so ${rounds.length} rows; they are not listed per map above.</p></section>`;
+  <p class="small muted u-m0">${labels.map((l) => html`<span class="ptag">${partTag(l)}</span> `)} on ${new Set(rounds.map((p) => p.map_id)).size} maps, so ${rounds.length} rows; they are not listed per map above.</p></section>`;
 }
 
 // Map groups a cue can scope to: one per game mode (it follows the mode),

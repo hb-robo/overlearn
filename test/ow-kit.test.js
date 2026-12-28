@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { CHECKPOINT_DAYS, parseKit, syncKit } from "../src/data/ow/kit-sync.js";
+import { CHECKPOINT_DAYS, parseHeroFacts, parseKit, syncKit } from "../src/data/ow/kit-sync.js";
 import { staleBefore } from "../src/lib/time.js";
 
 const cassidy = {
@@ -17,7 +17,8 @@ test("parseKit reads abilities and both perk tiers", () => {
   const k = parseKit(cassidy);
   assert.equal(k.abilities.length, 2);
   assert.deepEqual(k.perks.map((p) => p.tier), ["minor", "major"]);
-  assert.deepEqual(parseKit({}), { abilities: [], perks: [] });
+  assert.deepEqual(parseKit({}), { abilities: [], perks: [], powers: [] });
+  assert.deepEqual(parseHeroFacts({ age: "old", hitpoints: null }), {}, "nothing usable, nothing written");
 });
 
 test("syncKit collects, makes entities, never deletes, and rotates heroes", async () => {
@@ -51,6 +52,24 @@ test("syncKit collects, makes entities, never deletes, and rotates heroes", asyn
   // Renaming the hero's slug carries to the entities.
   raw.prepare("UPDATE ow_heroes SET slug = 'cass' WHERE id = ?").run(hero.id);
   assert.equal(raw.prepare("SELECT count(*) AS n FROM entities WHERE slug LIKE 'cass/%'").get().n, 4);
+});
+
+test("syncKit keeps the hero's own facts, videos and Stadium powers", async () => {
+  const raw = migratedDb();
+  const env = { DB: d1(raw) };
+  const page = {
+    ...cassidy, description: "A gunslinger.", location: "Santa Fe", birthday: "Jul 31", age: 39, hitpoints: { health: 275, armor: 0, shields: 0, total: 275 },
+    backgrounds: [{ url: "https://x/b.jpg", sizes: ["min"] }], story: { summary: "S" },
+    stadium_powers: [{ name: "Quick Draw", description: "Fast.", icon: "https://x/q.png" }],
+  };
+  page.abilities = [{ ...cassidy.abilities[0], video: { thumbnail: "https://x/t.jpg", link: { mp4: "https://x/v.mp4", webm: "https://x/v.webm" } } }];
+  const r = await syncKit(env, { limit: 100, nowMs: Date.parse("2026-12-24T00:00:00Z"), doFetch: fakeFetch({ cassidy: page }) });
+  assert.equal(r.powers, 1);
+  const hero = raw.prepare("SELECT * FROM ow_heroes WHERE slug = 'cassidy'").get();
+  assert.deepEqual([hero.description, hero.location, hero.birthday, hero.age, hero.health, hero.armor, hero.shields], ["A gunslinger.", "Santa Fe", "Jul 31", 39, 275, 0, 0]);
+  assert.deepEqual(JSON.parse(hero.story), { summary: "S" });
+  assert.equal(raw.prepare("SELECT video_mp4_url AS v FROM ow_abilities WHERE slug = 'peacekeeper'").get().v, "https://x/v.mp4");
+  assert.equal(raw.prepare("SELECT name FROM ow_stadium_powers WHERE hero_id = ?").get(hero.id).name, "Quick Draw");
 });
 
 test("staleBefore reads again at the patch, a day later and three days later", () => {
