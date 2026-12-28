@@ -9,7 +9,7 @@ import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replayGoalChecks, replaySchedule } from "../src/data/practice/schedule.js";
 import { syncKit } from "../src/data/ow/kit-sync.js";
-import { seasons as seasonsSync } from "../src/data/ow/patches.js";
+import { seasonStmts } from "../src/data/ow/patches.js";
 import { saveEmblems } from "../src/data/social/game-accounts.js";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
@@ -1285,7 +1285,7 @@ test("the watcher records new patches, updates expected ones and leaves confirme
     return new Response(url.includes("/2026/11/") ? NOTES : "<html>nothing</html>", { status: 200 });
   };
   const { watchPatches } = await import("../src/data/ow/patch-watch.js");
-  const [report] = await watchPatches(env, Date.parse("2026-11-20T00:00:00Z"));
+  const [report] = await watchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
   assert.deepEqual(urls, ["https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/", "https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/10/"]);
   assert.deepEqual(report.errors, []);
   const rows = Object.fromEntries(db.prepare("SELECT version, title, wipes_replays, confirmed, released_at, replay_note FROM ow_game_patches").all().map((r) => [r.version, { ...r }]));
@@ -1295,11 +1295,11 @@ test("the watcher records new patches, updates expected ones and leaves confirme
   assert.deepEqual([rows["2026-11-16"].wipes_replays, rows["2026-11-16"].confirmed, rows["2026-11-16"].title, rows["2026-11-16"].released_at], [0, 1, "Season 6", "2026-11-16T18:00:00Z"],
     "the expected row takes the notes' word, keeps its title and time");
   assert.equal(rows["2026-11-10"].replay_note, "hand-checked", "confirmed rows are never touched");
-  const again = await watchPatches(env, Date.parse("2026-11-20T00:00:00Z"));
+  const again = await watchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
   assert.deepEqual(again[0].changes, [], "a second run changes nothing");
 
   env.FETCH = async () => new Response("down", { status: 503 });
-  const [down] = await watchPatches(env, Date.parse("2026-11-20T00:00:00Z"));
+  const [down] = await watchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
   assert.equal(down.errors.length, 2);
 });
 
@@ -1369,7 +1369,7 @@ test("a coming wipe shows over the review queue and on games to review", async (
 });
 
 test("ttl_days games expire a fixed time after they're played", async () => {
-  const { replayState } = await import("../src/data/ow/patches.js");
+  const { replayState } = await import("../src/data/ow/replay.js");
   const game = { replay_policy: "ttl_days", replay_ttl_days: 14 };
   const m = { played_at: "2026-12-01T00:00:00Z" };
   assert.deepEqual(replayState(game, [], m, Date.parse("2026-12-10T00:00:00Z")), { state: "due", at: "2026-12-15T00:00:00Z", patch: null });
@@ -4126,7 +4126,6 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   db.prepare("UPDATE entity_groups SET name = 'Tank' WHERE slug = 'tank'").run();
 
   // Seasons: edit a start by hand; the watcher's season sync must leave it alone.
-  const gameId = db.prepare("SELECT id FROM games WHERE slug = 'ow2'").get().id;
   const s6 = db.prepare("SELECT id, starts_at FROM ow_seasons WHERE era = '2026' AND number = 6").get();
   db.prepare("INSERT INTO ow_game_patches (id, released_at, version, title, created_at) VALUES ('p-s6', ?, 's6', 'Season 6', ?)").run(s6.starts_at, s6.starts_at);
   r = await req("/reference/facts/seasons/edit", { method: "POST", form: { [`starts_at_${s6.id}`]: "2026-12-09T12:00", [`name_${s6.id}`]: "Test season" } });
@@ -4135,10 +4134,10 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   assert.equal(mine.name, "Test season");
   assert.equal(mine.starts_at, "2026-12-09T17:00:00Z", "entered in the admin's time zone (New York)");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ow_fact_edits WHERE table_name = 'ow_seasons'").get().n, 1);
-  await env.DB.batch(seasonsSync(env.DB, gameId));
+  await env.DB.batch(seasonStmts(env.DB));
   assert.equal(db.prepare("SELECT starts_at FROM ow_seasons WHERE id = ?").get(s6.id).starts_at, mine.starts_at, "the patch sync keeps the hand-set start");
   r = await req("/reference/facts/seasons/edit", { method: "POST", form: { [`rs_starts_at_${s6.id}`]: "1" } });
-  await env.DB.batch(seasonsSync(env.DB, gameId));
+  await env.DB.batch(seasonStmts(env.DB));
   assert.equal(db.prepare("SELECT starts_at FROM ow_seasons WHERE id = ?").get(s6.id).starts_at, s6.starts_at, "use synced: the patch decides again");
 
   // Perks and abilities: add by hand, edit a refreshed field, and the kit refresh keeps both.
@@ -4148,7 +4147,7 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   const perk = db.prepare("SELECT id, description FROM ow_perks WHERE hero_id = ? AND slug = 'sure-shot'").get(hero.id);
   assert.equal(perk.description, "Typed by hand.");
   const fake = async () => new Response(JSON.stringify({ abilities: [{ name: "Peacekeeper", description: "Revolver.", icon: "https://x/p.png" }], perks: { minor: [], major: [{ name: "Sure Shot", description: "From the API." }] } }));
-  await syncKit({ DB: env.DB }, 100, Date.parse("2026-12-24T00:00:00Z"), fake);
+  await syncKit({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-24T00:00:00Z"), doFetch: fake });
   assert.equal(db.prepare("SELECT description FROM ow_perks WHERE id = ?").get(perk.id).description, "Typed by hand.", "a hand-typed description survives the kit refresh");
   assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE hero_id = ? AND slug = 'peacekeeper'").get(hero.id).description, "Revolver.", "unedited rows still refresh");
   // Edit the refreshed ability's text: kept on the next refresh, and "use synced" hands it back.
@@ -4156,11 +4155,11 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   r = await req(`/reference/facts/abilities/edit?hero=${hero.slug}`, { method: "POST", form: { [`description_${ab.id}`]: "Corrected." } });
   assert.equal(r.status, 303, r.text);
   db.prepare("UPDATE ow_kit_sync SET synced_at = '2000-01-01T00:00:00Z'").run();
-  await syncKit({ DB: env.DB }, 100, Date.parse("2026-12-25T00:00:00Z"), fake);
+  await syncKit({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-25T00:00:00Z"), doFetch: fake });
   assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE id = ?").get(ab.id).description, "Corrected.");
   r = await req(`/reference/facts/abilities/edit?hero=${hero.slug}`, { method: "POST", form: { [`rs_description_${ab.id}`]: "1" } });
   db.prepare("UPDATE ow_kit_sync SET synced_at = '2000-01-01T00:00:00Z'").run();
-  await syncKit({ DB: env.DB }, 100, Date.parse("2026-12-26T00:00:00Z"), fake);
+  await syncKit({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-26T00:00:00Z"), doFetch: fake });
   assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE id = ?").get(ab.id).description, "Revolver.");
 
   // Ranks and divisions: a hand-set image survives the profile image refresh.

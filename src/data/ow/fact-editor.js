@@ -10,7 +10,7 @@
 // and patches point at them.
 import { ulid } from "../../lib/ulid.js";
 import { nowIso } from "../../lib/time.js";
-import { slugOf } from "./fact-keep.js";
+import { slugOf } from "../../lib/text.js";
 import { currentRolesSql, setSubroleStmts } from "./hero-roles.js";
 
 const ADD_ROWS = 2;

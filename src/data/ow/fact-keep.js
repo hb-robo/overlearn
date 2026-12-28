@@ -1,6 +1,6 @@
-// Small helpers every writer of an ow_* fact table shares. They live apart from
-// fact-edits.js (the admin screens) so the sync jobs can use them without
-// importing the screens.
+// keepEdited(), which every automatic writer of an ow_* fact table uses. It
+// lives apart from fact-editor.js (the admin screens) so the sync jobs can use
+// it without importing the screens.
 
 // Which fact fields an admin set by hand is recorded in ow_fact_edits (migration
 // 0083). The automatic refreshes (OverFast kit sync, rank images, season
@@ -11,7 +11,3 @@
 export function keepEdited(table, col, { fresh = `excluded.${col}`, row = `${table}.id` } = {}) {
   return `CASE WHEN EXISTS (SELECT 1 FROM ow_fact_edits e WHERE e.table_name = '${table}' AND e.row_id = ${row} AND e.field = '${col}') THEN ${table}.${col} ELSE ${fresh} END`;
 }
-
-// "Soldier: 76" -> "soldier-76".
-export const slugOf = (name) =>
-  String(name).toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");

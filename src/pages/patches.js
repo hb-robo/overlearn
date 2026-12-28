@@ -9,7 +9,8 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, fromLocalInput, toLocalInput } from "../lib/time.js";
-import { confirmPatch, deletePatch, getPatch, listPatches, nextWipe, savePatch } from "../data/ow/patches.js";
+import { confirmPatch, deletePatch, getPatch, listPatches, savePatch } from "../data/ow/patches.js";
+import { nextWipe } from "../data/ow/replay.js";
 import { errorBox, statusTag, whenCell } from "./layout.js";
 import { formActions } from "./form-bits.js";
 import { refPage } from "./reference.js";
@@ -144,7 +145,7 @@ export async function save(ctx) {
     if (clash) errors.push(`There's already a patch on ${p.version}. Edit that one instead.`);
   }
   if (errors.length) return form(ctx, { errors, draft: p, status: 400 });
-  await savePatch(ctx.db, ctx.game.id, p, id);
+  await savePatch(ctx.db, p, id);
   return redirect("/reference/patches?saved=1");
 }
 
@@ -177,6 +178,6 @@ export async function confirm(ctx) {
 
 export async function remove(ctx) {
   if (!(await getPatch(ctx.db, ctx.params.id))) throw new HttpError(404, "No such patch.");
-  await deletePatch(ctx.db, ctx.game.id, ctx.params.id);
+  await deletePatch(ctx.db, ctx.params.id);
   return redirect("/reference/patches?saved=3");
 }
