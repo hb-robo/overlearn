@@ -29,13 +29,13 @@ import type {
   OwMapRow,
   OwRoleFactsRow,
 } from "../rows.js";
-import { OVERFAST_BASE } from "./art-source.js";
-import type {
-  OverfastGameMode,
-  OverfastHero,
-  OverfastMap,
-  OverfastRole
-} from "./overfast.js";
+import {
+  OVERFAST_BASE,
+  type OverfastGameMode,
+  type OverfastHero,
+  type OverfastMap,
+  type OverfastRole
+} from "./overfast.ts";
 
 // Game modes assigned to maps that aren't used for normal gameplay
 const SKIP_MODES: Set<string> = new Set([

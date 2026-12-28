@@ -1,5 +1,5 @@
 // Map banners, hero portraits and role icons, passed through from the
-// game's image source (src/data/ow/art-source.js: OverFast, which serves
+// game's image source (src/data/ow/overfast.ts: OverFast, which serves
 // Blizzard's own art). Pages link /media/<kind>/<slug>, so the CSP stays 'self' and only
 // slugs in the reference tables can be fetched: this is not an open proxy.
 //
@@ -12,7 +12,7 @@
 // added, so each isolate keeps one copy for an hour on top of the edge cache.
 // Same for the role list ({ key, icon }).
 import { proxyImage } from "../../lib/proxy-image.js";
-import { OW_ART } from "./art-source.js";
+import { OW_ART } from "./overfast.ts";
 
 const lists = {};
 

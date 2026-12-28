@@ -8,8 +8,7 @@
 import { nowIso } from "../../lib/time.js";
 import { ulid } from "../../lib/ulid.js";
 import { keepEdited } from "../ow/fact-keep.js";
-import { OVERFAST_BASE } from "../ow/art-source.js";
-import { rankSlug } from "../ow/overfast.ts";
+import { OVERFAST_BASE, rankSlug } from "../ow/overfast.ts";
 
 const STALE_MS = 24 * 60 * 60 * 1000;
 

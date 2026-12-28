@@ -10,8 +10,7 @@ import { getJsonList } from "../../lib/fetch-json.ts";
 import { flattenString } from "../../lib/text.js";
 import { indexBySlug } from "../reference-rows.ts";
 import type { OwHeroRow, OwHeroStatsSyncRow } from "../rows.js";
-import { OVERFAST_BASE } from "./art-source.js";
-import type { OverfastHeroStats } from "./overfast.js";
+import { OVERFAST_BASE, type OverfastHeroStats } from "./overfast.ts";
 
 type Slice = Pick<OwHeroStatsSyncRow, "platform" | "gamemode" | "region" | "rank_slug">;
 

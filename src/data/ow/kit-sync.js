@@ -4,7 +4,7 @@
 // set by hand, and never deletes or expires. Run by the cron, a few heroes per run:
 // the first passes read every hero once, then it only reads again after a patch.
 import { ulid } from "../../lib/ulid.js";
-import { OVERFAST_BASE } from "./art-source.js";
+import { OVERFAST_BASE } from "./overfast.ts";
 import { keepEdited } from "./fact-keep.js";
 import { slugOf } from "../../lib/text.js";
 import { staleBefore } from "../../lib/time.js";

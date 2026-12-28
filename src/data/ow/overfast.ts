@@ -2,6 +2,16 @@
 // read are listed. OverFast can change its answers without notice and nothing
 // checks them against these types, so keep the runtime guards where they're used.
 
+export const OVERFAST_BASE: string = "https://overfast-api.tekrop.fr";
+
+export const OW_ART = {
+  heroIndex: `${OVERFAST_BASE}/heroes`,
+  roleIndex: `${OVERFAST_BASE}/roles`,
+  map: (key: string) => `${OVERFAST_BASE}/static/maps/${key}.jpg`,
+  // Stadium has no icon there.
+  mode: (key: string) => (key === "stadium" ? null : `${OVERFAST_BASE}/static/gamemodes/${key}-icon.svg`),
+};
+
 /** One entry of /heroes. */
 export interface OverfastHero {
   key: string;
