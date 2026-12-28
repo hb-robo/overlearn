@@ -5,7 +5,7 @@ import { html, raw } from "../lib/html.js";
 import { ROLE_ICONS } from "../icons.js";
 import { mapImage, page, partTag, portrait, tabLink } from "./layout.js";
 import { refImage } from "../data/ow/ref-media.js";
-import { emblemTiers } from "../data/game-accounts.js";
+import { emblemTiers } from "../data/people/game-accounts.js";
 
 // Two tabs: Game data (the index, and every page under it: heroes, maps,
 // modes, each fact table) and Patches.
@@ -135,7 +135,7 @@ export async function modes(ctx) {
     html`Modes and their icons come from ${OVERFAST}, including retired modes; queue formats are ours.`);
 }
 
-// /media/ranks/<tier>: the emblem saved for a tier (src/data/game-accounts.js),
+// /media/ranks/<tier>: the emblem saved for a tier (src/data/people/game-accounts.js),
 // fetched from the stored URL only.
 export async function rankEmblem(ctx) {
   const tier = ctx.url.pathname.split("/")[3];

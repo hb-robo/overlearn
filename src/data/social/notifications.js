@@ -1,7 +1,7 @@
 // On-site notifications. Written by the action that causes them (today:
 // a coach assigning goals/cues); read on /notifications, which marks them read.
-import { nowIso } from "../lib/time.js";
-import { ulid } from "../lib/ulid.js";
+import { nowIso } from "../../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
 
 // Assigning is one goal or cue at a time, so a coach handing over several in a
 // row would ring the bell and send mail for each. Within an hour, an unread

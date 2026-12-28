@@ -2,7 +2,7 @@
 // markup showing counts only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayCounts } from "../src/data/calendar.js";
+import { dayCounts } from "../src/data/stats/calendar.js";
 import { calendarBlock as calendarHeatmap } from "../src/pages/calendar-bits.js";
 import { d1, migratedDb } from "./helpers/d1.js";
 

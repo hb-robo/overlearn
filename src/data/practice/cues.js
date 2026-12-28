@@ -1,9 +1,9 @@
-import { nowIso } from "../lib/time.js";
-import { ulid } from "../lib/ulid.js";
-import { scopeKey } from "../lib/refs.js";
+import { nowIso } from "../../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
+import { scopeKey } from "../../lib/refs.js";
 import { scopeJson, scopeStmts, withScope, withScopes } from "./scope.js";
 import { provJoin, provSelect, provenanceStmts, setCredit } from "./provenance.js";
-import { MAP_ID } from "./match-sql.js";
+import { MAP_ID } from "../log/match-sql.js";
 
 export const GRADES = [
   { value: "missed", label: "Missed" },

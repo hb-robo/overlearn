@@ -1,5 +1,5 @@
 import { EmailError, sendEmail } from "./email.js";
-import { assignedWhat } from "../data/notifications.js";
+import { assignedWhat } from "../data/social/notifications.js";
 import { fallbackUsername } from "./textcheck.js";
 import { html } from "./html.js";
 import { hasEmail } from "./password.js";

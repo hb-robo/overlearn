@@ -5,7 +5,7 @@
 import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { nowIso } from "../lib/time.js";
-import { createGameAccount, getGameAccount, parseBattleTag, refreshGameAccount } from "../data/game-accounts.js";
+import { createGameAccount, getGameAccount, parseBattleTag, refreshGameAccount } from "../data/people/game-accounts.js";
 import { checkUsername } from "../lib/textcheck.js";
 import { safeNext } from "./login.js";
 import { errorBox, page } from "./layout.js";

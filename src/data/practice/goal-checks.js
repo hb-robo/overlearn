@@ -1,10 +1,10 @@
 // Done goals and their spot checks (migration 0030).
 import { getGoal, slot } from "./goals.js";
-import { nowIso } from "../lib/time.js";
+import { nowIso } from "../../lib/time.js";
 import { FIRST_CHECK_DAYS, replayGoalChecks } from "./schedule.js";
-import { refMatches } from "./ref.js";
+import { refMatches } from "../ref.js";
 import { goalScopeSql, withGoalScope, withGoalScopes } from "./scope.js";
-import { MAP_ID } from "./match-sql.js";
+import { MAP_ID } from "../log/match-sql.js";
 
 // Mark a goal done: it leaves the pre-queue panel and the order (the goals
 // behind it simply move up), and its spot-check schedule starts (first check

@@ -2,16 +2,16 @@
 // and 8): /start is the first goal (the normal goal form plus examples at
 // different scopes, skippable), /start/done is shown once after the first
 // review. Home shows the "Your first game" steps in between (about.js).
-import { setFlag } from "../data/user-settings.js";
+import { setFlag } from "../data/people/user-settings.js";
 import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
-import { saveGoal } from "../data/goals.js";
-import { listStarterGoals } from "../data/starter-goals.js";
+import { saveGoal } from "../data/practice/goals.js";
+import { listStarterGoals } from "../data/practice/starter-goals.js";
 import { cueSentence } from "./cue-bits.js";
 import { scopePicker } from "./form-bits.js";
 import { errorBox, meter, page, slotFace } from "./layout.js";
-import { scopeJson, withScope } from "../data/scope.js";
-import { MAP_ID } from "../data/match-sql.js";
+import { scopeJson, withScope } from "../data/practice/scope.js";
+import { MAP_ID } from "../data/log/match-sql.js";
 
 // One example per scope, from the starter goals: the first goal for every
 // hero, for a role and for one hero (oldest first). scopeId "" = every hero.

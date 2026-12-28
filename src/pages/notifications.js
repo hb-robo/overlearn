@@ -1,9 +1,9 @@
 import { html } from "../lib/html.js";
-import { updateSettings } from "../data/user-settings.js";
+import { updateSettings } from "../data/people/user-settings.js";
 import { readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
 import { fallbackUsername } from "../lib/textcheck.js";
-import { assignedWhat, listNotifications, markAllRead } from "../data/notifications.js";
+import { assignedWhat, listNotifications, markAllRead } from "../data/social/notifications.js";
 import { page } from "./layout.js";
 
 // Where an assignment lands: the practice plan holds both.

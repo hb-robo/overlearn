@@ -6,11 +6,11 @@ import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
 import { fallbackUsername } from "../lib/textcheck.js";
-import { acceptInvite, activeLink, assignCues, assignGoals, cancelInvite, coachProfile, createInvite, endLink, findInvite, INVITE_DAYS, listInvites, listStudents } from "../data/coaching.js";
+import { acceptInvite, activeLink, assignCues, assignGoals, cancelInvite, coachProfile, createInvite, endLink, findInvite, INVITE_DAYS, listInvites, listStudents } from "../data/social/coaching.js";
 import { coachBio, coachFacts } from "./coach-bits.js";
 import { page } from "./layout.js";
 import { readCueForm, readGoalForm, renderGive, resolvePick } from "./give.js";
-import { notifyAssigned } from "../data/notifications.js";
+import { notifyAssigned } from "../data/social/notifications.js";
 import { assignedEmail } from "../lib/assigned-email.js";
 
 // A person as coaching pages show them: the shown BattleTag when there is

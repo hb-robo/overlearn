@@ -7,7 +7,7 @@
 // (me, ally, enemy, map) plus a Part. Queries returning goals select
 // goalScopeSql() and pass rows through withGoalScope(); queries returning cues
 // select scopeJson() and pass rows through withScope().
-import { emptyScope, SLOTS, splitRefs, toScope } from "../lib/refs.js";
+import { emptyScope, SLOTS, splitRefs, toScope } from "../../lib/refs.js";
 
 // ---- picks (shared) ----
 

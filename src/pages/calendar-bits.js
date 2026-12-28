@@ -3,7 +3,7 @@
 // only. Pages render it from here; they don't build their own.
 import { html, raw } from "../lib/html.js";
 import { localDay } from "../lib/time.js";
-import { CAL_DAYS, CAL_LONG } from "../data/calendar.js";
+import { CAL_DAYS, CAL_LONG } from "../data/stats/calendar.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const level = (n) => (n < 1 ? 0 : n < 2 ? 1 : n < 3 ? 2 : n < 5 ? 3 : 4);

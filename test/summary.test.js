@@ -2,7 +2,7 @@
 // filter (unknown queue/format stays in), and private notes owner-only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rangeRows, readFilter } from "../src/data/profile-summary.js";
+import { rangeRows, readFilter } from "../src/data/stats/profile-summary.js";
 import { lastGamesTable } from "../src/pages/summary-bits.js";
 import { loadRef } from "../src/data/ref.js";
 import { d1, migratedDb } from "./helpers/d1.js";
@@ -49,7 +49,7 @@ test("last-10 notes and lessons show only to the owner", async () => {
 });
 
 test("one filter narrows calendar and goal counts by mode, format and group", async () => {
-  const { dayCounts } = await import("../src/data/calendar.js");
+  const { dayCounts } = await import("../src/data/stats/calendar.js");
   const db = d1(migratedDb());
   const q = (sql, ...a) => db.prepare(sql).bind(...a).run();
   const g = await db.prepare("SELECT id FROM games LIMIT 1").first();

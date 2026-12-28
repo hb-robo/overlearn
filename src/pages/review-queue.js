@@ -2,8 +2,8 @@
 // home and beside the log, so both read the same way.
 import { html, raw } from "../lib/html.js";
 import { fmtDateTime } from "../lib/time.js";
-import { FILTERS } from "../data/matches.js";
-import { reviewQueue } from "../data/review-queue.js";
+import { FILTERS } from "../data/log/matches.js";
+import { reviewQueue } from "../data/log/review-queue.js";
 import { listPatches, liveToReviewCount, nextWipe, replayState } from "../data/ow/patches.js";
 import { replayTag, wipeNotice } from "./patches.js";
 

@@ -2,12 +2,12 @@
 // hero), from their goals and cues. Reads only; the queue rules that
 // change goals are in goals.js.
 import { goalCounts, goalOverlaps, listGoals, listLibraryGoals } from "./goals.js";
-import { nowIso } from "../lib/time.js";
+import { nowIso } from "../../lib/time.js";
 import { listCues, sortByProgress } from "./cues.js";
-import { goalProgress } from "./progress.js";
+import { goalProgress } from "../stats/progress.js";
 import { compareGoals, rankGoals } from "./goal-rank.js";
-import { refsOverlap } from "./ref.js";
-import { PICK_PARTS } from "./match-sql.js";
+import { refsOverlap } from "../ref.js";
+import { PICK_PARTS } from "../log/match-sql.js";
 
 export const PLAN_PAGE = 10;
 

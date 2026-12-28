@@ -1,14 +1,14 @@
-import { logEvent } from "../data/sources.js";
+import { logEvent } from "../data/practice/sources.js";
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { addToPlan, getGoal, goalResults, listGoals, moveToLibrary, saveGoal } from "../data/goals.js";
-import { goalCheckHistory, markDone } from "../data/goal-checks.js";
-import { addStarterGoals, listStarterGoals } from "../data/starter-goals.js";
-import { GOAL_WINDOW, goalPace } from "../data/progress.js";
+import { addToPlan, getGoal, goalResults, listGoals, moveToLibrary, saveGoal } from "../data/practice/goals.js";
+import { goalCheckHistory, markDone } from "../data/practice/goal-checks.js";
+import { addStarterGoals, listStarterGoals } from "../data/practice/starter-goals.js";
+import { GOAL_WINDOW, goalPace } from "../data/stats/progress.js";
 import { fmtDate } from "../lib/time.js";
 import { originLine, originTag } from "./origin-bits.js";
-import { creditEditable, creditOf } from "../data/provenance.js";
+import { creditEditable, creditOf } from "../data/practice/provenance.js";
 import { linkedSource } from "./sources.js";
 import { errorBox, mapThumb, meter, page, slotFace, tok, whenCell } from "./layout.js";
 

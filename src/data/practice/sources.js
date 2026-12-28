@@ -3,8 +3,8 @@
 // 'source'); notes are context only. Anyone who may open the owner's profile may
 // open the source and copy a goal or cue from it (the copy keeps the tag). A
 // source with listed = 0 is a credit: a title and link for the tag, no page, no feed.
-import { nowIso } from "../lib/time.js";
-import { ulid } from "../lib/ulid.js";
+import { nowIso } from "../../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
 import { goalScopeSql, scopeJson, withGoalScope, withGoalScopes, withScope, withScopes } from "./scope.js";
 import { createCueStmts } from "./cues.js";
 import { createGoalStmts } from "./goals.js";

@@ -1,17 +1,17 @@
-import { logEvent } from "../data/sources.js";
+import { logEvent } from "../data/practice/sources.js";
 import { originLine, originTag } from "./origin-bits.js";
-import { creditEditable, creditOf } from "../data/provenance.js";
+import { creditEditable, creditOf } from "../data/practice/provenance.js";
 import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime } from "../lib/time.js";
-import { cueHistory, getCue, saveCue, sortByProgress, STATES } from "../data/cues.js";
+import { cueHistory, getCue, saveCue, sortByProgress, STATES } from "../data/practice/cues.js";
 
 export { sortByProgress };
-import { LEARNED_STREAK } from "../data/schedule.js";
-import { owedAfterWidening } from "../data/review.js";
+import { LEARNED_STREAK } from "../data/practice/schedule.js";
+import { owedAfterWidening } from "../data/log/review.js";
 import { mapMatches, refsOverlap } from "../data/ref.js";
 import { cueMap, joinRefs, splitRefs } from "../lib/refs.js";
-import { scopeFromFields, scopeToFields } from "../data/scope.js";
+import { scopeFromFields, scopeToFields } from "../data/practice/scope.js";
 import { cueScope, foldOlderIf, gradeBar, gradeTag, ifParts, isMapRef, isScopeRef, olderIf, scopeArt, scopePhrase, stateTag, streakDots } from "./cue-bits.js";
 import { errorBox, page, whenCell } from "./layout.js";
 import { linkedSource } from "./sources.js";

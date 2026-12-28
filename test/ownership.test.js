@@ -4,12 +4,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { pickProfile, deleteGameAccount, showGameAccount } from "../src/data/game-accounts.js";
-import { createNote, deleteNote, deleteSource } from "../src/data/sources.js";
-import { setCredit } from "../src/data/provenance.js";
-import { saveReview } from "../src/data/review.js";
-import { pinGoal } from "../src/data/goals.js";
-import { markDone } from "../src/data/goal-checks.js";
+import { pickProfile, deleteGameAccount, showGameAccount } from "../src/data/people/game-accounts.js";
+import { createNote, deleteNote, deleteSource } from "../src/data/practice/sources.js";
+import { setCredit } from "../src/data/practice/provenance.js";
+import { saveReview } from "../src/data/log/review.js";
+import { pinGoal } from "../src/data/practice/goals.js";
+import { markDone } from "../src/data/practice/goal-checks.js";
 
 const A = "01JAAAAAAAAAAAAAAAAAAAAAAA";
 const B = "01JBBBBBBBBBBBBBBBBBBBBBBB";

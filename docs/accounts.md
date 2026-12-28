@@ -19,8 +19,8 @@ Account lets them change the password. Not built: adding an email later.
 
 | Piece | Where |
 | --- | --- |
-| Codes and links (hashed, 15 min, 5 tries, single use) | `login_codes` (migration 0019), `src/data/login-codes.js` |
-| Send limits: 1/min and 5/hour per email, 20/hour per IP | `LIMITS` in `src/data/login-codes.js` |
+| Codes and links (hashed, 15 min, 5 tries, single use) | `login_codes` (migration 0019), `src/data/people/login-codes.js` |
+| Send limits: 1/min and 5/hour per email, 20/hour per IP | `LIMITS` in `src/data/people/login-codes.js` |
 | Sending | `sendEmail()` in `src/lib/email.js`, binding `EMAIL` (Cloudflare Email Service) |
 | Bot check | Cloudflare Turnstile, `TURNSTILE_SITE_KEY` var + `TURNSTILE_SECRET` secret; off when unset |
 | Sessions | `sessions` table, 30 days, `src/lib/auth.js` |
@@ -61,7 +61,7 @@ codes for the email go too. The only admin can't delete their account.
 
 ## Badges and the pilot
 
-Profile badges are listed in `src/data/badges.js`. Admin and Coach follow
+Profile badges are listed in `src/data/people/badges.js`. Admin and Coach follow
 from the account; Pilot and Supporter are given out at `/admin/users`.
 
 While `PILOT_SIGNUPS = "1"` (wrangler.toml, every env), each new account

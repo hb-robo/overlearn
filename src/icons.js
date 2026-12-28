@@ -36,7 +36,7 @@ export const STACK_ICONS = {
   group: '<svg class="si" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><circle cx="10.5" cy="4.6" r="2.6" opacity=".55"/><path d="M6.4 14.5c.2-2.9 2-4.7 4.1-4.7s4.3 1.8 4.5 4.7Z" opacity=".55"/><circle cx="6" cy="5.4" r="2.9"/><path d="M.8 15.2c0-3.1 2.2-5.1 5.2-5.1s5.2 2 5.2 5.1Z"/></svg>',
 };
 
-// Profile badges (src/data/badges.js): stroke icons drawn for Overlearn,
+// Profile badges (src/data/people/badges.js): stroke icons drawn for Overlearn,
 // colored per badge by .bdg-<tone> in src/style.js.
 const bi = (d) => `<svg class="bi" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 export const BADGE_ICONS = {

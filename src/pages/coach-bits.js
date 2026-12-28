@@ -4,7 +4,7 @@
 import { cap } from "../lib/text.js";
 import { html, raw } from "../lib/html.js";
 import { ROLE_ICONS } from "../icons.js";
-import { linkLabel } from "../data/coaching.js";
+import { linkLabel } from "../data/social/coaching.js";
 import { slotFace, tok } from "./layout.js";
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;

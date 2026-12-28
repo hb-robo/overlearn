@@ -1,8 +1,8 @@
 // A player's own data: everything to download (Settings → Account), and
 // deleting the account. Rows hang off users with ON DELETE CASCADE, so one
 // DELETE removes them; sign-in codes are keyed by email, not user id.
-import { nowIso } from "../lib/time.js";
-import { handOffCopies } from "./sources.js";
+import { nowIso } from "../../lib/time.js";
+import { handOffCopies } from "../practice/sources.js";
 
 // Tables with the owner's id in a column, and what to select. Sessions
 // and sign-in codes are secrets (hashes), so they stay out.

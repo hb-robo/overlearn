@@ -3,10 +3,10 @@
 // the goal they worked on. Modeled on Tale's alpha spreadsheet Summary tab
 //. Counts and picks only; the last-10 notes are
 // private (the caller decides who may see them).
-import { localDay, nowIso } from "../lib/time.js";
-import { median } from "../lib/stats.js";
-import { scopeJson, withScopes } from "./scope.js";
-import { lessonRows, MAP_ID, MATCH_FROM } from "./match-sql.js";
+import { localDay, nowIso } from "../../lib/time.js";
+import { median } from "../../lib/stats.js";
+import { scopeJson, withScopes } from "../practice/scope.js";
+import { lessonRows, MAP_ID, MATCH_FROM } from "../log/match-sql.js";
 
 const RANGES = [["7 days", 7], ["14 days", 14], ["30 days", 30], ["90 days", 90]];
 export const QUEUES = { comp: "Competitive", qp: "Quick Play", stadium: "Stadium", all: "All modes" };

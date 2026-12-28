@@ -8,8 +8,8 @@ import { page } from "./layout.js";
 import { banner } from "./profile.js";
 import { overviewBody, ownLinksBar } from "./profile-view.js";
 import { planActiveRow } from "./goal-bits.js";
-import { DEFAULTS } from "../data/profile-summary.js";
-import { GOAL_DAYS, GOAL_WINDOW, goalPace } from "../data/progress.js";
+import { DEFAULTS } from "../data/stats/profile-summary.js";
+import { GOAL_DAYS, GOAL_WINDOW, goalPace } from "../data/stats/progress.js";
 import { localDay } from "../lib/time.js";
 
 // The two pictures behind /media/example/avatar and /media/example/namecard.
@@ -77,7 +77,7 @@ const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.le
 const NOTES = { 0: "Rolled forward twice on the first push", 1: "Three misses were all on Point B", 2: "Held the roll until I saw the flash", 3: "Forgot after the second death", 5: "Better with a teammate close by", 8: "Rolls toward high ground worked" };
 const LESSONS = { 0: ["new", "Tracer", "flashbang to prevent her from blinking away"], 1: ["sharpen", "Winston", "don't take Silver Bullet perk"], 3: ["new", "Genji", "save the flashbang for his dash"] };
 
-// The same shapes data/profile-summary.js and data/calendar.js return.
+// The same shapes data/stats/profile-summary.js and data/stats/calendar.js return.
 function exampleData(ref, nowMs) {
   const id = (list, name) => list.find((x) => x.name === name)?.id;
   const fmt5 = ref.formats.find((x) => x.slug.startsWith("5v5"))?.id ?? null;

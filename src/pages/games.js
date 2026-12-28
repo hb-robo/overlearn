@@ -1,8 +1,8 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, redirect } from "../lib/http.js";
 import { fmtDateTime, fmtPlayed } from "../lib/time.js";
-import { deleteMatch, FILTERS, getMatch, listMatches } from "../data/matches.js";
-import { reviewExpected } from "../data/review.js";
+import { deleteMatch, FILTERS, getMatch, listMatches } from "../data/log/matches.js";
+import { reviewExpected } from "../data/log/review.js";
 import { listPatches, liveToReviewCount, newerGames, nextWipe, replaySince, replayState } from "../data/ow/patches.js";
 import { replayTag, replayWarn, wipeNotice } from "./patches.js";
 import { cueLine, cueParts, cueSentence } from "./cue-bits.js";
@@ -10,9 +10,9 @@ import { heroFace, mapBadge, mapImage, meter, modeIcon, page, partTags, portrait
 import { GRADE_ICONS, STACK_ICONS } from "../icons.js";
 import { stackName } from "./log.js";
 import { goalCount } from "./goal-bits.js";
-import { backfillPreviews, sourceFeed } from "../data/sources.js";
+import { backfillPreviews, sourceFeed } from "../data/practice/sources.js";
 import { fetchPreview } from "../lib/link-preview.js";
-import { MAP_ID } from "../data/match-sql.js";
+import { MAP_ID } from "../data/log/match-sql.js";
 
 const FILTER_LABELS = { all: "All", to_review: "Needs review", optional: "Optional review", reviewed: "Reviewed" };
 

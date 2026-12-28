@@ -1,4 +1,4 @@
-import { refMatches } from "./ref.js";
+import { refMatches } from "../ref.js";
 
 // One ranked list of goals per hero. A goal fits a hero
 // when any of its picks does (no picks = any hero). Order: (1) coach-assigned

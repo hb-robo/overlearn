@@ -4,8 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { saveReview } from "../src/data/review.js";
-import { replaySchedule } from "../src/data/schedule.js";
+import { saveReview } from "../src/data/log/review.js";
+import { replaySchedule } from "../src/data/practice/schedule.js";
 
 const U = "01JUUUUUUUUUUUUUUUUUUUUUUU";
 const GRADES = ["applied", "missed", "automatic", "late", "applied", "automatic", "missed", "applied"];

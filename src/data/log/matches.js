@@ -1,8 +1,8 @@
 // Matches ("games" in the UI) and everything hanging off them.
-import { nowIso } from "../lib/time.js";
-import { ulid } from "../lib/ulid.js";
-import { goalScopeText, scopeJson, withScopes } from "./scope.js";
-import { rescheduleGoals } from "./goal-checks.js";
+import { nowIso } from "../../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
+import { goalScopeText, scopeJson, withScopes } from "../practice/scope.js";
+import { rescheduleGoals } from "../practice/goal-checks.js";
 import { gradedCueIds, reschedule } from "./review.js";
 import { lessonRows, MAP_ID, MATCH_COLS, MATCH_FROM, ME, othersStmt, partsJson, PICK_COLS, PICK_PARTS } from "./match-sql.js";
 

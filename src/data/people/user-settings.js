@@ -1,7 +1,7 @@
 // A user's settings (user_settings, one row each) and one-time flags
 // (user_flags: things they have seen or answered). Identity stays on users.
 // ctx.settings and ctx.flags are loaded for a signed-in request in index.js.
-import { nowIso } from "../lib/time.js";
+import { nowIso } from "../../lib/time.js";
 
 export const SETTING_DEFAULTS = {
   track_results: 0, track_checkins: 1, cue_grading: "both", notify_email: 1, suggest_from: "following",
