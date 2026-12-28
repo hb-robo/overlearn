@@ -6,37 +6,13 @@
 // The migrations seeded the first rows; from then on the database is the source.
 import { ulid } from "../../lib/ulid.js";
 import { nowIso } from "../../lib/time.js";
-import { moveRoleStmts } from "./hero-roles.js";
+import { moveRoleStmts } from "../role-groups.js";
 import { slugOf } from "../../lib/text.js";
-
-export const NAME_MAX = 40;
-const SLUG = /^[a-z0-9-]+$/;
-
-// Checks a list of { name, slug } for blanks, length, slug shape and repeats.
-// what: "hero", "map"... for the messages. Returns an array of problems.
-export function checkNames(rows, what) {
-  const errors = [];
-  const names = new Set();
-  const slugs = new Set();
-  for (const r of rows) {
-    const name = r.name;
-    if (!name) { errors.push(`A ${what} needs a name.`); continue; }
-    if (name.length > NAME_MAX) errors.push(`Keep "${name.slice(0, 20)}…" under ${NAME_MAX} characters.`);
-    if (names.has(name.toLowerCase())) errors.push(`More than one ${what} is called ${name}.`);
-    names.add(name.toLowerCase());
-    if (r.slug !== undefined) {
-      if (!SLUG.test(r.slug)) errors.push(`${name}: the short name can only use letters, numbers and hyphens.`);
-      else if (slugs.has(r.slug)) errors.push(`${name}: another ${what} already uses the short name ${r.slug}.`);
-      slugs.add(r.slug);
-    }
-  }
-  return errors;
-}
 
 // rows: [{ id, name, slug, role_id }] existing; added: [{ name, role_id }].
 export async function saveHeroes(db, rows, added) {
   const stmts = [];
-  // A hero's role is its open role membership (hero-roles.js). Moving it to
+  // A hero's role is its open role membership (role-groups.js). Moving it to
   // another role ends the old role and sub-role now and starts the new role;
   // the same role changes nothing and keeps the sub-role.
   const at = nowIso();
@@ -81,11 +57,6 @@ export async function saveMaps(db, rows, added) {
   }
   await db.batch(stmts);
 }
-
-// Shorthand typed as "rein, hog" -> "rein, hog" (lowercase, trimmed, no repeats), or null.
-export const cleanAliases = (s) => [...new Set(String(s ?? "").split(",").map((a) => a.trim().toLowerCase()).filter(Boolean))].join(", ") || null;
-// An art key is blank (use the short name) or a slug-shaped word. Returns { value, ok }.
-export const cleanArtKey = (s) => { const v = String(s ?? "").trim().toLowerCase(); return { value: v || null, ok: !v || SLUG.test(v) }; };
 
 // The team size and queue a new format gets when none is typed: "5v5_role" is 5 and role.
 const sizeOf = (slug) => { const m = /^(\d+)v\d+/.exec(slug); return m ? Number(m[1]) : null; };

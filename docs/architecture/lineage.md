@@ -88,7 +88,7 @@ flowchart LR
   src_pages_notifications_js -->|1| Core_social
   src_pages_password_login_js -->|5| Core_accounts
   src_pages_patches_js -->|1| Bridge_ow
-  src_pages_patches_js -->|2| OW_facts
+  src_pages_patches_js -->|1| OW_facts
   src_pages_plan_js -->|2| Core_practice
   src_pages_profile_js -->|2| Core_accounts
   src_pages_profile_js -->|1| Core_sources
@@ -132,7 +132,7 @@ flowchart LR
 | `pages/map-groups.js` | 5 | `entity_group_members`, `entity_groups` | — (0) |
 | `pages/notifications.js` | 2 | `notifications`, `user_settings` | Core_accounts (1) |
 | `pages/password-login.js` | 4 | `auth_attempts`, `sessions`, `user_badges`, `user_settings`, `users` | — (0) |
-| `pages/patches.js` | 8 | `ow_game_patches`, `ow_matches`, `ow_seasons` | Core_play_log, Core_registry (2) |
+| `pages/patches.js` | 8 | `ow_game_patches`, `ow_matches` | Core_play_log, Core_registry (2) |
 | `pages/plan.js` | 8 | `cues`, `goals` | Bridge_ow, Core_accounts, Core_coaching, Core_play_log, Core_practice, Core_registry, Core_sources, OW_facts (22) |
 | `pages/players.js` | 1 | — | Core_accounts, Core_coaching, Core_social (4) |
 | `pages/profile.js` | 9 | `game_accounts`, `ow_rank_divisions`, `ow_ranks`, `rank_snapshots`, `sources` | Bridge_ow, Core_accounts, Core_checkins, Core_coaching, Core_play_log, Core_practice, Core_registry, Core_social, Core_sources, OW_facts (23) |
@@ -155,11 +155,11 @@ Direct access only (the file's own SQL). *Named in code* = the table's name appe
 
 | Table | Written by | Read by | Named in code |
 |---|---|---|---|
-| `games` | — | `data/ow/patch-watch.js`, `data/practice/goals.js`, `data/ref.js`, `index.js`, `pages/about.js`, `pages/layout.js`, `pages/players.js`, `pages/profile.js`, `style.js` | `pages/calendar-bits.js`, `pages/games.js`, `pages/profile.js`, `pages/summary-bits.js` |
+| `games` | — | `data/patch-watch.js`, `data/practice/goals.js`, `data/ref.js`, `index.js`, `pages/about.js`, `pages/layout.js`, `pages/players.js`, `pages/profile.js`, `style.js` | `pages/calendar-bits.js`, `pages/games.js`, `pages/profile.js`, `pages/summary-bits.js` |
 | `entities` | — | `data/practice/scope.js`, `data/social/coaching.js` | — |
 | `entity_parent` | — | — | — |
-| `entity_groups` | `data/entity-groups.js`, `data/ow/catalog-sync.js` | `data/entity-groups.js`, `data/ow/catalog-sync.js`, `data/ow/fact-editor.js`, `data/ow/hero-roles.js`, `data/people/user-account.js`, `data/practice/goals.js`, `data/practice/scope.js`, `data/ref.js`, `data/social/coaching.js` | — |
-| `entity_group_members` | `data/entity-groups.js`, `data/ow/hero-roles.js` | `data/entity-groups.js`, `data/ow/fact-editor.js`, `data/ow/hero-roles.js`, `data/people/user-account.js`, `data/ref.js` | — |
+| `entity_groups` | `data/entity-groups.js`, `data/ow/catalog-sync.ts` | `data/entity-groups.js`, `data/ow/catalog-sync.ts`, `data/ow/fact-editor.js`, `data/practice/goals.js`, `data/practice/scope.js`, `data/ref.js`, `data/role-groups.js`, `data/social/coaching.js`, `data/social/user-account.js` | — |
+| `entity_group_members` | `data/entity-groups.js`, `data/role-groups.js` | `data/entity-groups.js`, `data/ow/fact-editor.js`, `data/ref.js`, `data/role-groups.js`, `data/social/user-account.js` | — |
 | `game_slots` | — | — | — |
 | `game_slot_kinds` | — | — | — |
 
@@ -167,65 +167,65 @@ Direct access only (the file's own SQL). *Named in code* = the table's name appe
 
 | Table | Written by | Read by | Named in code |
 |---|---|---|---|
-| `users` | `data/people/login-codes.js`, `data/people/password-login.js`, `data/people/user-account.js`, `pages/link-login.js`, `pages/settings.js`, `pages/welcome.js` | `data/people/badges.js`, `data/people/follows.js`, `data/people/login-codes.js`, `data/people/password-login.js`, `data/people/players.js`, `data/people/user-account.js`, `data/practice/provenance.js`, `data/practice/sources.js`, `data/social/coaching.js`, `data/social/notifications.js`, `data/social/suggestions.js`, `index.js`, `lib/assigned-email.js`, `lib/auth.js`, `pages/admin.js`, `pages/coach.js`, `pages/link-login.js`, `pages/settings.js`, `pages/welcome.js` | — |
-| `user_settings` | `data/people/user-settings.js`, `pages/log.js` | `data/log/matches.js`, `data/people/user-account.js`, `data/people/user-settings.js`, `data/social/suggestions.js`, `lib/assigned-email.js` | — |
-| `user_flags` | `data/people/user-settings.js` | `data/people/user-account.js`, `data/people/user-settings.js` | — |
+| `users` | `data/social/login-codes.js`, `data/social/password-login.js`, `data/social/user-account.js`, `pages/link-login.js`, `pages/settings.js`, `pages/welcome.js` | `data/practice/provenance.js`, `data/practice/sources.js`, `data/social/badges.js`, `data/social/coaching.js`, `data/social/follows.js`, `data/social/login-codes.js`, `data/social/notifications.js`, `data/social/password-login.js`, `data/social/players.js`, `data/social/suggestions.js`, `data/social/user-account.js`, `index.js`, `lib/assigned-email.js`, `lib/auth.js`, `pages/admin.js`, `pages/coach.js`, `pages/link-login.js`, `pages/settings.js`, `pages/welcome.js` | — |
+| `user_settings` | `data/social/user-settings.js`, `pages/log.js` | `data/log/matches.js`, `data/social/suggestions.js`, `data/social/user-account.js`, `data/social/user-settings.js`, `lib/assigned-email.js` | — |
+| `user_flags` | `data/social/user-settings.js` | `data/social/user-account.js`, `data/social/user-settings.js` | — |
 | `sessions` | `lib/auth.js` | `lib/auth.js`, `pages/about.js` | — |
-| `login_codes` | `data/people/login-codes.js`, `data/people/user-account.js`, `pages/link-login.js`, `pages/login.js` | `data/people/login-codes.js`, `pages/link-login.js`, `pages/login.js` | — |
-| `auth_attempts` | `data/people/password-login.js` | `data/people/password-login.js` | — |
-| `game_accounts` | `data/people/game-accounts.js` | `data/people/follows.js`, `data/people/game-accounts.js`, `data/people/players.js`, `data/people/user-account.js`, `data/social/coaching.js`, `pages/coach.js` | — |
-| `rank_snapshots` | `data/people/game-accounts.js` | `data/people/game-accounts.js`, `data/people/user-account.js`, `data/stats/progress.js` | — |
-| `user_badges` | `data/people/badges.js`, `data/people/login-codes.js`, `data/people/password-login.js` | `data/people/badges.js`, `data/people/user-account.js` | — |
+| `login_codes` | `data/social/login-codes.js`, `data/social/user-account.js`, `pages/link-login.js`, `pages/login.js` | `data/social/login-codes.js`, `pages/link-login.js`, `pages/login.js` | — |
+| `auth_attempts` | `data/social/password-login.js` | `data/social/password-login.js` | — |
+| `game_accounts` | `data/social/game-accounts.js` | `data/social/coaching.js`, `data/social/follows.js`, `data/social/game-accounts.js`, `data/social/players.js`, `data/social/user-account.js`, `pages/coach.js` | — |
+| `rank_snapshots` | `data/social/game-accounts.js` | `data/social/game-accounts.js`, `data/social/user-account.js`, `data/stats/progress.js` | — |
+| `user_badges` | `data/social/badges.js`, `data/social/login-codes.js`, `data/social/password-login.js` | `data/social/badges.js`, `data/social/user-account.js` | — |
 
 ### Core_practice
 
 | Table | Written by | Read by | Named in code |
 |---|---|---|---|
-| `goals` | `data/practice/goal-checks.js`, `data/practice/goals.js`, `data/social/coaching.js` | `brand.js`, `data/log/match-sql.js`, `data/log/matches.js`, `data/people/user-account.js`, `data/practice/goal-checks.js`, `data/practice/goals.js`, `data/practice/sources.js`, `data/practice/starter-goals.js`, `data/social/coaching.js`, `data/social/suggestions.js`, `data/stats/profile-summary.js`, `data/stats/progress.js`, `index.js`, `pages/about.js`, `pages/layout.js`, `pages/players.js`, `pages/profile.js`, `pages/start.js`, `pages/suggest.js`, `style.js` | `data/practice/provenance.js`, `data/practice/sources.js`, `pages/plan.js`, `pages/players.js`, `pages/profile.js` |
-| `cues` | `data/log/review.js`, `data/practice/cues.js` | `brand.js`, `data/log/match-sql.js`, `data/log/matches.js`, `data/log/review.js`, `data/people/user-account.js`, `data/practice/cues.js`, `data/practice/sources.js`, `data/social/coaching.js`, `data/social/suggestions.js`, `data/stats/profile-summary.js`, `data/stats/progress.js`, `index.js`, `pages/about.js`, `pages/layout.js`, `pages/players.js`, `pages/profile.js`, `pages/review.js`, `pages/start.js`, `pages/suggest.js`, `style.js` | `data/practice/provenance.js`, `data/practice/sources.js`, `pages/cues.js`, `pages/plan.js`, `pages/players.js`, `pages/profile.js` |
-| `item_scope` | `data/practice/scope.js` | `data/people/user-account.js`, `data/practice/scope.js` | — |
-| `item_provenance` | `data/practice/provenance.js`, `data/practice/sources.js` | `data/log/review.js`, `data/people/user-account.js`, `data/practice/goals.js`, `data/practice/provenance.js`, `data/practice/sources.js`, `data/stats/progress.js` | — |
+| `goals` | `data/practice/goal-checks.js`, `data/practice/goals.js`, `data/social/coaching.js` | `brand.js`, `data/log/match-sql.js`, `data/log/matches.js`, `data/practice/goal-checks.js`, `data/practice/goals.js`, `data/practice/sources.js`, `data/practice/starter-goals.js`, `data/social/coaching.js`, `data/social/suggestions.js`, `data/social/user-account.js`, `data/stats/profile-summary.js`, `data/stats/progress.js`, `index.js`, `pages/about.js`, `pages/layout.js`, `pages/players.js`, `pages/profile.js`, `pages/start.js`, `pages/suggest.js`, `style.js` | `data/practice/provenance.js`, `data/practice/sources.js`, `pages/plan.js`, `pages/players.js`, `pages/profile.js` |
+| `cues` | `data/log/review.js`, `data/practice/cues.js` | `brand.js`, `data/log/match-sql.js`, `data/log/matches.js`, `data/log/review.js`, `data/practice/cues.js`, `data/practice/sources.js`, `data/social/coaching.js`, `data/social/suggestions.js`, `data/social/user-account.js`, `data/stats/profile-summary.js`, `data/stats/progress.js`, `index.js`, `pages/about.js`, `pages/layout.js`, `pages/players.js`, `pages/profile.js`, `pages/review.js`, `pages/start.js`, `pages/suggest.js`, `style.js` | `data/practice/provenance.js`, `data/practice/sources.js`, `pages/cues.js`, `pages/plan.js`, `pages/players.js`, `pages/profile.js` |
+| `item_scope` | `data/practice/scope.js` | `data/practice/scope.js`, `data/social/user-account.js` | — |
+| `item_provenance` | `data/practice/provenance.js`, `data/practice/sources.js` | `data/log/review.js`, `data/practice/goals.js`, `data/practice/provenance.js`, `data/practice/sources.js`, `data/social/user-account.js`, `data/stats/progress.js` | — |
 
 ### Core_play_log
 
 | Table | Written by | Read by | Named in code |
 |---|---|---|---|
-| `matches` | `data/log/matches.js`, `data/log/review.js` | `data/log/checkins.js`, `data/log/match-sql.js`, `data/log/matches.js`, `data/log/review.js`, `data/ow/patches.js`, `data/ow/replay.js`, `data/people/follows.js`, `data/people/user-account.js`, `data/practice/cues.js`, `data/practice/goal-checks.js`, `data/practice/goals.js`, `data/practice/plan.js`, `data/stats/progress.js`, `pages/about.js`, `pages/checkins.js`, `pages/games.js`, `pages/log.js`, `pages/start.js` | — |
-| `match_picks` | `data/log/matches.js`, `data/log/review.js` | `data/log/match-sql.js`, `data/log/matches.js`, `data/log/review.js`, `data/people/follows.js`, `data/people/user-account.js`, `data/practice/goals.js`, `data/practice/plan.js`, `data/stats/profile-summary.js`, `data/stats/progress.js`, `pages/start.js` | — |
-| `goal_counts` | `data/log/matches.js`, `data/log/review.js` | `data/log/matches.js`, `data/log/review.js`, `data/people/user-account.js`, `data/practice/goal-checks.js`, `data/practice/goals.js`, `data/stats/profile-summary.js`, `pages/start.js` | — |
-| `cue_grades` | `data/log/review.js` | `data/log/matches.js`, `data/log/review.js`, `data/people/user-account.js`, `data/practice/cues.js`, `data/stats/progress.js` | — |
-| `cue_grade_gaps` | `data/log/review.js` | `data/log/matches.js`, `data/people/user-account.js`, `data/practice/cues.js` | — |
-| `cue_revisions` | `data/log/review.js`, `data/practice/cues.js` | `data/log/match-sql.js`, `data/log/matches.js`, `data/people/user-account.js`, `data/practice/cues.js` | — |
+| `matches` | `data/log/matches.js`, `data/log/review.js` | `data/log/checkins.js`, `data/log/match-sql.js`, `data/log/matches.js`, `data/log/replay.js`, `data/log/review.js`, `data/ow/patches.js`, `data/practice/cues.js`, `data/practice/goal-checks.js`, `data/practice/goals.js`, `data/practice/plan.js`, `data/social/follows.js`, `data/social/user-account.js`, `data/stats/progress.js`, `pages/about.js`, `pages/checkins.js`, `pages/games.js`, `pages/log.js`, `pages/start.js` | — |
+| `match_picks` | `data/log/matches.js`, `data/log/review.js` | `data/log/match-sql.js`, `data/log/matches.js`, `data/log/review.js`, `data/practice/goals.js`, `data/practice/plan.js`, `data/social/follows.js`, `data/social/user-account.js`, `data/stats/profile-summary.js`, `data/stats/progress.js`, `pages/start.js` | — |
+| `goal_counts` | `data/log/matches.js`, `data/log/review.js` | `data/log/matches.js`, `data/log/review.js`, `data/practice/goal-checks.js`, `data/practice/goals.js`, `data/social/user-account.js`, `data/stats/profile-summary.js`, `pages/start.js` | — |
+| `cue_grades` | `data/log/review.js` | `data/log/matches.js`, `data/log/review.js`, `data/practice/cues.js`, `data/social/user-account.js`, `data/stats/progress.js` | — |
+| `cue_grade_gaps` | `data/log/review.js` | `data/log/matches.js`, `data/practice/cues.js`, `data/social/user-account.js` | — |
+| `cue_revisions` | `data/log/review.js`, `data/practice/cues.js` | `data/log/match-sql.js`, `data/log/matches.js`, `data/practice/cues.js`, `data/social/user-account.js` | — |
 
 ### Core_checkins
 
 | Table | Written by | Read by | Named in code |
 |---|---|---|---|
-| `checkins` | `data/log/checkins.js`, `data/log/matches.js` | `data/log/checkins.js`, `data/log/matches.js`, `data/people/user-account.js`, `index.js`, `pages/layout.js`, `pages/players.js`, `pages/profile.js`, `pages/review.js` | `pages/players.js`, `pages/profile.js` |
+| `checkins` | `data/log/checkins.js`, `data/log/matches.js` | `data/log/checkins.js`, `data/log/matches.js`, `data/social/user-account.js`, `index.js`, `pages/layout.js`, `pages/players.js`, `pages/profile.js`, `pages/review.js` | `pages/players.js`, `pages/profile.js` |
 
 ### Core_social
 
 | Table | Written by | Read by | Named in code |
 |---|---|---|---|
-| `follows` | `data/people/follows.js`, `data/social/coaching.js` | `data/people/follows.js`, `data/practice/sources.js`, `data/social/suggestions.js`, `pages/about.js`, `pages/suggest.js` | — |
+| `follows` | `data/social/coaching.js`, `data/social/follows.js` | `data/practice/sources.js`, `data/social/follows.js`, `data/social/suggestions.js`, `pages/about.js`, `pages/suggest.js` | — |
 | `suggestions` | `data/social/suggestions.js` | `data/social/suggestions.js`, `index.js`, `pages/settings-urls.js`, `pages/suggest.js` | `pages/suggest.js` |
 | `suggestion_mutes` | `data/social/suggestions.js` | `data/social/suggestions.js` | — |
-| `notifications` | `data/social/notifications.js` | `data/people/user-account.js`, `data/social/notifications.js`, `index.js`, `pages/settings-urls.js`, `pages/settings.js` | `pages/settings.js` |
+| `notifications` | `data/social/notifications.js` | `data/social/notifications.js`, `data/social/user-account.js`, `index.js`, `pages/settings-urls.js`, `pages/settings.js` | `pages/settings.js` |
 
 ### Core_coaching
 
 | Table | Written by | Read by | Named in code |
 |---|---|---|---|
-| `coach_students` | `data/social/coaching.js` | `data/people/follows.js`, `data/people/players.js`, `data/people/user-account.js`, `data/practice/sources.js`, `data/social/coaching.js`, `pages/coach.js` | — |
-| `coach_profiles` | `data/social/coaching.js` | `data/people/badges.js`, `data/people/follows.js`, `data/people/players.js`, `data/people/user-account.js`, `data/social/coaching.js`, `lib/auth.js` | — |
+| `coach_students` | `data/social/coaching.js` | `data/practice/sources.js`, `data/social/coaching.js`, `data/social/follows.js`, `data/social/players.js`, `data/social/user-account.js`, `pages/coach.js` | — |
+| `coach_profiles` | `data/social/coaching.js` | `data/social/badges.js`, `data/social/coaching.js`, `data/social/follows.js`, `data/social/players.js`, `data/social/user-account.js`, `lib/auth.js` | — |
 | `coach_profile_picks` | `data/social/coaching.js` | `data/social/coaching.js` | — |
 
 ### Core_sources
 
 | Table | Written by | Read by | Named in code |
 |---|---|---|---|
-| `sources` | `data/practice/provenance.js`, `data/practice/sources.js` | `data/people/user-account.js`, `data/practice/provenance.js`, `data/practice/sources.js`, `index.js`, `style.js` | `pages/about.js` |
-| `source_notes` | `data/practice/sources.js` | `data/people/user-account.js`, `data/practice/sources.js` | — |
+| `sources` | `data/practice/provenance.js`, `data/practice/sources.js` | `data/practice/provenance.js`, `data/practice/sources.js`, `data/social/user-account.js`, `index.js`, `style.js` | `pages/about.js` |
+| `source_notes` | `data/practice/sources.js` | `data/practice/sources.js`, `data/social/user-account.js` | — |
 | `source_events` | `data/practice/sources.js` | `data/practice/sources.js` | — |
 
 ### Core_site
@@ -238,10 +238,10 @@ Direct access only (the file's own SQL). *Named in code* = the table's name appe
 
 | Table | Written by | Read by | Named in code |
 |---|---|---|---|
-| `ow_matches` | `data/log/matches.js`, `data/ow/patches.js` | `data/log/match-sql.js`, `data/people/follows.js`, `data/people/user-account.js`, `data/practice/cues.js`, `data/practice/goals.js` | — |
-| `ow_pick_parts` | `data/log/matches.js` | `data/log/match-sql.js`, `data/people/user-account.js` | — |
-| `ow_pick_situations` | `data/log/matches.js` | `data/log/match-sql.js`, `data/people/user-account.js` | — |
-| `ow_match_parts` | `data/log/matches.js` | `data/log/matches.js`, `data/log/review.js`, `data/people/user-account.js` | — |
+| `ow_matches` | `data/log/matches.js`, `data/ow/patches.js` | `data/log/match-sql.js`, `data/practice/cues.js`, `data/practice/goals.js`, `data/social/follows.js`, `data/social/user-account.js` | — |
+| `ow_pick_parts` | `data/log/matches.js` | `data/log/match-sql.js`, `data/social/user-account.js` | — |
+| `ow_pick_situations` | `data/log/matches.js` | `data/log/match-sql.js`, `data/social/user-account.js` | — |
+| `ow_match_parts` | `data/log/matches.js` | `data/log/matches.js`, `data/log/review.js`, `data/social/user-account.js` | — |
 | `ow_fact_edits` | `data/ow/fact-editor.js` | `data/ow/fact-editor.js`, `data/ow/fact-keep.js`, `pages/facts.js` | — |
 | `ow_map_group_modes` | — | `data/entity-groups.js`, `data/ref.js` | — |
 
@@ -252,15 +252,15 @@ Direct access only (the file's own SQL). *Named in code* = the table's name appe
 | `ow_abilities` | `data/ow/fact-editor.js`, `data/ow/kit-sync.js` | — | — |
 | `ow_perks` | `data/ow/fact-editor.js`, `data/ow/kit-sync.js` | — | — |
 | `ow_kit_sync` | `data/ow/kit-sync.js` | `data/ow/kit-sync.js`, `pages/facts.js` | — |
-| `ow_overfast_seen` | `data/ow/catalog-sync.js` | `data/ow/catalog-sync.js`, `pages/facts.js` | — |
-| `ow_heroes` | `data/ow/catalog-sync.js`, `data/ow/reference-editor.js` | `data/log/matches.js`, `data/ow/catalog-sync.js`, `data/ow/fact-editor.js`, `data/ow/kit-sync.js`, `data/ref.js` | — |
-| `ow_maps` | `data/ow/catalog-sync.js`, `data/ow/reference-editor.js` | `data/ow/catalog-sync.js`, `data/ref.js` | — |
-| `ow_map_parts` | `data/ow/catalog-sync.js`, `data/ow/reference-editor.js` | `data/log/match-sql.js`, `data/log/matches.js`, `data/ref.js`, `pages/facts.js` | — |
-| `ow_game_modes` | `data/ow/catalog-sync.js`, `data/ow/reference-editor.js` | `data/ow/catalog-sync.js`, `data/ref.js`, `data/stats/profile-summary.js` | — |
+| `ow_overfast_seen` | `data/ow/catalog-sync.ts` | `data/ow/catalog-sync.ts`, `pages/facts.js` | — |
+| `ow_heroes` | `data/ow/catalog-sync.ts`, `data/ow/reference-editor.js` | `data/log/matches.js`, `data/ow/catalog-sync.ts`, `data/ow/fact-editor.js`, `data/ow/kit-sync.js`, `data/ref.js` | — |
+| `ow_maps` | `data/ow/catalog-sync.ts`, `data/ow/reference-editor.js` | `data/ow/catalog-sync.ts`, `data/ref.js` | — |
+| `ow_map_parts` | `data/ow/catalog-sync.ts`, `data/ow/reference-editor.js` | `data/log/match-sql.js`, `data/log/matches.js`, `data/ref.js`, `pages/facts.js` | — |
+| `ow_game_modes` | `data/ow/catalog-sync.ts`, `data/ow/reference-editor.js` | `data/ow/catalog-sync.ts`, `data/ref.js`, `data/stats/profile-summary.js` | — |
 | `ow_game_formats` | `data/ow/reference-editor.js` | `data/ref.js`, `data/stats/profile-summary.js` | — |
 | `ow_game_patches` | `data/ow/patches.js` | `data/log/matches.js`, `data/log/review.js`, `data/ow/kit-sync.js`, `data/ow/patches.js`, `pages/facts.js` | — |
-| `ow_ranks` | `data/people/game-accounts.js` | `data/ow/fact-editor.js`, `data/people/game-accounts.js`, `data/ref.js` | — |
-| `ow_rank_divisions` | `data/people/game-accounts.js` | `data/ow/fact-editor.js`, `data/ref.js` | — |
+| `ow_ranks` | `data/social/game-accounts.js` | `data/ow/fact-editor.js`, `data/ref.js`, `data/social/game-accounts.js` | — |
+| `ow_rank_divisions` | `data/social/game-accounts.js` | `data/ow/fact-editor.js`, `data/ref.js` | — |
 | `ow_seasons` | `data/ow/fact-editor.js`, `data/ow/patches.js` | `data/ow/fact-editor.js`, `data/ow/patches.js` | — |
 | `ow_situations` | — | `data/log/match-sql.js`, `data/log/matches.js`, `data/ow/fact-editor.js`, `data/ref.js` | — |
 

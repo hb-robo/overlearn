@@ -6,6 +6,7 @@ import { ulid } from "../../lib/ulid.js";
 import { OVERFAST_BASE } from "./art-source.js";
 import { keepEdited } from "./fact-keep.js";
 import { slugOf } from "../../lib/text.js";
+import { staleBefore } from "../../lib/time.js";
 
 const BASE = `${OVERFAST_BASE}/heroes`;
 const PER_RUN = 20; // a Worker run has a small subrequest budget
@@ -61,16 +62,8 @@ function kitStatements(db, heroId, kit, nowIso) {
 // Patch notes say when abilities and perks change, so the pages are read again
 // only after a patch, not on a timer. OverFast can lag a patch, so the whole
 // roster is read at each of these delays after the latest patch's release.
-const CHECKPOINT_DAYS = [0, 1, 3];
+export const CHECKPOINT_DAYS = [0, 1, 3];
 const RETRY_MS = 6 * 3600_000; // a hero that failed is tried again after this
-
-// ISO time after which a hero's last read counts as stale: the latest passed
-// checkpoint of the newest patch released by nowMs. Null when no patch is known.
-export function staleBefore(latestPatchMs, nowMs) {
-  if (latestPatchMs == null) return null;
-  const passed = CHECKPOINT_DAYS.map((d) => latestPatchMs + d * 86400_000).filter((t) => t <= nowMs);
-  return passed.length ? new Date(Math.max(...passed)).toISOString() : null;
-}
 
 // Heroes never read, failed at least RETRY_MS ago, or last read before the
 // stale line (stalest first), up to limit per run. A hero whose page has no
@@ -81,7 +74,7 @@ export async function syncKit(env, { limit = PER_RUN, nowMs = Date.now(), doFetc
     .prepare("SELECT max(p.released_at) AS at FROM ow_game_patches AS p WHERE p.released_at <= ?")
     .bind(nowIso)
     .first();
-  const stale = staleBefore(latest?.at ? Date.parse(latest.at) : null, nowMs);
+  const stale = staleBefore(latest?.at ? Date.parse(latest.at) : null, nowMs, CHECKPOINT_DAYS);
   const { results: heroes } = await env.DB
     .prepare(
       `SELECT h.id, h.slug, h.art_key FROM ow_heroes AS h

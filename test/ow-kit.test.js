@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { parseKit, staleBefore, syncKit } from "../src/data/ow/kit-sync.js";
+import { CHECKPOINT_DAYS, parseKit, syncKit } from "../src/data/ow/kit-sync.js";
+import { staleBefore } from "../src/lib/time.js";
 
 const cassidy = {
   abilities: [{ name: "Peacekeeper", description: "Revolver.", icon: "https://x/p.png" }, { name: "Combat Roll", description: "Roll." }],
@@ -55,9 +56,9 @@ test("syncKit collects, makes entities, never deletes, and rotates heroes", asyn
 test("staleBefore reads again at the patch, a day later and three days later", () => {
   const p = Date.parse("2026-12-10T00:00:00Z");
   const at = (d) => p + d * 86400_000;
-  assert.equal(staleBefore(null, at(5)), null);
-  assert.equal(staleBefore(p, p - 1), null);
-  assert.equal(staleBefore(p, at(0.5)), "2026-12-10T00:00:00.000Z");
-  assert.equal(staleBefore(p, at(2)), "2026-12-11T00:00:00.000Z");
-  assert.equal(staleBefore(p, at(9)), "2026-12-13T00:00:00.000Z");
+  assert.equal(staleBefore(null, at(5), CHECKPOINT_DAYS), null);
+  assert.equal(staleBefore(p, p - 1, CHECKPOINT_DAYS), null);
+  assert.equal(staleBefore(p, at(0.5), CHECKPOINT_DAYS), "2026-12-10T00:00:00.000Z");
+  assert.equal(staleBefore(p, at(2), CHECKPOINT_DAYS), "2026-12-11T00:00:00.000Z");
+  assert.equal(staleBefore(p, at(9), CHECKPOINT_DAYS), "2026-12-13T00:00:00.000Z");
 });

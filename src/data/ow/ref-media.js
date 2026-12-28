@@ -3,13 +3,13 @@
 // Blizzard's own art). Pages link /media/<kind>/<slug>, so the CSP stays 'self' and only
 // slugs in the reference tables can be fetched: this is not an open proxy.
 //
-// Caching: the source image is cached at Cloudflare's edge for a week
-// (cf.cacheEverything), and browsers keep it a day. A hero added mid-season
+// Caching: see proxyImage. A hero added mid-season
 // shows initials until its slug is seeded and the source has its art.
 
 // The source's hero list ({ key, portrait }) changes only when a hero is
 // added, so each isolate keeps one copy for an hour on top of the edge cache.
 // Same for the role list ({ key, icon }).
+import { proxyImage } from "../../lib/proxy-image.js";
 import { OW_ART } from "./art-source.js";
 
 const lists = {};
@@ -55,14 +55,7 @@ export async function refImage(env, ref, kind, slug) {
       : kind === "modes" ? media.mode?.(key)
       : media.map(key);
     if (!src) return null;
-    const res = await doFetch(src, { cf: { cacheEverything: true, cacheTtl: 7 * 86400 }, signal: AbortSignal.timeout(8000) });
-    const type = res.headers.get("content-type") ?? "";
-    if (!res.ok || !type.startsWith("image/")) return null;
-    return new Response(res.body, {
-      headers: { "content-type": type, "cache-control": "public, max-age=86400, stale-while-revalidate=604800", "x-content-type-options": "nosniff",
-        // Role icons are SVG: opened on their own, nothing in them may run.
-        "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" },
-    });
+    return await proxyImage(src, doFetch);
   } catch {
     return null;
   }

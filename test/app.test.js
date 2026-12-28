@@ -1284,7 +1284,7 @@ test("the watcher records new patches, updates expected ones and leaves confirme
     urls.push(url);
     return new Response(url.includes("/2026/11/") ? NOTES : "<html>nothing</html>", { status: 200 });
   };
-  const { watchPatches } = await import("../src/data/ow/patch-watch.js");
+  const { watchPatches } = await import("../src/data/patch-watch.js");
   const [report] = await watchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
   assert.deepEqual(urls, ["https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/", "https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/10/"]);
   assert.deepEqual(report.errors, []);
@@ -1369,7 +1369,7 @@ test("a coming wipe shows over the review queue and on games to review", async (
 });
 
 test("ttl_days games expire a fixed time after they're played", async () => {
-  const { replayState } = await import("../src/data/ow/replay.js");
+  const { replayState } = await import("../src/data/log/replay.js");
   const game = { replay_policy: "ttl_days", replay_ttl_days: 14 };
   const m = { played_at: "2026-12-01T00:00:00Z" };
   assert.deepEqual(replayState(game, [], m, Date.parse("2026-12-10T00:00:00Z")), { state: "due", at: "2026-12-15T00:00:00Z", patch: null });

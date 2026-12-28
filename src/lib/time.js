@@ -84,3 +84,12 @@ export function localDay(iso, tz) {
 export function localHour(iso, tz) {
   return Number(parts(Date.parse(iso), tz).hour) % 24;
 }
+
+// ISO time after which an earlier read counts as stale: the latest checkpoint
+// (days after the patch) that has passed. Null when no patch is known or the
+// first checkpoint is still ahead.
+export function staleBefore(patchMs, nowMs, checkpointDays) {
+  if (patchMs == null) return null;
+  const passed = checkpointDays.map((d) => patchMs + d * 86400_000).filter((t) => t <= nowMs);
+  return passed.length ? new Date(Math.max(...passed)).toISOString() : null;
+}

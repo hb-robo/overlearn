@@ -11,10 +11,17 @@
 import { ulid } from "../../lib/ulid.js";
 import { nowIso } from "../../lib/time.js";
 import { slugOf } from "../../lib/text.js";
-import { currentRolesSql, setSubroleStmts } from "./hero-roles.js";
+import { inForce, setSubroleStmts } from "../role-groups.js";
 
 const ADD_ROWS = 2;
 export { ADD_ROWS };
+
+// Each hero's role and sub-role right now: { hero_id, role_id, subrole_id }.
+const currentRolesSql = `SELECT m.entity_id AS _id, m.entity_id AS hero_id, m.group_id AS role_id,
+  (SELECT s.group_id FROM entity_group_members s INNER JOIN entity_groups sg ON sg.id = s.group_id AND sg.kind = 'subrole'
+   WHERE s.entity_id = m.entity_id AND ${inForce("s")}) AS subrole_id
+  FROM entity_group_members m INNER JOIN entity_groups g ON g.id = m.group_id AND g.kind = 'role'
+  WHERE ${inForce("m")}`;
 
 // Column types: ro (shown only), text, long (textarea), url, datetime, int, select.
 export const FACTS = {

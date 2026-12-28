@@ -1,4 +1,4 @@
-// Game patches: the table the replay deadlines (replay.js) and the cron watcher
+// Game patches: the table the replay deadlines (log/replay.js) and the cron watcher
 // (patch-watch.js) work from. The table is small (a few rows a month), so pages
 // load it whole.
 import { ulid } from "../../lib/ulid.js";

@@ -15,7 +15,7 @@ import { queueFor, reviewList } from "./review-queue.js";
 import { gameRows, gamesTable } from "./games.js";
 import { listMatches } from "../data/log/matches.js";
 import { listPatches } from "../data/ow/patches.js";
-import { replaySince } from "../data/ow/replay.js";
+import { replaySince } from "../data/log/replay.js";
 import { interventions, queueBreaks } from "./queue-break.js";
 
 const SESSION_HOURS = 6;

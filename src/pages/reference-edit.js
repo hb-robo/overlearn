@@ -5,7 +5,8 @@
 import { html, raw } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { ROLE_ICONS } from "../icons.js";
-import { checkNames, cleanAliases, cleanArtKey, NAME_MAX, FORMAT_QUEUES, saveHeroes, saveMaps, saveModes } from "../data/ow/reference-editor.js";
+import { FORMAT_QUEUES, saveHeroes, saveMaps, saveModes } from "../data/ow/reference-editor.js";
+import { checkNames, cleanAliases, cleanArtKey, NAME_MAX } from "../data/reference-rows.ts";
 import { slugOf } from "../lib/text.js";
 import { errorBox, mapImage, portrait } from "./layout.js";
 import { refPage } from "./reference.js";

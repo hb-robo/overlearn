@@ -10,7 +10,7 @@ import { goalsForPicking } from "../data/practice/goals.js";
 import { checksFor } from "../data/practice/goal-checks.js";
 import { goalScopeCell } from "./goal-bits.js";
 import { listPatches } from "../data/ow/patches.js";
-import { newerGames, replayState } from "../data/ow/replay.js";
+import { newerGames, replayState } from "../data/log/replay.js";
 import { replayLine } from "./patches.js";
 import { queueLine } from "./games.js";
 import { getMatch, saveLobby } from "../data/log/matches.js";
