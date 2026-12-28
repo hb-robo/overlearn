@@ -1,10 +1,10 @@
-// The Progress tab: the math in src/data/progress.js on plain arrays, then
+// The Progress tab: the math in src/data/stats/progress.js on plain arrays, then
 // the page end to end against migrated SQLite.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { startSession } from "../src/lib/auth.js";
-import { cueFlags, cueLadder, goalPace, gradeMix, learnedAt, rankSeries, reviewHabit, sessionCurve, slipContexts, timeToAutomatic } from "../src/data/progress.js";
+import { cueFlags, cueLadder, goalPace, gradeMix, learnedAt, rankSeries, reviewHabit, sessionCurve, slipContexts, timeToAutomatic } from "../src/data/stats/progress.js";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 
 const TZ = "America/New_York";

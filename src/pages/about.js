@@ -13,10 +13,10 @@ import { gamesTable } from "./games.js";
 import { stackName } from "./log.js";
 import { focusGoal } from "./example.js";
 import { heroFace, mapImage, mapThumb, modeIcon, page, portrait } from "./layout.js";
-import { GRADES } from "../data/cues.js";
+import { GRADES } from "../data/practice/cues.js";
 import { gradeChip, rgWhat, score } from "./review.js";
 import { moodGrid } from "./mood.js";
-import { goalScopeSql, withGoalScope } from "../data/scope.js";
+import { goalScopeSql, withGoalScope } from "../data/practice/scope.js";
 
 // key -> citation. url is a DOI or a stable record (PubMed, publisher,
 // university repository). A source without a url is cited, not linked.

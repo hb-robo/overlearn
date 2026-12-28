@@ -6,8 +6,8 @@
 // toward tilt.
 import { html } from "../lib/html.js";
 import { fmtDateTime } from "../lib/time.js";
-import { tiltDrift, BREAK_MIN } from "../data/checkins.js";
-import { oldestToReviewId } from "../data/review-queue.js";
+import { tiltDrift, BREAK_MIN } from "../data/log/checkins.js";
+import { oldestToReviewId } from "../data/log/review-queue.js";
 
 const DEFAULT_REVIEW_LIMIT = 5;
 

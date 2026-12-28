@@ -4,7 +4,7 @@
 // pictures (the site's picker). Below: write a new one with the normal goal
 // or cue form. Starter goals are in the search for coaches only.
 import { html } from "../lib/html.js";
-import { coachOwn } from "../data/coaching.js";
+import { coachOwn } from "../data/social/coaching.js";
 import { cueForm, readCueForm } from "./cues.js";
 import { goalForm, librarySections, readGoalForm } from "./goals.js";
 import { goalFace } from "./goal-bits.js";

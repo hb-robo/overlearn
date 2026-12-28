@@ -1,14 +1,14 @@
 // /admin/users: User management. Every account with its status (Admin,
-// Coach), the badges an admin hands out (src/data/badges.js), and account
+// Coach), the badges an admin hands out (src/data/people/badges.js), and account
 // deletion. Admin only.
 import { html, raw } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
-import { BADGES, GRANTABLE, findByUsername, grantBadge, listUsers, revokeBadge } from "../data/badges.js";
+import { BADGES, GRANTABLE, findByUsername, grantBadge, listUsers, revokeBadge } from "../data/people/badges.js";
 import { fallbackUsername } from "../lib/textcheck.js";
 import { BADGE_ICONS } from "../icons.js";
-import { grantCoach, revokeCoach } from "../data/coaching.js";
-import { deleteAccount } from "../data/user-account.js";
+import { grantCoach, revokeCoach } from "../data/social/coaching.js";
+import { deleteAccount } from "../data/people/user-account.js";
 import { hasEmail } from "../lib/password.js";
 import { errorBox, page } from "./layout.js";
 

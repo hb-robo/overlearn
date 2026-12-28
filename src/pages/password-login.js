@@ -6,7 +6,7 @@ import { startSession } from "../lib/auth.js";
 import { turnstileOk } from "../lib/email.js";
 import { checkUsername } from "../lib/textcheck.js";
 import { checkPassword, MAX_LEN } from "../lib/password.js";
-import { createPasswordUser, handleTaken, passwordSignIn, signupBlocked } from "../data/password-login.js";
+import { createPasswordUser, handleTaken, passwordSignIn, signupBlocked } from "../data/people/password-login.js";
 import { safeNext } from "./login.js";
 import { authPage } from "./auth-page.js";
 

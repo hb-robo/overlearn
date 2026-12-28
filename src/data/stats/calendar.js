@@ -1,6 +1,6 @@
-import { localDay, nowIso } from "../lib/time.js";
+import { localDay, nowIso } from "../../lib/time.js";
 import { filterSql } from "./profile-summary.js";
-import { MATCH_FROM } from "./match-sql.js";
+import { MATCH_FROM } from "../log/match-sql.js";
 
 export const CAL_DAYS = 30; // phones
 export const CAL_LONG = 60; // wider screens

@@ -2,12 +2,12 @@
 // or mood here (stats never sit beside a self-report), and every number carries
 // the games it rests on; under MIN_GAMES the page says so instead of guessing.
 // SQL loads the rows; the pure functions below do the math on plain arrays.
-import { GOAL_GAMES } from "./goals.js";
-import { goalScopeSql, scopeJson, withGoalScopes, withScopes } from "./scope.js";
-import { replaySchedule } from "./schedule.js";
-import { localDay, SESSION_GAP_MIN } from "../lib/time.js";
-import { median } from "../lib/stats.js";
-import { MAP_ID, MATCH_FROM } from "./match-sql.js";
+import { GOAL_GAMES } from "../practice/goals.js";
+import { goalScopeSql, scopeJson, withGoalScopes, withScopes } from "../practice/scope.js";
+import { replaySchedule } from "../practice/schedule.js";
+import { localDay, SESSION_GAP_MIN } from "../../lib/time.js";
+import { median } from "../../lib/stats.js";
+import { MAP_ID, MATCH_FROM } from "../log/match-sql.js";
 
 const MIN_GAMES = 5;
 // A goal is completed when its last GOAL_WINDOW counted games pool at or

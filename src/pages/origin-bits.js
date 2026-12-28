@@ -2,7 +2,7 @@
 // carries a small tag saying where it came from, in every place it shows
 // (tables, goal and cue pages, Before you queue, review). One renderer so
 // the wording can't drift. It labels the source; it doesn't claim the idea.
-// x: a goal or cue row read with provSelect (src/data/provenance.js): origin
+// x: a goal or cue row read with provSelect (src/data/practice/provenance.js): origin
 // ('starter' | 'coach' | 'player' | 'source' | null), coach_name (the @handle
 // of whoever handed it over, null if they've left), and for a source its
 // source_id, source_title, source_url and source_listed.

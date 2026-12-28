@@ -1,10 +1,10 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { addToPlan, goalCounts, goalOverlaps, listGoals, moveGoal, pinGoal } from "../data/goals.js";
-import { listCues, deleteCue, sortByProgress, startCue } from "../data/cues.js";
-import { loadPlan, PLAN_PAGE } from "../data/plan.js";
-import { goalTier } from "../data/goal-rank.js";
-import { GOAL_DAYS, GOAL_WINDOW, goalProgress, sortByProjection } from "../data/progress.js";
+import { addToPlan, goalCounts, goalOverlaps, listGoals, moveGoal, pinGoal } from "../data/practice/goals.js";
+import { listCues, deleteCue, sortByProgress, startCue } from "../data/practice/cues.js";
+import { loadPlan, PLAN_PAGE } from "../data/practice/plan.js";
+import { goalTier } from "../data/practice/goal-rank.js";
+import { GOAL_DAYS, GOAL_WINDOW, goalProgress, sortByProjection } from "../data/stats/progress.js";
 import { refsOverlap } from "../data/ref.js";
 import { loadRef } from "../data/ref.js";
 import { cueLine, ifParts, olderIf, stateTag } from "./cue-bits.js";
@@ -12,13 +12,13 @@ import { cueFilterField, cuesTable, filterCues, FILTERS, needsReview, readCueFil
 import { goalFace, goalOverview, planActiveRow, planQueueRow } from "./goal-bits.js";
 import { page, slotFace, tabLink } from "./layout.js";
 import { studentLink } from "./coach.js";
-import { pendingFor } from "../data/suggestions.js";
+import { pendingFor } from "../data/social/suggestions.js";
 import { suggestionsSection } from "./suggest.js";
 
 // The Practice plan (Hayden, 2026-12-10): one page per hero with the goals
 // in play, the cues that are live, and a library of goals and cues kept out of the plan. A
 // player edits their own; a coach edits a student's from /coach/plan/<link>.
-// Queue rules live in src/data/goals.js.
+// Queue rules live in src/data/practice/goals.js.
 
 const UP_NEXT = 3;
 const RULE = { window: GOAL_WINDOW, days: GOAL_DAYS };

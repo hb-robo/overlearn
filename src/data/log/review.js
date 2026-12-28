@@ -1,13 +1,13 @@
 // Reviewing a game: which cues came up, grading them, saving the review.
-import { nowIso } from "../lib/time.js";
-import { ulid } from "../lib/ulid.js";
-import { mapMatches, partialMembers, refMatches } from "./ref.js";
-import { cueMap } from "../lib/refs.js";
-import { scopeJson, scopeStmts, withScopes } from "./scope.js";
-import { replaySchedule } from "./schedule.js";
-import { createCueStmts } from "./cues.js";
-import { createGoalStmts } from "./goals.js";
-import { rescheduleGoals } from "./goal-checks.js";
+import { nowIso } from "../../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
+import { mapMatches, partialMembers, refMatches } from "../ref.js";
+import { cueMap } from "../../lib/refs.js";
+import { scopeJson, scopeStmts, withScopes } from "../practice/scope.js";
+import { replaySchedule } from "../practice/schedule.js";
+import { createCueStmts } from "../practice/cues.js";
+import { createGoalStmts } from "../practice/goals.js";
+import { rescheduleGoals } from "../practice/goal-checks.js";
 import { MAP_ID, MATCH_FROM, ME, othersStmt, PICK_PARTS } from "./match-sql.js";
 
 export const reviewExpected = (m) => m.competitive !== 0;

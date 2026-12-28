@@ -5,7 +5,7 @@
 // gets those columns (mine = true), everyone else sees Map, Hero and Goal.
 import { html, raw } from "../lib/html.js";
 import { fmtPlayed } from "../lib/time.js";
-import { FORMATS, QUEUES, STACKS } from "../data/profile-summary.js";
+import { FORMATS, QUEUES, STACKS } from "../data/stats/profile-summary.js";
 import { ROLE_ICONS } from "../icons.js";
 import { cueLine } from "./cue-bits.js";
 import { goalCount } from "./goal-bits.js";

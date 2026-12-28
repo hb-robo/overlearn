@@ -4,12 +4,12 @@
 // assignments; they grant nothing.
 //
 // Coaching is admin-granted during the pilot: a coach_profiles row makes a coach.
-import { NOW_SQL, nowIso } from "../lib/time.js";
-import { ulid } from "../lib/ulid.js";
-import { goalScopeSql, goalScopeStmts, scopeIds, scopeJson, withGoalScopes, withScopes } from "./scope.js";
-import { hasTwinCue, createCueStmts } from "./cues.js";
-import { hasGoal, slot } from "./goals.js";
-import { originOf, provenanceStmts } from "./provenance.js";
+import { NOW_SQL, nowIso } from "../../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
+import { goalScopeSql, goalScopeStmts, scopeIds, scopeJson, withGoalScopes, withScopes } from "../practice/scope.js";
+import { hasTwinCue, createCueStmts } from "../practice/cues.js";
+import { hasGoal, slot } from "../practice/goals.js";
+import { originOf, provenanceStmts } from "../practice/provenance.js";
 
 export const INVITE_DAYS = 7;
 // No 0/O, 1/I/L: codes get read aloud and typed from screenshots.

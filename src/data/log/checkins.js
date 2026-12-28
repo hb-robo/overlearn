@@ -1,5 +1,5 @@
-import { nowIso, SESSION_GAP_MIN } from "../lib/time.js";
-import { ulid } from "../lib/ulid.js";
+import { nowIso, SESSION_GAP_MIN } from "../../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
 import { MAP_ID } from "./match-sql.js";
 
 // Self-reports only. Nothing here joins goal results or grades: stats never

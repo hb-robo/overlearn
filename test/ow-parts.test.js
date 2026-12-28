@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heroCredit } from "../src/data/plan.js";
+import { heroCredit } from "../src/data/practice/plan.js";
 
 const r = (match_id, hero_id, part_id = null, dim = "stage", mh_id = hero_id) => ({ match_id, hero_id, part_id, dim, mh_id });
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);

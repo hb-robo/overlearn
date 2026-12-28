@@ -1,4 +1,4 @@
-// Sign in with an emailed code (src/data/login-codes.js). One form for
+// Sign in with an emailed code (src/data/people/login-codes.js). One form for
 // both: a new email gets an account when its code is used, then picks a
 // handle on /welcome. The email also carries a link; opening it shows a
 // button rather than signing in on GET, so mail scanners that prefetch
@@ -7,7 +7,7 @@ import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { endSession, startSession } from "../lib/auth.js";
 import { EmailError, sendEmail, turnstileOk } from "../lib/email.js";
-import { CODE_TTL_MS, createCode, looksLikeEmail, normalEmail, useCode, userForEmail, useToken, waitFor } from "../data/login-codes.js";
+import { CODE_TTL_MS, createCode, looksLikeEmail, normalEmail, useCode, userForEmail, useToken, waitFor } from "../data/people/login-codes.js";
 import { errorBox, page } from "./layout.js";
 import { authPage } from "./auth-page.js";
 

@@ -4,15 +4,15 @@
 // after the game. Check-ins fold into one optional row at the end. Works
 // without JavaScript; /app.js adds shorthand suggestions, hero chips, the
 // swapped-hero rows and the tilt prompt.
-import { setFlag } from "../data/user-settings.js";
+import { setFlag } from "../data/people/user-settings.js";
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fromLocalInput, nowIso, toLocalInput } from "../lib/time.js";
-import { goalsForPicking } from "../data/goals.js";
-import { carriedCheckin, fillComingIn, getMatch, lastLogged, saveMatch } from "../data/matches.js";
-import { partialOnly, saveReview, surfacedCues } from "../data/review.js";
-import { pickGoal } from "../data/goal-rank.js";
-import { GRADES } from "../data/cues.js";
+import { goalsForPicking } from "../data/practice/goals.js";
+import { carriedCheckin, fillComingIn, getMatch, lastLogged, saveMatch } from "../data/log/matches.js";
+import { partialOnly, saveReview, surfacedCues } from "../data/log/review.js";
+import { pickGoal } from "../data/practice/goal-rank.js";
+import { GRADES } from "../data/practice/cues.js";
 import { cueLine } from "./cue-bits.js";
 import { gradeChip } from "./review.js";
 import { partialLabel } from "../data/ref.js";
@@ -20,7 +20,7 @@ import { queueFor, reviewList } from "./review-queue.js";
 import { errorBox, mapThumb, page, partTag, portrait } from "./layout.js";
 import { formRow as panel, seg } from "./form-bits.js";
 import { CONTROL, isSpike, moodGrid, moodText, parseMood } from "./mood.js";
-import { MAP_ID } from "../data/match-sql.js";
+import { MAP_ID } from "../data/log/match-sql.js";
 
 const QUEUES = [
   { value: "competitive", label: "Competitive" },

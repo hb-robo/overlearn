@@ -3,8 +3,8 @@
 import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime, fmtPlayed, fromLocalInput, toLocalInput } from "../lib/time.js";
-import { deleteCheckin, getCheckin, listCheckins, saveCheckin } from "../data/checkins.js";
-import { recentMatches } from "../data/matches.js";
+import { deleteCheckin, getCheckin, listCheckins, saveCheckin } from "../data/log/checkins.js";
+import { recentMatches } from "../data/log/matches.js";
 import { errorBox, mapThumb, page, tok } from "./layout.js";
 import { ARO, moodGrid, VAL } from "./mood.js";
 

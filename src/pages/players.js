@@ -10,14 +10,14 @@
 // cue (owner-only pages) are dropped.
 import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { emblemTiers, isStale, refreshGameAccount, shownGameAccount } from "../data/game-accounts.js";
-import { badgesFor } from "../data/badges.js";
-import { coachProfile } from "../data/coaching.js";
+import { emblemTiers, isStale, refreshGameAccount, shownGameAccount } from "../data/people/game-accounts.js";
+import { badgesFor } from "../data/people/badges.js";
+import { coachProfile } from "../data/social/coaching.js";
 import { loadRef } from "../data/ref.js";
-import { followedSources } from "../data/sources.js";
-import { suggestBlock } from "../data/suggestions.js";
-import { follow, followCounts, followedGames, followList, isFollowing, suggestions, unfollow } from "../data/follows.js";
-import { mayView, newestPlayers, playerByUsername, searchPlayers } from "../data/players.js";
+import { followedSources } from "../data/practice/sources.js";
+import { suggestBlock } from "../data/social/suggestions.js";
+import { follow, followCounts, followedGames, followList, isFollowing, suggestions, unfollow } from "../data/people/follows.js";
+import { mayView, newestPlayers, playerByUsername, searchPlayers } from "../data/people/players.js";
 import * as games from "./games.js";
 import { countText } from "./sources.js";
 import { coachLine } from "./coach-bits.js";

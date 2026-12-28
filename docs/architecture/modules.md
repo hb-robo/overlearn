@@ -13,28 +13,55 @@ flowchart LR
   scripts_lib["scripts/lib<br/>3 files"]
   src__root_files_["src (root files)<br/>8 files"]
   src_client["src/client<br/>16 files"]
-  src_data["src/data<br/>32 files"]
+  src_data["src/data<br/>3 files"]
+  src_data_log["src/data/log<br/>5 files"]
   src_data_ow["src/data/ow<br/>10 files"]
+  src_data_people["src/data/people<br/>8 files"]
+  src_data_practice["src/data/practice<br/>10 files"]
+  src_data_social["src/data/social<br/>3 files"]
+  src_data_stats["src/data/stats<br/>3 files"]
   src_games["src/games<br/>1 files"]
   src_lib["src/lib<br/>17 files"]
   src_pages["src/pages<br/>47 files"]
   scripts -->|1| src__root_files_
   src_client -->|1| src__root_files_
   src_client -->|3| src_lib
-  src_data -->|48| src_lib
-  src_data -->|2| src_data_ow
+  src_data -->|7| src_lib
+  src_data_log -->|7| src_lib
+  src_data_log -->|7| src_data_practice
+  src_data_log -->|1| src_data
   src_data_ow -->|9| src_lib
   src_data_ow -->|1| src_games
-  src_data_ow -->|1| src_data
+  src_data_ow -->|1| src_data_log
+  src_data_people -->|11| src_lib
+  src_data_people -->|1| src_data_log
+  src_data_people -->|2| src_data_ow
+  src_data_people -->|1| src_data_practice
+  src_data_practice -->|12| src_lib
+  src_data_practice -->|4| src_data_log
+  src_data_practice -->|4| src_data
+  src_data_practice -->|2| src_data_stats
+  src_data_social -->|6| src_lib
+  src_data_social -->|8| src_data_practice
+  src_data_stats -->|5| src_lib
+  src_data_stats -->|3| src_data_log
+  src_data_stats -->|4| src_data_practice
   src_games -->|1| src_lib
   src__root_files_ -->|3| src_lib
-  src__root_files_ -->|4| src_data
+  src__root_files_ -->|2| src_data_people
+  src__root_files_ -->|1| src_data
   src__root_files_ -->|30| src_pages
+  src__root_files_ -->|1| src_data_social
   src__root_files_ -->|3| src_data_ow
-  src_lib -->|1| src_data
+  src_lib -->|1| src_data_social
   src_pages -->|135| src_lib
   src_pages -->|19| src__root_files_
-  src_pages -->|108| src_data
+  src_pages -->|36| src_data_practice
+  src_pages -->|24| src_data_people
+  src_pages -->|12| src_data_social
+  src_pages -->|11| src_data_stats
+  src_pages -->|17| src_data_log
+  src_pages -->|8| src_data
   src_pages -->|12| src_data_ow
 ```
 
@@ -106,16 +133,20 @@ flowchart LR
   ext_scripts["scripts/<br/>1 file"]:::ext
   ext_src_client["src/client/<br/>1 file"]:::ext
   ext_src_lib["src/lib/<br/>3 files"]:::ext
-  ext_src_data["src/data/<br/>4 files"]:::ext
+  ext_src_data_people["src/data/people/<br/>2 files"]:::ext
+  ext_src_data["src/data/<br/>1 file"]:::ext
   ext_src_pages["src/pages/<br/>34 files"]:::ext
+  ext_src_data_social["src/data/social/<br/>1 file"]:::ext
   ext_src_data_ow["src/data/ow/<br/>3 files"]:::ext
   ext_scripts --> src_brand_js
   src_assets_js --> src_client_bundle_js
   src_assets_js --> src_style_js
   ext_src_client --> src_icons_js
   src_index_js --> ext_src_lib
+  src_index_js --> ext_src_data_people
   src_index_js --> ext_src_data
   src_index_js --> ext_src_pages
+  src_index_js --> ext_src_data_social
   src_index_js --> src_assets_js
   src_index_js --> ext_src_data_ow
   ext_src_pages --> src_icons_js
@@ -180,171 +211,67 @@ flowchart LR
 ```mermaid
 flowchart LR
   subgraph src_data["src/data"]
-    src_data_badges_js["badges.js"]
-    src_data_calendar_js["calendar.js"]
     src_data_changelog_js["changelog.js"]
-    src_data_checkins_js["checkins.js"]
-    src_data_coaching_js["coaching.js"]
-    src_data_cues_js["cues.js"]
     src_data_entity_groups_js["entity-groups.js"]
-    src_data_follows_js["follows.js"]
-    src_data_game_accounts_js["game-accounts.js"]
-    src_data_goal_checks_js["goal-checks.js"]
-    src_data_goal_rank_js["goal-rank.js"]
-    src_data_goals_js["goals.js"]
-    src_data_login_codes_js["login-codes.js"]
-    src_data_match_sql_js["match-sql.js"]
-    src_data_matches_js["matches.js"]
-    src_data_notifications_js["notifications.js"]
-    src_data_password_login_js["password-login.js"]
-    src_data_plan_js["plan.js"]
-    src_data_players_js["players.js"]
-    src_data_profile_summary_js["profile-summary.js"]
-    src_data_progress_js["progress.js"]
-    src_data_provenance_js["provenance.js"]
     src_data_ref_js["ref.js"]
-    src_data_review_queue_js["review-queue.js"]
-    src_data_review_js["review.js"]
-    src_data_schedule_js["schedule.js"]
-    src_data_scope_js["scope.js"]
-    src_data_sources_js["sources.js"]
-    src_data_starter_goals_js["starter-goals.js"]
-    src_data_suggestions_js["suggestions.js"]
-    src_data_user_account_js["user-account.js"]
-    src_data_user_settings_js["user-settings.js"]
   end
-  ext_src_lib["src/lib/<br/>9 files"]:::ext
-  ext_src_data_ow["src/data/ow/<br/>3 files"]:::ext
+  ext_src_lib["src/lib/<br/>5 files"]:::ext
+  ext_src_data_log["src/data/log/<br/>1 file"]:::ext
+  ext_src_data_practice["src/data/practice/<br/>4 files"]:::ext
   ext_src__root_files_["src (root files)/<br/>1 file"]:::ext
-  ext_src_pages["src/pages/<br/>34 files"]:::ext
-  src_data_badges_js --> ext_src_lib
-  src_data_calendar_js --> ext_src_lib
-  src_data_calendar_js --> src_data_profile_summary_js
-  src_data_calendar_js --> src_data_match_sql_js
+  ext_src_pages["src/pages/<br/>8 files"]:::ext
   src_data_changelog_js --> ext_src_lib
-  src_data_checkins_js --> ext_src_lib
-  src_data_checkins_js --> src_data_match_sql_js
-  src_data_coaching_js --> ext_src_lib
-  src_data_coaching_js --> src_data_scope_js
-  src_data_coaching_js --> src_data_cues_js
-  src_data_coaching_js --> src_data_goals_js
-  src_data_coaching_js --> src_data_provenance_js
-  src_data_cues_js --> ext_src_lib
-  src_data_cues_js --> src_data_scope_js
-  src_data_cues_js --> src_data_provenance_js
-  src_data_cues_js --> src_data_match_sql_js
   src_data_entity_groups_js --> ext_src_lib
-  src_data_follows_js --> src_data_match_sql_js
-  src_data_game_accounts_js --> ext_src_lib
-  src_data_game_accounts_js --> ext_src_data_ow
-  src_data_goal_checks_js --> src_data_goals_js
-  src_data_goal_checks_js --> ext_src_lib
-  src_data_goal_checks_js --> src_data_schedule_js
-  src_data_goal_checks_js --> src_data_ref_js
-  src_data_goal_checks_js --> src_data_scope_js
-  src_data_goal_checks_js --> src_data_match_sql_js
-  src_data_goal_rank_js --> src_data_ref_js
-  src_data_goals_js --> src_data_ref_js
-  src_data_goals_js --> ext_src_lib
-  src_data_goals_js --> src_data_goal_rank_js
-  src_data_goals_js --> src_data_scope_js
-  src_data_goals_js --> src_data_profile_summary_js
-  src_data_goals_js --> src_data_provenance_js
-  src_data_goals_js --> src_data_match_sql_js
-  src_data_login_codes_js --> ext_src_lib
-  src_data_matches_js --> ext_src_lib
-  src_data_matches_js --> src_data_scope_js
-  src_data_matches_js --> src_data_goal_checks_js
-  src_data_matches_js --> src_data_review_js
-  src_data_matches_js --> src_data_match_sql_js
-  src_data_notifications_js --> ext_src_lib
-  ext_src_data_ow --> src_data_match_sql_js
-  src_data_password_login_js --> src_data_user_settings_js
-  src_data_password_login_js --> ext_src_lib
-  src_data_password_login_js --> src_data_login_codes_js
-  src_data_plan_js --> src_data_goals_js
-  src_data_plan_js --> ext_src_lib
-  src_data_plan_js --> src_data_cues_js
-  src_data_plan_js --> src_data_progress_js
-  src_data_plan_js --> src_data_goal_rank_js
-  src_data_plan_js --> src_data_ref_js
-  src_data_plan_js --> src_data_match_sql_js
-  src_data_profile_summary_js --> ext_src_lib
-  src_data_profile_summary_js --> src_data_scope_js
-  src_data_profile_summary_js --> src_data_match_sql_js
-  src_data_progress_js --> src_data_goals_js
-  src_data_progress_js --> src_data_scope_js
-  src_data_progress_js --> src_data_schedule_js
-  src_data_progress_js --> ext_src_lib
-  src_data_progress_js --> src_data_match_sql_js
-  src_data_provenance_js --> ext_src_lib
+  ext_src_data_log --> src_data_ref_js
+  ext_src_data_practice --> src_data_ref_js
   src_data_ref_js --> ext_src_lib
-  src_data_review_queue_js --> src_data_match_sql_js
-  src_data_review_queue_js --> src_data_matches_js
-  src_data_review_queue_js --> src_data_review_js
-  src_data_review_js --> ext_src_lib
-  src_data_review_js --> src_data_ref_js
-  src_data_review_js --> src_data_scope_js
-  src_data_review_js --> src_data_schedule_js
-  src_data_review_js --> src_data_cues_js
-  src_data_review_js --> src_data_goals_js
-  src_data_review_js --> src_data_goal_checks_js
-  src_data_review_js --> src_data_match_sql_js
-  src_data_scope_js --> ext_src_lib
-  src_data_sources_js --> ext_src_lib
-  src_data_sources_js --> src_data_scope_js
-  src_data_sources_js --> src_data_cues_js
-  src_data_sources_js --> src_data_goals_js
-  src_data_sources_js --> src_data_provenance_js
-  src_data_starter_goals_js --> src_data_goals_js
-  src_data_starter_goals_js --> ext_src_lib
-  src_data_starter_goals_js --> src_data_scope_js
-  src_data_suggestions_js --> ext_src_lib
-  src_data_suggestions_js --> src_data_scope_js
-  src_data_suggestions_js --> src_data_cues_js
-  src_data_suggestions_js --> src_data_goals_js
-  src_data_suggestions_js --> src_data_provenance_js
-  src_data_suggestions_js --> src_data_notifications_js
-  src_data_user_account_js --> ext_src_lib
-  src_data_user_account_js --> src_data_sources_js
-  src_data_user_settings_js --> ext_src_lib
-  ext_src__root_files_ --> src_data_user_settings_js
   ext_src__root_files_ --> src_data_ref_js
-  ext_src__root_files_ --> src_data_game_accounts_js
-  ext_src__root_files_ --> src_data_notifications_js
-  ext_src_lib --> src_data_notifications_js
-  ext_src_pages --> src_data_cues_js
-  ext_src_pages --> src_data_scope_js
-  ext_src_pages --> src_data_badges_js
-  ext_src_pages --> src_data_coaching_js
-  ext_src_pages --> src_data_user_account_js
-  ext_src_pages --> src_data_calendar_js
-  ext_src_pages --> src_data_checkins_js
-  ext_src_pages --> src_data_matches_js
-  ext_src_pages --> src_data_notifications_js
-  ext_src_pages --> src_data_sources_js
-  ext_src_pages --> src_data_provenance_js
-  ext_src_pages --> src_data_schedule_js
-  ext_src_pages --> src_data_review_js
   ext_src_pages --> src_data_ref_js
   ext_src_pages --> src_data_changelog_js
-  ext_src_pages --> src_data_profile_summary_js
-  ext_src_pages --> src_data_progress_js
-  ext_src_pages --> src_data_match_sql_js
-  ext_src_pages --> src_data_goal_rank_js
-  ext_src_pages --> src_data_goals_js
-  ext_src_pages --> src_data_goal_checks_js
-  ext_src_pages --> src_data_starter_goals_js
   ext_src_pages --> src_data_entity_groups_js
-  ext_src_pages --> src_data_user_settings_js
-  ext_src_pages --> src_data_login_codes_js
-  ext_src_pages --> src_data_password_login_js
-  ext_src_pages --> src_data_plan_js
-  ext_src_pages --> src_data_suggestions_js
-  ext_src_pages --> src_data_game_accounts_js
-  ext_src_pages --> src_data_follows_js
-  ext_src_pages --> src_data_players_js
-  ext_src_pages --> src_data_review_queue_js
+  classDef ext stroke-dasharray: 4 3,fill:#f5f5f5
+```
+
+### src/data/log
+
+```mermaid
+flowchart LR
+  subgraph src_data_log["src/data/log"]
+    src_data_log_checkins_js["checkins.js"]
+    src_data_log_match_sql_js["match-sql.js"]
+    src_data_log_matches_js["matches.js"]
+    src_data_log_review_queue_js["review-queue.js"]
+    src_data_log_review_js["review.js"]
+  end
+  ext_src_lib["src/lib/<br/>3 files"]:::ext
+  ext_src_data_practice["src/data/practice/<br/>6 files"]:::ext
+  ext_src_data["src/data/<br/>1 file"]:::ext
+  ext_src_data_ow["src/data/ow/<br/>1 file"]:::ext
+  ext_src_data_people["src/data/people/<br/>1 file"]:::ext
+  ext_src_data_stats["src/data/stats/<br/>3 files"]:::ext
+  ext_src_pages["src/pages/<br/>9 files"]:::ext
+  src_data_log_checkins_js --> ext_src_lib
+  src_data_log_checkins_js --> src_data_log_match_sql_js
+  src_data_log_matches_js --> ext_src_lib
+  src_data_log_matches_js --> ext_src_data_practice
+  src_data_log_matches_js --> src_data_log_review_js
+  src_data_log_matches_js --> src_data_log_match_sql_js
+  src_data_log_review_queue_js --> src_data_log_match_sql_js
+  src_data_log_review_queue_js --> src_data_log_matches_js
+  src_data_log_review_queue_js --> src_data_log_review_js
+  src_data_log_review_js --> ext_src_lib
+  src_data_log_review_js --> ext_src_data
+  src_data_log_review_js --> ext_src_data_practice
+  src_data_log_review_js --> src_data_log_match_sql_js
+  ext_src_data_ow --> src_data_log_match_sql_js
+  ext_src_data_people --> src_data_log_match_sql_js
+  ext_src_data_practice --> src_data_log_match_sql_js
+  ext_src_data_stats --> src_data_log_match_sql_js
+  ext_src_pages --> src_data_log_checkins_js
+  ext_src_pages --> src_data_log_matches_js
+  ext_src_pages --> src_data_log_review_js
+  ext_src_pages --> src_data_log_match_sql_js
+  ext_src_pages --> src_data_log_review_queue_js
   classDef ext stroke-dasharray: 4 3,fill:#f5f5f5
 ```
 
@@ -364,13 +291,12 @@ flowchart LR
     src_data_ow_ref_media_js["ref-media.js"]
     src_data_ow_reference_edit_js["reference-edit.js"]
   end
-  ext_src_data["src/data/<br/>2 files"]:::ext
   ext_src_lib["src/lib/<br/>2 files"]:::ext
   ext_src_games["src/games/<br/>1 file"]:::ext
+  ext_src_data_log["src/data/log/<br/>1 file"]:::ext
+  ext_src_data_people["src/data/people/<br/>1 file"]:::ext
   ext_src__root_files_["src (root files)/<br/>1 file"]:::ext
   ext_src_pages["src/pages/<br/>9 files"]:::ext
-  ext_src_data --> src_data_ow_fact_keep_js
-  ext_src_data --> src_data_ow_art_source_js
   src_data_ow_catalog_sync_js --> ext_src_lib
   src_data_ow_catalog_sync_js --> src_data_ow_art_source_js
   src_data_ow_catalog_sync_js --> src_data_ow_hero_roles_js
@@ -386,11 +312,13 @@ flowchart LR
   src_data_ow_patch_watch_js --> src_data_ow_patches_js
   src_data_ow_patches_js --> ext_src_lib
   src_data_ow_patches_js --> src_data_ow_fact_keep_js
-  src_data_ow_patches_js --> ext_src_data
+  src_data_ow_patches_js --> ext_src_data_log
   src_data_ow_ref_media_js --> src_data_ow_art_source_js
   src_data_ow_reference_edit_js --> ext_src_lib
   src_data_ow_reference_edit_js --> src_data_ow_hero_roles_js
   src_data_ow_reference_edit_js --> src_data_ow_fact_keep_js
+  ext_src_data_people --> src_data_ow_fact_keep_js
+  ext_src_data_people --> src_data_ow_art_source_js
   ext_src__root_files_ --> src_data_ow_patch_watch_js
   ext_src__root_files_ --> src_data_ow_kit_sync_js
   ext_src__root_files_ --> src_data_ow_catalog_sync_js
@@ -400,6 +328,191 @@ flowchart LR
   ext_src_pages --> src_data_ow_reference_edit_js
   ext_src_pages --> src_data_ow_fact_keep_js
   ext_src_pages --> src_data_ow_ref_media_js
+  classDef ext stroke-dasharray: 4 3,fill:#f5f5f5
+```
+
+### src/data/people
+
+```mermaid
+flowchart LR
+  subgraph src_data_people["src/data/people"]
+    src_data_people_badges_js["badges.js"]
+    src_data_people_follows_js["follows.js"]
+    src_data_people_game_accounts_js["game-accounts.js"]
+    src_data_people_login_codes_js["login-codes.js"]
+    src_data_people_password_login_js["password-login.js"]
+    src_data_people_players_js["players.js"]
+    src_data_people_user_account_js["user-account.js"]
+    src_data_people_user_settings_js["user-settings.js"]
+  end
+  ext_src_lib["src/lib/<br/>4 files"]:::ext
+  ext_src_data_log["src/data/log/<br/>1 file"]:::ext
+  ext_src_data_ow["src/data/ow/<br/>2 files"]:::ext
+  ext_src_data_practice["src/data/practice/<br/>1 file"]:::ext
+  ext_src__root_files_["src (root files)/<br/>1 file"]:::ext
+  ext_src_pages["src/pages/<br/>13 files"]:::ext
+  src_data_people_badges_js --> ext_src_lib
+  src_data_people_follows_js --> ext_src_data_log
+  src_data_people_game_accounts_js --> ext_src_lib
+  src_data_people_game_accounts_js --> ext_src_data_ow
+  src_data_people_login_codes_js --> ext_src_lib
+  src_data_people_password_login_js --> src_data_people_user_settings_js
+  src_data_people_password_login_js --> ext_src_lib
+  src_data_people_password_login_js --> src_data_people_login_codes_js
+  src_data_people_user_account_js --> ext_src_lib
+  src_data_people_user_account_js --> ext_src_data_practice
+  src_data_people_user_settings_js --> ext_src_lib
+  ext_src__root_files_ --> src_data_people_user_settings_js
+  ext_src__root_files_ --> src_data_people_game_accounts_js
+  ext_src_pages --> src_data_people_badges_js
+  ext_src_pages --> src_data_people_user_account_js
+  ext_src_pages --> src_data_people_user_settings_js
+  ext_src_pages --> src_data_people_login_codes_js
+  ext_src_pages --> src_data_people_password_login_js
+  ext_src_pages --> src_data_people_game_accounts_js
+  ext_src_pages --> src_data_people_follows_js
+  ext_src_pages --> src_data_people_players_js
+  classDef ext stroke-dasharray: 4 3,fill:#f5f5f5
+```
+
+### src/data/practice
+
+```mermaid
+flowchart LR
+  subgraph src_data_practice["src/data/practice"]
+    src_data_practice_cues_js["cues.js"]
+    src_data_practice_goal_checks_js["goal-checks.js"]
+    src_data_practice_goal_rank_js["goal-rank.js"]
+    src_data_practice_goals_js["goals.js"]
+    src_data_practice_plan_js["plan.js"]
+    src_data_practice_provenance_js["provenance.js"]
+    src_data_practice_schedule_js["schedule.js"]
+    src_data_practice_scope_js["scope.js"]
+    src_data_practice_sources_js["sources.js"]
+    src_data_practice_starter_goals_js["starter-goals.js"]
+  end
+  ext_src_data_log["src/data/log/<br/>3 files"]:::ext
+  ext_src_data_people["src/data/people/<br/>1 file"]:::ext
+  ext_src_lib["src/lib/<br/>4 files"]:::ext
+  ext_src_data["src/data/<br/>1 file"]:::ext
+  ext_src_data_stats["src/data/stats/<br/>2 files"]:::ext
+  ext_src_data_social["src/data/social/<br/>2 files"]:::ext
+  ext_src_pages["src/pages/<br/>14 files"]:::ext
+  ext_src_data_log --> src_data_practice_scope_js
+  ext_src_data_log --> src_data_practice_goal_checks_js
+  ext_src_data_log --> src_data_practice_schedule_js
+  ext_src_data_log --> src_data_practice_cues_js
+  ext_src_data_log --> src_data_practice_goals_js
+  ext_src_data_people --> src_data_practice_sources_js
+  src_data_practice_cues_js --> ext_src_lib
+  src_data_practice_cues_js --> src_data_practice_scope_js
+  src_data_practice_cues_js --> src_data_practice_provenance_js
+  src_data_practice_cues_js --> ext_src_data_log
+  src_data_practice_goal_checks_js --> src_data_practice_goals_js
+  src_data_practice_goal_checks_js --> ext_src_lib
+  src_data_practice_goal_checks_js --> src_data_practice_schedule_js
+  src_data_practice_goal_checks_js --> ext_src_data
+  src_data_practice_goal_checks_js --> src_data_practice_scope_js
+  src_data_practice_goal_checks_js --> ext_src_data_log
+  src_data_practice_goal_rank_js --> ext_src_data
+  src_data_practice_goals_js --> ext_src_data
+  src_data_practice_goals_js --> ext_src_lib
+  src_data_practice_goals_js --> src_data_practice_goal_rank_js
+  src_data_practice_goals_js --> src_data_practice_scope_js
+  src_data_practice_goals_js --> ext_src_data_stats
+  src_data_practice_goals_js --> src_data_practice_provenance_js
+  src_data_practice_goals_js --> ext_src_data_log
+  src_data_practice_plan_js --> src_data_practice_goals_js
+  src_data_practice_plan_js --> ext_src_lib
+  src_data_practice_plan_js --> src_data_practice_cues_js
+  src_data_practice_plan_js --> ext_src_data_stats
+  src_data_practice_plan_js --> src_data_practice_goal_rank_js
+  src_data_practice_plan_js --> ext_src_data
+  src_data_practice_plan_js --> ext_src_data_log
+  src_data_practice_provenance_js --> ext_src_lib
+  src_data_practice_scope_js --> ext_src_lib
+  src_data_practice_sources_js --> ext_src_lib
+  src_data_practice_sources_js --> src_data_practice_scope_js
+  src_data_practice_sources_js --> src_data_practice_cues_js
+  src_data_practice_sources_js --> src_data_practice_goals_js
+  src_data_practice_sources_js --> src_data_practice_provenance_js
+  src_data_practice_starter_goals_js --> src_data_practice_goals_js
+  src_data_practice_starter_goals_js --> ext_src_lib
+  src_data_practice_starter_goals_js --> src_data_practice_scope_js
+  ext_src_data_social --> src_data_practice_scope_js
+  ext_src_data_social --> src_data_practice_cues_js
+  ext_src_data_social --> src_data_practice_goals_js
+  ext_src_data_social --> src_data_practice_provenance_js
+  ext_src_data_stats --> src_data_practice_scope_js
+  ext_src_data_stats --> src_data_practice_goals_js
+  ext_src_data_stats --> src_data_practice_schedule_js
+  ext_src_pages --> src_data_practice_cues_js
+  ext_src_pages --> src_data_practice_scope_js
+  ext_src_pages --> src_data_practice_sources_js
+  ext_src_pages --> src_data_practice_provenance_js
+  ext_src_pages --> src_data_practice_schedule_js
+  ext_src_pages --> src_data_practice_goal_rank_js
+  ext_src_pages --> src_data_practice_goals_js
+  ext_src_pages --> src_data_practice_goal_checks_js
+  ext_src_pages --> src_data_practice_starter_goals_js
+  ext_src_pages --> src_data_practice_plan_js
+  classDef ext stroke-dasharray: 4 3,fill:#f5f5f5
+```
+
+### src/data/social
+
+```mermaid
+flowchart LR
+  subgraph src_data_social["src/data/social"]
+    src_data_social_coaching_js["coaching.js"]
+    src_data_social_notifications_js["notifications.js"]
+    src_data_social_suggestions_js["suggestions.js"]
+  end
+  ext_src_lib["src/lib/<br/>3 files"]:::ext
+  ext_src_data_practice["src/data/practice/<br/>4 files"]:::ext
+  ext_src__root_files_["src (root files)/<br/>1 file"]:::ext
+  ext_src_pages["src/pages/<br/>10 files"]:::ext
+  src_data_social_coaching_js --> ext_src_lib
+  src_data_social_coaching_js --> ext_src_data_practice
+  src_data_social_notifications_js --> ext_src_lib
+  src_data_social_suggestions_js --> ext_src_lib
+  src_data_social_suggestions_js --> ext_src_data_practice
+  src_data_social_suggestions_js --> src_data_social_notifications_js
+  ext_src__root_files_ --> src_data_social_notifications_js
+  ext_src_lib --> src_data_social_notifications_js
+  ext_src_pages --> src_data_social_coaching_js
+  ext_src_pages --> src_data_social_notifications_js
+  ext_src_pages --> src_data_social_suggestions_js
+  classDef ext stroke-dasharray: 4 3,fill:#f5f5f5
+```
+
+### src/data/stats
+
+```mermaid
+flowchart LR
+  subgraph src_data_stats["src/data/stats"]
+    src_data_stats_calendar_js["calendar.js"]
+    src_data_stats_profile_summary_js["profile-summary.js"]
+    src_data_stats_progress_js["progress.js"]
+  end
+  ext_src_data_practice["src/data/practice/<br/>4 files"]:::ext
+  ext_src_lib["src/lib/<br/>2 files"]:::ext
+  ext_src_data_log["src/data/log/<br/>1 file"]:::ext
+  ext_src_pages["src/pages/<br/>8 files"]:::ext
+  ext_src_data_practice --> src_data_stats_profile_summary_js
+  ext_src_data_practice --> src_data_stats_progress_js
+  src_data_stats_calendar_js --> ext_src_lib
+  src_data_stats_calendar_js --> src_data_stats_profile_summary_js
+  src_data_stats_calendar_js --> ext_src_data_log
+  src_data_stats_profile_summary_js --> ext_src_lib
+  src_data_stats_profile_summary_js --> ext_src_data_practice
+  src_data_stats_profile_summary_js --> ext_src_data_log
+  src_data_stats_progress_js --> ext_src_data_practice
+  src_data_stats_progress_js --> ext_src_lib
+  src_data_stats_progress_js --> ext_src_data_log
+  ext_src_pages --> src_data_stats_calendar_js
+  ext_src_pages --> src_data_stats_profile_summary_js
+  ext_src_pages --> src_data_stats_progress_js
   classDef ext stroke-dasharray: 4 3,fill:#f5f5f5
 ```
 
@@ -441,28 +554,45 @@ flowchart LR
     src_lib_ulid_js["ulid.js"]
   end
   ext_src_client["src/client/<br/>3 files"]:::ext
-  ext_src_data["src/data/<br/>26 files"]:::ext
+  ext_src_data["src/data/<br/>3 files"]:::ext
+  ext_src_data_log["src/data/log/<br/>3 files"]:::ext
   ext_src_data_ow["src/data/ow/<br/>6 files"]:::ext
+  ext_src_data_people["src/data/people/<br/>6 files"]:::ext
+  ext_src_data_practice["src/data/practice/<br/>8 files"]:::ext
+  ext_src_data_social["src/data/social/<br/>3 files"]:::ext
+  ext_src_data_stats["src/data/stats/<br/>3 files"]:::ext
   ext_src_games["src/games/<br/>1 file"]:::ext
   ext_src__root_files_["src (root files)/<br/>1 file"]:::ext
   ext_src_pages["src/pages/<br/>46 files"]:::ext
   ext_src_client --> src_lib_match_js
-  ext_src_data --> src_lib_system_js
   ext_src_data --> src_lib_time_js
   ext_src_data --> src_lib_ulid_js
-  ext_src_data --> src_lib_refs_js
+  ext_src_data_log --> src_lib_time_js
+  ext_src_data_log --> src_lib_ulid_js
+  ext_src_data_log --> src_lib_refs_js
   ext_src_data_ow --> src_lib_ulid_js
   ext_src_data_ow --> src_lib_time_js
-  ext_src_data --> src_lib_password_js
-  ext_src_data --> src_lib_stats_js
+  ext_src_data_people --> src_lib_system_js
+  ext_src_data_people --> src_lib_time_js
+  ext_src_data_people --> src_lib_ulid_js
+  ext_src_data_people --> src_lib_password_js
+  ext_src_data_practice --> src_lib_time_js
+  ext_src_data_practice --> src_lib_ulid_js
+  ext_src_data_practice --> src_lib_refs_js
+  ext_src_data_practice --> src_lib_system_js
   ext_src_data --> src_lib_match_js
+  ext_src_data --> src_lib_refs_js
   ext_src_data --> src_lib_member_at_js
+  ext_src_data_social --> src_lib_time_js
+  ext_src_data_social --> src_lib_ulid_js
+  ext_src_data_stats --> src_lib_time_js
+  ext_src_data_stats --> src_lib_stats_js
   ext_src_games --> src_lib_time_js
   ext_src__root_files_ --> src_lib_auth_js
   ext_src__root_files_ --> src_lib_html_js
   ext_src__root_files_ --> src_lib_http_js
   src_lib_assigned_email_js --> src_lib_email_js
-  src_lib_assigned_email_js --> ext_src_data
+  src_lib_assigned_email_js --> ext_src_data_social
   src_lib_assigned_email_js --> src_lib_textcheck_js
   src_lib_assigned_email_js --> src_lib_html_js
   src_lib_assigned_email_js --> src_lib_password_js
@@ -540,7 +670,12 @@ flowchart LR
   end
   ext_src__root_files_["src (root files)/<br/>6 files"]:::ext
   ext_src_lib["src/lib/<br/>14 files"]:::ext
-  ext_src_data["src/data/<br/>32 files"]:::ext
+  ext_src_data_practice["src/data/practice/<br/>10 files"]:::ext
+  ext_src_data_people["src/data/people/<br/>8 files"]:::ext
+  ext_src_data_social["src/data/social/<br/>3 files"]:::ext
+  ext_src_data_stats["src/data/stats/<br/>3 files"]:::ext
+  ext_src_data_log["src/data/log/<br/>5 files"]:::ext
+  ext_src_data["src/data/<br/>3 files"]:::ext
   ext_src_data_ow["src/data/ow/<br/>6 files"]:::ext
   ext_src__root_files_ --> src_pages_layout_js
   ext_src__root_files_ --> src_pages_admin_js
@@ -583,36 +718,39 @@ flowchart LR
   src_pages_about_js --> src_pages_log_js
   src_pages_about_js --> src_pages_example_js
   src_pages_about_js --> src_pages_layout_js
-  src_pages_about_js --> ext_src_data
+  src_pages_about_js --> ext_src_data_practice
   src_pages_about_js --> src_pages_review_js
   src_pages_about_js --> src_pages_mood_js
   src_pages_admin_js --> ext_src_lib
-  src_pages_admin_js --> ext_src_data
+  src_pages_admin_js --> ext_src_data_people
   src_pages_admin_js --> ext_src__root_files_
+  src_pages_admin_js --> ext_src_data_social
   src_pages_admin_js --> src_pages_layout_js
   src_pages_auth_page_js --> ext_src_lib
   src_pages_auth_page_js --> src_pages_layout_js
   src_pages_calendar_bits_js --> ext_src_lib
-  src_pages_calendar_bits_js --> ext_src_data
+  src_pages_calendar_bits_js --> ext_src_data_stats
   src_pages_checkins_js --> ext_src_lib
-  src_pages_checkins_js --> ext_src_data
+  src_pages_checkins_js --> ext_src_data_log
   src_pages_checkins_js --> src_pages_layout_js
   src_pages_checkins_js --> src_pages_mood_js
   src_pages_coach_bits_js --> ext_src_lib
   src_pages_coach_bits_js --> ext_src__root_files_
-  src_pages_coach_bits_js --> ext_src_data
+  src_pages_coach_bits_js --> ext_src_data_social
   src_pages_coach_bits_js --> src_pages_layout_js
   src_pages_coach_js --> ext_src_lib
-  src_pages_coach_js --> ext_src_data
+  src_pages_coach_js --> ext_src_data_social
   src_pages_coach_js --> src_pages_coach_bits_js
   src_pages_coach_js --> src_pages_layout_js
   src_pages_coach_js --> src_pages_give_js
   src_pages_cue_bits_js --> ext_src_lib
   src_pages_cue_bits_js --> ext_src__root_files_
   src_pages_cue_bits_js --> src_pages_layout_js
-  src_pages_cues_js --> ext_src_data
+  src_pages_cues_js --> ext_src_data_practice
   src_pages_cues_js --> src_pages_origin_bits_js
   src_pages_cues_js --> ext_src_lib
+  src_pages_cues_js --> ext_src_data_log
+  src_pages_cues_js --> ext_src_data
   src_pages_cues_js --> src_pages_cue_bits_js
   src_pages_cues_js --> src_pages_layout_js
   src_pages_cues_js --> src_pages_sources_js
@@ -625,7 +763,7 @@ flowchart LR
   src_pages_example_js --> src_pages_profile_js
   src_pages_example_js --> src_pages_profile_view_js
   src_pages_example_js --> src_pages_goal_bits_js
-  src_pages_example_js --> ext_src_data
+  src_pages_example_js --> ext_src_data_stats
   src_pages_facts_js --> ext_src_lib
   src_pages_facts_js --> ext_src_data_ow
   src_pages_facts_js --> src_pages_layout_js
@@ -635,7 +773,7 @@ flowchart LR
   src_pages_form_bits_js --> src_pages_layout_js
   src_pages_form_bits_js --> src_pages_cue_bits_js
   src_pages_games_js --> ext_src_lib
-  src_pages_games_js --> ext_src_data
+  src_pages_games_js --> ext_src_data_log
   src_pages_games_js --> ext_src_data_ow
   src_pages_games_js --> src_pages_patches_js
   src_pages_games_js --> src_pages_cue_bits_js
@@ -643,8 +781,9 @@ flowchart LR
   src_pages_games_js --> ext_src__root_files_
   src_pages_games_js --> src_pages_log_js
   src_pages_games_js --> src_pages_goal_bits_js
+  src_pages_games_js --> ext_src_data_practice
   src_pages_give_js --> ext_src_lib
-  src_pages_give_js --> ext_src_data
+  src_pages_give_js --> ext_src_data_social
   src_pages_give_js --> src_pages_cues_js
   src_pages_give_js --> src_pages_goals_js
   src_pages_give_js --> src_pages_goal_bits_js
@@ -653,11 +792,13 @@ flowchart LR
   src_pages_goal_bits_js --> src_pages_origin_bits_js
   src_pages_goal_bits_js --> ext_src_lib
   src_pages_goal_bits_js --> ext_src__root_files_
-  src_pages_goal_bits_js --> ext_src_data
+  src_pages_goal_bits_js --> ext_src_data_practice
   src_pages_goal_bits_js --> src_pages_layout_js
-  src_pages_goals_js --> ext_src_data
+  src_pages_goal_bits_js --> ext_src_data_stats
+  src_pages_goals_js --> ext_src_data_practice
   src_pages_goals_js --> ext_src_lib
   src_pages_goals_js --> ext_src__root_files_
+  src_pages_goals_js --> ext_src_data_stats
   src_pages_goals_js --> src_pages_origin_bits_js
   src_pages_goals_js --> src_pages_sources_js
   src_pages_goals_js --> src_pages_layout_js
@@ -671,19 +812,22 @@ flowchart LR
   src_pages_hero_groups_js --> src_pages_form_bits_js
   src_pages_layout_js --> ext_src_lib
   src_pages_layout_js --> ext_src__root_files_
-  src_pages_link_login_js --> ext_src_data
+  src_pages_link_login_js --> ext_src_data_people
   src_pages_link_login_js --> ext_src_lib
   src_pages_link_login_js --> src_pages_layout_js
-  src_pages_log_js --> ext_src_data
+  src_pages_log_js --> ext_src_data_people
   src_pages_log_js --> ext_src_lib
+  src_pages_log_js --> ext_src_data_practice
+  src_pages_log_js --> ext_src_data_log
   src_pages_log_js --> src_pages_cue_bits_js
   src_pages_log_js --> src_pages_review_js
+  src_pages_log_js --> ext_src_data
   src_pages_log_js --> src_pages_review_queue_js
   src_pages_log_js --> src_pages_layout_js
   src_pages_log_js --> src_pages_form_bits_js
   src_pages_log_js --> src_pages_mood_js
   src_pages_login_js --> ext_src_lib
-  src_pages_login_js --> ext_src_data
+  src_pages_login_js --> ext_src_data_people
   src_pages_login_js --> src_pages_layout_js
   src_pages_login_js --> src_pages_auth_page_js
   src_pages_map_groups_js --> ext_src_lib
@@ -693,7 +837,8 @@ flowchart LR
   src_pages_map_groups_js --> src_pages_form_bits_js
   src_pages_mood_js --> ext_src_lib
   src_pages_next_up_js --> ext_src_lib
-  src_pages_next_up_js --> ext_src_data
+  src_pages_next_up_js --> ext_src_data_practice
+  src_pages_next_up_js --> ext_src_data_stats
   src_pages_next_up_js --> src_pages_form_bits_js
   src_pages_next_up_js --> src_pages_private_bits_js
   src_pages_next_up_js --> src_pages_layout_js
@@ -702,14 +847,16 @@ flowchart LR
   src_pages_next_up_js --> src_pages_players_js
   src_pages_next_up_js --> src_pages_review_queue_js
   src_pages_next_up_js --> src_pages_games_js
+  src_pages_next_up_js --> ext_src_data_log
   src_pages_next_up_js --> ext_src_data_ow
   src_pages_next_up_js --> src_pages_queue_break_js
   src_pages_notifications_js --> ext_src_lib
-  src_pages_notifications_js --> ext_src_data
+  src_pages_notifications_js --> ext_src_data_people
+  src_pages_notifications_js --> ext_src_data_social
   src_pages_notifications_js --> src_pages_layout_js
   src_pages_origin_bits_js --> ext_src_lib
   src_pages_password_login_js --> ext_src_lib
-  src_pages_password_login_js --> ext_src_data
+  src_pages_password_login_js --> ext_src_data_people
   src_pages_password_login_js --> src_pages_login_js
   src_pages_password_login_js --> src_pages_auth_page_js
   src_pages_patches_js --> ext_src_lib
@@ -719,15 +866,21 @@ flowchart LR
   src_pages_patches_js --> src_pages_reference_js
   src_pages_patches_js --> ext_src__root_files_
   src_pages_plan_js --> ext_src_lib
+  src_pages_plan_js --> ext_src_data_practice
+  src_pages_plan_js --> ext_src_data_stats
   src_pages_plan_js --> ext_src_data
   src_pages_plan_js --> src_pages_cue_bits_js
   src_pages_plan_js --> src_pages_cues_js
   src_pages_plan_js --> src_pages_goal_bits_js
   src_pages_plan_js --> src_pages_layout_js
   src_pages_plan_js --> src_pages_coach_js
+  src_pages_plan_js --> ext_src_data_social
   src_pages_plan_js --> src_pages_suggest_js
   src_pages_players_js --> ext_src_lib
+  src_pages_players_js --> ext_src_data_people
+  src_pages_players_js --> ext_src_data_social
   src_pages_players_js --> ext_src_data
+  src_pages_players_js --> ext_src_data_practice
   src_pages_players_js --> src_pages_games_js
   src_pages_players_js --> src_pages_sources_js
   src_pages_players_js --> src_pages_coach_bits_js
@@ -740,19 +893,22 @@ flowchart LR
   src_pages_profile_view_js --> src_pages_calendar_bits_js
   src_pages_profile_view_js --> src_pages_summary_bits_js
   src_pages_profile_js --> ext_src_lib
-  src_pages_profile_js --> ext_src_data
+  src_pages_profile_js --> ext_src_data_people
   src_pages_profile_js --> ext_src__root_files_
   src_pages_profile_js --> src_pages_checkins_js
   src_pages_profile_js --> src_pages_games_js
   src_pages_profile_js --> src_pages_layout_js
   src_pages_profile_js --> src_pages_example_js
   src_pages_profile_js --> src_pages_private_bits_js
+  src_pages_profile_js --> ext_src_data_social
   src_pages_profile_js --> src_pages_coach_bits_js
+  src_pages_profile_js --> ext_src_data_practice
+  src_pages_profile_js --> ext_src_data_stats
   src_pages_profile_js --> src_pages_goal_bits_js
   src_pages_profile_js --> ext_src_data_ow
   src_pages_profile_js --> src_pages_profile_view_js
   src_pages_queue_break_js --> ext_src_lib
-  src_pages_queue_break_js --> ext_src_data
+  src_pages_queue_break_js --> ext_src_data_log
   src_pages_reference_edit_js --> ext_src_lib
   src_pages_reference_edit_js --> ext_src__root_files_
   src_pages_reference_edit_js --> ext_src_data_ow
@@ -763,55 +919,62 @@ flowchart LR
   src_pages_reference_js --> ext_src__root_files_
   src_pages_reference_js --> src_pages_layout_js
   src_pages_reference_js --> ext_src_data_ow
-  src_pages_reference_js --> ext_src_data
+  src_pages_reference_js --> ext_src_data_people
   src_pages_reminder_bits_js --> ext_src_lib
   src_pages_review_queue_js --> ext_src_lib
-  src_pages_review_queue_js --> ext_src_data
+  src_pages_review_queue_js --> ext_src_data_log
   src_pages_review_queue_js --> ext_src_data_ow
   src_pages_review_queue_js --> src_pages_patches_js
   src_pages_review_js --> ext_src_lib
-  src_pages_review_js --> ext_src_data
+  src_pages_review_js --> ext_src_data_practice
   src_pages_review_js --> src_pages_goal_bits_js
   src_pages_review_js --> ext_src_data_ow
   src_pages_review_js --> src_pages_patches_js
   src_pages_review_js --> src_pages_games_js
+  src_pages_review_js --> ext_src_data_log
   src_pages_review_js --> src_pages_cue_bits_js
   src_pages_review_js --> src_pages_log_js
   src_pages_review_js --> src_pages_layout_js
   src_pages_review_js --> src_pages_mood_js
   src_pages_review_js --> ext_src__root_files_
+  src_pages_review_js --> ext_src_data
   src_pages_settings_js --> ext_src_lib
-  src_pages_settings_js --> ext_src_data
+  src_pages_settings_js --> ext_src_data_people
   src_pages_settings_js --> src_pages_private_bits_js
   src_pages_settings_js --> src_pages_suggest_js
   src_pages_settings_js --> src_pages_form_bits_js
   src_pages_settings_js --> src_pages_layout_js
+  src_pages_settings_js --> ext_src_data_social
   src_pages_settings_js --> src_pages_coach_js
   src_pages_settings_js --> src_pages_settings_urls_js
   src_pages_sources_js --> ext_src_lib
-  src_pages_sources_js --> ext_src_data
+  src_pages_sources_js --> ext_src_data_practice
   src_pages_sources_js --> src_pages_cue_bits_js
   src_pages_sources_js --> src_pages_goal_bits_js
   src_pages_sources_js --> src_pages_form_bits_js
   src_pages_sources_js --> src_pages_layout_js
-  src_pages_start_js --> ext_src_data
+  src_pages_start_js --> ext_src_data_people
   src_pages_start_js --> ext_src_lib
+  src_pages_start_js --> ext_src_data_practice
   src_pages_start_js --> src_pages_cue_bits_js
   src_pages_start_js --> src_pages_form_bits_js
   src_pages_start_js --> src_pages_layout_js
-  src_pages_suggest_js --> ext_src_data
+  src_pages_start_js --> ext_src_data_log
+  src_pages_suggest_js --> ext_src_data_people
   src_pages_suggest_js --> ext_src_lib
+  src_pages_suggest_js --> ext_src_data_social
+  src_pages_suggest_js --> ext_src_data_practice
   src_pages_suggest_js --> src_pages_cue_bits_js
   src_pages_suggest_js --> src_pages_give_js
   src_pages_suggest_js --> src_pages_layout_js
   src_pages_summary_bits_js --> ext_src_lib
-  src_pages_summary_bits_js --> ext_src_data
+  src_pages_summary_bits_js --> ext_src_data_stats
   src_pages_summary_bits_js --> ext_src__root_files_
   src_pages_summary_bits_js --> src_pages_cue_bits_js
   src_pages_summary_bits_js --> src_pages_goal_bits_js
   src_pages_summary_bits_js --> src_pages_layout_js
   src_pages_welcome_js --> ext_src_lib
-  src_pages_welcome_js --> ext_src_data
+  src_pages_welcome_js --> ext_src_data_people
   src_pages_welcome_js --> src_pages_login_js
   src_pages_welcome_js --> src_pages_layout_js
   classDef ext stroke-dasharray: 4 3,fill:#f5f5f5
@@ -833,12 +996,12 @@ Change these with care: many files import them.
 | `src/pages/layout.js` | 37 |
 | `src/lib/http.js` | 28 |
 | `src/lib/ulid.js` | 20 |
-| `src/data/goals.js` | 16 |
-| `src/data/match-sql.js` | 16 |
+| `src/data/log/match-sql.js` | 16 |
+| `src/data/practice/goals.js` | 16 |
 | `src/icons.js` | 16 |
-| `src/data/scope.js` | 15 |
+| `src/data/practice/scope.js` | 15 |
 | `src/pages/form-bits.js` | 13 |
-| `src/data/cues.js` | 11 |
+| `src/data/practice/cues.js` | 11 |
 | `src/data/ref.js` | 11 |
 | `src/lib/refs.js` | 11 |
 | `src/pages/cue-bits.js` | 11 |
@@ -863,7 +1026,7 @@ Files that pull in the most other files; good places to start reading a feature.
 | `src/pages/next-up.js` | 15 |
 | `src/pages/plan.js` | 15 |
 | `src/pages/suggest.js` | 12 |
-| `src/data/review.js` | 10 |
+| `src/data/log/review.js` | 10 |
 | `src/pages/admin.js` | 10 |
 
 ## Not imported by any other source file

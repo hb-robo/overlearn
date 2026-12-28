@@ -10,7 +10,7 @@
 //
 // Queries that read goals or cues add provSelect and provJoin to get the tag's
 // fields (origin, from_user_id, source_id/title/url/listed, coach_name, author_name).
-import { nowIso } from "../lib/time.js";
+import { nowIso } from "../../lib/time.js";
 
 export const provSelect = `p.kind AS origin, p.from_user_id, p.source_id, ps.title AS source_title, ps.url AS source_url,
   ps.listed AS source_listed, pu.username AS coach_name, au.username AS author_name`;

@@ -5,10 +5,10 @@
 // (https://github.com/TeKrop/overfast-api) reads the public career page as JSON,
 // so it only works for public profiles. The handle is typed in and unverified
 // until Battle.net sign-in lands.
-import { nowIso } from "../lib/time.js";
-import { ulid } from "../lib/ulid.js";
-import { keepEdited } from "./ow/fact-keep.js";
-import { OVERFAST_BASE } from "./ow/art-source.js";
+import { nowIso } from "../../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
+import { keepEdited } from "../ow/fact-keep.js";
+import { OVERFAST_BASE } from "../ow/art-source.js";
 
 const STALE_MS = 24 * 60 * 60 * 1000;
 

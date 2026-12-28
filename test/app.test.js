@@ -7,10 +7,10 @@ import worker from "../src/index.js";
 import { startSession } from "../src/lib/auth.js";
 import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
-import { replayGoalChecks, replaySchedule } from "../src/data/schedule.js";
+import { replayGoalChecks, replaySchedule } from "../src/data/practice/schedule.js";
 import { syncKit } from "../src/data/ow/kit-sync.js";
 import { seasons as seasonsSync } from "../src/data/ow/patches.js";
-import { saveEmblems } from "../src/data/game-accounts.js";
+import { saveEmblems } from "../src/data/people/game-accounts.js";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
@@ -1562,7 +1562,7 @@ test("curated hero groups: listed on the reference page; partial members surface
 
   // A group goal is for its full members only.
   const { loadRef } = await import("../src/data/ref.js");
-  const { pickGoal } = await import("../src/data/goal-rank.js");
+  const { pickGoal } = await import("../src/data/practice/goal-rank.js");
   const ref = await loadRef(env.DB, db.prepare("SELECT id FROM games LIMIT 1").get().id);
   const goals = [{ status: "live", scope_kind: "group", scope_ref: speed }];
   assert.equal(pickGoal(goals, ref, heroId("Lucio"), "2026-12-01T00:00:00Z"), goals[0]);
@@ -1944,7 +1944,7 @@ test("a game with two heroes on one shared goal counts once", async () => {
   db.prepare(`INSERT INTO match_heroes (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`).run(...cols.map((c) => second[c]));
   addCount(db, "s1", first.id, goal, 6, 10);
   addCount(db, "s2", second.id, goal, 8, 10);
-  const { GOAL_GAMES } = await import("../src/data/goals.js");
+  const { GOAL_GAMES } = await import("../src/data/practice/goals.js");
   const row = db.prepare(`SELECT COUNT(r.id) AS games, SUM(r.correct) AS correct, SUM(r.total) AS total FROM ${GOAL_GAMES} r WHERE r.goal_id = ?`).get(goal);
   assert.deepEqual({ ...row }, { games: 1, correct: 14, total: 20 }, "two heroes in one game pool into one counted game");
   assert.equal((await req(`/goals/${goal}`)).status, 200);
@@ -2343,7 +2343,7 @@ test("Optional review leaves out Quick Play games whose replay has been wiped", 
 });
 
 test("review habit leaves out unreviewed Quick Play games", async () => {
-  const { reviewHabit } = await import("../src/data/progress.js");
+  const { reviewHabit } = await import("../src/data/stats/progress.js");
   const h = reviewHabit(
     [
       { played_at: "2026-12-01T00:00:00Z", reviewed_at: null, competitive: 0 },
@@ -2577,7 +2577,7 @@ test("Goals tab: hero filter, hide completed, soonest-to-complete first, done la
 });
 
 test("goal order: soonest first, no projection, completed, then uncounted", async () => {
-  const { sortByProjection } = await import("../src/data/progress.js");
+  const { sortByProjection } = await import("../src/data/stats/progress.js");
   const it = (name, state, games, extra = {}) => ({ goal: { name, status: "active" }, pace: { state, games, ...extra } });
   const out = sortByProjection([
     it("uncounted", "few", 0), it("complete", "complete", 12), it("slow", "pace", 12, { eta: 9 }),
@@ -2637,7 +2637,7 @@ test("Cues tab: Suggested and Needs review tabs show only when something is in t
 });
 
 test("rank emblems: saved per tier from any refresh, served publicly, used in the coach line", async () => {
-  const { refreshGameAccount, emblemTiers } = await import("../src/data/game-accounts.js");
+  const { refreshGameAccount, emblemTiers } = await import("../src/data/people/game-accounts.js");
   const { db, env } = setup();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown) VALUES ('ACC1', '01JZERO0000000000000000000', ?, 'Zero#1234', 1)").run(game);
@@ -3071,7 +3071,7 @@ test("coaches get Students in the bar, but Players (find a player) lives in the 
 });
 
 test("hero credit: a game splits across its segments, then evenly among the heroes in each", async () => {
-  const { heroCredit } = await import("../src/data/plan.js");
+  const { heroCredit } = await import("../src/data/practice/plan.js");
   const r = (match_id, hero_id, part_id = null, mh_id = `${match_id}${hero_id}${part_id}`) => ({ match_id, hero_id, part_id, mh_id });
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
   // Two segments; A plays both, B only the second: A .5 + .25, B .25.
@@ -3304,7 +3304,7 @@ test("goal library: Move to library frees the scope, Add to plan queues or takes
   let t = (await req("/plan?h=all")).text;
   assert.match(t, /<h2>Library <span class="count">1</);
   assert.match(t, /First goal/);
-  const { goalsForPicking, listGoals } = await import("../src/data/goals.js");
+  const { goalsForPicking, listGoals } = await import("../src/data/practice/goals.js");
   assert.deepEqual((await goalsForPicking(s.env.DB, Z, gid)).map((g) => g.id), ["01JLIB0000000000000000000B"]);
   assert.deepEqual((await listGoals(s.env.DB, Z, gid)).map((g) => g.id), ["01JLIB0000000000000000000B"]);
   // Adding it back puts it where its scope calls for: behind goals as wide.
@@ -3943,9 +3943,9 @@ test("source preview image is proxied from our own address, raster only", async 
 
 test("provenance chain: written by player 2 from a source, suggested to a coach, assigned to player 1", async () => {
   const { db, env } = await signedIn();
-  const { createCueStmts } = await import("../src/data/cues.js");
-  const { createSuggestion, acceptSuggestion } = await import("../src/data/suggestions.js");
-  const { assignCues } = await import("../src/data/coaching.js");
+  const { createCueStmts } = await import("../src/data/practice/cues.js");
+  const { createSuggestion, acceptSuggestion } = await import("../src/data/social/suggestions.js");
+  const { assignCues } = await import("../src/data/social/coaching.js");
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   const [P2, COACH, P1] = ["01JPLAYERTWO000000000000000", "01JCOACH0000000000000000000", "01JPLAYERONE00000000000000"];
   for (const [id, name] of [[P2, "player2"], [COACH, "thecoach"], [P1, "player1"]]) {
@@ -3973,7 +3973,7 @@ test("provenance chain: written by player 2 from a source, suggested to a coach,
   assert.deepEqual(a.coach, { kind: "player", from: P2, author: P2, title: "A guide", listed: 1, source_owner: P2 });
   assert.deepEqual(a.one, { kind: "coach", from: COACH, author: P2, title: "A guide", listed: 1, source_owner: P2 }, "delivery is the coach; origin is player 2's source");
   // Player 2 leaves: the coach and player 1 keep their tags, with credits of their own.
-  const { deleteAccount } = await import("../src/data/user-account.js");
+  const { deleteAccount } = await import("../src/data/people/user-account.js");
   await deleteAccount(env.DB, { id: P2, email: "player2@e.com" });
   const left = db.prepare("SELECT p.kind, p.from_user_id AS \"from\", s.title, s.listed, c.user_id AS owner, s.user_id AS source_owner FROM cues c JOIN item_provenance p ON p.cue_id = c.id JOIN sources s ON s.id = p.source_id ORDER BY c.user_id").all().map((r) => ({ ...r }));
   assert.deepEqual(left, [
@@ -3988,7 +3988,7 @@ test("provenance chain: written by player 2 from a source, suggested to a coach,
   assert.deepEqual(b.coach, { kind: "player", from: P2, author: P2, title: "Tale review", listed: 0, source_owner: COACH });
   assert.deepEqual(b.one, { kind: "coach", from: COACH, author: P2, title: "Tale review", listed: 0, source_owner: P1 });
   // Retyping or clearing the credit changes only the source; the coach tag stays.
-  const { setCredit } = await import("../src/data/provenance.js");
+  const { setCredit } = await import("../src/data/practice/provenance.js");
   const cue1 = db.prepare("SELECT id FROM cues WHERE user_id = ?").get(P1).id;
   await setCredit(env.DB, { itemKind: "cue", itemId: cue1, userId: P1, gameId: game, credit: { text: "Another review", url: null } });
   assert.deepEqual({ ...db.prepare("SELECT p.kind, s.title FROM item_provenance p JOIN sources s ON s.id = p.source_id WHERE p.cue_id = ?").get(cue1) }, { kind: "coach", title: "Another review" });

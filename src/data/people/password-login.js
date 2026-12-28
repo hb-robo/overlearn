@@ -1,9 +1,9 @@
 // Sign-up and sign-in with a handle and password (accounts with no email).
 // Attempts are throttled through auth_attempts (migration 0040).
 import { updateSettings } from "./user-settings.js";
-import { hashPassword, verifyPassword } from "../lib/password.js";
-import { nowIso } from "../lib/time.js";
-import { ulid } from "../lib/ulid.js";
+import { hashPassword, verifyPassword } from "../../lib/password.js";
+import { nowIso } from "../../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
 import { PILOT_NOTE } from "./login-codes.js";
 
 const LIMITS = { signupPerIpHour: 5, failPerHandle: 8, failPerIp: 30, failWindowMs: 15 * 60 * 1000 };

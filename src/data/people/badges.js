@@ -5,8 +5,8 @@
 //   under the banner shows it.)
 // - granted: an admin hands them out at /admin/badges (user_badges).
 // The catalog lives here, not in SQL, so adding a badge is a code change.
-import { STARTER_USER } from "../lib/system.js";
-import { nowIso } from "../lib/time.js";
+import { STARTER_USER } from "../../lib/system.js";
+import { nowIso } from "../../lib/time.js";
 
 // Order here is display order. icon names are keys of BADGE_ICONS
 // (src/icons.js); tone picks the icon color (src/style.js .bdg-*).

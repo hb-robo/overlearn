@@ -1,6 +1,6 @@
 // The starter goal library (migrations 0034, 0090).
 import { hasGoal, createGoalStmts } from "./goals.js";
-import { STARTER_USER } from "../lib/system.js";
+import { STARTER_USER } from "../../lib/system.js";
 import { goalScopeSql, withGoalScopes } from "./scope.js";
 
 // The starter goals: library-status goals owned by a system account that never

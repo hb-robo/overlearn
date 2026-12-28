@@ -5,16 +5,16 @@
 import { html, options, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDateTime } from "../lib/time.js";
-import { GRADES } from "../data/cues.js";
-import { goalsForPicking } from "../data/goals.js";
-import { checksFor } from "../data/goal-checks.js";
+import { GRADES } from "../data/practice/cues.js";
+import { goalsForPicking } from "../data/practice/goals.js";
+import { checksFor } from "../data/practice/goal-checks.js";
 import { goalScopeCell } from "./goal-bits.js";
 import { listPatches, newerGames, replayState } from "../data/ow/patches.js";
 import { replayLine } from "./patches.js";
 import { queueLine } from "./games.js";
-import { getMatch, saveLobby } from "../data/matches.js";
-import { cueRates, owedAfterWidening, partialOnly, recentGoalNotes, reviewGaps, saveReview, surfacedCues } from "../data/review.js";
-import { pickGoal } from "../data/goal-rank.js";
+import { getMatch, saveLobby } from "../data/log/matches.js";
+import { cueRates, owedAfterWidening, partialOnly, recentGoalNotes, reviewGaps, saveReview, surfacedCues } from "../data/log/review.js";
+import { pickGoal } from "../data/practice/goal-rank.js";
 import { mentions } from "../lib/match.js";
 import { cueMap, scopeKey, toScope } from "../lib/refs.js";
 import { cueLine, cueScope, cueSentence, cueSource, ifParts, isScopeRef, lessonSummary, scopePhrase, scopeSelectOptions } from "./cue-bits.js";
@@ -23,7 +23,7 @@ import { errorBox, mapThumb, page, partTags, portrait, tok } from "./layout.js";
 import { moodText } from "./mood.js";
 import { GRADE_ICONS } from "../icons.js";
 import { partialLabel } from "../data/ref.js";
-import { scopeJson, withScope, withScopes } from "../data/scope.js";
+import { scopeJson, withScope, withScopes } from "../data/practice/scope.js";
 
 const GRADE_HINT = {
   missed: "only saw it in the VOD",

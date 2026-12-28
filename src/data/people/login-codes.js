@@ -2,8 +2,8 @@
 // digits and good for CODE_TTL_MS or MAX_TRIES wrong guesses; the same
 // email carries a link token for phones. Both are single use and stored
 // only as salted SHA-256.
-import { nowIso } from "../lib/time.js";
-import { ulid } from "../lib/ulid.js";
+import { nowIso } from "../../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
 
 export const CODE_TTL_MS = 15 * 60 * 1000;
 const MAX_TRIES = 5;

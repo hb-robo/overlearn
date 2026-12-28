@@ -2,12 +2,12 @@
 // row until the recipient accepts (a goal at the back of their queue, or a cue
 // in their library, tagged "From @name") or dismisses it. Nothing here touches
 // a plan before then. Coach assignment (coaching.js) is separate.
-import { nowIso } from "../lib/time.js";
-import { ulid } from "../lib/ulid.js";
-import { goalScopeSql, scopeJson, withGoalScope, withScope } from "./scope.js";
-import { hasTwinCue, createCueStmts } from "./cues.js";
-import { hasGoal, createGoalStmts } from "./goals.js";
-import { originOf } from "./provenance.js";
+import { nowIso } from "../../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
+import { goalScopeSql, scopeJson, withGoalScope, withScope } from "../practice/scope.js";
+import { hasTwinCue, createCueStmts } from "../practice/cues.js";
+import { hasGoal, createGoalStmts } from "../practice/goals.js";
+import { originOf } from "../practice/provenance.js";
 import { notifySuggested } from "./notifications.js";
 
 export const SUGGEST_MODES = ["following", "mutual", "any", "nobody"];

@@ -5,7 +5,7 @@
 import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
-import { createNote, adoptItem, deleteNote, deleteSource, linkItem, listSources, ownedSource, saveSource, sourceItems, unlinkedItems, viewableSource } from "../data/sources.js";
+import { createNote, adoptItem, deleteNote, deleteSource, linkItem, listSources, ownedSource, saveSource, sourceItems, unlinkedItems, viewableSource } from "../data/practice/sources.js";
 import { fetchPreview } from "../lib/link-preview.js";
 import { cueLine } from "./cue-bits.js";
 import { goalScopeCell } from "./goal-bits.js";

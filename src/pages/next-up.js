@@ -3,8 +3,8 @@
 // a review. The pitch stays on the signed-out home and /methods.
 import { html } from "../lib/html.js";
 import { memberAt } from "../lib/member-at.js";
-import { goalCounts, preQueue } from "../data/goals.js";
-import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/progress.js";
+import { goalCounts, preQueue } from "../data/practice/goals.js";
+import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/stats/progress.js";
 import { scopePicker } from "./form-bits.js";
 import { homeBanner } from "./private-bits.js";
 import { page, slotFace } from "./layout.js";
@@ -13,7 +13,7 @@ import { reminderRow } from "./reminder-bits.js";
 import { followingFeed, newPlayersFeed } from "./players.js";
 import { queueFor, reviewList } from "./review-queue.js";
 import { gameRows, gamesTable } from "./games.js";
-import { listMatches } from "../data/matches.js";
+import { listMatches } from "../data/log/matches.js";
 import { listPatches, replaySince } from "../data/ow/patches.js";
 import { interventions, queueBreaks } from "./queue-break.js";
 

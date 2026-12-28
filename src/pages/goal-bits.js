@@ -10,10 +10,10 @@ import { originTag } from "./origin-bits.js";
 import { splitRefs } from "../lib/refs.js";
 import { html, raw } from "../lib/html.js";
 import { GRADE_ICONS } from "../icons.js";
-import { compareGoals, goalTier, rankGoals } from "../data/goal-rank.js";
+import { compareGoals, goalTier, rankGoals } from "../data/practice/goal-rank.js";
 import { fmtDate, nowIso } from "../lib/time.js";
 import { anyHeroFace, initialFace, meter, slotFace, tok } from "./layout.js";
-import { GOAL_DAYS, GOAL_WINDOW, goalPace } from "../data/progress.js";
+import { GOAL_DAYS, GOAL_WINDOW, goalPace } from "../data/stats/progress.js";
 
 // Only a goal that isn't in the plan gets a status tag (done, in the library).
 export const goalStateTag = (g) => (g.status === "done" || g.status === "library" ? html`<span class="tag">${g.status}</span>` : "");

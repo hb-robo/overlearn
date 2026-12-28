@@ -2,7 +2,7 @@
 // games, and only what their public profile already shows: no check-ins,
 // win/loss or review notes. Hidden profiles drop out unless the viewer is
 // the player's active coach (same rule as mayView).
-import { MAP_ID, partsJson } from "./match-sql.js";
+import { MAP_ID, partsJson } from "../log/match-sql.js";
 export const isFollowing = async (db, followerId, followeeId) =>
   !!(await db.prepare("SELECT 1 AS y FROM follows WHERE follower_id = ? AND followee_id = ?").bind(followerId, followeeId).first());
 

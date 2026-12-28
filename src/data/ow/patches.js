@@ -6,7 +6,7 @@
 import { nowIso } from "../../lib/time.js";
 import { ulid } from "../../lib/ulid.js";
 import { keepEdited } from "./fact-keep.js";
-import { MATCH_FROM } from "../match-sql.js";
+import { MATCH_FROM } from "../log/match-sql.js";
 
 export async function listPatches(db) {
   const { results } = await db

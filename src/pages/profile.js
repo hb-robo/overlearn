@@ -7,24 +7,24 @@ import { cap } from "../lib/text.js";
 import { html, raw } from "../lib/html.js";
 import { redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
-import { emblemTiers, isStale, refreshGameAccount, shownGameAccount } from "../data/game-accounts.js";
-import { followCounts } from "../data/follows.js";
+import { emblemTiers, isStale, refreshGameAccount, shownGameAccount } from "../data/people/game-accounts.js";
+import { followCounts } from "../data/people/follows.js";
 import { fallbackUsername } from "../lib/textcheck.js";
 import { BADGE_ICONS, ROLE_ICONS } from "../icons.js";
-import { BADGES, badgesFor } from "../data/badges.js";
+import { BADGES, badgesFor } from "../data/people/badges.js";
 import * as checkins from "./checkins.js";
 import * as games from "./games.js";
 import { page } from "./layout.js";
 import { example } from "./example.js";
 import { profileNotice } from "./private-bits.js";
-import { coachProfile } from "../data/coaching.js";
+import { coachProfile } from "../data/social/coaching.js";
 import { coachingTab, coachLine } from "./coach-bits.js";
-import { goalCounts, preQueue } from "../data/goals.js";
-import { compareGoals } from "../data/goal-rank.js";
-import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/progress.js";
+import { goalCounts, preQueue } from "../data/practice/goals.js";
+import { compareGoals } from "../data/practice/goal-rank.js";
+import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/stats/progress.js";
 import { planActiveRow } from "./goal-bits.js";
-import { dayCounts } from "../data/calendar.js";
-import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/profile-summary.js";
+import { dayCounts } from "../data/stats/calendar.js";
+import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/stats/profile-summary.js";
 import { listPatches } from "../data/ow/patches.js";
 import { overviewBody, ownLinksBar } from "./profile-view.js";
 
@@ -54,7 +54,7 @@ const badgeRow = (keys) =>
   })}</ul>` : "";
 
 // who: the user row (or the example's stand-in) whose @username, Twitch
-// and banner goal show. badges: keys from src/data/badges.js.
+// and banner goal show. badges: keys from src/data/people/badges.js.
 // extra: markup for the banner's foot (a coach's coaching line).
 export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
   const p = account?.profile;

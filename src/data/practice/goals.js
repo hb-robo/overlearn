@@ -1,11 +1,11 @@
-import { refsOverlap } from "./ref.js";
-import { nowIso } from "../lib/time.js";
-import { ulid } from "../lib/ulid.js";
+import { refsOverlap } from "../ref.js";
+import { nowIso } from "../../lib/time.js";
+import { ulid } from "../../lib/ulid.js";
 import { goalTier, isLive, KIND_RANK } from "./goal-rank.js";
 import { goalScopeKey, goalScopeSql, goalScopeStmts, scopeIds, withGoalScope, withGoalScopes } from "./scope.js";
-import { filterSql } from "./profile-summary.js";
+import { filterSql } from "../stats/profile-summary.js";
 import { provJoin, provSelect, provenanceStmts, setCredit } from "./provenance.js";
-import { MAP_ID } from "./match-sql.js";
+import { MAP_ID } from "../log/match-sql.js";
 
 // goal_counts (kind 'focus') has a row per hero played, so a game with two heroes
 // sharing a goal has two rows. A game counts once: pool them per (goal, match).
