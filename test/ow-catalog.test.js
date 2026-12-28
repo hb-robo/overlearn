@@ -29,7 +29,7 @@ test("catalog sync: baselines, adds new heroes and maps, follows upstream change
   const mapsBefore = raw.prepare("SELECT count(*) AS n FROM ow_maps").get().n;
   const newHero = { key: "newbie", name: "Newbie", role: "damage", subrole: "flanker" };
   const newMap = { key: "new-esc", name: "New Escort", gamemodes: ["escort"] };
-  const r1 = await syncCatalog(env, t(26), fake(heroes([newHero]), maps([newMap])));
+  const r1 = await syncCatalog(env, { nowMs: t(26), doFetch: fake(heroes([newHero]), maps([newMap])) });
   assert.deepEqual(r1.errors, []);
   assert.deepEqual(r1.heroesAdded, ["Newbie"]);
   assert.deepEqual(r1.mapsAdded, ["Hanamura", "New Escort"]);
@@ -45,19 +45,19 @@ test("catalog sync: baselines, adds new heroes and maps, follows upstream change
   // An admin's hand edit survives a run where OverFast says the same thing.
   raw.prepare("UPDATE entity_group_members SET valid_until = '2026-12-20T00:00:00Z' WHERE entity_id = (SELECT id FROM ow_heroes WHERE slug = 'ana') AND valid_until IS NULL AND group_id IN (SELECT id FROM entity_groups WHERE kind = 'subrole')").run();
   raw.prepare("INSERT INTO entity_group_members (group_id, entity_id, valid_from) SELECT (SELECT id FROM entity_groups WHERE kind = 'subrole' AND slug = 'medic'), id, '2026-12-20T00:00:00Z' FROM ow_heroes WHERE slug = 'ana'").run();
-  const r2 = await syncCatalog(env, t(27), fake(heroes([newHero]), maps([newMap])));
+  const r2 = await syncCatalog(env, { nowMs: t(27), doFetch: fake(heroes([newHero]), maps([newMap])) });
   assert.deepEqual([r2.heroesAdded, r2.mapsAdded, r2.rolesMoved, r2.subrolesMoved], [[], [], [], []]);
   assert.equal(role(raw, "ana").sub, "medic");
   // Blizzard changes Ana's sub-role: dated move, history kept.
-  const r3 = await syncCatalog(env, t(28), fake(heroes([newHero], { ana: { subrole: "survivor" } }), maps([newMap])));
+  const r3 = await syncCatalog(env, { nowMs: t(28), doFetch: fake(heroes([newHero], { ana: { subrole: "survivor" } }), maps([newMap])) });
   assert.equal(r3.subrolesMoved.length, 1);
   assert.equal(role(raw, "ana").sub, "survivor");
   assert.equal(raw.prepare("SELECT count(*) AS n FROM entity_group_members m JOIN entity_groups g ON g.id = m.group_id AND g.kind = 'subrole' WHERE m.entity_id = (SELECT id FROM ow_heroes WHERE slug = 'ana')").get().n >= 3, true);
   // A role change goes through moveRoleStmts; an unknown sub-role becomes a group.
-  const r4 = await syncCatalog(env, t(29), fake(heroes([newHero], { newbie: { role: "support", subrole: "brand-new" } }), maps([newMap])));
+  const r4 = await syncCatalog(env, { nowMs: t(29), doFetch: fake(heroes([newHero], { newbie: { role: "support", subrole: "brand-new" } }), maps([newMap])) });
   assert.equal(r4.rolesMoved.length, 1);
   assert.deepEqual({ ...role(raw, "newbie") }, { role: "support", sub: "brand-new" });
   // A failing source changes nothing and reports.
-  const r5 = await syncCatalog(env, t(30), async () => new Response("no", { status: 503 }));
+  const r5 = await syncCatalog(env, { nowMs: t(30), doFetch: async () => new Response("no", { status: 503 }) });
   assert.equal(r5.errors.length, 2);
 });

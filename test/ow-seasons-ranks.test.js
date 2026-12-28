@@ -26,23 +26,22 @@ test("seasons are seeded and every seeded patch points at its season", () => {
 test("a new Season patch from the watcher starts a season; a moved start follows its patch", async () => {
   const raw = migratedDb();
   const db = d1(raw);
-  const g = game(raw);
   const found = [
     { version: "2027-02-10", released_at: "2027-02-10T19:00:00Z", title: "Season 7", wipes_replays: 1, explicit: true, replay_note: "x", source_url: "u" },
     { version: "2027-02-12", released_at: "2027-02-12T19:00:00Z", title: "Hotfix", wipes_replays: 0, explicit: true, replay_note: "y", source_url: "u" },
   ];
-  await recordDetected(db, g, found);
+  await recordDetected(db, found);
   const row = (v) => raw.prepare("SELECT s.number FROM ow_game_patches p JOIN ow_seasons s ON s.id = p.season_id WHERE p.version = ?").get(v)?.number;
   assert.equal(row("2027-02-10"), 7);
   assert.equal(row("2027-02-12"), 7);
   assert.deepEqual({ ...raw.prepare("SELECT era, seq FROM ow_seasons WHERE number = 7 AND era = '2026'").get() }, { era: "2026", seq: 27 });
   // The expected Season 6 patch is confirmed an hour later: its season start follows.
   const exp = raw.prepare("SELECT * FROM ow_game_patches WHERE version = '2026-12-08'").get();
-  await savePatch(db, g, { ...exp, released_at: "2026-12-08T20:00:00Z", confirmed: 1 }, exp.id);
+  await savePatch(db, { ...exp, released_at: "2026-12-08T20:00:00Z", confirmed: 1 }, exp.id);
   assert.equal(raw.prepare("SELECT starts_at FROM ow_seasons WHERE number = 6 AND era = '2026'").get().starts_at, "2026-12-08T20:00:00Z");
   assert.equal(row("2026-12-08"), 6);
   // Season 1 of the next year opens a new era.
-  await recordDetected(db, g, [{ version: "2027-12-07", released_at: "2027-12-07T19:00:00Z", title: "Season 1", wipes_replays: 1, explicit: true, replay_note: "x", source_url: "u" }]);
+  await recordDetected(db, [{ version: "2027-12-07", released_at: "2027-12-07T19:00:00Z", title: "Season 1", wipes_replays: 1, explicit: true, replay_note: "x", source_url: "u" }]);
   assert.deepEqual({ ...raw.prepare("SELECT era, seq FROM ow_seasons WHERE starts_at = '2027-12-07T19:00:00Z'").get() }, { era: "2027", seq: 28 });
 });
 

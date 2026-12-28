@@ -7,7 +7,7 @@
 import { ulid } from "../../lib/ulid.js";
 import { nowIso } from "../../lib/time.js";
 import { moveRoleStmts } from "./hero-roles.js";
-import { slugOf } from "./fact-keep.js";
+import { slugOf } from "../../lib/text.js";
 
 export const NAME_MAX = 40;
 const SLUG = /^[a-z0-9-]+$/;

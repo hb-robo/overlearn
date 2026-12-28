@@ -11,7 +11,7 @@
 import { ulid } from "../../lib/ulid.js";
 import { OVERFAST_BASE } from "./art-source.js";
 import { moveRoleStmts, moveSubroleStmts } from "./hero-roles.js";
-import { slugOf } from "./fact-keep.js";
+import { slugOf } from "../../lib/text.js";
 
 const BASE = OVERFAST_BASE;
 // OverFast spells D.Mon "dmon"; ours is d-mon. Compare without separators.
@@ -27,7 +27,7 @@ async function getJson(path, doFetch) {
   return list;
 }
 
-export async function syncCatalog(env, nowMs = Date.now(), doFetch = env.FETCH ?? fetch) {
+export async function syncCatalog(env, { nowMs = Date.now(), doFetch = env.FETCH ?? fetch } = {}) {
   const db = env.DB;
   const at = new Date(nowMs).toISOString();
   const report = { heroesAdded: [], rolesMoved: [], subrolesMoved: [], modesAdded: [], mapsAdded: [], artKeys: 0, unknown: [], errors: [] };
