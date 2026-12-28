@@ -4,7 +4,7 @@ import { html, raw } from "../lib/html.js";
 import { fmtDateTime } from "../lib/time.js";
 import { FILTERS } from "../data/log/matches.js";
 import { reviewQueue } from "../data/log/review-queue.js";
-import { listPatches } from "../data/ow/patches.js";
+import { listPatches } from "../data/ow/patches.ts";
 import { liveToReviewCount, nextWipe, replayState } from "../data/log/replay.js";
 import { replayTag, wipeNotice } from "./patches.js";
 

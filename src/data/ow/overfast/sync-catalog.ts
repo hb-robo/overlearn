@@ -8,19 +8,19 @@
 // is retired, and the pickers hide its maps. Workshop and Practice Range are
 // not matchmade modes and are skipped.
 
-import type { Env } from "../../env.js";
-import { runInBatches, selectRows } from "../../lib/db.ts";
-import { errorMessage } from "../../lib/errors.ts";
-import { getJsonList } from "../../lib/fetch-json.ts";
-import { flattenString, nameFromKey, slugOf } from "../../lib/text.js";
-import { ulid } from "../../lib/ulid.js";
-import { artKeyFor, indexBySlug } from "../reference-rows.ts";
+import type { Env } from "../../../env.js";
+import { runInBatches, selectRows } from "../../../lib/db.ts";
+import { errorMessage } from "../../../lib/errors.ts";
+import { getJsonList } from "../../../lib/fetch-json.ts";
+import { flattenString, nameFromKey, slugOf } from "../../../lib/text.js";
+import { ulid } from "../../../lib/ulid.js";
+import { artKeyFor, indexBySlug } from "../../reference-rows.ts";
 import {
   moveRoleStmts,
   moveSubroleStmts
-} from "../role-groups.js";
+} from "../../role-groups.js";
+import type { EntityGroupRow } from "../../rows.js";
 import type {
-  EntityGroupRow,
   OwCatalogSyncRow,
   OwFactEditRow,
   OwGameModeRow,
@@ -35,7 +35,7 @@ import {
   type OverfastHero,
   type OverfastMap,
   type OverfastRole
-} from "./overfast.ts";
+} from "./api.ts";
 
 // Game modes assigned to maps that aren't used for normal gameplay
 const SKIP_MODES: Set<string> = new Set([

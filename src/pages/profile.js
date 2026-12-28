@@ -25,7 +25,7 @@ import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/stats/progress.js"
 import { planActiveRow } from "./goal-bits.js";
 import { dayCounts } from "../data/stats/calendar.js";
 import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/stats/profile-summary.js";
-import { listPatches } from "../data/ow/patches.js";
+import { listPatches } from "../data/ow/patches.ts";
 import { overviewBody, ownLinksBar } from "./profile-view.js";
 
 const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins", coaching: "/profile/coaching" };

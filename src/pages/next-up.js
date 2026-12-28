@@ -14,7 +14,7 @@ import { followingFeed, newPlayersFeed } from "./players.js";
 import { queueFor, reviewList } from "./review-queue.js";
 import { gameRows, gamesTable } from "./games.js";
 import { listMatches } from "../data/log/matches.js";
-import { listPatches } from "../data/ow/patches.js";
+import { listPatches } from "../data/ow/patches.ts";
 import { replaySince } from "../data/log/replay.js";
 import { interventions, queueBreaks } from "./queue-break.js";
 

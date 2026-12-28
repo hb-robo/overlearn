@@ -3,7 +3,7 @@ import { HttpError, redirect } from "../lib/http.js";
 import { fmtDateTime, fmtPlayed } from "../lib/time.js";
 import { deleteMatch, FILTERS, getMatch, listMatches } from "../data/log/matches.js";
 import { reviewExpected } from "../data/log/review.js";
-import { listPatches } from "../data/ow/patches.js";
+import { listPatches } from "../data/ow/patches.ts";
 import { liveToReviewCount, newerGames, nextWipe, replaySince, replayState } from "../data/log/replay.js";
 import { replayTag, replayWarn, wipeNotice } from "./patches.js";
 import { cueLine, cueParts, cueSentence } from "./cue-bits.js";

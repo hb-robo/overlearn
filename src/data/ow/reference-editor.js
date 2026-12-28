@@ -3,14 +3,14 @@
 // migration. Ids never change, so games, goals and cues keep pointing at a
 // renamed row. Nothing here deletes a hero, map, mode or format: games and
 // cues refer to them. A part can be removed while no game or cue uses it.
-// OverFast is the source for names, roles and modes (catalog-sync.ts), so a
+// OverFast is the source for names, roles and modes (overfast/sync-catalog.ts), so a
 // field changed here is remembered in ow_fact_edits and the sync leaves it
 // alone. unlock: true on a row hands all of it back to OverFast.
 import { ulid } from "../../lib/ulid.js";
 import { nowIso } from "../../lib/time.js";
 import { moveRoleStmts } from "../role-groups.js";
 import { slugOf } from "../../lib/text.js";
-import { lockIfChanged, unlockRow } from "./fact-keep.js";
+import { lockIfChanged, unlockRow } from "../hand-edits.ts";
 
 // rows: [{ id, name, slug, role_id }] existing; added: [{ name, role_id }].
 export async function saveHeroes(db, rows, added, userId) {

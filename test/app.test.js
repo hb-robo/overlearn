@@ -8,8 +8,8 @@ import { startSession } from "../src/lib/auth.js";
 import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replayGoalChecks, replaySchedule } from "../src/data/practice/schedule.js";
-import { syncKit } from "../src/data/ow/kit-sync.js";
-import { seasonStmts } from "../src/data/ow/patches.js";
+import { syncKit } from "../src/data/ow/overfast/sync-heroes.ts";
+import { seasonStmts } from "../src/data/ow/patches.ts";
 import { saveEmblems } from "../src/data/social/game-accounts.js";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
@@ -1260,7 +1260,7 @@ const NOTES = `<html><head><script>var x = "Overwatch Retail Patch Notes &ndash;
 </body></html>`;
 
 test("patch notes parse into wiped, kept and inferred patches", async () => {
-  const { parsePatchNotes } = await import("../src/games/ow2-patch-notes.js");
+  const { parsePatchNotes } = await import("../src/data/ow/blizzard/patch-notes.ts");
   const found = parsePatchNotes(NOTES, "https://example.test/notes");
   assert.deepEqual(found.map((p) => [p.version, p.title, p.wipes_replays, p.explicit]), [
     ["2026-10-28", "Patch", 1, false],
@@ -1284,7 +1284,7 @@ test("the watcher records new patches, updates expected ones and leaves confirme
     urls.push(url);
     return new Response(url.includes("/2026/11/") ? NOTES : "<html>nothing</html>", { status: 200 });
   };
-  const { watchPatches } = await import("../src/data/patch-watch.js");
+  const { watchPatches } = await import("../src/data/ow/blizzard/watch.ts");
   const [report] = await watchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
   assert.deepEqual(urls, ["https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/", "https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/10/"]);
   assert.deepEqual(report.errors, []);
@@ -1378,7 +1378,7 @@ test("ttl_days games expire a fixed time after they're played", async () => {
 });
 
 test("map banners and hero portraits: passed through for seeded slugs only", async () => {
-  const { resetMediaCache } = await import("../src/data/ow/ref-media.js");
+  const { resetMediaCache } = await import("../src/data/ow/media.ts");
   resetMediaCache();
   const calls = [];
   const FETCH = async (url) => {

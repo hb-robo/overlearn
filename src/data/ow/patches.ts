@@ -1,23 +1,23 @@
 // Game patches: the table the replay deadlines (log/replay.js) and the cron watcher
-// (patch-watch.js) work from. The table is small (a few rows a month), so pages
+// (blizzard/watch.ts) work from. The table is small (a few rows a month), so pages
 // load it whole.
+import { selectRows } from "../../lib/db.ts";
 import { ulid } from "../../lib/ulid.js";
-import { keepEdited } from "./fact-keep.js";
+import { keepEdited } from "../hand-edits.ts";
+import type { DetectedPatch } from "./blizzard/patch-notes.ts";
+import type { OwGamePatchRow } from "./rows.js";
 
-export async function listPatches(db) {
-  const { results } = await db
-    .prepare("SELECT * FROM ow_game_patches ORDER BY released_at DESC")
-    .all();
-  return results;
+export async function listPatches(db: D1Database) {
+  return selectRows<OwGamePatchRow>(db, "SELECT * FROM ow_game_patches ORDER BY released_at DESC");
 }
 
-export async function getPatch(db, id) {
-  return db.prepare("SELECT * FROM ow_game_patches WHERE id = ?").bind(id).first();
+export async function getPatch(db: D1Database, id: string) {
+  return db.prepare("SELECT * FROM ow_game_patches WHERE id = ?").bind(id).first<OwGamePatchRow>();
 }
 
 // Matches point at the latest patch out when they were played. After a
 // patch is added, moved or removed, repoint every match.
-function repoint(db) {
+function repoint(db: D1Database) {
   return db
     .prepare(
       `UPDATE ow_matches SET patch_id = (
@@ -31,7 +31,7 @@ function repoint(db) {
 // a season starts with the patch titled "Season N" (the watcher, or an admin
 // moving that patch, moves the season). Patch titles carry no year, so "Season
 // N" means the newest era's season N. Run after any patch change.
-export function seasonStmts(db) {
+export function seasonStmts(db: D1Database) {
   return [
     db
       .prepare(
@@ -48,10 +48,13 @@ export function seasonStmts(db) {
   ];
 }
 
-const FIELDS = ["released_at", "version", "title", "wipes_replays", "confirmed", "replay_note", "source_url"];
+const FIELDS = ["released_at", "version", "title", "wipes_replays", "confirmed", "replay_note", "source_url"] as const;
+
+/** What the patch form or the watcher saves; anything left out is saved as null */
+type PatchFields = Pick<OwGamePatchRow, "released_at"> & Partial<Pick<OwGamePatchRow, (typeof FIELDS)[number]>>;
 
 // Insert or update one patch (by id), then repoint matches.
-export async function savePatch(db, p, id = null) {
+export async function savePatch(db: D1Database, p: PatchFields, id: string | null = null) {
   const vals = FIELDS.map((k) => p[k] ?? null);
   const stmt = id
     ? db
@@ -63,11 +66,11 @@ export async function savePatch(db, p, id = null) {
   await db.batch([stmt, ...seasonStmts(db), repoint(db)]);
 }
 
-export async function confirmPatch(db, id) {
+export async function confirmPatch(db: D1Database, id: string) {
   await db.prepare("UPDATE ow_game_patches SET confirmed = 1 WHERE id = ?").bind(id).run();
 }
 
-export async function deletePatch(db, id) {
+export async function deletePatch(db: D1Database, id: string) {
   await db.batch([
     db.prepare("UPDATE ow_matches SET patch_id = NULL WHERE patch_id = ?").bind(id),
     db.prepare("DELETE FROM ow_game_patches WHERE id = ?").bind(id),
@@ -83,11 +86,11 @@ export async function deletePatch(db, id) {
 // wiped, the row counts as confirmed; when the watcher had to infer it (no
 // replay line at all), an admin confirms it. Confirmed rows are never
 // touched. Returns what changed, for the logs.
-export async function recordDetected(db, found) {
+export async function recordDetected(db: D1Database, found: Array<DetectedPatch>) {
   const known = new Map((await listPatches(db)).map((p) => [p.version, p]));
-  const changes = [];
+  const changes: string[] = [];
   for (const f of found) {
-    const row = {
+    const row: PatchFields = {
       released_at: f.released_at,
       version: f.version,
       title: f.title,

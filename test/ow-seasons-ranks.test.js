@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { applyMigrations, d1, migratedDb } from "./helpers/d1.js";
 import { refreshGameAccount } from "../src/data/social/game-accounts.js";
-import { recordDetected, savePatch } from "../src/data/ow/patches.js";
+import { recordDetected, savePatch } from "../src/data/ow/patches.ts";
 
 const game = (db) => db.prepare("SELECT id FROM games WHERE slug = 'ow2'").get().id;
 

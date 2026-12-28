@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { syncCatalog } from "../src/data/ow/catalog-sync.ts";
+import { syncCatalog } from "../src/data/ow/overfast/sync-catalog.ts";
 import { saveHeroes, saveMaps, saveModes } from "../src/data/ow/reference-editor.js";
 import { loadRef } from "../src/data/ref.js";
 import { mapPicker } from "../src/pages/form-bits.js";

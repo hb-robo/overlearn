@@ -9,7 +9,7 @@ import { GRADES } from "../data/practice/cues.js";
 import { goalsForPicking } from "../data/practice/goals.js";
 import { checksFor } from "../data/practice/goal-checks.js";
 import { goalScopeCell } from "./goal-bits.js";
-import { listPatches } from "../data/ow/patches.js";
+import { listPatches } from "../data/ow/patches.ts";
 import { newerGames, replayState } from "../data/log/replay.js";
 import { replayLine } from "./patches.js";
 import { queueLine } from "./games.js";

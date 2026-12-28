@@ -1,14 +1,13 @@
 // Game accounts (BattleTags) and the public profile data shown on the
 // profile banner: icon, namecard, title and current-season ranks.
 //
-// Overwatch has no official profile API. OverFast
-// (https://github.com/TeKrop/overfast-api) reads the public career page as JSON,
-// so it only works for public profiles. The handle is typed in and unverified
+// Overwatch has no official profile API. OverFast reads the public career page
+// (ow/overfast/player.ts), so it only works for public profiles. The handle is typed in and unverified
 // until Battle.net sign-in lands.
 import { nowIso } from "../../lib/time.js";
 import { ulid } from "../../lib/ulid.js";
-import { keepEdited } from "../ow/fact-keep.js";
-import { OVERFAST_BASE, rankSlug } from "../ow/overfast.ts";
+import { keepEdited } from "../hand-edits.ts";
+import { fetchPlayer } from "../ow/overfast/player.ts";
 
 const STALE_MS = 24 * 60 * 60 * 1000;
 
@@ -36,22 +35,6 @@ export async function shownGameAccount(db, userId, gameId) {
 export async function getGameAccount(db, id) {
   const row = await db.prepare("SELECT * FROM game_accounts WHERE id = ?").bind(id).first();
   return row ? withProfile(row) : null;
-}
-
-// Public profiles with this exact name, newest first, at most 12.
-async function searchByName(get, name) {
-  try {
-    const res = await get(`/players?name=${encodeURIComponent(name)}&limit=12&order_by=last_updated_at:desc`);
-    if (!res.ok) return [];
-    const body = await res.json();
-    const url = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : null);
-    return (Array.isArray(body?.results) ? body.results : [])
-      .filter((p) => p && p.is_public !== false && isBlizzardId(p.blizzard_id))
-      .slice(0, 12)
-      .map((p) => ({ blizzard_id: p.blizzard_id, title: typeof p.title === "string" ? p.title : p.title?.en_us ?? null, avatar: url(p.avatar), last_updated_at: Number(p.last_updated_at) || null }));
-  } catch {
-    return [];
-  }
 }
 
 // The player says which searched profile is theirs.
@@ -128,67 +111,10 @@ export const needsRefresh = (a, nowMs = Date.now()) =>
 
 export const isStale = (a, nowMs = Date.now()) => !a.fetched_at || nowMs - Date.parse(a.fetched_at) > STALE_MS;
 
-// OverFast's player summary, reduced to what the banner shows. Ranks come
-// per platform; PC wins when both have any. Role queue is tank, damage,
-// support; open queue is "open". Stadium has its own ladder and is left
-// out for now.
-function summaryToProfile(s) {
-  const title = typeof s?.title === "string" ? s.title : s?.title?.en_us ?? null;
-  const pick = (p) => (p && ["tank", "damage", "support", "open"].some((q) => p[q]) ? p : null);
-  const plat = pick(s?.competitive?.pc) ?? pick(s?.competitive?.console);
-  const url = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : null);
-  // roleIcon: the queue's role art from the career page, an SVG sprite
-  // (URL ends #icon); only open queue's "flex" icon is used, since
-  // tank/damage/support come from /media/roles.
-  // icon: the division emblem (Blizzard's URL has a content hash per
-  // division, so it can't be built from the name).
-  const rank = (r) =>
-    r && typeof r.division === "string"
-      ? { division: rankSlug(r.division), tier: Number.isInteger(r.tier) ? r.tier : null, ...(url(r.rank_icon) ? { icon: url(r.rank_icon) } : {}), ...(url(r.tier_icon) ? { divisionIcon: url(r.tier_icon) } : {}), ...(url(r.role_icon) ? { roleIcon: url(r.role_icon) } : {}) }
-      : null;
-  const ranks = plat
-    ? Object.fromEntries(["tank", "damage", "support", "open"].map((q) => [q, rank(plat[q])]).filter(([, r]) => r))
-    : {};
-  return {
-    avatar: url(s?.avatar),
-    namecard: url(s?.namecard),
-    title,
-    season: plat?.season ?? null,
-    platform: plat === s?.competitive?.pc ? "pc" : plat ? "console" : null,
-    ranks,
-  };
-}
-
-// Fetches and stores the profile. Never throws: a failure is kept as
-// fetch_status so the page can say why the banner is plain.
-const isBlizzardId = (s) => /^[0-9a-f]{8,64}%7C[0-9a-f]{8,64}$/i.test(String(s ?? ""));
-
-export async function refreshGameAccount(db, account, { fetchImpl = fetch, base = OVERFAST_BASE, gameId } = {}) {
-  let status = "error";
-  let profile = null;
-  let candidates = null;
-  const get = (path) =>
-    fetchImpl(`${base}${path}`, { headers: { accept: "application/json", "user-agent": "Overlearn/1.0" }, signal: AbortSignal.timeout(8000) });
-  try {
-    // A picked Blizzard ID is already URL-encoded ("%7C"), so it goes in as is.
-    const id = isBlizzardId(account.blizzard_id) ? account.blizzard_id : encodeURIComponent(account.handle.replace("#", "-"));
-    const res = await get(`/players/${id}/summary`);
-    if (res.status === 404) {
-      status = "not_found";
-      // Blizzard 404s some tags whose profile is public. The name search
-      // still lists public profiles by Blizzard ID; offer those to pick.
-      if (!account.blizzard_id) {
-        candidates = await searchByName(get, account.handle.split("#")[0]);
-        if (candidates.length) status = "pick";
-      }
-    } else if (res.ok) {
-      const body = await res.json();
-      profile = summaryToProfile(body);
-      status = body?.privacy === "private" || (!profile.avatar && !Object.keys(profile.ranks).length) ? "private" : "ok";
-    }
-  } catch {
-    status = "error";
-  }
+// Fetches and stores the profile. Never throws for a failed fetch: it is kept
+// as fetch_status so the page can say why the banner is plain.
+export async function refreshGameAccount(db, account, { fetchImpl, base, gameId } = {}) {
+  const { status, profile, candidates } = await fetchPlayer(account, { fetchImpl, base });
   const now = nowIso();
   // Keep the last good profile when a refresh fails.
   const keep = !profile && account.profile_json;

@@ -10,10 +10,10 @@
 //   games, goals, cues or check-ins are shown signed out.
 
 import { serveAsset } from "./assets.js";
-import { syncCatalog } from "./data/ow/catalog-sync.ts";
-import { syncHeroStats } from "./data/ow/hero-stats-sync.ts";
-import { syncKit } from "./data/ow/kit-sync.js";
-import { watchPatches } from "./data/patch-watch.js";
+import { syncCatalog } from "./data/ow/overfast/sync-catalog.ts";
+import { syncHeroStats } from "./data/ow/overfast/sync-stats.ts";
+import { syncKit } from "./data/ow/overfast/sync-heroes.ts";
+import { watchPatches } from "./data/ow/blizzard/watch.ts";
 import { currentGame, loadRef } from "./data/ref.js";
 import { needsRefresh, refreshGameAccount, shownGameAccount } from "./data/social/game-accounts.js";
 import { unreadCount } from "./data/social/notifications.js";

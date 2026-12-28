@@ -7,7 +7,7 @@ import { readForm, redirect } from "../lib/http.js";
 import { ROLE_ICONS } from "../icons.js";
 import { FORMAT_QUEUES, saveHeroes, saveMaps, saveModes } from "../data/ow/reference-editor.js";
 import { checkNames, cleanAliases, cleanArtKey, NAME_MAX } from "../data/reference-rows.ts";
-import { handEditedRows } from "../data/ow/fact-keep.js";
+import { handEditedRows } from "../data/hand-edits.ts";
 import { slugOf } from "../lib/text.js";
 import { errorBox, mapImage, portrait } from "./layout.js";
 import { refPage } from "./reference.js";

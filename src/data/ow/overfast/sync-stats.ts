@@ -3,14 +3,14 @@
 // are read per cron run and each one again after a week. Every read is kept as
 // that day's snapshot; nothing is deleted.
 
-import type { Env } from "../../env.js";
-import { selectRows } from "../../lib/db.ts";
-import { errorMessage } from "../../lib/errors.ts";
-import { getJsonList } from "../../lib/fetch-json.ts";
-import { flattenString } from "../../lib/text.js";
-import { indexBySlug } from "../reference-rows.ts";
+import type { Env } from "../../../env.js";
+import { selectRows } from "../../../lib/db.ts";
+import { errorMessage } from "../../../lib/errors.ts";
+import { getJsonList } from "../../../lib/fetch-json.ts";
+import { flattenString } from "../../../lib/text.js";
+import { indexBySlug } from "../../reference-rows.ts";
 import type { OwHeroRow, OwHeroStatsSyncRow } from "../rows.js";
-import { OVERFAST_BASE, type OverfastHeroStats } from "./overfast.ts";
+import { OVERFAST_BASE, type OverfastHeroStats } from "./api.ts";
 
 type Slice = Pick<OwHeroStatsSyncRow, "platform" | "gamemode" | "region" | "rank_slug">;
 
@@ -18,8 +18,8 @@ const PLATFORMS: Array<Slice["platform"]> = ["pc", "console"];
 const REGIONS: Array<Slice["region"]> = ["americas", "europe", "asia"];
 
 // The 60 slices are done within a day (the cron runs every 3 hours).
-const PER_RUN = 8;
-const REFRESH_MS = 7 * 86400_000;
+const PER_RUN: number = 8;
+const REFRESH_MS: number = 7 * 86400_000;
 
 interface HeroStatsReport {
   read: number;
