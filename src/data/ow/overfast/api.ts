@@ -118,7 +118,7 @@ export interface OverfastGameMode {
  * rank_division's numbered badge.
  */
 export interface OverfastPlayerRank {
-  division: string; // e.g. "gold"; Champion is "ultimate" (see rankSlug)
+  division: string; // e.g. "gold"; Champion is "ultimate" (see overwatchRankSlug in ../player-ranks.ts)
   tier: number; // 5 (lowest) to 1 (highest)
   role_icon?: string;
   rank_icon?: string;
@@ -162,52 +162,4 @@ export interface OverfastPlayer {
 export interface OverfastPlayerSearch {
   total: number;
   results: Array<OverfastPlayer>;
-}
-
-/**
- * Custom rank slug to correct Blizzard's internal name for Champion rank, "ultimate".
- */
-export function rankSlug(
-  division: string
-) {
-  const slug = division.toLowerCase();
-  return slug === "ultimate" ? "champion" : slug;
-}
-
-/** The queues a player has a rank in */
-export const QUEUES = ["tank", "damage", "support", "open"] as const;
-
-/** The platforms a player can be ranked on, in the order we prefer them */
-export const PLATFORMS = ["pc", "console"] as const;
-export type OverfastPlatform = (typeof PLATFORMS)[number];
-
-/** The platforms this player has any rank on, PC first */
-export function rankedPlatforms(
-  summary: OverfastPlayerSummary | null | undefined
-): Array<OverfastPlatform> {
-  return PLATFORMS.filter((platform) => {
-    const ranks = summary?.competitive?.[platform];
-    return ranks && QUEUES.some((queue) => ranks[queue]);
-  });
-}
-
-/**
- * The platform whose ranks we show: the player's choice (game_accounts.shown_platform)
- * if it has any, else the first that does.
- */
-export function shownPlatform(
-  summary: OverfastPlayerSummary | null | undefined,
-  chosen?: OverfastPlatform | null
-): OverfastPlatform | null {
-  const ranked = rankedPlatforms(summary);
-  return ranked.find((platform) => platform === chosen) ?? ranked[0] ?? null;
-}
-
-/** The ranks on the shown platform; null when the player has none */
-export function shownRanks(
-  summary: OverfastPlayerSummary | null | undefined,
-  chosen?: OverfastPlatform | null
-): OverfastPlayerRanks | null {
-  const platform = shownPlatform(summary, chosen);
-  return (platform && summary?.competitive?.[platform]) ?? null;
 }

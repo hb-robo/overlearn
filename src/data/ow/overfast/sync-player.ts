@@ -5,16 +5,13 @@ import { nowIso } from "../../../lib/time.js";
 import { ulid } from "../../../lib/ulid.js";
 import { keepEdited } from "../../hand-edits.ts";
 import type { GameAccountRow, RankSnapshotRow } from "../../rows.js";
+import { OVERWATCH_QUEUES, type OverwatchPlatform, overwatchRankSlug, rankedOverwatchPlatforms } from "../player-ranks.ts";
 import {
   OVERFAST_BASE_URI,
-  type OverfastPlatform,
   type OverfastPlayer,
   type OverfastPlayerRanks,
   type OverfastPlayerSearch,
-  type OverfastPlayerSummary,
-  QUEUES,
-  rankedPlatforms,
-  rankSlug
+  type OverfastPlayerSummary
 } from "./api.ts";
 
 type Get = (path: string) => Promise<Response>;
@@ -67,7 +64,7 @@ async function fetchPlayer(
     if (!res.ok) return { status: "error", summary: null, candidates: null };
     const summary = await res.json<OverfastPlayerSummary>();
     // OverFast has no "private" flag: a private profile comes back empty.
-    const hidden = !summary.avatar && !rankedPlatforms(summary).length;
+    const hidden = !summary.avatar && !rankedOverwatchPlatforms(summary).length;
     return { status: hidden ? "private" : "ok", summary, candidates: null };
   } catch {
     return { status: "error", summary: null, candidates: null };
@@ -90,7 +87,7 @@ export async function refreshGameAccount(
     .bind(keep ? account.profile_json : summary ? JSON.stringify(summary) : null, status, candidates?.length ? JSON.stringify(candidates) : null, now, now, account.id, account.user_id)
     .run();
   if (gameId) {
-    for (const platform of rankedPlatforms(summary)) {
+    for (const platform of rankedOverwatchPlatforms(summary)) {
       const ranks = summary?.competitive?.[platform];
       if (!ranks) continue;
       await snapshotRanks(db, account, gameId, platform, ranks, now);
@@ -110,12 +107,12 @@ export async function saveEmblems(
   at: string
 ) {
   const stmts: Array<D1PreparedStatement> = [];
-  for (const queue of QUEUES) {
+  for (const queue of OVERWATCH_QUEUES) {
     const r = ranks[queue];
     if (!r) continue;
     const emblem = httpsUrl(r.rank_icon);
     const badge = httpsUrl(r.tier_icon);
-    if (emblem) stmts.push(db.prepare(`UPDATE ow_ranks SET icon_url = ${keepEdited("ow_ranks", "icon_url", { fresh: "?1" })}, icon_seen_at = ?2 WHERE slug = ?3`).bind(emblem, at, rankSlug(r.division)));
+    if (emblem) stmts.push(db.prepare(`UPDATE ow_ranks SET icon_url = ${keepEdited("ow_ranks", "icon_url", { fresh: "?1" })}, icon_seen_at = ?2 WHERE slug = ?3`).bind(emblem, at, overwatchRankSlug(r.division)));
     if (badge) stmts.push(db.prepare(`UPDATE ow_rank_divisions SET icon_url = ${keepEdited("ow_rank_divisions", "icon_url", { fresh: "?1", row: "CAST(ow_rank_divisions.division AS TEXT)" })}, icon_seen_at = ?2 WHERE division = ?3`).bind(badge, at, r.tier));
   }
   if (stmts.length) await db.batch(stmts);
@@ -127,15 +124,15 @@ async function snapshotRanks(
   db: D1Database,
   account: Pick<GameAccountRow, "id" | "user_id">,
   gameId: string,
-  platform: OverfastPlatform,
+  platform: OverwatchPlatform,
   ranks: OverfastPlayerRanks,
   at: string
 ) {
   const stmts: Array<D1PreparedStatement> = [];
-  for (const queue of QUEUES) {
+  for (const queue of OVERWATCH_QUEUES) {
     const r = ranks[queue];
     if (!r) continue;
-    const rank_tier = rankSlug(r.division);
+    const rank_tier = overwatchRankSlug(r.division);
     const rank_division = r.tier;
     const last = await db
       .prepare("SELECT rank_tier, rank_division FROM rank_snapshots WHERE account_id = ? AND platform = ? AND queue = ? AND source = 'overfast' ORDER BY taken_at DESC LIMIT 1")

@@ -7,7 +7,7 @@ import { cap } from "../lib/text.js";
 import { html, raw } from "../lib/html.js";
 import { redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
-import { rankSlug, shownRanks } from "../data/ow/overfast/api.ts";
+import { overwatchRankSlug, shownOverwatchRanks } from "../data/ow/player-ranks.ts";
 import { refreshGameAccount } from "../data/ow/overfast/sync-player.ts";
 import { emblemTiers, isStale, shownGameAccount } from "../data/social/game-accounts.js";
 import { followCounts } from "../data/social/follows.js";
@@ -43,7 +43,7 @@ const RANK_QUEUES = [
 // r is OverFast's: its division is our rank_tier, its tier our rank_division.
 const divisionBadge = (r) => (r.tier_icon ? html`<img class="rk-badge" src="/media/divisions/${r.tier}" alt="${r.tier}">` : r.tier);
 const rankText = (r) => {
-  const name = cap(rankSlug(r.division));
+  const name = cap(overwatchRankSlug(r.division));
   return r.rank_icon ? html`<span class="rk-text"><span class="rk-div">${name} </span>${divisionBadge(r)}</span>`
     : html`<span class="rk-text">${name} ${divisionBadge(r)}</span>`;
 };
@@ -68,7 +68,7 @@ export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
   const p = account?.profile;
   // account.art: fixed pictures for the example player (no real account behind them).
   const media = (kind) => account.art?.[kind] ?? `/media/accounts/${account.id}/${kind}?v=${encodeURIComponent(account.fetched_at ?? "")}`;
-  const ranks = shownRanks(p, account?.shown_platform) ?? {};
+  const ranks = shownOverwatchRanks(p, account?.shown_platform) ?? {};
   const rows = RANK_QUEUES.map(([label, qs]) => [label, qs.filter((q) => ranks[q])]).filter(([, qs]) => qs.length);
   const handle = who.username ?? fallbackUsername(who);
   return html`<section class="ident" aria-label="Player">
@@ -84,7 +84,7 @@ export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
     </div>
     <div class="aimcol">
       ${ctx.signedIn && !account ? html`<p class="aim-note">Add your BattleTag in <a href="/settings">settings</a> to show your icon, namecard and ranks here.</p>` : ""}
-      ${rows.length ? html`<div class="ranks" title="${ranks.season ? `Season ${ranks.season}, ` : ""}from the public career profile">${rows.map(([label, qs]) => html`<div class="rkrow"><span class="rkfmt">${label}</span>${qs.map((q) => html`<span class="rk role ${q}">${raw(ROLE_ICONS[q] ?? "")}${q === "open" && ranks[q].role_icon && account.id ? flexIcon(media("role/open")) : ""}${ranks[q].rank_icon ? html`<img class="rk-emblem" src="/media/ranks/${rankSlug(ranks[q].division)}" alt="">` : ""}${rankText(ranks[q])}</span>`)}</div>`)}</div>` : ""}
+      ${rows.length ? html`<div class="ranks" title="${ranks.season ? `Season ${ranks.season}, ` : ""}from the public career profile">${rows.map(([label, qs]) => html`<div class="rkrow"><span class="rkfmt">${label}</span>${qs.map((q) => html`<span class="rk role ${q}">${raw(ROLE_ICONS[q] ?? "")}${q === "open" && ranks[q].role_icon && account.id ? flexIcon(media("role/open")) : ""}${ranks[q].rank_icon ? html`<img class="rk-emblem" src="/media/ranks/${overwatchRankSlug(ranks[q].division)}" alt="">` : ""}${rankText(ranks[q])}</span>`)}</div>`)}</div>` : ""}
       ${who.banner_goal && html`<div class="aim"><span class="eyebrow">Goal</span><span class="aim-t">${who.banner_goal}</span></div>`}
     </div>
   </div>

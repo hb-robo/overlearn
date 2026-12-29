@@ -6,7 +6,7 @@ import { standaloneIcon } from "../lib/svg-icon.js";
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
-import { PLATFORMS, rankedPlatforms, shownPlatform, shownRanks } from "../data/ow/overfast/api.ts";
+import { OVERWATCH_PLATFORMS, rankedOverwatchPlatforms, shownOverwatchPlatform, shownOverwatchRanks } from "../data/ow/player-ranks.ts";
 import { refreshGameAccount } from "../data/ow/overfast/sync-player.ts";
 import { createGameAccount, getGameAccount, listGameAccounts, parseBattleTag, pickProfile, deleteGameAccount, setShownPlatform, showGameAccount } from "../data/social/game-accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
@@ -130,10 +130,11 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
   const ideas = IDEAS;
   const pic = (a) => html`<div class="pic sm">${a.profile?.avatar ? html`<img src="/media/accounts/${a.id}/avatar?v=${encodeURIComponent(a.fetched_at ?? "")}" alt="">` : html`<span>${a.name.slice(0, 1).toUpperCase()}</span>`}</div>`;
   const post = (path, label, cls = "btn sm") => html`<form method="post" action="${path}"><button class="${cls}">${label}</button></form>`;
-  // Only for a player ranked on both: a button to show the other platform's ranks.
+  // A button to show the other platform's ranks, when it has any.
   const platformSwitch = (a) => {
-    if (rankedPlatforms(a.profile).length < 2) return "";
-    const other = shownPlatform(a.profile, a.shown_platform) === "pc" ? "console" : "pc";
+    const shown = shownOverwatchPlatform(a.profile, a.shown_platform);
+    const other = rankedOverwatchPlatforms(a.profile).find((p) => p !== shown);
+    if (!other) return "";
     return html`<form method="post" action="/settings/accounts/${a.id}/platform"><input type="hidden" name="platform" value="${other}"><button class="btn sm">Show ${other === "pc" ? "PC" : "console"} ranks</button></form>`;
   };
   const sAccounts = html`<section class="panel" id="accounts">
@@ -377,7 +378,7 @@ export async function showHandle(ctx) {
 export async function platformHandle(ctx) {
   const a = await own(ctx);
   const platform = (await readForm(ctx.request)).get("platform");
-  if (!PLATFORMS.includes(platform)) throw new HttpError(400, "Pick PC or console.");
+  if (!OVERWATCH_PLATFORMS.includes(platform)) throw new HttpError(400, "Pick PC or console.");
   await setShownPlatform(ctx.db, ctx.user.id, a.id, platform);
   return redirect(settingsUrl("accounts", "platform"));
 }
@@ -417,7 +418,7 @@ export async function media(ctx) {
   // that a coach has been linked to).
   const isOwner = a && a.user_id === ctx.user.id;
   const mine = isOwner || (a && a.shown && kind !== "candidate" && owner && (await mayView(ctx.db, ctx.user.id, owner, a.game_id)));
-  const icon = kind === "role" ? shownRanks(a?.profile, a?.shown_platform)?.[n]?.role_icon : null;
+  const icon = kind === "role" ? shownOverwatchRanks(a?.profile, a?.shown_platform)?.[n]?.role_icon : null;
   const src = !mine ? null
     : kind === "candidate" ? a.candidates[Number(n)]?.avatar
     : kind === "role" ? icon?.split("#")[0]

@@ -1,0 +1,65 @@
+/**
+ * Functions for reading a player's ranks from OverFast's player summary.
+ */
+import type { OverfastPlayerRanks, OverfastPlayerSummary } from "./overfast/api.ts";
+
+// The queues a player can have a rank in
+export const OVERWATCH_QUEUES = ["tank", "damage", "support", "open"] as const;
+// The platforms a player can be ranked on, in default order
+export const OVERWATCH_PLATFORMS = ["pc", "console"] as const;
+
+export type OverwatchPlatform = (typeof OVERWATCH_PLATFORMS)[number];
+
+/** 
+ * Returns the platforms this player has any rank on, PC first,
+ * or empty if none or a private profile.
+ */
+export function rankedOverwatchPlatforms(
+  summary: OverfastPlayerSummary | null | undefined
+): Array<OverwatchPlatform> {
+  return OVERWATCH_PLATFORMS.filter(
+    (platform) => {
+      const ranks = summary?.competitive?.[platform];
+      if (!ranks) return false;
+      return OVERWATCH_QUEUES.some(
+        (queue) => ranks[queue]
+      );
+    }
+  );
+}
+
+/**
+ * The player's displayed platform for their profile's competitive ranks.
+ * Player choice is prioritized, then first ranked platform, then null if none
+ * or Blizzard profile is private
+ */
+export function shownOverwatchPlatform(
+  summary: OverfastPlayerSummary | null | undefined,
+  chosenPlatform?: OverwatchPlatform | null
+): OverwatchPlatform | null {
+  return chosenPlatform ?? rankedOverwatchPlatforms(summary)[0] ?? null;
+}
+
+/** 
+ * The player's ranks on the platform they show, if any, or null
+ */
+export function shownOverwatchRanks(
+  summary: OverfastPlayerSummary | null | undefined,
+  chosenPlatform?: OverwatchPlatform | null
+): OverfastPlayerRanks | null {
+  const platform: OverwatchPlatform | null = shownOverwatchPlatform(
+    summary, chosenPlatform
+  );
+  return (platform && summary?.competitive?.[platform]) ?? null;
+}
+
+/**
+ * Custom rank slug to correct Blizzard's internal name for Champion rank, "ultimate"
+ */
+export function overwatchRankSlug(
+  division: string
+) {
+  const rankSlug: string = division.toLowerCase();
+  if (rankSlug === "ultimate") return "champion";
+  return rankSlug;
+}

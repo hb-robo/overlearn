@@ -1058,6 +1058,12 @@ test("a player ranked on PC and console chooses whose ranks show, and a refresh 
   assert.match(profile, /<span class="rk role tank">.*?Champion 5/);
   assert.doesNotMatch(profile, /Diamond/);
   assert.match((await req("/settings")).text, /Show PC ranks/);
+
+  // The choice holds when its ranks are gone, and settings still offers the way back.
+  summary = SUMMARY;
+  await req(`/settings/accounts/${id}/refresh`, { method: "POST" });
+  assert.doesNotMatch((await req("/profile")).text, /class="ranks"/);
+  assert.match((await req("/settings")).text, /Show PC ranks/);
 });
 
 test("games and cues tables: heroes one per line, no Review link; If and Then columns with a grade bar", async () => {

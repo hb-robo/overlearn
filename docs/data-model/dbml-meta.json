@@ -156,7 +156,7 @@
     "ow_overfast_seen": "No longer read or written since 0091; to be dropped in a later migration.",
     "ow_situations": "Game-wide, not per map (0081). A pick links to them in ow_pick_situations; a cue scopes to one in item_scope slot part. The app lists them on the maps of the modes that have them (src/games/ow2.js situations). View ow_part_order orders parts and situations and gives the dimension goal credit splits on.",
     "ow_seasons": "Blizzard seasons (0080). ow_game_patches.season_id points here; the patch watcher adds a season when it reads a Season N patch.",
-    "ow_ranks": "Competitive ranks (0080, replaces ow_rank_emblems; Emerald added in 0091). OverFast calls Champion \"ultimate\"; rankSlug() in src/data/ow/overfast/api.ts translates. View ow_rank_ladder = rank x division, 45 steps with an ordinal; not drawn.",
+    "ow_ranks": "Competitive ranks (0080, replaces ow_rank_emblems; Emerald added in 0091). OverFast calls Champion \"ultimate\"; overwatchRankSlug() in src/data/ow/player-ranks.ts translates. View ow_rank_ladder = rank x division, 45 steps with an ordinal; not drawn.",
     "entities": "Since 0073, kept in step with the ow_* tables by triggers. item_scope and coach_profile_picks point at it (0074); step 4 repoints the match tables and goal_counts.",
     "entity_parent": "Containment: an Overwatch map part belongs to its map.",
     "entity_groups": "Admin-curated groups (Squishies, hand-made map groups) and player custom groups, of any kind of entity (0075, replaces custom_hero_groups and map_groups). CHECK: owner_id set iff kind = custom. Role and sub-role groups are seeded rows (0087, replacing ow_roles / ow_subroles); the compatibility views hero_groups, hero_group_members and scope_refs are gone.",

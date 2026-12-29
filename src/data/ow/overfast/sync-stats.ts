@@ -9,12 +9,12 @@ import { errorMessage } from "../../../lib/errors.ts";
 import { getJsonList } from "../../../lib/fetch-json.ts";
 import { flattenString } from "../../../lib/text.js";
 import { indexBySlug } from "../../reference-rows.ts";
+import { OVERWATCH_PLATFORMS } from "../player-ranks.ts";
 import type { OwHeroRow, OwHeroStatsSyncRow } from "../rows.js";
 import { OVERFAST_BASE_URI, type OverfastHeroStats } from "./api.ts";
 
 type Slice = Pick<OwHeroStatsSyncRow, "platform" | "gamemode" | "region" | "rank_slug">;
 
-const PLATFORMS: Array<Slice["platform"]> = ["pc", "console"];
 const REGIONS: Array<Slice["region"]> = ["americas", "europe", "asia"];
 
 // The 60 slices are done within a day (the cron runs every 3 hours).
@@ -35,7 +35,7 @@ export function statSlices(
   const slices: Array<Slice> = [];
   // OverFast counts Champion under grandmaster and has no filter for it.
   for (const rank_slug of ["all", ...ranks.filter((r) => r !== "champion")]) {
-    for (const platform of PLATFORMS) {
+    for (const platform of OVERWATCH_PLATFORMS) {
       for (const region of REGIONS) {
         slices.push({ platform, gamemode: "competitive", region, rank_slug });
         if (rank_slug === "all") slices.push({ platform, gamemode: "quickplay", region, rank_slug });

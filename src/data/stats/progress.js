@@ -401,7 +401,7 @@ export function reviewHabit(all, replayOf) {
 // ---- Rank ----
 
 // Rank as one number per snapshot (0 = lowest division of the lowest tier),
-// one series per queue, for one BattleTag and platform (shownPlatform). Old
+// one series per queue, for one BattleTag and platform (shownOverwatchPlatform). Old
 // snapshots that don't say theirs count for any. Snapshots before `since` contribute the starting
 // point only.
 export function rankSeries(allSnaps, ladder, since, { accountId, platform }) {

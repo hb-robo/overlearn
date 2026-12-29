@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { applyMigrations, d1, migratedDb } from "./helpers/d1.js";
-import { rankedPlatforms, shownPlatform, shownRanks } from "../src/data/ow/overfast/api.ts";
+import { rankedOverwatchPlatforms, shownOverwatchPlatform, shownOverwatchRanks } from "../src/data/ow/player-ranks.ts";
 import { refreshGameAccount } from "../src/data/ow/overfast/sync-player.ts";
 import { deleteGameAccount } from "../src/data/social/game-accounts.js";
 import { banner } from "../src/pages/profile.js";
@@ -103,22 +103,22 @@ test("0080 carries saved rank emblems into ow_ranks", () => {
 test("a player's shown ranks: PC first, console when PC has none", () => {
   const none = { season: 20, tank: null, damage: null, support: null, open: null };
   const gold = { ...none, tank: { division: "gold", tier: 3 } };
-  assert.equal(shownRanks({ competitive: { pc: gold, console: { ...gold } } }), gold);
-  assert.equal(shownRanks({ competitive: { pc: none, console: gold } }), gold);
-  assert.equal(shownRanks({ competitive: { pc: none, console: null } }), null);
-  assert.equal(shownRanks({ competitive: null }), null);
-  assert.equal(shownRanks(null), null);
+  assert.equal(shownOverwatchRanks({ competitive: { pc: gold, console: { ...gold } } }), gold);
+  assert.equal(shownOverwatchRanks({ competitive: { pc: none, console: gold } }), gold);
+  assert.equal(shownOverwatchRanks({ competitive: { pc: none, console: null } }), null);
+  assert.equal(shownOverwatchRanks({ competitive: null }), null);
+  assert.equal(shownOverwatchRanks(null), null);
 });
 
-test("a player's chosen platform wins while it has ranks", () => {
+test("a player's chosen platform is final, even without ranks", () => {
   const none = { season: 20, tank: null, damage: null, support: null, open: null };
   const pc = { ...none, tank: { division: "gold", tier: 3 } };
   const console = { ...none, open: { division: "diamond", tier: 1 } };
   const both = { competitive: { pc, console } };
-  assert.deepEqual(rankedPlatforms(both), ["pc", "console"]);
-  assert.equal(shownPlatform(both), "pc");
-  assert.equal(shownRanks(both, "console"), console);
-  assert.equal(shownRanks({ competitive: { pc, console: none } }, "console"), pc, "falls back when the choice has no ranks");
+  assert.deepEqual(rankedOverwatchPlatforms(both), ["pc", "console"]);
+  assert.equal(shownOverwatchPlatform(both), "pc");
+  assert.equal(shownOverwatchRanks(both, "console"), console);
+  assert.equal(shownOverwatchRanks({ competitive: { pc, console: none } }, "console"), none, "no fallback to PC once chosen");
 });
 
 test("rank history is kept per platform", async () => {

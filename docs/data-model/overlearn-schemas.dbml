@@ -921,7 +921,7 @@ Table ow_facts.ow_ranks [headercolor: #E8590C] {
     ordinal [unique]
     slug [unique]
   }
-  Note: 'Competitive ranks (0080, replaces ow_rank_emblems; Emerald added in 0091). OverFast calls Champion "ultimate"; rankSlug() in src/data/ow/overfast/api.ts translates. View ow_rank_ladder = rank x division, 45 steps with an ordinal; not drawn.'
+  Note: 'Competitive ranks (0080, replaces ow_rank_emblems; Emerald added in 0091). OverFast calls Champion "ultimate"; overwatchRankSlug() in src/data/ow/player-ranks.ts translates. View ow_rank_ladder = rank x division, 45 steps with an ordinal; not drawn.'
 }
 
 Table ow_facts.ow_rank_divisions [headercolor: #E8590C] {
