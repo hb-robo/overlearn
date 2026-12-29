@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { applyMigrations, d1, migratedDb } from "./helpers/d1.js";
 import { rankedOverwatchPlatforms, shownOverwatchPlatform, shownOverwatchRanks } from "../src/data/ow/player-ranks.ts";
-import { refreshGameAccount } from "../src/data/ow/overfast/sync-player.ts";
+import { syncOverwatchPlayer } from "../src/data/ow/overfast/sync-player.ts";
 import { deleteGameAccount } from "../src/data/social/game-accounts.js";
 import { banner } from "../src/pages/profile.js";
 import { recordDetected, savePatch } from "../src/data/ow/patches.ts";
@@ -76,7 +76,7 @@ test("OverFast's \"ultimate\" is saved as Champion, new and old", async () => {
   db.exec("UPDATE rank_snapshots SET platform = 'pc', account_id = 'a'");
   const rank = (division) => ({ division, tier: 3, rank_icon: `https://x/${division}.png`, tier_icon: "https://x/3.png" });
   const fetchImpl = async () => Response.json({ avatar: "https://x/a.png", competitive: { pc: { tank: rank("ultimate"), support: rank("emerald") } } });
-  await refreshGameAccount(d1(db), db.prepare("SELECT * FROM game_accounts").get(), { gameId: g, fetchImpl });
+  await syncOverwatchPlayer({ DB: d1(db), FETCH: fetchImpl }, db.prepare("SELECT * FROM game_accounts").get(), g);
   assert.equal(db.prepare("SELECT count(*) AS n FROM rank_snapshots WHERE queue = 'tank'").get().n, 1, "still Champion 3: no new snapshot");
   assert.equal(db.prepare("SELECT icon_url FROM ow_ranks WHERE slug = 'champion'").get().icon_url, "https://x/ultimate.png");
   assert.equal(db.prepare("SELECT icon_url FROM ow_ranks WHERE slug = 'emerald'").get().icon_url, "https://x/emerald.png");
@@ -126,8 +126,8 @@ test("rank history is kept per platform", async () => {
   const g = game(db);
   db.exec("INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U')");
   db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle) VALUES ('a', 'u', ?, 'Robo#1234')").run(g);
-  const refresh = (pcTier) => refreshGameAccount(d1(db), db.prepare("SELECT * FROM game_accounts").get(), { gameId: g,
-    fetchImpl: async () => Response.json({ competitive: { pc: { tank: { division: "gold", tier: pcTier } }, console: { tank: { division: "diamond", tier: 1 } } } }) });
+  const refresh = (pcTier) => syncOverwatchPlayer({ DB: d1(db),
+    FETCH: async () => Response.json({ competitive: { pc: { tank: { division: "gold", tier: pcTier } }, console: { tank: { division: "diamond", tier: 1 } } } }) }, db.prepare("SELECT * FROM game_accounts").get(), g);
   const rows = () => db.prepare("SELECT platform, rank_tier, rank_division FROM rank_snapshots ORDER BY platform, rank_division DESC").all().map((r) => Object.values(r));
   await refresh(3);
   await refresh(3);
@@ -141,8 +141,8 @@ test("rank history is kept per BattleTag, also after one is removed", async () =
   const g = game(db);
   db.exec("INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U')");
   for (const [id, handle] of [["a", "Robo#1234"], ["b", "Alt#2291"]]) db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle) VALUES (?, 'u', ?, ?)").run(id, g, handle);
-  const refresh = (id, division) => refreshGameAccount(d1(db), db.prepare("SELECT * FROM game_accounts WHERE id = ?").get(id), { gameId: g,
-    fetchImpl: async () => Response.json({ competitive: { pc: { tank: { division, tier: 3 } }, console: null } }) });
+  const refresh = (id, division) => syncOverwatchPlayer({ DB: d1(db),
+    FETCH: async () => Response.json({ competitive: { pc: { tank: { division, tier: 3 } }, console: null } }) }, db.prepare("SELECT * FROM game_accounts WHERE id = ?").get(id), g);
   for (let i = 0; i < 2; i++) {
     await refresh("a", "gold");
     await refresh("b", "diamond");
@@ -161,7 +161,7 @@ test("Champion shows by our name, while the saved profile keeps OverFast's", asy
   const account = () => db.prepare("SELECT * FROM game_accounts").get();
   const tank = { division: "ultimate", tier: 1, rank_icon: "http://x/plain-http.png", tier_icon: "https://x/1.png" };
   const fetchImpl = async () => Response.json({ username: "Robo", title: null, competitive: { pc: { season: 1, tank }, console: null } });
-  await refreshGameAccount(d1(db), account(), { gameId: g, fetchImpl });
+  await syncOverwatchPlayer({ DB: d1(db), FETCH: fetchImpl }, account(), g);
   const profile = JSON.parse(account().profile_json);
   assert.deepEqual(profile.competitive.pc.tank, tank);
   assert.equal(db.prepare("SELECT rank_tier FROM rank_snapshots").get().rank_tier, "champion");

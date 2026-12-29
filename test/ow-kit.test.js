@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { CHECKPOINT_DAYS, parseHeroFacts, parseKit, syncKit } from "../src/data/ow/overfast/sync-heroes.ts";
+import { parseHeroFacts, parseKit } from "../src/data/ow/overfast/hero-pages.ts";
+import { CHECKPOINT_DAYS, syncKit } from "../src/data/ow/overfast/sync-kits.ts";
 import { staleBefore } from "../src/lib/time.js";
 
 const cassidy = {

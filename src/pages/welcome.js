@@ -5,7 +5,7 @@
 import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { nowIso } from "../lib/time.js";
-import { refreshGameAccount } from "../data/ow/overfast/sync-player.ts";
+import { syncOverwatchPlayer } from "../data/ow/overfast/sync-player.ts";
 import { createGameAccount, getGameAccount, parseBattleTag } from "../data/social/game-accounts.js";
 import { checkUsername } from "../lib/textcheck.js";
 import { safeNext } from "./login.js";
@@ -70,7 +70,7 @@ export async function save(ctx) {
     const { id, existed } = await createGameAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, handle: tag });
     if (!existed) {
       // Best effort: a slow or failing lookup shouldn't block sign-up.
-      const refresh = refreshGameAccount(ctx.db, await getGameAccount(ctx.db, id), { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }).catch(() => {});
+      const refresh = syncOverwatchPlayer(ctx.env, await getGameAccount(ctx.db, id), ctx.game.id).catch(() => {});
       ctx.waitUntil ? ctx.waitUntil(refresh) : await refresh;
     }
   }

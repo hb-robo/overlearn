@@ -12,10 +12,10 @@
 import { serveAsset } from "./assets.js";
 import { syncCatalog } from "./data/ow/overfast/sync-catalog.ts";
 import { syncHeroStats } from "./data/ow/overfast/sync-stats.ts";
-import { syncKit } from "./data/ow/overfast/sync-heroes.ts";
+import { syncKit } from "./data/ow/overfast/sync-kits.ts";
 import { syncOverwatchPatches } from "./data/ow/blizzard/sync-patches.ts";
 import { currentGame, loadRef } from "./data/ref.js";
-import { refreshGameAccount } from "./data/ow/overfast/sync-player.ts";
+import { syncOverwatchPlayer } from "./data/ow/overfast/sync-player.ts";
 import { needsRefresh, shownGameAccount } from "./data/social/game-accounts.js";
 import { unreadCount } from "./data/social/notifications.js";
 import { loadSettings, SETTING_DEFAULTS } from "./data/social/user-settings.js";
@@ -342,7 +342,7 @@ export default {
         // A private profile is checked again every 15 minutes while the
         // player browses, so the warnings clear once it's public.
         if (ctx.me?.fetch_status === "private" && ctx.waitUntil && needsRefresh(ctx.me)) {
-          ctx.waitUntil(refreshGameAccount(env.DB, ctx.me, { gameId: ctx.game.id, base: env.OVERFAST_URL || undefined, fetchImpl: env.FETCH }));
+          ctx.waitUntil(syncOverwatchPlayer(env, ctx.me, ctx.game.id));
         }
         // The header shows a count when something is waiting.
         if (signed && request.method === "GET") ctx.unread = await unreadCount(env.DB, signed.id).catch(() => 0);

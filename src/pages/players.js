@@ -10,7 +10,7 @@
 // cue (owner-only pages) are dropped.
 import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { refreshGameAccount } from "../data/ow/overfast/sync-player.ts";
+import { syncOverwatchPlayer } from "../data/ow/overfast/sync-player.ts";
 import { emblemTiers, isStale, shownGameAccount } from "../data/social/game-accounts.js";
 import { badgesFor } from "../data/social/badges.js";
 import { coachProfile } from "../data/social/coaching.js";
@@ -60,7 +60,7 @@ function view(tab) {
       followCounts(ctx.db, subject.id),
     ]);
     if (account && isStale(account) && ctx.waitUntil) {
-      ctx.waitUntil(refreshGameAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
+      ctx.waitUntil(syncOverwatchPlayer(ctx.env, account, ctx.game.id));
     }
     const name = account?.name ?? subject.display_name;
     // The full games list is still there for other players.

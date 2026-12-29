@@ -1,0 +1,88 @@
+/**
+ * Saves the heroes' kits: ow_abilities, ow_perks, ow_stadium_powers, the
+ * hero's own facts, and when each hero was last read (ow_kit_sync).
+ */
+import { slugOf } from "../../lib/text.js";
+import { ulid } from "../../lib/ulid.js";
+import { keepEdited } from "../hand-edits.ts";
+import type { HeroFacts, Kit } from "./overfast/hero-pages.ts";
+
+/**
+ * Builds the statements that record one hero's kit. Same-slug duplicates in one
+ * payload collapse to the first.
+ */
+function kitStatements(db: D1Database, heroId: string, kit: Kit, facts: HeroFacts, nowIso: string) {
+  const stmts = [];
+  const cols = Object.keys(facts);
+  if (cols.length) stmts.push(db.prepare(`UPDATE ow_heroes SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`).bind(...Object.values(facts), heroId));
+  const seen = new Set<string>();
+  for (const a of kit.abilities) {
+    const slug = slugOf(a.name);
+    if (seen.has("a" + slug)) continue;
+    seen.add("a" + slug);
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO ow_abilities (id, hero_id, slug, name, description, icon_url, video_thumbnail_url, video_mp4_url, video_webm_url, valid_from, first_seen_at, last_seen_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (hero_id, slug) DO UPDATE SET name = ${keepEdited("ow_abilities", "name")}, description = ${keepEdited("ow_abilities", "description")}, icon_url = ${keepEdited("ow_abilities", "icon_url")},
+             video_thumbnail_url = excluded.video_thumbnail_url, video_mp4_url = excluded.video_mp4_url, video_webm_url = excluded.video_webm_url, last_seen_at = excluded.last_seen_at`,
+        )
+        .bind(ulid(), heroId, slug, a.name, a.description, a.icon, a.thumbnail, a.mp4, a.webm, nowIso, nowIso, nowIso),
+    );
+  }
+  for (const p of kit.perks) {
+    const slug = slugOf(p.name);
+    if (seen.has("p" + slug)) continue;
+    seen.add("p" + slug);
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO ow_perks (id, hero_id, slug, name, tier, description, icon_url, valid_from, first_seen_at, last_seen_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (hero_id, slug) DO UPDATE SET name = ${keepEdited("ow_perks", "name")}, tier = ${keepEdited("ow_perks", "tier")}, description = ${keepEdited("ow_perks", "description")}, icon_url = ${keepEdited("ow_perks", "icon_url")}, last_seen_at = excluded.last_seen_at`,
+        )
+        .bind(ulid(), heroId, slug, p.name, p.tier, p.description, p.icon, nowIso, nowIso, nowIso),
+    );
+  }
+  for (const p of kit.powers) {
+    const slug = slugOf(p.name);
+    if (seen.has("s" + slug)) continue;
+    seen.add("s" + slug);
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO ow_stadium_powers (id, hero_id, slug, name, description, icon_url, valid_from, first_seen_at, last_seen_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (hero_id, slug) DO UPDATE SET name = ${keepEdited("ow_stadium_powers", "name")}, description = ${keepEdited("ow_stadium_powers", "description")}, icon_url = ${keepEdited("ow_stadium_powers", "icon_url")}, last_seen_at = excluded.last_seen_at`,
+        )
+        .bind(ulid(), heroId, slug, p.name, p.description, p.icon, nowIso, nowIso, nowIso),
+    );
+  }
+  stmts.push(db.prepare("INSERT INTO ow_kit_sync (hero_id, synced_at, error) VALUES (?, ?, NULL) ON CONFLICT (hero_id) DO UPDATE SET synced_at = excluded.synced_at, error = NULL").bind(heroId, nowIso));
+  return stmts;
+}
+
+/** Inserts what is new and refreshes the rest, except fields set by hand. Never deletes. */
+export async function saveHeroKit(
+  db: D1Database,
+  heroId: string,
+  kit: Kit,
+  facts: HeroFacts,
+  at: string
+) {
+  await db.batch(kitStatements(db, heroId, kit, facts, at));
+}
+
+/** Marks a failed read, so one broken hero doesn't starve the rest of the queue */
+export async function saveHeroKitError(
+  db: D1Database,
+  heroId: string,
+  message: string,
+  at: string
+) {
+  await db
+    .prepare("INSERT INTO ow_kit_sync (hero_id, synced_at, error) VALUES (?, ?, ?) ON CONFLICT (hero_id) DO UPDATE SET synced_at = excluded.synced_at, error = excluded.error")
+    .bind(heroId, at, message.slice(0, 200))
+    .run();
+}

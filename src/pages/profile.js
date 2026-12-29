@@ -8,7 +8,7 @@ import { html, raw } from "../lib/html.js";
 import { redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
 import { overwatchRankSlug, shownOverwatchRanks } from "../data/ow/player-ranks.ts";
-import { refreshGameAccount } from "../data/ow/overfast/sync-player.ts";
+import { syncOverwatchPlayer } from "../data/ow/overfast/sync-player.ts";
 import { emblemTiers, isStale, shownGameAccount } from "../data/social/game-accounts.js";
 import { followCounts } from "../data/social/follows.js";
 import { fallbackUsername } from "../lib/textcheck.js";
@@ -200,7 +200,7 @@ export async function ownProfile(ctx, tab = "home") {
   ]);
   // Keep the banner fresh without making the page wait for it.
   if (account && isStale(account) && ctx.waitUntil) {
-    ctx.waitUntil(refreshGameAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
+    ctx.waitUntil(syncOverwatchPlayer(ctx.env, account, ctx.game.id));
   }
   const links = ownLinksBar({ base, fc, withCheckins, hasCoaching: !!cp });
   const sec = tab === "checkins" ? await checkins.section(ctx) : null;

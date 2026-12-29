@@ -7,7 +7,7 @@ import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
 import { OVERWATCH_PLATFORMS, rankedOverwatchPlatforms, shownOverwatchPlatform, shownOverwatchRanks } from "../data/ow/player-ranks.ts";
-import { refreshGameAccount } from "../data/ow/overfast/sync-player.ts";
+import { syncOverwatchPlayer } from "../data/ow/overfast/sync-player.ts";
 import { createGameAccount, getGameAccount, listGameAccounts, parseBattleTag, pickProfile, deleteGameAccount, setShownPlatform, showGameAccount } from "../data/social/game-accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
 import { settingsBox } from "./private-bits.js";
@@ -352,14 +352,13 @@ export async function saveQueueBreak(ctx) {
   return redirect(settingsUrl("queue-break", "queue-break"));
 }
 
-const fetchOpts = (ctx) => ({ gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH });
 
 export async function addHandle(ctx) {
   const f = await readForm(ctx.request);
   const handle = parseBattleTag(f.get("handle"));
   if (!handle) return render(ctx, { errors: ["A BattleTag looks like Name#1234."], v: { handle: f.get("handle") }, status: 400 });
   const { id, existed } = await createGameAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, handle });
-  if (!existed) await refreshGameAccount(ctx.db, await getGameAccount(ctx.db, id), fetchOpts(ctx));
+  if (!existed) await syncOverwatchPlayer(ctx.env, await getGameAccount(ctx.db, id), ctx.game.id);
   return redirect(settingsUrl("accounts", "added"));
 }
 
@@ -393,7 +392,7 @@ export async function pickHandle(ctx) {
   const a = await own(ctx);
   const f = await readForm(ctx.request);
   if (!(await pickProfile(ctx.db, ctx.user.id, a, String(f.get("blizzard_id") ?? "")))) throw new HttpError(400, "That profile isn't in the list.");
-  await refreshGameAccount(ctx.db, await getGameAccount(ctx.db, a.id), fetchOpts(ctx));
+  await syncOverwatchPlayer(ctx.env, await getGameAccount(ctx.db, a.id), ctx.game.id);
   return redirect(settingsUrl("accounts", "picked"));
 }
 
@@ -404,7 +403,7 @@ export async function dismissPrivateNotice(ctx) {
 
 export async function refreshHandle(ctx) {
   const a = await own(ctx);
-  await refreshGameAccount(ctx.db, a, fetchOpts(ctx));
+  await syncOverwatchPlayer(ctx.env, a, ctx.game.id);
   return redirect(settingsUrl("accounts", "refreshed"));
 }
 

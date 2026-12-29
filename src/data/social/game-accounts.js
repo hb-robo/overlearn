@@ -42,6 +42,16 @@ export async function pickProfile(db, userId, account, blizzardId) {
   return r.meta.changes > 0;
 }
 
+// Saves what a profile lookup found (ow/overfast/player-profile.ts). The last
+// good profile is kept when a refresh fails.
+export async function saveFetchedProfile(db, account, { status, summary, candidates }, at) {
+  const profile = summary ? JSON.stringify(summary) : account.profile_json || null;
+  await db
+    .prepare("UPDATE game_accounts SET profile_json = ?, fetch_status = ?, candidates_json = ?, fetched_at = ?, updated_at = ? WHERE id = ? AND user_id = ?")
+    .bind(profile, status, candidates?.length ? JSON.stringify(candidates) : null, at, at, account.id, account.user_id)
+    .run();
+}
+
 function withProfile(row) {
   let profile;
   try {

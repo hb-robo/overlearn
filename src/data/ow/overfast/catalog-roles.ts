@@ -1,0 +1,43 @@
+/**
+ * Brings each role's description and icon in line with OverFast's /roles.
+ */
+import { runInBatches, selectRows } from "../../../lib/db.ts";
+import { getJsonList } from "../../../lib/fetch-json.ts";
+import type { EntityGroupRow } from "../../rows.js";
+import type { OwRoleFactsRow } from "../rows.js";
+import { OVERFAST_BASE_URI, type OverfastRole } from "./api.ts";
+import { type CatalogRun, saveSyncedStatement } from "./catalog-run.ts";
+import { httpsUrl, text } from "./fields.ts";
+
+export async function syncRoles(
+  run: CatalogRun
+) {
+  const { db, doFetch, report } = run;
+  const list = await getJsonList<OverfastRole>(`${OVERFAST_BASE_URI}/roles`, doFetch);
+  const roles = await selectRows<EntityGroupRow>(db, "SELECT * FROM entity_groups WHERE kind = 'role'");
+  const facts = new Map(
+    (await selectRows<OwRoleFactsRow>(db, "SELECT * FROM ow_role_facts")).map((f) => [
+      f.group_id,
+      f,
+    ]),
+  );
+  const stmts = [];
+  for (const o of list) {
+    const role = roles.find((r) => r.slug === o?.key);
+    if (!role) {
+      report.unknown.push(`role ${o?.key}`);
+      continue;
+    }
+    const mine = facts.get(role.id);
+    const description = text(o.description) ?? mine?.description ?? null;
+    const icon = httpsUrl(o.icon) ?? mine?.icon_url ?? null;
+    if (mine && mine.description === description && mine.icon_url === icon) continue;
+    stmts.push(
+      db
+        .prepare("INSERT INTO ow_role_facts (group_id, description, icon_url) VALUES (?, ?, ?) ON CONFLICT (group_id) DO UPDATE SET description = excluded.description, icon_url = excluded.icon_url")
+        .bind(role.id, description, icon),
+    );
+  }
+  stmts.push(saveSyncedStatement(run, "roles", list.length));
+  await runInBatches(db, stmts);
+}
