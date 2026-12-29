@@ -141,3 +141,28 @@ test("a failing or thin source changes nothing and is reported", async () => {
   assert.deepEqual(thin.updated, []);
   assert.deepEqual(s.hero("ana"), before);
 });
+
+test("a sub-role stays with one role, and a hero who has it under another still syncs", async () => {
+  const s = start();
+  const r = await s.sync(26, { heroes: [
+    { key: "one", name: "One", role: "damage", subrole: "brand-new" },
+    { key: "two", name: "Two", role: "support", subrole: "brand-new" },
+    { key: "ana", name: "Ana", role: "support", subrole: "stalwart" },
+  ] });
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.heroesAdded, ["One", "Two"]);
+  assert.deepEqual([s.now("one", "role"), s.now("one", "subrole")], ["damage", "brand-new"]);
+  assert.deepEqual([s.now("two", "role"), s.now("two", "subrole")], ["support", undefined]);
+  assert.equal(s.now("ana", "subrole"), "tactician", "a tank sub-role doesn't replace a support hero's own");
+  assert.deepEqual(r.unknown.filter((u) => u.startsWith("hero")), [
+    "hero two: sub-role brand-new is not a support sub-role",
+    "hero ana: sub-role stalwart is not a support sub-role",
+  ]);
+});
+
+test("a mode OverFast lists twice on a map is saved once", async () => {
+  const s = start();
+  const r = await s.sync(26, { maps: [{ key: "new-esc", name: "New Escort", gamemodes: ["escort", "escort"], uses: ["standard"] }] });
+  assert.deepEqual(r.errors, []);
+  assert.equal(s.one("SELECT count(*) AS n FROM ow_map_modes WHERE map_id = ?", s.map("new-esc").id).n, 1);
+});

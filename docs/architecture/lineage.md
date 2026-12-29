@@ -254,9 +254,9 @@ Direct access only (the file's own SQL). *Named in code* = the table's name appe
 | `ow_overfast_seen` | — | — | — |
 | `ow_role_facts` | `data/ow/overfast/catalog-roles.ts` | `data/ow/overfast/catalog-roles.ts`, `data/ref.js` | — |
 | `ow_map_modes` | `data/ow/overfast/catalog-maps.ts` | `data/ow/overfast/catalog-maps.ts` | — |
-| `ow_heroes` | `data/ow/fact-tables.js`, `data/ow/hero-kits.ts` | `data/log/matches.js`, `data/ow/fact-editor.js`, `data/ow/fact-tables.js`, `data/ow/overfast/catalog-heroes.ts`, `data/ow/overfast/sync-kits.ts`, `data/ow/overfast/sync-stats.ts`, `data/ref.js` | `pages/facts.js` |
-| `ow_maps` | `data/ow/fact-tables.js` | `data/ow/overfast/catalog-maps.ts`, `data/ref.js` | `pages/facts.js` |
-| `ow_map_parts` | — | `data/log/match-sql.js`, `data/log/matches.js`, `data/ow/overfast/catalog-maps.ts`, `data/ref.js`, `pages/facts.js` | `data/ow/fact-tables.js` |
+| `ow_heroes` | `data/ow/fact-tables.js`, `data/ow/hero-kits.ts` | `data/log/matches.js`, `data/ow/fact-editor.js`, `data/ow/fact-tables.js`, `data/ow/overfast/catalog-heroes.ts`, `data/ow/overfast/sync-kits.ts`, `data/ow/overfast/sync-stats.ts`, `data/ref.js` | `data/ow/overfast/catalog-heroes.ts`, `pages/facts.js` |
+| `ow_maps` | `data/ow/fact-tables.js` | `data/ow/overfast/catalog-maps.ts`, `data/ref.js` | `data/ow/overfast/catalog-maps.ts`, `pages/facts.js` |
+| `ow_map_parts` | — | `data/log/match-sql.js`, `data/log/matches.js`, `data/ow/overfast/catalog-maps.ts`, `data/ref.js`, `pages/facts.js` | `data/ow/fact-tables.js`, `data/ow/overfast/catalog-maps.ts` |
 | `ow_game_modes` | `data/ow/fact-tables.js` | `data/ow/fact-editor.js`, `data/ow/overfast/catalog-maps.ts`, `data/ref.js`, `data/stats/profile-summary.js` | `pages/facts.js` |
 | `ow_game_formats` | `data/ow/fact-tables.js` | `data/ref.js`, `data/stats/profile-summary.js` | — |
 | `ow_game_patches` | `data/ow/patches.ts` | `data/log/matches.js`, `data/log/review.js`, `data/ow/overfast/sync-kits.ts`, `data/ow/patches.ts`, `pages/facts.js` | — |

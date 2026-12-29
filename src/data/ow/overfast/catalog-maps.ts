@@ -12,6 +12,7 @@ import { getJsonList } from "../../../lib/fetch-json.ts";
 import { flattenString, nameFromKey, slugOf } from "../../../lib/text.js";
 import { ulid } from "../../../lib/ulid.js";
 import { artKeyFor, indexBySlug } from "../../reference-rows.ts";
+import type { Flag } from "../../rows.js";
 import type { OwGameModeRow, OwMapModeRow, OwMapRow } from "../rows.js";
 import { OVERFAST_BASE_URI, type OverfastGameMode, type OverfastMap } from "./api.ts";
 import {
@@ -35,6 +36,7 @@ const PAYLOAD_POINTS: Array<string> = [
   "3rd",
 ];
 
+// Stadium maps play up to 7 rounds
 const STADIUM_ROUNDS: Array<string> = [
   "R1",
   "R2",
@@ -44,126 +46,292 @@ const STADIUM_ROUNDS: Array<string> = [
   "R6",
   "R7",
 ];
+// Stadium rounds sort after a map's own stages or sub-maps
+const FIRST_ROUND_ORDINAL: number = 10;
 
-/** Checks whether Quick Play, Competitive or Stadium uses the map. Null when OverFast doesn't say. */
-function isPlayable(
-  map: OverfastMap
-) {
+/**
+ * The saved maps that one sync compares OverFast's list with
+ */
+interface SavedMaps {
+  maps: Map<string, OwMapRow>; // by flattened slug or art_key
+  modeIds: Map<string, Set<string>>; // each map's modes, by map id
+  withRounds: Set<string>; // ids of maps that already have Stadium rounds
+}
+
+/**
+ * Checks whether Quick Play, Competitive or Stadium uses the map.
+ * Returns null when OverFast doesn't say.
+ */
+function isPlayable(map: OverfastMap): boolean | null {
   if (!Array.isArray(map.uses)) return null;
   return map.uses.includes("standard") || map.uses.includes("stadium");
 }
 
-/** Updates the maps' game modes. Returns mode ids by OverFast key. */
-async function syncModes(
-  run: CatalogRun,
-  maps: Array<OverfastMap>
-) {
-  const { db, doFetch, report } = run;
-  const bySlug = indexBySlug(await selectRows<OwGameModeRow>(db, "SELECT * FROM ow_game_modes"));
-  // The maps can still sync without /gamemodes: new modes take their name from their key.
-  let details = new Map<string, OverfastGameMode>();
+/**
+ * Checks whether to retire a mode: 0 if any of its maps is playable, 1 if none
+ * is, or undefined (leave the column alone) when OverFast doesn't say
+ */
+function isRetired(modeKey: string, maps: OverfastMap[]): Flag | undefined {
+  const playable: Array<boolean | null> = maps
+    .filter((map) => map?.gamemodes?.includes(modeKey))
+    .map(isPlayable);
+  if (playable.includes(true)) return 0;
+  if (playable.includes(null)) return undefined;
+  return 1;
+}
+
+/**
+ * Fetches the modes' names, text and images by key. Reports a failure and
+ * returns none, because the maps can still sync without them.
+ */
+async function fetchModeDetails(
+  { doFetch, report }: CatalogRun
+): Promise<Map<string, OverfastGameMode>> {
   try {
-    details = new Map(
-      (await getJsonList<OverfastGameMode>(`${OVERFAST_BASE_URI}/gamemodes`, doFetch)).map((mode) => [
-        mode.key,
-        mode,
-      ]),
+    const modes: OverfastGameMode[] = await getJsonList<OverfastGameMode>(
+      `${OVERFAST_BASE_URI}/gamemodes`, doFetch
     );
+    return new Map(modes.map((mode) => [mode.key, mode]));
   } catch (e) {
     report.errors.push(`gamemodes: ${errorMessage(e)}`);
+    return new Map();
   }
+}
 
-  const ids = new Map<string, string>();
-  const stmts = [];
-  const keys = new Set(maps.flatMap((m) => m?.gamemodes ?? []).filter((key) => !SKIP_MODES.has(key)));
+/**
+ * Turns OverFast's mode into the ow_game_modes columns it decides
+ */
+function modeFacts(
+  mode: OverfastGameMode | undefined,
+  retired: Flag | undefined
+) {
+  return {
+    name: text(mode?.name),
+    description: text(mode?.description),
+    icon_url: httpsUrl(mode?.icon),
+    screenshot_url: httpsUrl(mode?.screenshot),
+    retired
+  };
+}
+
+/**
+ * Updates the maps' game modes. Returns mode ids by OverFast key.
+ */
+async function syncModes(
+  run: CatalogRun,
+  maps: OverfastMap[]
+): Promise<Map<string, string>> {
+  const { db, report } = run;
+  const savedModes: Map<string, OwGameModeRow> = indexBySlug(
+    await selectRows<OwGameModeRow>(db, "SELECT * FROM ow_game_modes")
+  );
+  const details: Map<string, OverfastGameMode> = await fetchModeDetails(run);
+  const keys: Set<string> = new Set(
+    maps.flatMap((map) => map?.gamemodes ?? []).filter((key) => !SKIP_MODES.has(key))
+  );
+
+  const ids: Map<string, string> = new Map<string, string>();
+  const stmts: D1PreparedStatement[] = [];
   for (const key of keys) {
-    const playable = maps.filter((m) => m?.gamemodes?.includes(key)).map(isPlayable);
-    const retired = playable.includes(true) ? 0 : playable.includes(null) ? undefined : 1;
-    const detail = details.get(key);
-    const facts = {
-      name: text(detail?.name),
-      description: text(detail?.description),
-      icon_url: httpsUrl(detail?.icon),
-      screenshot_url: httpsUrl(detail?.screenshot),
-      retired,
-    };
-    const mine = bySlug.get(flattenString(key));
-    if (mine) {
-      ids.set(key, mine.id);
-      stmts.push(...updateChangedStatements(run, "ow_game_modes", mine, facts));
+    const facts = modeFacts(details.get(key), isRetired(key, maps));
+    const saved: OwGameModeRow | undefined = savedModes.get(flattenString(key));
+    if (saved) {
+      ids.set(key, saved.id);
+      stmts.push(...updateChangedStatements(run, "ow_game_modes", saved, facts));
       continue;
     }
-    const id = ulid();
-    const name = facts.name ?? nameFromKey(key);
+
+    const id: string = ulid();
+    const name: string = facts.name ?? nameFromKey(key);
     ids.set(key, id);
-    stmts.push(insertRowStatement(db, "ow_game_modes", { id, slug: slugOf(key), art_key: artKeyFor(key), ...facts, name, retired: retired ?? 1 }));
+    stmts.push(insertRowStatement(db, "ow_game_modes", {
+      id,
+      slug: slugOf(key),
+      art_key: artKeyFor(key),
+      ...facts,
+      name,
+      retired: facts.retired ?? 1
+    }));
     report.modesAdded.push(name);
   }
   await runInBatches(db, stmts);
   return ids;
 }
 
-export async function syncMaps(
-  run: CatalogRun
-) {
-  const { db, doFetch, report } = run;
-  const list = await getJsonList<OverfastMap>(`${OVERFAST_BASE_URI}/maps`, doFetch);
-  const modes = await syncModes(run, list);
-  const bySlug = indexBySlug(await selectRows<OwMapRow>(db, "SELECT * FROM ow_maps"));
-  const mapModes = new Map<string, Set<string>>();
-  for (const { map_id, mode_id } of await selectRows<OwMapModeRow>(db, "SELECT * FROM ow_map_modes")) {
-    mapModes.set(map_id, (mapModes.get(map_id) ?? new Set()).add(mode_id));
-  }
-  const withRounds = new Set(
-    (await selectRows<{ map_id: string }>(db, "SELECT DISTINCT map_id FROM ow_map_parts WHERE kind = 'round'")).map((p) => p.map_id),
+/**
+ * Loads every saved map, its modes, and whether it has Stadium rounds
+ */
+async function loadSavedMaps(db: D1Database): Promise<SavedMaps> {
+  const maps: OwMapRow[] = await selectRows<OwMapRow>(db, "SELECT * FROM ow_maps");
+  const mapModes: OwMapModeRow[] = await selectRows<OwMapModeRow>(db, "SELECT * FROM ow_map_modes");
+  const rounds = await selectRows<{ map_id: string }>(
+    db, "SELECT DISTINCT map_id FROM ow_map_parts WHERE kind = 'round'"
   );
 
-  const stmts: Array<D1PreparedStatement> = [];
-  const addParts = (mapId: string, labels: Array<string>, kind: "stage" | "round", firstOrdinal: number) => {
-    labels.forEach((label, i) => {
-      stmts.push(insertRowStatement(db, "ow_map_parts", { id: ulid(), map_id: mapId, slug: slugOf(label), label, ordinal: firstOrdinal + i, kind }));
-    });
-  };
-  for (const o of list) {
-    if (!o?.key || !o?.name) continue;
-    const modeKeys = (o.gamemodes ?? []).filter((key) => modes.has(key));
-    if (!modeKeys.length) continue;
-    const modeIds = modeKeys.map((key) => modes.get(key) as string);
-    const facts = {
-      name: o.name,
-      uses: jsonList(o.uses),
-      location: text(o.location),
-      country_code: text(o.country_code),
-      screenshot_url: httpsUrl(o.screenshot),
-    };
-    const mine = bySlug.get(flattenString(o.key));
-    const id = mine?.id ?? ulid();
-    if (mine) {
-      stmts.push(...updateChangedStatements(run, "ow_maps", mine, {
-        ...facts,
-        mode_id: modeIds.includes(mine.mode_id) ? undefined : modeIds[0],
-        art_key: !mine.art_key && mine.slug !== o.key ? o.key : undefined,
-      }));
-    } else {
-      stmts.push(insertRowStatement(db, "ow_maps", { id, slug: slugOf(o.key), art_key: artKeyFor(o.key), mode_id: modeIds[0], ...facts }));
-      const standard = o.uses?.includes("standard") ?? true;
-      if (modeKeys[0] === "escort" || modeKeys[0] === "hybrid") addParts(id, PAYLOAD_POINTS, "stage", 0);
-      else if (standard && (modeKeys[0] === "control" || modeKeys[0] === "flashpoint"))
-        report.unknown.push(
-          `map ${o.name}: add its ${modeKeys[0] === "control" ? "sub-maps" : "points"} on the maps editor`,
-        );
-      report.mapsAdded.push(o.name);
-    }
-    if (o.uses?.includes("stadium") && !withRounds.has(id)) addParts(id, STADIUM_ROUNDS, "round", 10);
-
-    const had = mapModes.get(id) ?? new Set();
-    for (const modeId of modeIds) {
-      if (!had.has(modeId)) stmts.push(insertRowStatement(db, "ow_map_modes", { map_id: id, mode_id: modeId }));
-    }
-    for (const modeId of had) {
-      if (!modeIds.includes(modeId)) stmts.push(db.prepare("DELETE FROM ow_map_modes WHERE map_id = ? AND mode_id = ?").bind(id, modeId));
-    }
+  const modeIds: Map<string, Set<string>> = new Map<string, Set<string>>();
+  for (const { map_id, mode_id } of mapModes) {
+    modeIds.set(map_id, (modeIds.get(map_id) ?? new Set<string>()).add(mode_id));
   }
-  stmts.push(saveSyncedStatement(run, "maps", list.length));
-  await runInBatches(db, stmts);
+  return {
+    maps: indexBySlug(maps),
+    modeIds,
+    withRounds: new Set(rounds.map((round) => round.map_id))
+  };
+}
+
+/**
+ * Turns OverFast's map into the ow_maps columns it decides
+ */
+function mapFacts(map: OverfastMap) {
+  return {
+    name: map.name,
+    uses: jsonList(map.uses),
+    location: text(map.location),
+    country_code: text(map.country_code),
+    screenshot_url: httpsUrl(map.screenshot)
+  };
+}
+
+/**
+ * Builds the statements that add a map's stages or rounds, in order
+ */
+function addPartStatements(
+  db: D1Database,
+  mapId: string,
+  labels: string[],
+  kind: "stage" | "round",
+  firstOrdinal: number
+): D1PreparedStatement[] {
+  return labels.map(
+    (label, i) => insertRowStatement(db, "ow_map_parts", {
+      id: ulid(),
+      map_id: mapId,
+      slug: slugOf(label),
+      label,
+      ordinal: firstOrdinal + i,
+      kind
+    })
+  );
+}
+
+/**
+ * Builds the statements that add a new map, with its stages if it has a payload.
+ * Reports a Control or Flashpoint map, whose parts an admin has to name.
+ */
+function addMapStatements(
+  { db, report }: CatalogRun,
+  id: string,
+  map: OverfastMap,
+  mainMode: { key: string; id: string }
+): D1PreparedStatement[] {
+  const stmts: D1PreparedStatement[] = [
+    insertRowStatement(db, "ow_maps", {
+      id,
+      slug: slugOf(map.key),
+      art_key: artKeyFor(map.key),
+      mode_id: mainMode.id,
+      ...mapFacts(map)
+    })
+  ];
+
+  const isStandard: boolean = map.uses?.includes("standard") ?? true;
+  if (mainMode.key === "escort" || mainMode.key === "hybrid") {
+    stmts.push(...addPartStatements(db, id, PAYLOAD_POINTS, "stage", 0));
+  } else if (isStandard && mainMode.key === "control") {
+    report.unknown.push(`map ${map.name}: add its sub-maps on the maps editor`);
+  } else if (isStandard && mainMode.key === "flashpoint") {
+    report.unknown.push(`map ${map.name}: add its points on the maps editor`);
+  }
+  report.mapsAdded.push(map.name);
+  return stmts;
+}
+
+/**
+ * Builds the update for a saved map's changed columns. Keeps its main mode
+ * while OverFast still lists it.
+ */
+function updateMapStatements(
+  run: CatalogRun,
+  saved: OwMapRow,
+  map: OverfastMap,
+  modeIds: string[]
+): D1PreparedStatement[] {
+  const needsArtKey: boolean = !saved.art_key && saved.slug !== map.key;
+  return updateChangedStatements(run, "ow_maps", saved, {
+    ...mapFacts(map),
+    mode_id: modeIds.includes(saved.mode_id) ? undefined : modeIds[0],
+    art_key: needsArtKey ? map.key : undefined
+  });
+}
+
+/**
+ * Builds the statements that make a map's saved modes match OverFast's
+ */
+function mapModeStatements(
+  db: D1Database,
+  mapId: string,
+  savedModeIds: Set<string>,
+  modeIds: string[]
+): D1PreparedStatement[] {
+  const added: string[] = modeIds.filter((modeId) => !savedModeIds.has(modeId));
+  const removed: string[] = [...savedModeIds].filter((modeId) => !modeIds.includes(modeId));
+  return [
+    ...added.map(
+      (modeId) => insertRowStatement(db, "ow_map_modes", { map_id: mapId, mode_id: modeId })
+    ),
+    ...removed.map(
+      (modeId) => db.prepare("DELETE FROM ow_map_modes WHERE map_id = ? AND mode_id = ?").bind(mapId, modeId)
+    )
+  ];
+}
+
+/**
+ * Builds every statement one of OverFast's maps needs, or none if the entry is
+ * unusable or has no matchmade mode
+ */
+function mapStatements(
+  run: CatalogRun,
+  { maps, modeIds: savedModeIds, withRounds }: SavedMaps,
+  modeIdsByKey: Map<string, string>,
+  map: OverfastMap
+): D1PreparedStatement[] {
+  if (!map?.key || !map?.name) return [];
+  const modes: Array<{ key: string; id: string }> = (map.gamemodes ?? []).flatMap(
+    (key) => {
+      const id: string | undefined = modeIdsByKey.get(key);
+      return id ? [{ key, id }] : [];
+    }
+  );
+  if (!modes.length) return [];
+  // OverFast could list a mode twice, but a map can only have it once
+  const modeIds: string[] = [...new Set(modes.map((mode) => mode.id))];
+
+  const saved: OwMapRow | undefined = maps.get(flattenString(map.key));
+  const id: string = saved?.id ?? ulid();
+  const stmts: D1PreparedStatement[] = saved
+    ? updateMapStatements(run, saved, map, modeIds)
+    : addMapStatements(run, id, map, modes[0]);
+
+  if (map.uses?.includes("stadium") && !withRounds.has(id)) {
+    stmts.push(...addPartStatements(run.db, id, STADIUM_ROUNDS, "round", FIRST_ROUND_ORDINAL));
+  }
+  stmts.push(...mapModeStatements(run.db, id, savedModeIds.get(id) ?? new Set<string>(), modeIds));
+  return stmts;
+}
+
+/**
+ * Syncs the map list, and the game modes the maps use, from OverFast
+ */
+export async function syncMaps(run: CatalogRun): Promise<void> {
+  const maps: OverfastMap[] = await getJsonList<OverfastMap>(
+    `${OVERFAST_BASE_URI}/maps`, run.doFetch
+  );
+  const modeIdsByKey: Map<string, string> = await syncModes(run, maps);
+  const savedMaps: SavedMaps = await loadSavedMaps(run.db);
+
+  const stmts: D1PreparedStatement[] = maps.flatMap(
+    (map) => mapStatements(run, savedMaps, modeIdsByKey, map)
+  );
+  stmts.push(saveSyncedStatement(run, "maps", maps.length));
+  await runInBatches(run.db, stmts);
 }

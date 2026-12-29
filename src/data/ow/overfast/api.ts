@@ -1,5 +1,8 @@
 /**
- * Interfaces for OverFast's API endpoint returns.
+ * Interfaces for OverFast's API endpoint returns, matching its published schema
+ * (/openapi.json, v4.16.3, last checked 12-29-2026). A field is optional or null
+ * only where the schema says so. Nothing enforces that at runtime, so the syncs
+ * still check values before saving them (fields.ts).
  */
 
 export const OVERFAST_BASE_URI: string = "https://overfast-api.tekrop.fr";
@@ -8,28 +11,28 @@ export const OVERFAST_BASE_URI: string = "https://overfast-api.tekrop.fr";
 export interface OverfastHero {
   key: string;
   name: string;
-  portrait?: string | null;
-  role: string;
-  subrole?: string | null;
-  gamemodes?: Array<string>; // "quickplay", "stadium"
+  portrait: string;
+  role: string; // "tank", "damage", "support"
+  subrole: string; // e.g. "flanker"
+  gamemodes: Array<string>; // "quickplay", "stadium"
 }
 
 /** A name, text and icon for a hero's perk or Stadium power */
 export interface OverfastHeroPerk {
   name: string;
-  description?: string;
-  icon?: string;
+  description: string;
+  icon: string;
 }
 
 /** Extension over OverfastHeroPerk that adds video information */
 export interface OverfastHeroAbility extends OverfastHeroPerk {
-  video?: {
-    thumbnail?: string;
-    link?: {
-      mp4?: string;
-      webm?: string;
+  video: {
+    thumbnail: string;
+    link: {
+      mp4: string;
+      webm: string;
     };
-  } | null;
+  };
 }
 
 /** A story for a hero, including a summary and media links */
@@ -49,27 +52,30 @@ export interface OverfastHeroStory {
 /** Response from /heroes/{key} endpoint for one hero's page */
 export interface OverfastHeroPage {
   name: string;
-  description?: string;
-  location?: string;
-  birthday?: string | null; // e.g. "Jan 1"
-  age?: number | null;
+  description: string;
+  portrait?: string | null; // can be null for a few days after a hero's release
+  role: string;
+  subrole: string;
+  location: string;
+  birthday: string | null; // e.g. "Jan 1"
+  age: number | null;
   hitpoints?: {
     health: number;
     armor: number;
     shields: number;
     total: number;
   } | null;
-  abilities?: Array<OverfastHeroAbility>;
-  perks?: {
-    minor?: Array<OverfastHeroPerk>;
-    major?: Array<OverfastHeroPerk>;
-  } | null;
+  abilities: Array<OverfastHeroAbility>;
+  perks: {
+    minor: Array<OverfastHeroPerk>;
+    major: Array<OverfastHeroPerk>;
+  };
   stadium_powers?: Array<OverfastHeroPerk> | null; // Null if hero not in Stadium
-  backgrounds?: Array<{
+  backgrounds: Array<{
     url: string;
     sizes: Array<string>; // screen sizes the bg is for, e.g. "min", "xs"... "xl+"
   }>;
-  story?: OverfastHeroStory;
+  story: OverfastHeroStory;
 }
 
 /** 
@@ -87,28 +93,28 @@ export interface OverfastHeroStats {
 export interface OverfastRole {
   key: string;
   name: string;
-  icon?: string;
-  description?: string;
+  icon: string;
+  description: string;
 }
 
 /** One entry from /maps endpoint */
 export interface OverfastMap {
   key: string;
   name: string;
-  screenshot?: string;
-  gamemodes?: Array<string>;
-  uses?: Array<string>; // where it's played, e.g. "standard", "stadium", etc.
-  location?: string;
-  country_code?: string | null;
+  screenshot: string;
+  gamemodes: Array<string>;
+  uses: Array<string>; // where it's played: "standard", "stadium", "arcade", "training", "workshop"
+  location: string;
+  country_code: string | null;
 }
 
 /** One entry from /gamemodes endpoint */
 export interface OverfastGameMode {
   key: string;
   name: string;
-  icon?: string;
-  description?: string;
-  screenshot?: string;
+  icon: string;
+  description: string;
+  screenshot: string;
 }
 
 /**
@@ -120,9 +126,9 @@ export interface OverfastGameMode {
 export interface OverfastPlayerRank {
   division: string; // e.g. "gold"; Champion is "ultimate" (see overwatchRankSlug in ../player-ranks.ts)
   tier: number; // 5 (lowest) to 1 (highest)
-  role_icon?: string;
-  rank_icon?: string;
-  tier_icon?: string;
+  role_icon: string;
+  rank_icon: string;
+  tier_icon: string;
 }
 
 /** A player's ranks on one platform; null where unranked */
@@ -140,7 +146,7 @@ export interface OverfastPlayerSummary {
   avatar?: string | null;
   namecard?: string | null;
   title: string | null;
-  endorsement?: { level: number; frame: string } | null;
+  endorsement: { level: number; frame: string } | null;
   competitive: {
     pc: OverfastPlayerRanks | null;
     console: OverfastPlayerRanks | null;
@@ -148,11 +154,14 @@ export interface OverfastPlayerSummary {
   last_updated_at?: number | null; // Unix seconds
 }
 
-/** One entry from /players?name= endpoint*/
+/** One entry from /players?name= endpoint */
 export interface OverfastPlayer {
+  player_id: string; // BattleTag if found, else the same as blizzard_id
   name: string;
   blizzard_id: string;
+  career_url: string; // OverFast's address for the player's career
   avatar?: string | null;
+  namecard?: string | null;
   title: string | null;
   last_updated_at?: number | null; // Unix seconds
   is_public?: boolean | null;
