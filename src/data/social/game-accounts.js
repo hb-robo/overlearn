@@ -114,3 +114,6 @@ export async function emblemTiers(db) {
   const { results } = await db.prepare("SELECT slug AS division, icon_url FROM ow_ranks WHERE icon_url IS NOT NULL ORDER BY ordinal").all();
   return results;
 }
+
+// The numbered badge Blizzard draws for a division (1 to 5), or null until a refresh has seen it.
+export const divisionBadgeUrl = (db, division) => db.prepare("SELECT icon_url FROM ow_rank_divisions WHERE division = ?").bind(division).first("icon_url");

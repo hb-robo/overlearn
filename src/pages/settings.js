@@ -391,7 +391,7 @@ export async function refreshHandle(ctx) {
   return redirect(settingsUrl("accounts", "refreshed"));
 }
 
-// Icon, namecard and rank emblem images, passed through from the source's CDN so the
+// Icon, namecard and open queue icon images, passed through from the source's CDN so the
 // page's CSP stays 'self' and only URLs we stored can be fetched.
 export async function media(ctx) {
   const [, , , id, kind, n] = ctx.url.pathname.split("/");
@@ -403,7 +403,6 @@ export async function media(ctx) {
   const mine = isOwner || (a && a.shown && kind !== "candidate" && owner && (await mayView(ctx.db, ctx.user.id, owner, a.game_id)));
   const src = !mine ? null
     : kind === "candidate" ? a.candidates[Number(n)]?.avatar
-    : kind === "rank" ? a.profile?.ranks?.[n]?.icon
     : kind === "role" ? a.profile?.ranks?.[n]?.roleIcon?.split("#")[0]
     : kind === "avatar" || kind === "namecard" ? a.profile?.[kind] : null;
   if (!src) return new Response("Not found", { status: 404 });

@@ -5,7 +5,7 @@ import { html, raw } from "../lib/html.js";
 import { ROLE_ICONS } from "../icons.js";
 import { mapImage, page, partTag, portrait, tabLink } from "./layout.js";
 import { refImage } from "../data/ow/media.ts";
-import { emblemTiers } from "../data/social/game-accounts.js";
+import { divisionBadgeUrl, emblemTiers } from "../data/social/game-accounts.js";
 
 // Two tabs: Game data (the index, and every page under it: heroes, maps,
 // modes, each fact table) and Patches.
@@ -135,14 +135,22 @@ export async function modes(ctx) {
     html`Modes and their icons come from ${OVERFAST}, including retired modes; queue formats are ours.`);
 }
 
-// /media/ranks/<tier>: the emblem saved for a tier (src/data/people/game-accounts.js),
-// fetched from the stored URL only.
+// /media/ranks/<tier>: the emblem saved for a tier (src/data/social/game-accounts.js).
 export async function rankEmblem(ctx) {
   const tier = ctx.url.pathname.split("/")[3];
-  const row = (await emblemTiers(ctx.db)).find((r) => r.division === tier);
+  return ladderImage(ctx, (await emblemTiers(ctx.db)).find((r) => r.division === tier)?.icon_url);
+}
+
+// /media/divisions/<1-5>: the numbered badge saved for a division.
+export async function divisionBadge(ctx) {
+  return ladderImage(ctx, await divisionBadgeUrl(ctx.db, Number(ctx.url.pathname.split("/")[3])));
+}
+
+// Fetched from the stored URL only.
+async function ladderImage(ctx, url) {
   let res = null;
   try {
-    if (row) res = await (ctx.env.FETCH ?? fetch)(row.icon_url, { cf: { cacheEverything: true, cacheTtl: 7 * 86400 }, signal: AbortSignal.timeout(8000) });
+    if (url) res = await (ctx.env.FETCH ?? fetch)(url, { cf: { cacheEverything: true, cacheTtl: 7 * 86400 }, signal: AbortSignal.timeout(8000) });
   } catch { /* upstream fetch failed: fall through to 404 */ }
   const type = res?.headers.get("content-type") ?? "";
   if (!res?.ok || !type.startsWith("image/")) return new Response("Not found", { status: 404, headers: { "cache-control": "public, max-age=3600" } });

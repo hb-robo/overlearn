@@ -36,10 +36,14 @@ const RANK_QUEUES = [
   ["Role queue", ["tank", "damage", "support"]],
   ["Open queue", ["open"]],
 ];
-// With an emblem and a tier, the division name can hide on phones (CSS
-// .rk-div): the emblem already says it.
+// The rank emblem, its name and the division: Blizzard's numbered badge, or
+// the plain number until its image has been seen. With an emblem and a number,
+// the name can hide on phones (CSS .rk-div): the emblem already says it.
+const divisionBadge = (r) => (r.divisionIcon ? html`<img class="rk-badge" src="/media/divisions/${r.tier}" alt="${r.tier}">` : r.tier);
 const rankText = (r) =>
-  r.icon && r.tier ? html`<span><span class="rk-div">${cap(r.division)} </span>${r.tier}</span>` : `${cap(r.division)}${r.tier ? ` ${r.tier}` : ""}`;
+  !r.tier ? cap(r.division)
+  : r.icon ? html`<span class="rk-text"><span class="rk-div">${cap(r.division)} </span>${divisionBadge(r)}</span>`
+  : html`<span class="rk-text">${cap(r.division)} ${divisionBadge(r)}</span>`;
 
 // Open queue's "flex" icon: Blizzard's career-page art, cut out of its
 // sprite by /media/accounts/:id/role/open and drawn as a mask like the
@@ -77,7 +81,7 @@ export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
     </div>
     <div class="aimcol">
       ${ctx.signedIn && !account ? html`<p class="aim-note">Add your BattleTag in <a href="/settings">settings</a> to show your icon, namecard and ranks here.</p>` : ""}
-      ${rows.length ? html`<div class="ranks" title="${p.season ? `Season ${p.season}, ` : ""}from the public career profile">${rows.map(([label, qs]) => html`<div class="rkrow"><span class="rkfmt">${label}</span>${qs.map((q) => html`<span class="rk role ${q}">${raw(ROLE_ICONS[q] ?? "")}${q === "open" && ranks[q].roleIcon && account.id ? flexIcon(media("role/open")) : ""}${ranks[q].icon && account.id ? html`<img class="rk-emblem" src="${media(`rank/${q}`)}" alt="">` : ""}${rankText(ranks[q])}</span>`)}</div>`)}</div>` : ""}
+      ${rows.length ? html`<div class="ranks" title="${p.season ? `Season ${p.season}, ` : ""}from the public career profile">${rows.map(([label, qs]) => html`<div class="rkrow"><span class="rkfmt">${label}</span>${qs.map((q) => html`<span class="rk role ${q}">${raw(ROLE_ICONS[q] ?? "")}${q === "open" && ranks[q].roleIcon && account.id ? flexIcon(media("role/open")) : ""}${ranks[q].icon ? html`<img class="rk-emblem" src="/media/ranks/${ranks[q].division}" alt="">` : ""}${rankText(ranks[q])}</span>`)}</div>`)}</div>` : ""}
       ${who.banner_goal && html`<div class="aim"><span class="eyebrow">Goal</span><span class="aim-t">${who.banner_goal}</span></div>`}
     </div>
   </div>

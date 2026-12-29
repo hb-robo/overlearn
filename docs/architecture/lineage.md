@@ -132,7 +132,7 @@ flowchart LR
 | `pages/plan.js` | 8 | `cues`, `goals` | Bridge_ow, Core_accounts, Core_coaching, Core_play_log, Core_practice, Core_registry, Core_sources, OW_facts (23) |
 | `pages/players.js` | 1 | — | Core_accounts, Core_coaching, Core_social (4) |
 | `pages/profile.js` | 9 | `game_accounts`, `ow_rank_divisions`, `ow_ranks`, `rank_snapshots`, `sources` | Bridge_ow, Core_accounts, Core_checkins, Core_coaching, Core_play_log, Core_practice, Core_registry, Core_social, Core_sources, OW_facts (22) |
-| `pages/reference.js` | 3 | — | — (0) |
+| `pages/reference.js` | 4 | — | OW_facts (1) |
 | `pages/review.js` | 2 | `cue_grade_gaps`, `cue_grades`, `cue_revisions`, `cues`, `goal_counts`, `goals`, `match_picks`, `matches` | Bridge_ow, Core_accounts, Core_checkins, Core_practice, Core_registry, Core_sources, OW_facts (10) |
 | `pages/settings.js` | 19 | `coach_profile_picks`, `coach_profiles`, `coach_students`, `game_accounts`, `item_provenance`, `login_codes`, `ow_rank_divisions`, `ow_ranks`, `rank_snapshots`, `sessions`, `sources`, `user_flags`, `user_settings`, `users` | Core_practice, Core_registry (4) |
 | `pages/sources.js` | 12 | `cues`, `goals`, `item_provenance`, `source_events`, `source_notes`, `sources` | Core_accounts, Core_coaching, Core_practice, Core_registry (4) |
@@ -261,7 +261,7 @@ Direct access only (the file's own SQL). *Named in code* = the table's name appe
 | `ow_game_formats` | `data/ow/fact-tables.js` | `data/ref.js`, `data/stats/profile-summary.js` | — |
 | `ow_game_patches` | `data/ow/patches.ts` | `data/log/matches.js`, `data/log/review.js`, `data/ow/overfast/sync-heroes.ts`, `data/ow/patches.ts`, `pages/facts.js` | — |
 | `ow_ranks` | `data/ow/overfast/sync-player.ts` | `data/ow/fact-tables.js`, `data/ow/overfast/sync-stats.ts`, `data/ref.js`, `data/social/game-accounts.js` | — |
-| `ow_rank_divisions` | `data/ow/overfast/sync-player.ts` | `data/ow/fact-tables.js`, `data/ref.js` | — |
+| `ow_rank_divisions` | `data/ow/overfast/sync-player.ts` | `data/ow/fact-tables.js`, `data/ref.js`, `data/social/game-accounts.js` | — |
 | `ow_seasons` | `data/ow/fact-tables.js`, `data/ow/patches.ts` | `data/ow/fact-tables.js`, `data/ow/patches.ts` | — |
 | `ow_situations` | — | `data/log/match-sql.js`, `data/log/matches.js`, `data/ow/fact-tables.js`, `data/ref.js` | — |
 
