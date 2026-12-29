@@ -1039,6 +1039,27 @@ test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots,
   assert.equal(db.prepare("SELECT handle FROM game_accounts WHERE shown = 1").get().handle, "ROBO#11428", "removing the shown one shows the next");
 });
 
+test("a player ranked on PC and console chooses whose ranks show, and a refresh keeps the choice", async () => {
+  const both = { ...SUMMARY, competitive: { ...SUMMARY.competitive, console: { season: 20, tank: { division: "ultimate", tier: 5 }, damage: null, support: null, open: null } } };
+  let summary = SUMMARY;
+  const { req, db } = await signedIn({ FETCH: async () => Response.json(summary) });
+  await req("/settings/accounts", { method: "POST", form: { handle: "ROBO#11428" } });
+  const { id } = db.prepare("SELECT id FROM game_accounts").get();
+  assert.doesNotMatch((await req("/settings")).text, /Show (console|PC) ranks/, "no choice with ranks on one platform");
+  summary = both;
+  await req(`/settings/accounts/${id}/refresh`, { method: "POST" });
+  assert.match((await req("/settings")).text, /name="platform" value="console"><button class="btn sm">Show console ranks/);
+  assert.match((await req("/profile")).text, /Diamond/);
+  assert.equal((await req(`/settings/accounts/${id}/platform`, { method: "POST", form: { platform: "switch" } })).status, 400);
+  const r = await req(`/settings/accounts/${id}/platform`, { method: "POST", form: { platform: "console" } });
+  assert.equal(r.location, "/settings?saved=platform#accounts");
+  await req(`/settings/accounts/${id}/refresh`, { method: "POST" });
+  const profile = (await req("/profile")).text;
+  assert.match(profile, /<span class="rk role tank">.*?Champion 5/);
+  assert.doesNotMatch(profile, /Diamond/);
+  assert.match((await req("/settings")).text, /Show PC ranks/);
+});
+
 test("games and cues tables: heroes one per line, no Review link; If and Then columns with a grade bar", async () => {
   const { req, db } = await signedIn();
   const { cueId } = await makeGoalAndCue(req);

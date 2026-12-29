@@ -86,6 +86,12 @@ export async function showGameAccount(db, userId, id) {
   return true;
 }
 
+// Whose ranks the profile shows: "pc" or "console".
+export async function setShownPlatform(db, userId, id, platform) {
+  const r = await db.prepare("UPDATE game_accounts SET shown_platform = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(platform, nowIso(), id, userId).run();
+  return r.meta.changes > 0;
+}
+
 // Removing the shown account shows the oldest remaining one.
 export async function deleteGameAccount(db, userId, id) {
   const a = await db.prepare("SELECT game_id, shown FROM game_accounts WHERE id = ? AND user_id = ?").bind(id, userId).first();

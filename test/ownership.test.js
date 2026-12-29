@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { pickProfile, deleteGameAccount, showGameAccount } from "../src/data/social/game-accounts.js";
+import { pickProfile, deleteGameAccount, setShownPlatform, showGameAccount } from "../src/data/social/game-accounts.js";
 import { createNote, deleteNote, deleteSource } from "../src/data/practice/sources.js";
 import { setCredit } from "../src/data/practice/provenance.js";
 import { saveReview } from "../src/data/log/review.js";
@@ -21,13 +21,14 @@ function setup() {
   return { raw, db: d1(raw), game };
 }
 
-test("a wrong user can't pick, show or remove another player's account", async () => {
+test("a wrong user can't pick, show, switch or remove another player's account", async () => {
   const { raw, db, game } = setup();
   raw.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown, candidates_json) VALUES ('ACC', ?, ?, 'x#1', 0, ?)").run(A, game, JSON.stringify([{ blizzard_id: "p" }]));
   const account = { id: "ACC", candidates: [{ blizzard_id: "p" }] };
   assert.equal(await pickProfile(db, B, account, "p"), false);
   assert.equal(raw.prepare("SELECT blizzard_id FROM game_accounts WHERE id = 'ACC'").get().blizzard_id, null);
   assert.equal(await showGameAccount(db, B, "ACC"), false);
+  assert.equal(await setShownPlatform(db, B, "ACC", "console"), false);
   assert.equal(await deleteGameAccount(db, B, "ACC"), false);
   assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM game_accounts").get().n, 1);
   assert.equal(await pickProfile(db, A, account, "p"), true);

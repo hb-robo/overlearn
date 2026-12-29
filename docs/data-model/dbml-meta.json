@@ -449,11 +449,20 @@
       "profile_json": {
         "note": "Cached stats API profile"
       },
+      "shown_platform": {
+        "note": "pc or console: whose ranks to show, null until chosen"
+      },
       "candidates_json": {
         "note": "Ambiguous-name candidates"
       }
     },
     "rank_snapshots": {
+      "account_id": {
+        "note": "game_accounts.id, no foreign key so history outlives a removed account; null on rows from before 0094"
+      },
+      "platform": {
+        "note": "pc or console, null on rows from before 0094"
+      },
       "queue": {
         "note": "OW role queue, null where rank is per-account"
       }

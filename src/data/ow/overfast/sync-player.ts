@@ -7,13 +7,14 @@ import { keepEdited } from "../../hand-edits.ts";
 import type { GameAccountRow, RankSnapshotRow } from "../../rows.js";
 import {
   OVERFAST_BASE_URI,
+  type OverfastPlatform,
   type OverfastPlayer,
   type OverfastPlayerRanks,
   type OverfastPlayerSearch,
   type OverfastPlayerSummary,
   QUEUES,
-  rankSlug,
-  shownRanks
+  rankedPlatforms,
+  rankSlug
 } from "./api.ts";
 
 type Get = (path: string) => Promise<Response>;
@@ -66,7 +67,7 @@ async function fetchPlayer(
     if (!res.ok) return { status: "error", summary: null, candidates: null };
     const summary = await res.json<OverfastPlayerSummary>();
     // OverFast has no "private" flag: a private profile comes back empty.
-    const hidden = !summary.avatar && !shownRanks(summary);
+    const hidden = !summary.avatar && !rankedPlatforms(summary).length;
     return { status: hidden ? "private" : "ok", summary, candidates: null };
   } catch {
     return { status: "error", summary: null, candidates: null };
@@ -88,10 +89,13 @@ export async function refreshGameAccount(
     .prepare("UPDATE game_accounts SET profile_json = ?, fetch_status = ?, candidates_json = ?, fetched_at = ?, updated_at = ? WHERE id = ? AND user_id = ?")
     .bind(keep ? account.profile_json : summary ? JSON.stringify(summary) : null, status, candidates?.length ? JSON.stringify(candidates) : null, now, now, account.id, account.user_id)
     .run();
-  const ranks = shownRanks(summary);
-  if (ranks && gameId) {
-    await snapshotRanks(db, account.user_id, gameId, ranks, now);
-    await saveEmblems(db, ranks, now);
+  if (gameId) {
+    for (const platform of rankedPlatforms(summary)) {
+      const ranks = summary?.competitive?.[platform];
+      if (!ranks) continue;
+      await snapshotRanks(db, account, gameId, platform, ranks, now);
+      await saveEmblems(db, ranks, now);
+    }
   }
   return status;
 }
@@ -117,12 +121,13 @@ export async function saveEmblems(
   if (stmts.length) await db.batch(stmts);
 }
 
-// rank_snapshots (data plan): one row per queue whenever the rank changes,
+// rank_snapshots (data plan): one row per BattleTag, platform and queue whenever the rank changes,
 // so a rank history builds up from refreshes.
 async function snapshotRanks(
   db: D1Database,
-  userId: string,
+  account: Pick<GameAccountRow, "id" | "user_id">,
   gameId: string,
+  platform: OverfastPlatform,
   ranks: OverfastPlayerRanks,
   at: string
 ) {
@@ -133,13 +138,13 @@ async function snapshotRanks(
     const rank_tier = rankSlug(r.division);
     const rank_division = r.tier;
     const last = await db
-      .prepare("SELECT rank_tier, rank_division FROM rank_snapshots WHERE user_id = ? AND game_id = ? AND queue = ? AND source = 'overfast' ORDER BY taken_at DESC LIMIT 1")
-      .bind(userId, gameId, queue)
+      .prepare("SELECT rank_tier, rank_division FROM rank_snapshots WHERE account_id = ? AND platform = ? AND queue = ? AND source = 'overfast' ORDER BY taken_at DESC LIMIT 1")
+      .bind(account.id, platform, queue)
       .first<Pick<RankSnapshotRow, "rank_tier" | "rank_division">>();
     if (last && last.rank_tier === rank_tier && last.rank_division === rank_division) continue;
     stmts.push(
-      db.prepare("INSERT INTO rank_snapshots (id, user_id, game_id, queue, rank_tier, rank_division, source, taken_at) VALUES (?, ?, ?, ?, ?, ?, 'overfast', ?)")
-        .bind(ulid(), userId, gameId, queue, rank_tier, rank_division, at),
+      db.prepare("INSERT INTO rank_snapshots (id, user_id, game_id, account_id, platform, queue, rank_tier, rank_division, source, taken_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'overfast', ?)")
+        .bind(ulid(), account.user_id, gameId, account.id, platform, queue, rank_tier, rank_division, at),
     );
   }
   if (stmts.length) await db.batch(stmts);

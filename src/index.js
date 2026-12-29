@@ -192,6 +192,7 @@ const ROUTES = [
   ["POST", "/settings/delete", settings.deleteSelf, "user"],
   ["POST", "/settings/accounts", settings.addHandle, "user"],
   ["POST", `/settings/accounts/${ID}/show`, settings.showHandle, "user"],
+  ["POST", `/settings/accounts/${ID}/platform`, settings.platformHandle, "user"],
   ["POST", `/settings/accounts/${ID}/remove`, settings.removeHandle, "user"],
   ["POST", `/settings/accounts/${ID}/refresh`, settings.refreshHandle, "user"],
   ["POST", `/settings/accounts/${ID}/pick`, settings.pickHandle, "user"],

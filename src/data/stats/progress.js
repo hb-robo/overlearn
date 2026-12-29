@@ -43,7 +43,7 @@ export async function loadProgress(db, userId, gameId) {
          ORDER BY m.played_at`,
       )
       .bind(userId, gameId),
-    db.prepare("SELECT queue, rank_tier, rank_division, taken_at FROM rank_snapshots WHERE user_id = ? AND game_id = ? ORDER BY taken_at").bind(userId, gameId),
+    db.prepare("SELECT account_id, platform, queue, rank_tier, rank_division, taken_at FROM rank_snapshots WHERE user_id = ? AND game_id = ? ORDER BY taken_at").bind(userId, gameId),
   ]);
   return {
     matches: matches.results, heroes: heroes.results, enemies: enemies.results, grades: grades.results, cues: withScopes(cues.results),
@@ -401,10 +401,12 @@ export function reviewHabit(all, replayOf) {
 // ---- Rank ----
 
 // Rank as one number per snapshot (0 = lowest division of the lowest tier),
-// one series per queue. Snapshots before `since` contribute the starting
+// one series per queue, for one BattleTag and platform (shownPlatform). Old
+// snapshots that don't say theirs count for any. Snapshots before `since` contribute the starting
 // point only.
-export function rankSeries(snaps, ladder, since) {
+export function rankSeries(allSnaps, ladder, since, { accountId, platform }) {
   if (!ladder) return [];
+  const snaps = allSnaps.filter((s) => (!s.account_id || s.account_id === accountId) && (!s.platform || s.platform === platform));
   const value = (s) => {
     const t = ladder.tiers.indexOf(String(s.rank_tier).toLowerCase());
     if (t < 0) return null;

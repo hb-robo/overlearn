@@ -6,9 +6,9 @@ import { standaloneIcon } from "../lib/svg-icon.js";
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
-import { shownRanks } from "../data/ow/overfast/api.ts";
+import { PLATFORMS, rankedPlatforms, shownPlatform, shownRanks } from "../data/ow/overfast/api.ts";
 import { refreshGameAccount } from "../data/ow/overfast/sync-player.ts";
-import { createGameAccount, getGameAccount, listGameAccounts, parseBattleTag, pickProfile, deleteGameAccount, showGameAccount } from "../data/social/game-accounts.js";
+import { createGameAccount, getGameAccount, listGameAccounts, parseBattleTag, pickProfile, deleteGameAccount, setShownPlatform, showGameAccount } from "../data/social/game-accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
 import { settingsBox } from "./private-bits.js";
 import { settingsSection as settingsSuggestions } from "./suggest.js";
@@ -38,6 +38,7 @@ const SAVED = {
   removed: "BattleTag removed.",
   refreshed: "Fetched again.",
   picked: "Profile picked.",
+  platform: "Ranks on your profile switched.",
   coach_added: "Coaching accepted. When your coach assigns a goal you'll get a notification, and it goes first in your plan.",
   coach_ended: "Coaching ended.",
   sharing: "Sharing saved.",
@@ -129,13 +130,19 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
   const ideas = IDEAS;
   const pic = (a) => html`<div class="pic sm">${a.profile?.avatar ? html`<img src="/media/accounts/${a.id}/avatar?v=${encodeURIComponent(a.fetched_at ?? "")}" alt="">` : html`<span>${a.name.slice(0, 1).toUpperCase()}</span>`}</div>`;
   const post = (path, label, cls = "btn sm") => html`<form method="post" action="${path}"><button class="${cls}">${label}</button></form>`;
+  // Only for a player ranked on both: a button to show the other platform's ranks.
+  const platformSwitch = (a) => {
+    if (rankedPlatforms(a.profile).length < 2) return "";
+    const other = shownPlatform(a.profile, a.shown_platform) === "pc" ? "console" : "pc";
+    return html`<form method="post" action="/settings/accounts/${a.id}/platform"><input type="hidden" name="platform" value="${other}"><button class="btn sm">Show ${other === "pc" ? "PC" : "console"} ranks</button></form>`;
+  };
   const sAccounts = html`<section class="panel" id="accounts">
   <div class="panel-h"><h2>BattleTags</h2><span class="aside">The one you show becomes your profile name, with its player icon and namecard as your avatar and banner.</span></div>
   ${settingsBox(accounts)}
   ${accounts.map((a) => html`<div class="acct">${pic(a)}<div class="grow"><b>${a.name}<span class="faint mono u-fw4">#${a.number}</span></b>
     <span class="small muted">${a.fetch_status ? STATUS[a.fetch_status] ?? "" : "Not fetched yet"}${a.fetched_at ? ` · ${fmtDateTime(a.fetched_at, u.tz)}` : ""}</span></div>
     ${a.shown ? html`<span class="tag good">shown on profile</span>` : post(`/settings/accounts/${a.id}/show`, "Show on profile")}
-    ${post(`/settings/accounts/${a.id}/refresh`, "Refresh")}${post(`/settings/accounts/${a.id}/remove`, "Remove")}</div>
+    ${platformSwitch(a)}${post(`/settings/accounts/${a.id}/refresh`, "Refresh")}${post(`/settings/accounts/${a.id}/remove`, "Remove")}</div>
   ${a.candidates.length ? html`<div class="picks"><p class="small muted">Public profiles named ${a.name}, most recently played first. Which one is yours?</p>
     ${a.candidates.map((c, i) => html`<form class="acct pick" method="post" action="/settings/accounts/${a.id}/pick"><input type="hidden" name="blizzard_id" value="${c.blizzard_id}">
       <div class="pic sm">${c.avatar ? html`<img src="/media/accounts/${a.id}/candidate/${i}" alt="" loading="lazy">` : html`<span>${a.name.slice(0, 1).toUpperCase()}</span>`}</div>
@@ -367,6 +374,14 @@ export async function showHandle(ctx) {
   return redirect(settingsUrl("accounts", "shown"));
 }
 
+export async function platformHandle(ctx) {
+  const a = await own(ctx);
+  const platform = (await readForm(ctx.request)).get("platform");
+  if (!PLATFORMS.includes(platform)) throw new HttpError(400, "Pick PC or console.");
+  await setShownPlatform(ctx.db, ctx.user.id, a.id, platform);
+  return redirect(settingsUrl("accounts", "platform"));
+}
+
 export async function removeHandle(ctx) {
   await own(ctx);
   await deleteGameAccount(ctx.db, ctx.user.id, ctx.params.id);
@@ -402,7 +417,7 @@ export async function media(ctx) {
   // that a coach has been linked to).
   const isOwner = a && a.user_id === ctx.user.id;
   const mine = isOwner || (a && a.shown && kind !== "candidate" && owner && (await mayView(ctx.db, ctx.user.id, owner, a.game_id)));
-  const icon = kind === "role" ? shownRanks(a?.profile)?.[n]?.role_icon : null;
+  const icon = kind === "role" ? shownRanks(a?.profile, a?.shown_platform)?.[n]?.role_icon : null;
   const src = !mine ? null
     : kind === "candidate" ? a.candidates[Number(n)]?.avatar
     : kind === "role" ? icon?.split("#")[0]

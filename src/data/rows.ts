@@ -29,6 +29,8 @@ export interface RankSnapshotRow {
   id: string;
   user_id: string;
   game_id: string;
+  account_id: string | null; // game_accounts id, kept after the account is removed; null before 0094
+  platform: "pc" | "console" | null; // null before 0094
   queue: string | null; // "tank", "damage", "support", or "open"
   rank_tier: string; // ow_ranks slug
   rank_division: number | null;
@@ -44,6 +46,7 @@ export interface GameAccountRow {
   handle: string; // "Name#1234" for Overwatch
   shown: Flag;
   verified: Flag;
+  shown_platform: "pc" | "console" | null; // whose ranks to show; null until chosen
   profile_json: string | null; // JSON: OverfastPlayerSummary
   // Null until first fetched
   fetch_status: "ok" | "private" | "not_found" | "pick" | "error" | null;

@@ -68,7 +68,7 @@ export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
   const p = account?.profile;
   // account.art: fixed pictures for the example player (no real account behind them).
   const media = (kind) => account.art?.[kind] ?? `/media/accounts/${account.id}/${kind}?v=${encodeURIComponent(account.fetched_at ?? "")}`;
-  const ranks = shownRanks(p) ?? {};
+  const ranks = shownRanks(p, account?.shown_platform) ?? {};
   const rows = RANK_QUEUES.map(([label, qs]) => [label, qs.filter((q) => ranks[q])]).filter(([, qs]) => qs.length);
   const handle = who.username ?? fallbackUsername(who);
   return html`<section class="ident" aria-label="Player">
