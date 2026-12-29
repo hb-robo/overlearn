@@ -6,6 +6,7 @@ import { standaloneIcon } from "../lib/svg-icon.js";
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
+import { shownRanks } from "../data/ow/overfast/api.ts";
 import { refreshGameAccount } from "../data/ow/overfast/sync-player.ts";
 import { createGameAccount, getGameAccount, listGameAccounts, parseBattleTag, pickProfile, deleteGameAccount, showGameAccount } from "../data/social/game-accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
@@ -401,11 +402,13 @@ export async function media(ctx) {
   // that a coach has been linked to).
   const isOwner = a && a.user_id === ctx.user.id;
   const mine = isOwner || (a && a.shown && kind !== "candidate" && owner && (await mayView(ctx.db, ctx.user.id, owner, a.game_id)));
+  const icon = kind === "role" ? shownRanks(a?.profile)?.[n]?.role_icon : null;
   const src = !mine ? null
     : kind === "candidate" ? a.candidates[Number(n)]?.avatar
-    : kind === "role" ? a.profile?.ranks?.[n]?.roleIcon?.split("#")[0]
+    : kind === "role" ? icon?.split("#")[0]
     : kind === "avatar" || kind === "namecard" ? a.profile?.[kind] : null;
-  if (!src) return new Response("Not found", { status: 404 });
+  // Saved as OverFast sent it, so the link is checked here.
+  if (!src?.startsWith("https://")) return new Response("Not found", { status: 404 });
   let res;
   try {
     res = await (ctx.env.FETCH ?? fetch)(src, { cf: { cacheEverything: true, cacheTtl: 86400 }, signal: AbortSignal.timeout(8000) });
@@ -416,7 +419,7 @@ export async function media(ctx) {
   if (!res.ok || !type.startsWith("image/")) return new Response("Not found", { status: 404 });
   if (kind === "role") {
     // A sprite: cut the #icon art out so it scales (src/lib/svg-icon.js).
-    const frag = a.profile.ranks[n].roleIcon.split("#")[1] || "icon";
+    const frag = icon.split("#")[1] || "icon";
     const svg = standaloneIcon(await res.text(), /^[\w-]{1,40}$/.test(frag) ? frag : "icon");
     if (!svg) return new Response("Not found", { status: 404 });
     return new Response(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" } });

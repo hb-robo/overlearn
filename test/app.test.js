@@ -999,7 +999,7 @@ test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots,
   assert.equal(calls[0], "https://overfast-api.tekrop.fr/players/ROBO-11428/summary");
   const a = db.prepare("SELECT * FROM game_accounts").get();
   assert.deepEqual([a.handle, a.shown, a.verified, a.fetch_status], ["ROBO#11428", 1, 0, "ok"]);
-  assert.deepEqual(JSON.parse(a.profile_json).ranks, { tank: { division: "diamond", tier: 3, icon: "https://cdn.example/Rank_DiamondTier.png", divisionIcon: "https://cdn.example/TierDivision_3.png" }, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1, roleIcon: "https://cdn.example/role/open.abc.svg#icon" } });
+  assert.deepEqual(JSON.parse(a.profile_json), SUMMARY, "saved as OverFast sent it");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_snapshots WHERE source = 'overfast'").get().n, 3);
 
   r = await req("/profile");
@@ -4290,7 +4290,7 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   const gold = db.prepare("SELECT id FROM ow_ranks WHERE slug = 'gold'").get();
   r = await req("/reference/facts/ranks/edit", { method: "POST", form: { [`icon_url_${gold.id}`]: "https://img.example/gold.png" } });
   assert.equal(r.status, 303, r.text);
-  await saveEmblems(env.DB, { a: { icon: "https://api.example/gold.png", division: "gold", divisionIcon: "https://api.example/d3.png", tier: 3 } }, "2026-12-24T00:00:00Z");
+  await saveEmblems(env.DB, { tank: { division: "gold", tier: 3, rank_icon: "https://api.example/gold.png", tier_icon: "https://api.example/d3.png" } }, "2026-12-24T00:00:00Z");
   assert.equal(db.prepare("SELECT icon_url FROM ow_ranks WHERE id = ?").get(gold.id).icon_url, "https://img.example/gold.png");
   assert.equal(db.prepare("SELECT icon_url FROM ow_rank_divisions WHERE division = 3").get().icon_url, "https://api.example/d3.png", "an unedited division still refreshes");
 

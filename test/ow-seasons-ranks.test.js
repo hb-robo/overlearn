@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { applyMigrations, d1, migratedDb } from "./helpers/d1.js";
+import { shownRanks } from "../src/data/ow/overfast/api.ts";
 import { refreshGameAccount } from "../src/data/ow/overfast/sync-player.ts";
+import { banner } from "../src/pages/profile.js";
 import { recordDetected, savePatch } from "../src/data/ow/patches.ts";
 
 const game = (db) => db.prepare("SELECT id FROM games WHERE slug = 'ow2'").get().id;
@@ -93,4 +95,47 @@ test("0080 carries saved rank emblems into ow_ranks", () => {
   assert.equal(gold.icon_url, "https://x/gold2.png", "the best-numbered division's image");
   assert.equal(db.prepare("SELECT count(*) AS n FROM ow_ranks WHERE icon_url IS NOT NULL").get().n, 1);
   assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('ow_rank_emblems', 'rank_emblems')").get().n, 0);
+});
+
+test("a player's shown ranks: PC first, console when PC has none", () => {
+  const none = { season: 20, tank: null, damage: null, support: null, open: null };
+  const gold = { ...none, tank: { division: "gold", tier: 3 } };
+  assert.equal(shownRanks({ competitive: { pc: gold, console: { ...gold } } }), gold);
+  assert.equal(shownRanks({ competitive: { pc: none, console: gold } }), gold);
+  assert.equal(shownRanks({ competitive: { pc: none, console: null } }), null);
+  assert.equal(shownRanks({ competitive: null }), null);
+  assert.equal(shownRanks(null), null);
+});
+
+test("Champion shows by our name, while the saved profile keeps OverFast's", async () => {
+  const db = migratedDb();
+  const g = game(db);
+  db.exec("INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U')");
+  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle) VALUES ('a', 'u', ?, 'Robo#1234')").run(g);
+  const account = () => db.prepare("SELECT * FROM game_accounts").get();
+  const tank = { division: "ultimate", tier: 1, rank_icon: "http://x/plain-http.png", tier_icon: "https://x/1.png" };
+  const fetchImpl = async () => Response.json({ username: "Robo", title: null, competitive: { pc: { season: 1, tank }, console: null } });
+  await refreshGameAccount(d1(db), account(), { gameId: g, fetchImpl });
+  const profile = JSON.parse(account().profile_json);
+  assert.deepEqual(profile.competitive.pc.tank, tank);
+  assert.equal(db.prepare("SELECT rank_tier FROM rank_snapshots").get().rank_tier, "champion");
+  assert.equal(db.prepare("SELECT icon_url FROM ow_ranks WHERE slug = 'champion'").get().icon_url, null, "only https images are saved");
+  const page = String(banner({ game: { name: "Overwatch 2" } }, { id: "a", name: "Robo", number: "1234", profile }, { username: "robo" }));
+  assert.match(page, /Champion <\/span><img class="rk-badge" src="\/media\/divisions\/1"/);
+  assert.doesNotMatch(page, /ultimate/i);
+});
+
+test("0093 clears profiles saved in the old shape and leaves the rest", () => {
+  const db = new DatabaseSync(":memory:");
+  applyMigrations(db, (f) => f < "0093");
+  const g = game(db);
+  db.exec("INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U')");
+  const add = db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, profile_json, candidates_json, fetched_at) VALUES (?, 'u', ?, ?, ?, ?, '2026-12-01T00:00:00Z')");
+  add.run("a", g, "Robo#1234", '{"ranks":{}}', null);
+  add.run("b", g, "Alt#2291", null, '[{"blizzard_id":"p"}]');
+  db.exec(readFileSync(new URL("../migrations/0093_profile_overfast_shape.sql", import.meta.url), "utf8"));
+  assert.deepEqual(db.prepare("SELECT profile_json, candidates_json, fetched_at FROM game_accounts ORDER BY id").all().map((r) => ({ ...r })), [
+    { profile_json: null, candidates_json: null, fetched_at: null },
+    { profile_json: null, candidates_json: '[{"blizzard_id":"p"}]', fetched_at: "2026-12-01T00:00:00Z" },
+  ]);
 });

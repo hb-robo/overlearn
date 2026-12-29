@@ -6,20 +6,18 @@
  * a migration that changes a column here has to change it in this file too.
  */
 
-/** SQLite has no booleans. */
+// SQLite has no booleans.
 export type Flag = 0 | 1;
 
 export interface EntityGroupRow {
   id: string;
-  /** Set only on custom groups. */
-  owner_id: string | null;
+  owner_id: string | null;   // set only on custom groups
   game_id: string;
   kind: "role" | "subrole" | "curated" | "custom";
   member_kind: string;
   name: string;
   slug: string | null;
-  /** Set only on sub-roles: the role they sit under. */
-  parent_id: string | null;
+  parent_id: string | null; // set only on sub-roles
   archived_at: string | null;
   created_at: string;
   updated_at: string;
@@ -31,13 +29,10 @@ export interface RankSnapshotRow {
   id: string;
   user_id: string;
   game_id: string;
-  /** "tank", "damage", "support" or "open"; null where a game ranks the account. */
-  queue: string | null;
-  /** An ow_ranks slug, for Overwatch. */
-  rank_tier: string;
+  queue: string | null; // "tank", "damage", "support", or "open"
+  rank_tier: string; // ow_ranks slug
   rank_division: number | null;
-  /** "overfast" */
-  source: string;
+  source: string; // overfast
   taken_at: string;
   created_at: string;
 }
@@ -46,18 +41,16 @@ export interface GameAccountRow {
   id: string;
   user_id: string;
   game_id: string;
-  /** "Name#1234" for Overwatch. */
-  handle: string;
+  handle: string; // "Name#1234" for Overwatch
   shown: Flag;
   verified: Flag;
-  /** JSON: the banner's icon, title and ranks. */
-  profile_json: string | null;
-  /** Null until first fetched. */
+  profile_json: string | null; // JSON: OverfastPlayerSummary
+  // Null until first fetched
   fetch_status: "ok" | "private" | "not_found" | "pick" | "error" | null;
   fetched_at: string | null;
   created_at: string;
   updated_at: string;
   blizzard_id: string | null;
-  /** JSON: profiles to pick from while fetch_status is "pick". */
-  candidates_json: string | null;
+  // JSON: OverfastPlayer, while player is picking which profile is theirs
+  candidates_json: string | null;  
 }

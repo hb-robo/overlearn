@@ -139,10 +139,12 @@ export interface OverfastPlayerSummary {
   avatar?: string | null;
   namecard?: string | null;
   title: string | null;
+  endorsement?: { level: number; frame: string } | null;
   competitive: {
     pc: OverfastPlayerRanks | null;
     console: OverfastPlayerRanks | null;
-  } | null;
+  } | null; // null for a private profile, or one that never played Competitive
+  last_updated_at?: number | null; // Unix seconds
 }
 
 /** One entry from /players?name= endpoint*/
@@ -169,4 +171,19 @@ export function rankSlug(
 ) {
   const slug = division.toLowerCase();
   return slug === "ultimate" ? "champion" : slug;
+}
+
+/** The queues a player has a rank in */
+export const QUEUES = ["tank", "damage", "support", "open"] as const;
+
+/**
+ * Returns prioritized platform for shown ranks.
+ * First platform with any ranks is picked in order: PC, then console, then null
+ * TODO: allow profiles to pick which platform they want to show, and save that in game_accounts.profile_json
+ */
+export function shownRanks(
+  summary: OverfastPlayerSummary | null | undefined
+): OverfastPlayerRanks | null {
+  const { pc, console } = summary?.competitive ?? {};
+  return [pc, console].find((ranks) => ranks && QUEUES.some((queue) => ranks[queue])) ?? null;
 }
