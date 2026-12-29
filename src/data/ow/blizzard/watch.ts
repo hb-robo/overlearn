@@ -21,7 +21,7 @@ export async function watchPatches(
   const report: Array<PatchWatchReport> = [];
   // No row when the site doesn't have Overwatch.
   for (const game of await selectRows<{ slug: string }>(env.DB, "SELECT slug FROM games WHERE slug = 'ow2'")) {
-    const { found, errors } = await fetchRecent(env.FETCH ?? fetch, nowMs);
+    const { found, errors } = await fetchRecent(nowMs, env.FETCH ?? globalThis.fetch);
     const changes = found.length ? await recordDetected(env.DB, found) : [];
     report.push({ game: game.slug, seen: found.length, changes, errors });
   }
