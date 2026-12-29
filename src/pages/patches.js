@@ -1,7 +1,7 @@
 // /reference/patches: the game's patches and which ones wiped replays.
 // They set the "review by" dates on games. Anyone can read the list; the
 // signed-in owner (the admin, while there's one user) adds, edits and
-// confirms rows. The cron watcher (src/data/ow/blizzard/watch.ts) adds rows it
+// confirms rows. The cron watcher (src/data/ow/blizzard/sync-patches.ts) adds rows it
 // reads off the patch notes.
 //
 // Also the shared wording for a game's replay state, used by the game list,
@@ -15,7 +15,7 @@ import { errorBox, statusTag, whenCell } from "./layout.js";
 import { formActions } from "./form-bits.js";
 import { refPage } from "./reference.js";
 import { STATUS_ICONS } from "../icons.js";
-import { watchPatches } from "../data/ow/blizzard/watch.ts";
+import { syncPatches } from "../data/ow/blizzard/sync-patches.ts";
 
 const DAY = 86400000;
 // "Season 6" stays a name; "Hotfix" reads as "the hotfix".
@@ -158,11 +158,14 @@ function checkedNotice(v, owner) {
   return html`<div class="notice ${errs ? "due" : "ok"}" role="status">${text}</div>`;
 }
 
-// Runs the cron watcher on demand (the same code, src/data/ow/blizzard/watch.ts).
+// Runs the cron watcher on demand (the same code, src/data/ow/blizzard/sync-patches.ts).
 export async function check(ctx) {
-  let seen = 0, changed = 0, errs = 0;
+  let seen = 0, changed = 0, errs;
   try {
-    for (const r of await watchPatches(ctx.env)) { seen += r.seen; changed += r.changes.length; errs += r.errors.length; }
+    const report = await syncPatches(ctx.env);
+    seen = report.seen;
+    changed = report.changes.length;
+    errs = report.errors.length;
   } catch (e) {
     console.error("patch check failed", e);
     errs = 1;

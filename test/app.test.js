@@ -1386,8 +1386,8 @@ test("the watcher records new patches, updates expected ones and leaves confirme
     urls.push(url);
     return new Response(url.includes("/2026/11/") ? NOTES : "<html>nothing</html>", { status: 200 });
   };
-  const { watchPatches } = await import("../src/data/ow/blizzard/watch.ts");
-  const [report] = await watchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
+  const { syncPatches } = await import("../src/data/ow/blizzard/sync-patches.ts");
+  const report = await syncPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
   assert.deepEqual(urls, ["https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/", "https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/10/"]);
   assert.deepEqual(report.errors, []);
   const rows = Object.fromEntries(db.prepare("SELECT version, title, wipes_replays, confirmed, released_at, replay_note FROM ow_game_patches").all().map((r) => [r.version, { ...r }]));
@@ -1397,11 +1397,11 @@ test("the watcher records new patches, updates expected ones and leaves confirme
   assert.deepEqual([rows["2026-11-16"].wipes_replays, rows["2026-11-16"].confirmed, rows["2026-11-16"].title, rows["2026-11-16"].released_at], [0, 1, "Season 6", "2026-11-16T18:00:00Z"],
     "the expected row takes the notes' word, keeps its title and time");
   assert.equal(rows["2026-11-10"].replay_note, "hand-checked", "confirmed rows are never touched");
-  const again = await watchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
-  assert.deepEqual(again[0].changes, [], "a second run changes nothing");
+  const again = await syncPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
+  assert.deepEqual(again.changes, [], "a second run changes nothing");
 
   env.FETCH = async () => new Response("down", { status: 503 });
-  const [down] = await watchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
+  const down = await syncPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
   assert.equal(down.errors.length, 2);
 });
 

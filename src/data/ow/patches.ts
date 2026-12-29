@@ -1,5 +1,5 @@
 // Game patches: the table the replay deadlines (log/replay.js) and the cron watcher
-// (blizzard/watch.ts) work from. The table is small (a few rows a month), so pages
+// (blizzard/sync-patches.ts) work from. The table is small (a few rows a month), so pages
 // load it whole.
 import { selectRows } from "../../lib/db.ts";
 import { ulid } from "../../lib/ulid.js";

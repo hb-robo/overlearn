@@ -13,7 +13,7 @@ import { serveAsset } from "./assets.js";
 import { syncCatalog } from "./data/ow/overfast/sync-catalog.ts";
 import { syncHeroStats } from "./data/ow/overfast/sync-stats.ts";
 import { syncKit } from "./data/ow/overfast/sync-heroes.ts";
-import { watchPatches } from "./data/ow/blizzard/watch.ts";
+import { syncPatches } from "./data/ow/blizzard/sync-patches.ts";
 import { currentGame, loadRef } from "./data/ref.js";
 import { needsRefresh, refreshGameAccount, shownGameAccount } from "./data/social/game-accounts.js";
 import { unreadCount } from "./data/social/notifications.js";
@@ -263,9 +263,9 @@ export default {
   // and replay wipes.
   async scheduled(event, env, exec) {
     exec.waitUntil(
-      watchPatches(env).then(
-        (report) => console.log(JSON.stringify({ patchWatch: report })),
-        (e) => console.error("patch watch failed", e),
+      syncPatches(env).then(
+        (report) => console.log(JSON.stringify({ patchSync: report })),
+        (e) => console.error("patch sync failed", e),
       ),
     );
     exec.waitUntil(
