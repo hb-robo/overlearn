@@ -1,154 +1,73 @@
-// Which fact fields an admin set by hand (ow_fact_edits, migration 0083). The
-// automatic refreshes (OverFast kit sync, rank images, season starts) write
-// through keepEdited(), so a hand edit survives them.
-
-// ---- the admin fact screens (src/pages/facts.js) -----------------------
-//
-// One declarative entry per fact table: which columns show, which an admin can
-// change, and which a refresh also writes (sync: true; those are remembered
-// in ow_fact_edits when edited). Rows never get deleted from here: games, cues
-// and patches point at them.
+// Reads and saves the tables described in fact-tables.js. A saved field that a
+// refresh also writes is remembered as set by hand (../hand-edits.ts), and
+// "use synced" forgets it. Rows are never deleted from here: games, cues and
+// patches point at them. The exception is a child row (a map's part), which
+// can go while nothing uses it.
 import { ulid } from "../../lib/ulid.js";
 import { nowIso } from "../../lib/time.js";
 import { slugOf } from "../../lib/text.js";
-import { inForce, setSubroleStmts } from "../role-groups.js";
+import { forgetHandEdit, handEdits, rememberHandEdit } from "../hand-edits.ts";
+import { cleanAliases, cleanArtKey, isSlug, repeats } from "../reference-rows.ts";
 
-const ADD_ROWS = 2;
-export { ADD_ROWS };
+export const addRows = (def) => def.add?.rows ?? 2;
+const editTable = (def) => def.editTable ?? def.table;
 
-// Each hero's role and sub-role right now: { hero_id, role_id, subrole_id }.
-const currentRolesSql = `SELECT m.entity_id AS _id, m.entity_id AS hero_id, m.group_id AS role_id,
-  (SELECT s.group_id FROM entity_group_members s INNER JOIN entity_groups sg ON sg.id = s.group_id AND sg.kind = 'subrole'
-   WHERE s.entity_id = m.entity_id AND ${inForce("s")}) AS subrole_id
-  FROM entity_group_members m INNER JOIN entity_groups g ON g.id = m.group_id AND g.kind = 'role'
-  WHERE ${inForce("m")}`;
-
-// Column types: ro (shown only), text, long (textarea), url, datetime, int, select.
-export const FACTS = {
-  seasons: {
-    title: "Seasons", table: "ow_seasons", order: "seq DESC",
-    intro: "A season starts with its \"Season N\" patch (the watcher moves the start when that patch moves). Set a start by hand and the watcher leaves it alone. Pre-2026 seasons are era \"ow2\"; 2026 and later are named by the year.",
-    cols: [
-      { k: "era", label: "Era", type: "ro" }, { k: "number", label: "No.", type: "ro" }, { k: "seq", label: "Running no.", type: "ro" },
-      { k: "name", label: "Name", type: "text", max: 60, nullable: true },
-      { k: "starts_at", label: "Starts", type: "datetime", sync: true },
-    ],
-    add: { cols: [{ k: "era", label: "Era", type: "text", max: 12 }, { k: "number", label: "No.", type: "int", min: 1, max: 99 }, { k: "name", label: "Name", type: "text", max: 60, nullable: true }, { k: "starts_at", label: "Starts", type: "datetime" }],
-      insert: (db, v) => db.prepare("INSERT INTO ow_seasons (id, era, number, seq, name, starts_at) VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(seq), 0) + 1 FROM ow_seasons), ?4, ?5)").bind(ulid(), v.era, v.number, v.name, v.starts_at) },
-  },
-  ranks: {
-    title: "Ranks", table: "ow_ranks", order: "ordinal",
-    intro: "The nine ranks, lowest first, with the image the rank is drawn with. Images refresh from players' profiles; an image you set by hand is kept.",
-    cols: [{ k: "slug", label: "Short name", type: "ro" }, { k: "ordinal", label: "Order", type: "ro" }, { k: "name", label: "Name", type: "text", max: 30 }, { k: "icon_url", label: "Image", type: "url", nullable: true, sync: true }],
-  },
-  "rank-divisions": {
-    title: "Rank divisions", table: "ow_rank_divisions", order: "division", idExpr: "CAST(division AS TEXT)",
-    intro: "Divisions 1 to 5 within a rank, each with one image. Images refresh from players' profiles; an image you set by hand is kept.",
-    cols: [{ k: "division", label: "Division", type: "ro" }, { k: "icon_url", label: "Image", type: "url", nullable: true, sync: true }],
-  },
-  situations: {
-    title: "Sides and swaps", table: "ow_situations", order: "ordinal",
-    intro: "Attack, Defense and OT: game-wide, offered on Escort and Hybrid maps. OT is the hero swap in round clutch time, not match overtime.",
-    cols: [{ k: "slug", label: "Short name", type: "ro" }, { k: "kind", label: "Kind", type: "ro" }, { k: "name", label: "Name", type: "text", max: 20 }],
-  },
-  roles: {
-    title: "Roles", table: "entity_groups", where: "kind = 'role'", order: "name",
-    intro: "Tank, Damage and Support. Heroes are moved between roles on the heroes editor.",
-    cols: [{ k: "slug", label: "Short name", type: "ro" }, { k: "name", label: "Name", type: "text", max: 30 }],
-  },
-  subroles: {
-    title: "Sub-roles", table: "entity_groups", where: "kind = 'subrole'", order: "parent_id, name",
-    intro: "Blizzard's sub-roles, each a group inside a role.",
-    cols: [{ k: "parent_id", label: "Role", type: "ro", show: (r, env) => env.roles.get(r.parent_id) }, { k: "slug", label: "Short name", type: "ro" }, { k: "name", label: "Name", type: "text", max: 30 }],
-  },
-  "hero-roles": {
-    title: "Hero sub-roles", table: "entity_group_members", editTable: "ow_heroes", rows: currentRolesSql, count: `SELECT COUNT(*) AS n FROM (${currentRolesSql})`,
-    saveRow: (db, row, set) => ("subrole_id" in set ? setSubroleStmts(db, row._id, set.subrole_id) : []),
-    intro: "Each hero's current sub-role, from OverFast; one you set by hand is kept until you tick \"use synced\". The role itself is changed on the heroes editor; a role change starts a new role history row.",
-    cols: [{ k: "hero_id", label: "Hero", type: "ro", show: (r, env) => env.heroes.get(r.hero_id) }, { k: "role_id", label: "Role", type: "ro", show: (r, env) => env.roles.get(r.role_id) },
-      { k: "subrole_id", label: "Sub-role", type: "select", nullable: true, sync: true, options: (r, env) => env.subroles.filter((s) => s.parent_id === r.role_id).map((s) => [s.id, s.name]) }],
-  },
-  abilities: {
-    title: "Abilities", table: "ow_abilities", order: "slot, name", byHero: true,
-    intro: "Each hero's abilities, refreshed from the game's art source after patches. Fields you edit by hand are kept through refreshes; tick \"use synced\" to hand one back.",
-    cols: [
-      { k: "name", label: "Name", type: "text", max: 60, sync: true }, { k: "slot", label: "Slot", type: "text", max: 20, nullable: true },
-      { k: "description", label: "Description", type: "long", max: 1200, nullable: true, sync: true }, { k: "icon_url", label: "Icon", type: "url", nullable: true, sync: true },
-      { k: "valid_from", label: "From", type: "datetime" }, { k: "valid_until", label: "Until", type: "datetime", nullable: true },
-    ],
-    add: { cols: [{ k: "name", label: "Name", type: "text", max: 60 }, { k: "slot", label: "Slot", type: "text", max: 20, nullable: true }, { k: "description", label: "Description", type: "long", max: 1200, nullable: true }, { k: "icon_url", label: "Icon", type: "url", nullable: true }],
-      insert: (db, v, hero) => db.prepare("INSERT INTO ow_abilities (id, hero_id, slug, name, slot, description, icon_url, valid_from, first_seen_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?8)").bind(ulid(), hero, slugOf(v.name), v.name, v.slot, v.description, v.icon_url, nowIso()),
-      slug: (v) => slugOf(v.name) },
-  },
-  perks: {
-    title: "Perks", table: "ow_perks", order: "tier, name", byHero: true,
-    intro: "Each hero's minor and major perks, refreshed from the game's art source after patches. Fields you edit by hand are kept through refreshes; tick \"use synced\" to hand one back.",
-    cols: [
-      { k: "name", label: "Name", type: "text", max: 60, sync: true }, { k: "tier", label: "Tier", type: "select", options: () => [["minor", "minor"], ["major", "major"]], sync: true },
-      { k: "description", label: "Description", type: "long", max: 1200, nullable: true, sync: true }, { k: "icon_url", label: "Icon", type: "url", nullable: true, sync: true },
-      { k: "valid_from", label: "From", type: "datetime" }, { k: "valid_until", label: "Until", type: "datetime", nullable: true },
-    ],
-    add: { cols: [{ k: "name", label: "Name", type: "text", max: 60 }, { k: "tier", label: "Tier", type: "select", options: () => [["minor", "minor"], ["major", "major"]] }, { k: "description", label: "Description", type: "long", max: 1200, nullable: true }, { k: "icon_url", label: "Icon", type: "url", nullable: true }],
-      insert: (db, v, hero) => db.prepare("INSERT INTO ow_perks (id, hero_id, slug, name, tier, description, icon_url, valid_from, first_seen_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?8)").bind(ulid(), hero, slugOf(v.name), v.name, v.tier, v.description, v.icon_url, nowIso()),
-      slug: (v) => slugOf(v.name) },
-  },
-  "stadium-powers": {
-    title: "Stadium powers", table: "ow_stadium_powers", order: "name", byHero: true,
-    intro: "Each hero's Stadium powers, refreshed from OverFast after patches. Fields you edit by hand are kept through refreshes; tick \"use synced\" to hand one back.",
-    cols: [
-      { k: "name", label: "Name", type: "text", max: 60, sync: true },
-      { k: "description", label: "Description", type: "long", max: 1200, nullable: true, sync: true }, { k: "icon_url", label: "Icon", type: "url", nullable: true, sync: true },
-      { k: "valid_from", label: "From", type: "datetime" }, { k: "valid_until", label: "Until", type: "datetime", nullable: true },
-    ],
-  },
-  // Measurements, not facts to correct: shown, never edited.
-  "hero-stats": {
-    title: "Hero stats", table: "ow_hero_stats", byHero: true, readOnly: true,
-    idExpr: "platform || gamemode || region || rank_slug", order: "platform DESC, gamemode, rank_slug <> 'all', (SELECT r.ordinal FROM ow_ranks r WHERE r.slug = rank_slug), region",
-    where: `day = (SELECT max(x.day) FROM ow_hero_stats x WHERE x.hero_id = ow_hero_stats.hero_id AND x.platform = ow_hero_stats.platform
-      AND x.gamemode = ow_hero_stats.gamemode AND x.region = ow_hero_stats.region AND x.rank_slug = ow_hero_stats.rank_slug)`,
-    intro: "How often each hero is picked, wins and is banned across all players, in percent. Role queue only, read from OverFast about once a week; this is the latest reading. Grandmaster includes Champion.",
-    cols: [
-      { k: "platform", label: "Platform", type: "ro" }, { k: "gamemode", label: "Mode", type: "ro" }, { k: "rank_slug", label: "Rank", type: "ro" }, { k: "region", label: "Region", type: "ro" },
-      { k: "pickrate", label: "Pick %", type: "ro" }, { k: "winrate", label: "Win %", type: "ro" }, { k: "banrate", label: "Ban %", type: "ro" }, { k: "day", label: "Read", type: "ro" },
-    ],
-  },
-};
-
-// Lists the pages need around a table: role names, hero names, sub-roles.
+// Lists the pages need around a table: roles, sub-roles, heroes and modes.
 export async function factEnv(db) {
-  const [roles, heroes, subroles] = await db.batch([
-    db.prepare("SELECT id, name FROM entity_groups WHERE kind = 'role'"),
+  const [roles, heroes, subroles, modes] = await db.batch([
+    db.prepare("SELECT id, name FROM entity_groups WHERE kind = 'role' ORDER BY ordinal, name"),
     db.prepare("SELECT id, name, slug FROM ow_heroes ORDER BY name"),
     db.prepare("SELECT id, parent_id, name FROM entity_groups WHERE kind = 'subrole'"),
+    db.prepare("SELECT id, name FROM ow_game_modes ORDER BY name"),
   ]);
-  return { roles: new Map(roles.results.map((r) => [r.id, r.name])), heroes: new Map(heroes.results.map((h) => [h.id, h.name])), heroList: heroes.results, subroles: subroles.results };
+  return {
+    roles: new Map(roles.results.map((r) => [r.id, r.name])), roleList: roles.results,
+    heroes: new Map(heroes.results.map((h) => [h.id, h.name])), heroList: heroes.results,
+    subroles: subroles.results, modeList: modes.results,
+  };
 }
 
-// Rows of a fact table (all Overwatch; one hero's for the kit), each
-// with _id and _locked (the fields edited by hand).
+// Rows of a fact table (one hero's for the kit), each with _id, _locked (the
+// fields edited by hand) and, for a children column, the list of its rows.
 export async function loadFacts(db, def, heroId = null) {
-  const idExpr = def.idExpr ?? "id";
   const byHero = def.byHero && heroId;
   const where = [byHero && "hero_id = ?1", def.where].filter(Boolean).join(" AND ") || "1 = 1";
-  // def.rows: rows worked out by a query of their own (each has its _id).
-  const sql = def.rows ? `SELECT * FROM (${def.rows}) ORDER BY hero_id` : `SELECT *, ${idExpr} AS _id FROM ${def.table} WHERE ${where} ORDER BY ${def.order}`;
+  const sql = def.rows ? `SELECT * FROM (${def.rows}) ORDER BY ${def.order}` : `SELECT *, ${def.idExpr ?? "id"} AS _id FROM ${def.table} WHERE ${where} ORDER BY ${def.order}`;
   const { results } = await db.prepare(sql).bind(...(byHero ? [heroId] : [])).all();
-  const syncs = def.cols.filter((c) => c.sync).length;
-  if (syncs && results.length) {
-    const { results: locks } = await db.prepare("SELECT row_id, field FROM ow_fact_edits WHERE table_name = ?").bind(def.editTable ?? def.table).all();
-    const by = new Map();
-    for (const l of locks) by.set(l.row_id, [...(by.get(l.row_id) ?? []), l.field]);
-    for (const r of results) r._locked = by.get(r._id) ?? [];
-  } else for (const r of results) r._locked = [];
+  const locked = def.cols.some((c) => c.sync) ? await handEdits(db, editTable(def)) : new Map();
+  for (const r of results) r._locked = locked.get(r._id) ?? [];
+  for (const col of def.cols.filter((c) => c.type === "children")) {
+    const { results: children } = await db.prepare(`SELECT * FROM ${col.child.table} ORDER BY ordinal, label`).all();
+    const by = Map.groupBy(children, (c) => c[col.child.parent]);
+    for (const r of results) r[col.k] = by.get(r._id) ?? [];
+  }
   return results;
+}
+
+const csv = (s) => String(s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+
+// What is wrong with the names in a list, if anything.
+function listProblem(labels, what, max) {
+  if (labels.some((l) => l.length > max)) return `keep a ${what}'s name under ${max} characters.`;
+  return new Set(labels.map((l) => l.toLowerCase())).size < labels.length ? `two ${what}s have the same name.` : null;
 }
 
 // A posted value for a column: { value } or { error }. Empty means null when allowed.
 function cleanFact(col, raw, row, env, tz, fromLocal) {
   const s = String(raw ?? "").trim();
   if (!s) return col.nullable ? { value: null } : { error: `${col.label} can't be empty.` };
-  if (col.type === "text" || col.type === "long") return s.length > col.max ? { error: `${col.label}: keep it under ${col.max} characters.` } : { value: s };
+  if (col.type === "list") {
+    const problem = listProblem(csv(s), col.what, col.max);
+    return problem ? { error: problem } : { value: csv(s) };
+  }
+  if (col.max && col.type !== "int" && s.length > col.max) return { error: `${col.label}: keep it under ${col.max} characters.` };
+  if (col.type === "text" || col.type === "long") return { value: s };
+  if (col.type === "aliases") return { value: cleanAliases(s) };
+  if (col.type === "slug") return isSlug(s.toLowerCase()) ? { value: s.toLowerCase() } : { error: `${col.label}: only letters, numbers and hyphens.` };
+  if (col.type === "artkey") {
+    const key = cleanArtKey(s);
+    return key.ok ? { value: key.value } : { error: `${col.label}: only letters, numbers and hyphens.` };
+  }
   if (col.type === "url") return /^https:\/\/[^\s]{3,480}$/.test(s) ? { value: s } : { error: `${col.label}: use a full https:// link.` };
   if (col.type === "int") {
     const n = Number(s);
@@ -158,73 +77,130 @@ function cleanFact(col, raw, row, env, tz, fromLocal) {
     const iso = fromLocal(s, tz);
     return iso ? { value: iso } : { error: `${col.label}: give a date and time.` };
   }
-  if (col.type === "select") return col.options(row, env).some(([v]) => v === s) ? { value: s } : { error: `${col.label}: pick one of the choices.` };
+  if (col.type === "select") return col.options(row, env).some(([v]) => v === s) ? { value: col.num ? Number(s) : s } : { error: `${col.label}: pick one of the choices.` };
   return { error: "Unknown field." };
 }
 
-// Saves a posted page. Returns { errors } (nothing saved) or {}. Editing a
-// refreshed (sync) field remembers it in ow_fact_edits so refreshes skip it;
-// "use synced" forgets it. New abilities and perks keep their filled
-// refreshed fields too, since the same name would otherwise be overwritten.
-export async function saveFacts(db, def, { userId, form, env, tz, fromLocal, heroId = null }) {
-  const rows = await loadFacts(db, def, heroId);
-  const idExpr = def.idExpr ?? "id";
+// Statements that add child rows by label. taken: the parent's slugs so far.
+export function addChildren(db, child, parentId, labels, { taken = [], ordinal = 0 } = {}) {
+  const slugs = new Set(taken);
+  return labels.map((label, i) => {
+    let slug = slugOf(label) || child.what;
+    while (slugs.has(slug)) slug += "-2";
+    slugs.add(slug);
+    return db.prepare(`INSERT INTO ${child.table} (id, ${child.parent}, slug, label, ordinal) VALUES (?, ?, ?, ?, ?)`).bind(ulid(), parentId, slug, label, ordinal + i);
+  });
+}
+
+// A children column's posted changes: labels, ticked removals and new ones.
+function childChanges(db, col, row, form) {
+  const { child, k } = col;
   const errors = [];
   const stmts = [];
-  const same = (a, b) => (a ?? null) === (b ?? null);
+  const labels = [];
+  for (const c of row[k].filter(child.shown)) {
+    if (form.get(`${k}_remove_${c.id}`)) {
+      stmts.push(db.prepare(`DELETE FROM ${child.table} WHERE id = ? AND ${child.parent} = ?`).bind(c.id, row._id));
+      continue;
+    }
+    const label = form.has(`${k}_label_${c.id}`) ? String(form.get(`${k}_label_${c.id}`)).trim() : c.label;
+    if (!label) errors.push(`${row.name}: a ${child.what} needs a name, or tick remove.`);
+    else labels.push(label);
+    if (label !== c.label) stmts.push(db.prepare(`UPDATE ${child.table} SET label = ? WHERE id = ? AND ${child.parent} = ?`).bind(label, c.id, row._id));
+  }
+  const added = csv(form.get(`${k}_new_${row._id}`));
+  const problem = listProblem([...labels, ...added], child.what, child.max);
+  if (problem) errors.push(`${row.name}: ${problem}`);
+  // New ones go last: 100 is past every seeded ordinal.
+  stmts.push(...addChildren(db, child, row._id, added, { taken: row[k].map((c) => c.slug), ordinal: 100 + row[k].length }));
+  return { errors, stmts };
+}
+
+// One table's part of a posted page: { errors, stmts }.
+async function tableChanges(db, def, { userId, form, env, tz, fromLocal, heroId }) {
+  const rows = await loadFacts(db, def, heroId);
+  const at = nowIso();
+  const by = { userId, at };
+  const errors = [];
+  const stmts = [];
+  const after = []; // every row as it will be, to look for repeats
   for (const row of rows) {
-    const set = [];
-    const args = [];
-    const changed = {};
+    const set = {};
+    after.push(row);
     for (const col of def.cols) {
-      if (col.type === "ro") continue;
+      if (col.type === "ro" || col.type === "face") continue;
+      if (col.type === "children") {
+        const c = childChanges(db, col, row, form);
+        errors.push(...c.errors);
+        stmts.push(...c.stmts);
+        continue;
+      }
       if (col.sync && form.get(`rs_${col.k}_${row._id}`)) {
-        stmts.push(db.prepare("DELETE FROM ow_fact_edits WHERE table_name = ? AND row_id = ? AND field = ?").bind(def.editTable ?? def.table, row._id, col.k));
+        stmts.push(forgetHandEdit(db, editTable(def), row._id, col.k));
         continue;
       }
       if (!form.has(`${col.k}_${row._id}`)) continue;
-      const posted = form.get(`${col.k}_${row._id}`);
-      const r = cleanFact(col, posted, row, env, tz, fromLocal);
+      // Still blank (a hero with no role yet): not a mistake in this save.
+      if (row[col.k] == null && !String(form.get(`${col.k}_${row._id}`)).trim()) continue;
+      const r = cleanFact(col, form.get(`${col.k}_${row._id}`), row, env, tz, fromLocal);
       if (r.error) { errors.push(`${row.name ?? row._id}: ${r.error}`); continue; }
-      if (same(r.value, row[col.k])) continue;
-      changed[col.k] = r.value;
-      set.push(`${col.k} = ?${args.length + 2}`);
-      args.push(r.value);
-      if (col.sync) stmts.push(db.prepare("INSERT OR REPLACE INTO ow_fact_edits (table_name, row_id, field, edited_by, edited_at) VALUES (?, ?, ?, ?, ?)").bind(def.editTable ?? def.table, row._id, col.k, userId, nowIso()));
+      if ((r.value ?? null) === (row[col.k] ?? null)) continue;
+      if (col.save) stmts.push(...col.save(db, row._id, r.value, at));
+      else set[col.k] = r.value;
+      if (col.sync) stmts.push(rememberHandEdit(db, editTable(def), row._id, col.k, by));
     }
-    if (set.length) {
-      if (def.saveRow) stmts.push(...def.saveRow(db, row, changed));
-      else stmts.push(db.prepare(`UPDATE ${def.table} SET ${set.join(", ")} WHERE ${idExpr} = ?1${def.where ? ` AND ${def.where}` : ""}`).bind(row._id, ...args));
-    }
+    const cols = Object.keys(set);
+    if (!cols.length) continue;
+    after[after.length - 1] = { ...row, ...set };
+    stmts.push(db.prepare(`UPDATE ${def.table} SET ${cols.map((c, i) => `${c} = ?${i + 2}`).join(", ")} WHERE ${def.idExpr ?? "id"} = ?1${def.where ? ` AND ${def.where}` : ""}`).bind(row._id, ...Object.values(set)));
   }
-  if (def.add) {
-    for (let i = 0; i < ADD_ROWS; i++) {
-      const filled = def.add.cols.filter((c) => String(form.get(`new_${c.k}_${i}`) ?? "").trim());
-      if (!filled.length) continue;
-      const v = {};
-      for (const col of def.add.cols) {
-        const r = cleanFact(col, form.get(`new_${col.k}_${i}`), {}, env, tz, fromLocal);
-        if (r.error) errors.push(`New row ${i + 1}: ${r.error}`); else v[col.k] = r.value;
-      }
-      if (def.byHero && !heroId) errors.push("Pick a hero first.");
-      if (def.add.slug && !def.add.slug(v)) errors.push(`New row ${i + 1}: the name needs letters or numbers.`);
-      if (def.add.slug && rows.some((r) => r.slug === def.add.slug(v))) errors.push(`New row ${i + 1}: this hero already has "${v.name}".`);
-      if (errors.length) continue;
-      stmts.push(def.add.insert(db, v, heroId));
-      if (def.byHero) {
-        // the id is only known inside insert(); lock by (hero, slug) after it
-        for (const col of def.cols.filter((c) => c.sync && v[c.k] != null)) {
-          stmts.push(db.prepare(`INSERT OR REPLACE INTO ow_fact_edits (table_name, row_id, field, edited_by, edited_at) SELECT ?1, id, ?2, ?3, ?4 FROM ${def.table} WHERE hero_id = ?5 AND slug = ?6`).bind(def.table, col.k, userId, nowIso(), heroId, def.add.slug(v)));
-        }
-      }
+  for (let i = 0; def.add && i < addRows(def); i++) {
+    const posted = (col) => form.get(`new_${def.prefix ?? ""}${col.k}_${i}`);
+    // A select always posts something, so it doesn't make a row filled in.
+    if (!def.add.cols.some((c) => c.type !== "select" && String(posted(c) ?? "").trim())) continue;
+    const v = {};
+    const wrong = [];
+    for (const col of def.add.cols) {
+      const r = cleanFact(col, posted(col), {}, env, tz, fromLocal);
+      if (r.error) wrong.push(r.error);
+      else v[col.k] = r.value ?? (col.fromName && v.name ? slugOf(v.name) : null);
     }
+    if (def.byHero && !heroId) wrong.push("Pick a hero first.");
+    const slug = def.add.slug ? def.add.slug(v) : v.slug;
+    if (!wrong.length && slug === "") wrong.push("the name needs letters or numbers.");
+    if (!wrong.length && def.byHero && rows.some((r) => r.slug === slug)) wrong.push(`this hero already has "${v.name}".`);
+    errors.push(...wrong.map((w) => `New row ${i + 1}: ${w}`));
+    if (wrong.length) continue;
+    after.push(v);
+    const id = ulid();
+    stmts.push(...[def.add.insert(db, id, v, heroId)].flat());
+    // A kit row typed by hand keeps what was typed when its page is next read.
+    if (def.byHero) for (const col of def.cols) if (col.sync && v[col.k] != null) stmts.push(rememberHandEdit(db, editTable(def), id, col.k, by));
+  }
+  if (def.what) errors.push(...repeats(after, def.what));
+  return { errors, stmts };
+}
+
+// Saves a posted page, all its tables or none. Returns { errors } or {}.
+// Fields the form left out are left alone.
+export async function saveFacts(db, defs, { heroId = null, ...posted }) {
+  const errors = [];
+  const stmts = [];
+  for (const def of defs) {
+    const changes = await tableChanges(db, def, { ...posted, heroId });
+    errors.push(...changes.errors);
+    stmts.push(...changes.stmts);
   }
   if (errors.length) return { errors };
-  if (stmts.length) {
-    try { await db.batch(stmts); } catch (e) {
-      if (/UNIQUE/i.test(String(e?.message))) return { errors: ["That clashes with an existing row (the same season or start time). Nothing was saved."] };
-      throw e;
-    }
+  if (!stmts.length) return {};
+  try {
+    await db.batch(stmts);
+  } catch (e) {
+    const message = String(e?.message);
+    const inUse = defs.find((d) => d.inUse)?.inUse;
+    if (inUse && /FOREIGN KEY/i.test(message)) return { errors: [inUse] };
+    if (/UNIQUE/i.test(message)) return { errors: [defs.find((d) => d.clash)?.clash ?? "That clashes with an existing row. Nothing was saved."] };
+    throw e;
   }
   return {};
 }

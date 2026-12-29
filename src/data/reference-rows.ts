@@ -6,28 +6,24 @@ import { flattenString, slugOf } from "../lib/text.js";
 export const NAME_MAX = 40;
 const SLUG = /^[a-z0-9-]+$/;
 
-/**
- * Checks a list of { name, slug } for blanks, length, slug shape and repeats.
- * what: "hero", "map"... for the messages. Returns an array of problems.
- */
-export function checkNames(
-  rows: Array<{ name: string; slug?: string }>,
+export const isSlug = (
+  s: string
+) => SLUG.test(s);
+
+/** Names and short names that more than one row has. what: "hero", "map"... for the messages. */
+export function repeats(
+  rows: Array<{ name: string; slug?: string | null }>,
   what: string
 ) {
   const errors: Array<string> = [];
   const names = new Set<string>();
   const slugs = new Set<string>();
-  for (const r of rows) {
-    const name = r.name;
-    if (!name) { errors.push(`A ${what} needs a name.`); continue; }
-    if (name.length > NAME_MAX) errors.push(`Keep "${name.slice(0, 20)}…" under ${NAME_MAX} characters.`);
+  for (const { name, slug } of rows) {
     if (names.has(name.toLowerCase())) errors.push(`More than one ${what} is called ${name}.`);
     names.add(name.toLowerCase());
-    if (r.slug !== undefined) {
-      if (!SLUG.test(r.slug)) errors.push(`${name}: the short name can only use letters, numbers and hyphens.`);
-      else if (slugs.has(r.slug)) errors.push(`${name}: another ${what} already uses the short name ${r.slug}.`);
-      slugs.add(r.slug);
-    }
+    if (!slug) continue;
+    if (slugs.has(slug)) errors.push(`${name}: another ${what} already uses the short name ${slug}.`);
+    slugs.add(slug);
   }
   return errors;
 }

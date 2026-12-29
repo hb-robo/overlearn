@@ -44,7 +44,6 @@ import * as plan from "./pages/plan.js";
 import * as players from "./pages/players.js";
 import * as profile from "./pages/profile.js";
 import * as reference from "./pages/reference.js";
-import * as refEdit from "./pages/reference-edit.js";
 import * as review from "./pages/review.js";
 import * as settings from "./pages/settings.js";
 import * as sources from "./pages/sources.js";
@@ -71,17 +70,18 @@ const ROUTES = [
   ["POST", `/reference/patches/${ID}/confirm`, patches.confirm, "admin"],
   ["POST", `/reference/patches/${ID}/delete`, patches.remove, "admin"],
   ["GET", "/reference/facts", facts.index, "public"],
-  ["GET", "/reference/facts/(modes|formats)", () => redirect("/reference/modes"), "public"],
-  ["GET", "/reference/facts/(modes|formats)/edit", () => redirect("/reference/modes/edit"), "admin"],
+  ["GET", "/reference/facts/(heroes|maps|modes)(?:/edit)?", (ctx) => redirect(ctx.url.pathname.replace("/facts", "")), "public"],
+  ["GET", "/reference/facts/formats", () => redirect("/reference/modes"), "public"],
+  ["GET", "/reference/facts/formats/edit", () => redirect("/reference/modes/edit"), "admin"],
   ["GET", `/reference/facts/${FACT}`, facts.view, "public"],
   ["GET", `/reference/facts/${FACT}/edit`, facts.editShow, "admin"],
   ["POST", `/reference/facts/${FACT}/edit`, facts.editSave, "admin"],
-  ["GET", "/reference/heroes/edit", refEdit.heroesShow, "admin"],
-  ["POST", "/reference/heroes/edit", refEdit.heroesSave, "admin"],
-  ["GET", "/reference/maps/edit", refEdit.mapsShow, "admin"],
-  ["POST", "/reference/maps/edit", refEdit.mapsSave, "admin"],
-  ["GET", "/reference/modes/edit", refEdit.modesShow, "admin"],
-  ["POST", "/reference/modes/edit", refEdit.modesSave, "admin"],
+  ["GET", "/reference/heroes/edit", facts.editorShow("heroes"), "admin"],
+  ["POST", "/reference/heroes/edit", facts.editorSave("heroes"), "admin"],
+  ["GET", "/reference/maps/edit", facts.editorShow("maps"), "admin"],
+  ["POST", "/reference/maps/edit", facts.editorSave("maps"), "admin"],
+  ["GET", "/reference/modes/edit", facts.editorShow("modes"), "admin"],
+  ["POST", "/reference/modes/edit", facts.editorSave("modes"), "admin"],
   ["GET", "/reference/heroes/groups/new", heroGroups.show, "admin"],
   ["POST", "/reference/heroes/groups/new", heroGroups.save, "admin"],
   ["GET", `/reference/heroes/groups/${ID}/edit`, heroGroups.show, "admin"],

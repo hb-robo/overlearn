@@ -1247,16 +1247,28 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
 // ---------- replay deadlines ----------
 
 const NOTES = `<html><head><script>var x = "Overwatch Retail Patch Notes &ndash; January 1, 2020";</script></head><body>
-<nav><a>Overwatch Retail Patch Notes &ndash; November 16, 2026</a></nav>
-<div class="PatchNotes-patch"><div class="PatchNotes-date">November 16, 2026</div>
+<nav><a href="#patch-2026-11-16">Overwatch Retail Patch Notes &ndash; November 16, 2026</a></nav>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-11-18"></div><div class="PatchNotes-date">November 18, 2026</div>
+<h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes &ndash; November 3, 2026 &ndash; Addendum</h3>
+<h4>Addendum</h4><p>One change we missed.</p><blz-button href="#patch-2026-11-18">Top of post</blz-button></div>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-11-17"></div><div class="PatchNotes-date">November 17, 2026</div>
+<h3 class="PatchNotes-patchTitle">Technical Test Notes &ndash; November 17, 2026</h3>
+<h4>About this Technical Test</h4><p>Hello, Heroes!</p><blz-button href="#patch-2026-11-17">Top of post</blz-button></div>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-11-16"></div><div class="PatchNotes-date">November 16, 2026</div>
 <h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes &ndash; November 16, 2026</h3>
-<h4>Hotfix Update</h4><p>Replay codes from the November 3 patch are still available.</p></div>
-<div class="PatchNotes-patch"><h3>Overwatch Retail Patch Notes &#8211; November 10, 2026</h3>
-<h4>Bug Fix Update</h4><p>Replay codes have been wiped.</p><p>Fixed a bug.</p></div>
-<div class="PatchNotes-patch"><h3>Overwatch Retail Patch Notes – November 3, 2026</h3>
-<h4>Reign of Talon - Season 5: Midseason</h4><p>New hero balance.</p></div>
-<div class="PatchNotes-patch"><h3>Overwatch Retail Patch Notes – October 28, 2026</h3>
-<h4>Big Patch</h4><p>No word on replays here.</p></div>
+<h4>Hotfix Update</h4><p>Replay codes from the November 3 patch are still available.</p><blz-button href="#patch-2026-11-16">Top of post</blz-button></div>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-11-10"></div><div class="PatchNotes-date">November 10, 2026</div>
+<h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes &#8211; November 10, 2026</h3>
+<h4>Bug Fix Update</h4><p>Replay codes have been wiped.</p><p>Fixed a bug.</p><blz-button href="#patch-2026-11-10">Top of post</blz-button></div>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-11-04"></div><div class="PatchNotes-date">November 4, 2026</div>
+<h3 class="PatchNotes-patchTitle">Update on Unauthorized Peripheral Usage for Console Platforms</h3>
+<p>Hello, Heroes!</p><blz-button href="#patch-2026-11-04">Top of post</blz-button></div>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-11-03"></div><div class="PatchNotes-date">November 3, 2026</div>
+<h3 class="PatchNotes-patchTitle">Overwatch 2 Retail Patch Notes - November 3, 2026</h3>
+<h4>Reign of Talon - Season 5: A Grim Doctrine</h4><p>New hero balance.</p><blz-button href="#patch-2026-11-03">Top of post</blz-button></div>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-10-27"></div><div class="PatchNotes-date">October 27, 2026</div>
+<h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes – October 28, 2026</h3>
+<h4>Big Patch</h4><p>No word on replays here.</p><blz-button href="#patch-2026-10-27">Top of post</blz-button></div>
 </body></html>`;
 
 test("patch notes parse into wiped, kept and inferred patches", async () => {
@@ -1267,11 +1279,83 @@ test("patch notes parse into wiped, kept and inferred patches", async () => {
     ["2026-11-03", "Season 5", 1, true],
     ["2026-11-10", "Bug fix update", 1, true],
     ["2026-11-16", "Hotfix", 0, true],
-  ], "the script's title isn't a patch; Nov 3 is confirmed by the Nov 16 hotfix's wording");
+  ], "scripts, links, tests, announcements and addenda aren't patches; Oct 28 was posted a day early; Nov 3 is confirmed by the Nov 16 hotfix's wording");
   assert.equal(found[3].replay_note, "Replay codes from the November 3 patch are still available.");
   assert.equal(found[2].replay_note, "Replay codes have been wiped.");
   assert.match(found[1].replay_note, /the 2026-11-16 notes say codes "from the November 3 patch/);
   assert.equal(found[3].released_at, "2026-11-16T19:00:00Z", "11:00 Pacific");
+  const [coded] = parsePatchNotes('<div class="anchor" id="patch-2026-11-16"></div><h3 class="PatchNotes-patchTitle">Overwatch&nbsp;Retail Patch Notes &ndash; November&nbsp;16, 2026</h3><p>Replay&nbsp;codes from the November&#160;3, 2026 patch are still available.</p>', "https://example.test/notes");
+  assert.deepEqual([coded.version, coded.wipes_replays, coded.replay_note], ["2026-11-16", 0, "Replay codes from the November 3, 2026 patch are still available."], "non-breaking spaces read as spaces");
+});
+
+// One post in Blizzard's markup, parsed.
+const parsePost = async (body, date = "January 19, 2027") => {
+  const { parsePatchNotes } = await import("../src/data/ow/blizzard/patch-notes.ts");
+  return parsePatchNotes(`<div class="anchor" id="patch-2027-01-19"></div><h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes – ${date}</h3>${body}`, "https://example.test/notes");
+};
+
+test("a patch is named by its heading, and only a launch is named for its season", async () => {
+  for (const [heading, next, title] of [
+    // Real openings, 2025 and 2026.
+    ["Season 6: Chasing Shadows", "A mystery is unraveling in Overwatch Season 6.", "Season 6"],
+    ["Season 19 – Haunted Masquerade", "Unmask Your Power.", "Season 19"],
+    ["Season 16 - Stadium", "Enter the ultimate battleground.", "Season 16"],
+    ["Reign of Talon: Season 3 - Into The Tiger's Den", "Reign of Talon - Season 3: Into the Tiger's Den takes Overwatch to a place.", "Season 3"],
+    ["Season 18 continues - Blink, build, and flip the meta!", "Tracer is diving headfirst into Stadium midseason.", "Patch"],
+    ["Stadium Continues!", "Midseason is bursting with style as Season 16 continues.", "Patch"],
+    ["10th Anniversary", "The last 10 years, from Season 1 on.", "Patch"],
+    ["6v6 Hero Updates", "Developer Comments: the Health pool changes in Season 6.", "Patch"],
+    ["Hotfix Bug Fix Update", "This is a hotfix for bugs recently discovered.", "Hotfix"],
+    ["Hero Balance Updates", "This hotfix includes small adjustments to the six newest heroes.", "Hotfix"],
+    ["REPLAY CODES RESET", "This is a bug fix patch along with additional Stadium balance updates.", "Bug fix update"],
+    ["Game Client Update", "This is a game client patch, alongside several bug fixes.", "Client update"],
+    ["Hero Balance Changes", "Domina", "Patch"],
+  ]) assert.equal((await parsePost(`<h4>${heading}</h4><p>${next}</p><p>Bug Fixes</p><p>Hotfix</p>`))[0].title, title, heading);
+});
+
+test("every replay wording Blizzard has used is read, and silence is left for an admin", async () => {
+  for (const [line, wipes, explicit] of [
+    ["Replay codes have been wiped.", 1, true],
+    ["In-Game Replay Codes and Highlights from the previous patch are removed.", 1, true],
+    ["Replay codes are no longer available.", 1, true],
+    ["Replay codes have NOT been wiped.", 0, true],
+    ["Replay codes are still available.", 0, true],
+    ["Replay codes from the January 12 patch are still available.", 0, true],
+    ["Replay codes from January 12, 2027 patch are still available.", 0, true],
+    ["All replay codes from the January 12th patch are still available.", 0, true],
+    ["Replay codes from the January 12 patch and onwards are still available.", 0, true],
+    ["Replay codes from the January 12 update are still available.", 0, true],
+    ["In-game replay codes and highlights from the previous patch are still available.", 0, true],
+    ["Fixed a bug with replay codes.", 1, false],
+  ]) {
+    const [p] = await parsePost(`<h4>Hotfix Update</h4><p>${line}</p>`);
+    assert.deepEqual([p.wipes_replays, p.explicit], [wipes, explicit], line);
+  }
+  // Tags inside the sentence don't hide it, and the saved note reads as one line.
+  const [bold] = await parsePost("<h4>Hotfix Update</h4><p>Replay codes from the <b>January <i>12</i></b> patch are <em>still</em> available.</p>");
+  assert.deepEqual([bold.wipes_replays, bold.explicit, bold.replay_note], [0, true, "Replay codes from the January 12 patch are still available."]);
+  const [not] = await parsePost("<h4>Hotfix Update</h4><p>Replay codes have <b>NOT</b> been wiped.</p>");
+  assert.deepEqual([not.wipes_replays, not.explicit], [0, true]);
+  const { parsePatchNotes } = await import("../src/data/ow/blizzard/patch-notes.ts");
+  const linked = parsePatchNotes(NOTES.replace("November 3 patch", "<b>November 3</b> patch"), "https://example.test/notes");
+  assert.equal(linked.find((p) => p.version === "2026-11-03").explicit, true, "a date in bold still finds its patch");
+});
+
+test("a patch's date is read from its title, and a date that doesn't exist is skipped", async () => {
+  for (const [date, version] of [
+    ["January 1, 2027", "2027-01-01"], ["December 31, 2026", "2026-12-31"], ["Sept. 8, 2026", "2026-09-08"], ["February 29, 2028", "2028-02-29"],
+    ["February 29, 2027", undefined], ["February 31, 2027", undefined], ["April 31, 2027", undefined], ["May 0, 2027", undefined], ["Smarch 3, 2027", undefined],
+  ]) assert.equal((await parsePost("<h4>Hotfix Update</h4>", date))[0]?.version, version, date);
+});
+
+test("a post that mentions a coming season doesn't start it", async () => {
+  const { db, env } = setup();
+  const { recordDetected } = await import("../src/data/ow/patches.ts");
+  const starts = () => db.prepare("SELECT starts_at FROM ow_seasons WHERE era = '2026' AND number = 7").get()?.starts_at;
+  await recordDetected(env.DB, await parsePost("<h4>Winter Event</h4><p>Play now, before Season 7 begins on February 9.</p>"));
+  assert.equal(starts(), undefined);
+  await recordDetected(env.DB, await parsePost("<h4>Season 7: Thaw</h4><p>It begins.</p>", "February 9, 2027"));
+  assert.equal(starts(), "2027-02-09T19:00:00Z");
 });
 
 test("the watcher records new patches, updates expected ones and leaves confirmed ones", async () => {
@@ -3671,24 +3755,24 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
   const f = form(r.text);
   const ana = hero("ana");
   const dmg = db.prepare("SELECT id FROM entity_groups WHERE kind = 'role' AND name = 'Damage'").get().id;
-  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`n_${ana.id}`]: "Ana B", [`r_${hero("sombra").id}`]: dmg, [`a_${ana.id}`]: " Anaa, ANA-B ,anaa", [`k_${ana.id}`]: "ana-art", nn_0: "Test Hero" } });
+  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`name_${ana.id}`]: "Ana B", [`role_id_${hero("sombra").id}`]: dmg, [`aliases_${ana.id}`]: " Anaa, ANA-B ,anaa", [`art_key_${ana.id}`]: "ana-art", new_name_0: "Test Hero" } });
   assert.equal(r.status, 303, r.text);
   assert.equal(hero("ana").name, "Ana B");
-  assert.match((await req("/reference/heroes/edit")).text, new RegExp(`name="u_${ana.id}"`), "a hand-set row can be handed back");
+  assert.match((await req("/reference/heroes/edit")).text, new RegExp(`name="rs_name_${ana.id}"`), "a hand-set field can be handed back");
   assert.equal(hero("ana").id, ana.id, "id kept");
   assert.equal(hero("dva").aliases, "dva", "seeded shorthand lives in the table");
   assert.equal(hero("d-mon").art_key, "dmon");
   assert.ok(hero("test-hero"));
   assert.equal(hero("ana").aliases, "anaa, ana-b");
   assert.equal(hero("ana").art_key, "ana-art");
-  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`k_${ana.id}`]: "bad key!" } });
+  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`art_key_${ana.id}`]: "bad key!" } });
   assert.equal(r.status, 400, "art key must be slug-shaped");
   const roleRows = db.prepare("SELECT g.name, m.valid_until FROM entity_group_members m JOIN entity_groups g ON g.id = m.group_id WHERE m.entity_id = ? AND g.kind = 'role' ORDER BY m.valid_from").all(hero("sombra").id);
   assert.deepEqual(roleRows.map((m) => [m.name, m.valid_until !== null]), [["Support", true], ["Damage", false]], "the move ends the old role and starts the new one");
   assert.equal(db.prepare("SELECT COUNT(*) n FROM entity_group_members m JOIN entity_groups g ON g.id = m.group_id WHERE m.entity_id = ? AND g.kind = 'subrole'").get(hero("sombra").id).n, 1, "the sub-role of the old role ended, none started");
   r = await req("/reference/heroes");
   assert.match(r.text, /Ana B/);
-  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`n_${ana.id}`]: "Ana B", nn_0: "ana b" } });
+  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`name_${ana.id}`]: "Ana B", new_name_0: "ana b" } });
   assert.equal(r.status, 400, "duplicate name refused");
   assert.match(r.text, /More than one hero is called ana b/);
 
@@ -3697,7 +3781,7 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
   const mf = form(r.text);
   const busan = db.prepare("SELECT * FROM ow_maps WHERE slug = 'busan'").get();
   const mode = db.prepare("SELECT id FROM ow_game_modes WHERE slug = 'control'").get().id;
-  r = await req("/reference/maps/edit", { method: "POST", form: { ...mf, [`pn_${busan.id}`]: "Rooftop", nn_0: "Test Map", nm_0: mode, np_0: "A, B" } });
+  r = await req("/reference/maps/edit", { method: "POST", form: { ...mf, [`parts_new_${busan.id}`]: "Rooftop", new_name_0: "Test Map", new_mode_id_0: mode, new_parts_0: "A, B" } });
   assert.equal(r.status, 303, r.text);
   const parts = (id) => db.prepare("SELECT label FROM ow_map_parts WHERE map_id = ? AND slug NOT LIKE 'r_' ORDER BY ordinal, label").all(id).map((x) => x.label);
   assert.ok(parts(busan.id).includes("Rooftop"));
@@ -3705,14 +3789,27 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
   assert.deepEqual(parts(tm.id).filter((x) => !/^R\d$/.test(x)), ["A", "B"]);
   const rooftop = db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? AND label = 'Rooftop'").get(busan.id).id;
   r = await req("/reference/maps/edit");
-  r = await req("/reference/maps/edit", { method: "POST", form: { ...form(r.text), [`pd_${rooftop}`]: "1" } });
+  r = await req("/reference/maps/edit", { method: "POST", form: { [`parts_new_${busan.id}`]: "rooftop" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /Busan: two parts have the same name/);
+  r = await req("/reference/maps/edit");
+  r = await req("/reference/maps/edit", { method: "POST", form: { ...form(r.text), [`parts_remove_${rooftop}`]: "1" } });
   assert.equal(r.status, 303, r.text);
   assert.ok(!parts(busan.id).includes("Rooftop"));
+
+  // A part a cue points at can't go, and nothing else in that save happens.
+  const used = db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? AND kind <> 'round' LIMIT 1").get(busan.id).id;
+  r = await req("/cues/new", { method: "POST", form: { then_text: "Hold the point", me_ref: ana.id, map_id: busan.id, part_id: used, state: "learning" } });
+  assert.equal(r.status, 303, r.text);
+  r = await req("/reference/maps/edit", { method: "POST", form: { [`parts_remove_${used}`]: "1", [`name_${busan.id}`]: "Busan B" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /still used by a game or a cue/);
+  assert.equal(db.prepare("SELECT name FROM ow_maps WHERE id = ?").get(busan.id).name, "Busan");
 
   // modes and formats
   r = await req("/reference/modes/edit");
   const mo = db.prepare("SELECT id FROM ow_game_formats WHERE slug = '5v5_role'").get().id;
-  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(r.text), [`f_${mo}`]: "5v5 roles", nf_0: "3v3 arcade", nm_0: "Test Mode" } });
+  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(r.text), [`name_${mo}`]: "5v5 roles", new_formats_name_0: "3v3 arcade", new_name_0: "Test Mode" } });
   assert.equal(r.status, 303, r.text);
   assert.match((await req("/reference/modes")).text, /5v5 roles[^]*3v3 arcade|3v3 arcade/);
   assert.ok(db.prepare("SELECT 1 FROM ow_game_modes WHERE slug = 'test-mode'").get());
@@ -4195,9 +4292,9 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   assert.equal((await req("/reference/facts/formats")).location, "/reference/modes");
   assert.equal((await req("/reference/facts/modes/edit")).location, "/reference/modes/edit");
   const fid = db.prepare("SELECT id FROM ow_game_formats").get().id;
-  r = await req("/reference/modes/edit", { method: "POST", form: { [`fs_${fid}`]: "99" } });
+  r = await req("/reference/modes/edit", { method: "POST", form: { [`team_size_${fid}`]: "99" } });
   assert.equal(r.status, 400);
-  assert.match(r.text, /team size is a whole number/);
+  assert.match(r.text, /Team size: a whole number from 1 to 12/);
 });
 
 test("game data: Add rows never block saving, and every count on the index is what its page shows", async () => {
@@ -4240,23 +4337,32 @@ test("reference editors: a new row has the same fields as an existing one", asyn
   const mode = db.prepare("SELECT id FROM ow_game_modes LIMIT 1").get().id;
   const role = db.prepare("SELECT id FROM entity_groups WHERE kind = 'role' LIMIT 1").get().id;
   let page = (await req("/reference/heroes/edit")).text;
-  for (const k of ["nn_0", "ns_0", "na_0", "nk_0", "nr_0"]) assert.ok(k in form(page), `new hero field ${k}`);
-  let r = await req("/reference/heroes/edit", { method: "POST", form: { ...form(page), nn_0: "Newbie", ns_0: "nb", na_0: "Noob, NB", nk_0: "newbie-art", nr_0: role } });
+  for (const k of ["new_name_0", "new_slug_0", "new_aliases_0", "new_art_key_0", "new_role_id_0"]) assert.ok(k in form(page), `new hero field ${k}`);
+  let r = await req("/reference/heroes/edit", { method: "POST", form: { ...form(page), new_name_0: "Newbie", new_slug_0: "nb", new_aliases_0: "Noob, NB", new_art_key_0: "newbie-art", new_role_id_0: role } });
   assert.equal(r.status, 303, r.text);
   assert.deepEqual({ ...db.prepare("SELECT slug, aliases, art_key FROM ow_heroes WHERE name = 'Newbie'").get() }, { slug: "nb", aliases: "noob, nb", art_key: "newbie-art" });
   page = (await req("/reference/maps/edit")).text;
-  r = await req("/reference/maps/edit", { method: "POST", form: { ...form(page), nn_0: "Fresh Map", ns_0: "fresh", na_0: "frsh", nk_0: "fresh-art", nm_0: mode } });
+  r = await req("/reference/maps/edit", { method: "POST", form: { ...form(page), new_name_0: "Fresh Map", new_slug_0: "fresh", new_aliases_0: "frsh", new_art_key_0: "fresh-art", new_mode_id_0: mode } });
   assert.equal(r.status, 303, r.text);
   assert.deepEqual({ ...db.prepare("SELECT slug, aliases, art_key FROM ow_maps WHERE name = 'Fresh Map'").get() }, { slug: "fresh", aliases: "frsh", art_key: "fresh-art" });
   page = (await req("/reference/modes/edit")).text;
-  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(page), nm_0: "Arcade Two", nk_0: "arcade-2", nr_0: "1", nf_0: "4v4 open", nft_0: "4", nfq_0: "open" } });
+  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(page), new_name_0: "Arcade Two", new_art_key_0: "arcade-2", new_retired_0: "1", new_formats_name_0: "4v4 open" } });
   assert.equal(r.status, 303, r.text);
   assert.deepEqual({ ...db.prepare("SELECT slug, art_key, retired FROM ow_game_modes WHERE name = 'Arcade Two'").get() }, { slug: "arcade-two", art_key: "arcade-2", retired: 1 });
   assert.deepEqual({ ...db.prepare("SELECT team_size, queue FROM ow_game_formats WHERE name = '4v4 open'").get() }, { team_size: 4, queue: "open" });
+  // A hero with no role yet has a panel, isn't given one unseen, and doesn't block a save.
+  const nb = db.prepare("SELECT id FROM ow_heroes WHERE slug = 'nb'").get().id;
+  db.prepare("DELETE FROM entity_group_members WHERE entity_id = ?").run(nb);
+  page = (await req("/reference/heroes/edit")).text;
+  assert.match(page, /No role/);
+  r = await req("/reference/heroes/edit", { method: "POST", form: { ...form(page), [`name_${nb}`]: "Newbie Two" } });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(db.prepare("SELECT name FROM ow_heroes WHERE id = ?").get(nb).name, "Newbie Two");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entity_group_members WHERE entity_id = ?").get(nb).n, 0);
   // The retired flag is edited here too (it used to be on a separate page).
   const m = db.prepare("SELECT id FROM ow_game_modes WHERE name = 'Arcade Two'").get().id;
   page = (await req("/reference/modes/edit")).text;
-  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(page), [`r_${m}`]: "0" } });
+  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(page), [`retired_${m}`]: "0" } });
   assert.equal(r.status, 303, r.text);
   assert.equal(db.prepare("SELECT retired FROM ow_game_modes WHERE id = ?").get(m).retired, 0);
 });

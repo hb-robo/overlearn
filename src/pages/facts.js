@@ -1,13 +1,15 @@
 // /reference/facts: every Overwatch fact table the site keeps, readable by
-// anyone and editable by an admin (whole-page forms like the heroes editor).
-// Facts the game's art source refreshes (kit descriptions and icons, rank
-// images, season starts) remember a hand edit, so a refresh leaves it alone.
+// anyone and editable by an admin, plus the edit pages of heroes, maps and
+// modes. Each edit page is one form, so a pass of fixes is one save. Facts a
+// refresh also writes remember a hand edit, so the refresh leaves it alone.
 import { html, raw } from "../lib/html.js";
 import { readForm, redirect, HttpError } from "../lib/http.js";
 import { fmtDateTime, fromLocalInput, toLocalInput } from "../lib/time.js";
-import { ADD_ROWS, FACTS, factEnv, loadFacts, saveFacts } from "../data/ow/fact-editor.js";
+import { ROLE_ICONS } from "../icons.js";
+import { addRows, factEnv, loadFacts, saveFacts } from "../data/ow/fact-editor.js";
+import { EDITORS, FACTS } from "../data/ow/fact-tables.js";
 import { seasonStmts } from "../data/ow/patches.ts";
-import { errorBox, portrait } from "./layout.js";
+import { errorBox, mapImage, portrait } from "./layout.js";
 import { formActions } from "./form-bits.js";
 import { refPage } from "./reference.js";
 
@@ -105,52 +107,108 @@ ${d.byHero && !hero ? html`<p class="sub">Pick a hero.</p>` : html`<section clas
   return refPage(ctx, { title: d.title, intro: d.intro, body, edit: editHref, saved: ctx.url.searchParams.get("saved") ? "Saved." : "" });
 }
 
+// A field of the form. new rows pass row = {}.
 function input(col, row, env, tz, name, value, adding = false) {
   const label = col.label;
   if (col.type === "ro") return cell(col, row, env, tz);
   if (col.type === "long") return html`<textarea class="inp sm" name="${name}" rows="3" maxlength="${col.max}" aria-label="${label}">${value ?? ""}</textarea>`;
   if (col.type === "datetime") return html`<input class="inp sm mono" type="datetime-local" name="${name}" value="${value ? toLocalInput(value, tz) : ""}"${col.nullable || adding ? "" : raw(" required")} aria-label="${label}">`;
-  if (col.type === "int") return html`<input class="inp sm u-w80" inputmode="numeric" name="${name}" value="${val(value)}" aria-label="${label}">`;
-  if (col.type === "select") return html`<select class="inp sm" name="${name}" aria-label="${label}">${col.nullable ? html`<option value="">none</option>` : ""}${col.options(row, env).map(([v, t]) => html`<option value="${v}"${String(v) === String(value) ? raw(" selected") : ""}>${t}</option>`)}</select>`;
-  return html`<input class="inp sm${col.type === "url" ? " u-w220" : " u-w170"}" name="${name}" value="${val(value)}" maxlength="${col.max ?? 500}" aria-label="${label}"${col.type === "url" ? raw(' inputmode="url" placeholder="https://"') : ""}>`;
+  if (col.type === "int") return html`<input class="inp sm u-w80" inputmode="numeric" name="${name}" value="${val(value)}" placeholder="${col.placeholder ?? ""}" aria-label="${label}">`;
+  if (col.type === "select") {
+    const options = col.options(row, env);
+    // Nothing saved yet: say so, rather than let the first choice be saved unseen.
+    const blank = col.nullable ? (col.blank ?? "none") : val(value) || adding ? null : "pick one";
+    const picked = val(value) || (blank === null ? options[0]?.[0] : "");
+    return html`<select class="inp sm" name="${name}" aria-label="${label}">${blank === null ? "" : html`<option value="">${blank}</option>`}${options.map(([v, t]) => html`<option value="${v}"${String(v) === picked ? raw(" selected") : ""}>${t}</option>`)}</select>`;
+  }
+  const cls = col.cls ?? (col.type === "url" ? "u-w220" : "u-w170");
+  return html`<input class="inp sm ${cls}" name="${name}" value="${val(value)}" maxlength="${col.type === "list" ? 500 : (col.max ?? 500)}" placeholder="${col.placeholder ?? (col.type === "url" ? "https://" : "")}" aria-label="${label}"${col.type === "url" ? raw(' inputmode="url"') : ""}${col.nullable || adding ? "" : raw(" required")}>`;
 }
 
-async function editPage(ctx, d, { errors = [], status = 200, form = null } = {}) {
-  const ref = await ctx.ref();
-  const env = await factEnv(ctx.db);
-  const hero = await heroFor(ctx, d, env);
-  const tz = ctx.user.tz;
-  const rows = !d.byHero || hero ? await loadFacts(ctx.db, d, hero?.id) : [];
-  const path = `/reference/facts/${ctx.params.id}`;
-  const post = (k, id, saved) => (form?.has(`${k}_${id}`) ? form.get(`${k}_${id}`) : saved);
-  const body = html`${errorBox(errors)}
-${d.byHero ? picker(ctx, ref, d, env, hero, `${path}/edit`) : ""}
-${d.byHero && !hero ? html`<p class="sub">Pick a hero.</p>` : html`<form method="post" action="${ctx.url.pathname}${hero ? `?hero=${hero.slug}` : ""}" class="bld-form">
-<section class="panel"><div class="panel-h"><h2>${d.title}${hero ? html` · ${hero.name}` : ""}</h2><span class="aside">${rows.length}</span></div>
-<table class="bld"><thead><tr>${d.cols.map((c) => html`<th>${c.label}</th>`)}</tr></thead><tbody>${rows.map((r) => html`<tr>${d.cols.map((c) => html`<td>${input(c, r, env, tz, `${c.k}_${r._id}`, post(c.k, r._id, r[c.k]))}${c.sync && r._locked.includes(c.k) ? html`<div class="tiny"><span class="tag late">by hand</span> <label class="muted"><input type="checkbox" name="rs_${c.k}_${r._id}" value="1"> use synced</label></div>` : ""}</td>`)}</tr>`)}</tbody></table></section>
-${d.add ? html`<section class="panel"><div class="panel-h"><h2>Add</h2><span class="aside">leave blank to skip</span></div>
-<table class="bld"><thead><tr>${d.add.cols.map((c) => html`<th>${c.label}</th>`)}</tr></thead><tbody>${Array.from({ length: ADD_ROWS }, (_, i) => html`<tr>${d.add.cols.map((c) => html`<td>${input(c, {}, env, tz, `new_${c.k}_${i}`, form?.get(`new_${c.k}_${i}`) ?? "", true)}</td>`)}</tr>`)}</tbody></table></section>` : ""}
-${formActions("Save changes", `${path}${hero ? `?hero=${hero.slug}` : ""}`)}</form>`}`;
-  return refPage(ctx, { title: d.title, intro: d.intro, body, status, editing: true });
+const FACES = {
+  hero: (ref, id) => portrait(ref, id, "sm"),
+  map: (ref, id) => html`<span class="thumb">${mapImage(ref, id)}</span>`,
+};
+
+// A list kept in another table (a map's parts): a name and a remove tick each,
+// and a box for new ones.
+function childInputs(col, row, posted) {
+  const { child, k } = col;
+  return html`${row[k].filter(child.shown).map((c) => html`<span class="row u-gap6-mb4"><input class="inp sm" name="${k}_label_${c.id}" value="${posted(`${k}_label_${c.id}`, c.label)}" maxlength="${child.max}" aria-label="${col.label}"><label class="small muted"><input type="checkbox" name="${k}_remove_${c.id}" value="1"${posted(`${k}_remove_${c.id}`, "") ? raw(" checked") : ""}> remove</label></span>`)}
+      <input class="inp sm u-w220" name="${k}_new_${row._id}" value="${posted(`${k}_new_${row._id}`, "")}" placeholder="add ${child.what}s, comma separated" aria-label="Add ${child.what}s">`;
 }
 
-function editableDef(ctx) {
+function editCell(col, row, { ref, env, tz, posted }) {
+  if (col.type === "face") return html`<td>${FACES[col.face](ref, row._id)}</td>`;
+  if (col.type === "ro") return html`<td class="${col.cls ?? ""}">${cell(col, row, env, tz)}</td>`;
+  if (col.type === "children") return html`<td>${childInputs(col, row, posted)}</td>`;
+  const name = `${col.k}_${row._id}`;
+  const handBack = col.sync && row._locked.includes(col.k)
+    ? html`<div class="tiny"><span class="tag late">by hand</span> <label class="muted"><input type="checkbox" name="rs_${name}" value="1"> use synced</label></div>` : "";
+  return html`<td>${input(col, row, env, tz, name, posted(name, row[col.k]))}${handBack}</td>`;
+}
+
+const head = (cols) => html`<thead><tr>${cols.map((c) => html`<th>${c.label}</th>`)}</tr></thead>`;
+
+// One table's panels: its rows (a panel per group, where it has groups), then blank rows for new ones.
+function editPanels(def, rows, at, title = def.title) {
+  const groups = def.groups ? def.groups(rows, at.env) : [{ title, rows }];
+  const newTitle = def.what ? `New ${def.title.toLowerCase()}` : "Add";
+  return html`${groups.map((g) => html`<section class="panel"><div class="panel-h"><h2${g.role ? html` class="role ${g.role}"` : ""}>${g.role ? raw(ROLE_ICONS[g.role] ?? "") : ""}${g.title}</h2><span class="aside">${g.rows.length}</span></div>
+<table class="bld">${head(def.cols)}<tbody>${g.rows.map((r) => html`<tr>${def.cols.map((c) => editCell(c, r, at))}</tr>`)}</tbody></table></section>`)}
+${def.add ? html`<section class="panel"><div class="panel-h"><h2>${newTitle}</h2><span class="aside">leave blank to skip</span></div>
+<table class="bld">${head(def.add.cols)}<tbody>${Array.from({ length: addRows(def) }, (_, i) => html`<tr>${def.add.cols.map((c) => { const name = `new_${def.prefix ?? ""}${c.k}_${i}`; return html`<td>${input(c, {}, at.env, at.tz, name, at.posted(name, ""), true)}</td>`; })}</tr>`)}</tbody></table></section>` : ""}`;
+}
+
+// A page that edits one or more tables as a single form. After an error, form
+// is what was posted.
+async function editPage(ctx, { title, intro, defs, back, hero = null, before = "" }, { errors = [], status = 200, form = null } = {}) {
+  const at = { ref: await ctx.ref(), env: await factEnv(ctx.db), tz: ctx.user.tz, posted: (name, saved) => (form?.has(name) ? form.get(name) : form && saved === "" ? "" : saved) };
+  const panels = [];
+  for (const def of defs) panels.push(editPanels(def, await loadFacts(ctx.db, def, hero?.id), at, hero ? html`${def.title} · ${hero.name}` : def.title));
+  const body = html`${errorBox(errors)}${before}<form method="post" action="${ctx.url.pathname}${hero ? `?hero=${hero.slug}` : ""}" class="bld-form">${panels}${formActions("Save changes", back)}</form>`;
+  return refPage(ctx, { title, intro, body, status, editing: true });
+}
+
+async function savePage(ctx, page, savedHref) {
+  const form = await readForm(ctx.request);
+  const res = await saveFacts(ctx.db, page.defs, { userId: ctx.user.id, form, env: await factEnv(ctx.db), tz: ctx.user.tz, fromLocal: fromLocalInput, heroId: page.hero?.id ?? null });
+  if (res.errors) return editPage(ctx, page, { errors: res.errors, status: 400, form });
+  await page.after?.();
+  return redirect(savedHref);
+}
+
+// ---- /reference/facts/<table>/edit ----
+
+async function factPage(ctx) {
   const d = def(ctx);
   if (d.readOnly) throw new HttpError(404, "This table can't be edited.");
-  return d;
-}
-
-export async function editShow(ctx) { return editPage(ctx, editableDef(ctx)); }
-
-export async function editSave(ctx) {
-  const d = editableDef(ctx);
+  const path = `/reference/facts/${ctx.params.id}`;
   const env = await factEnv(ctx.db);
   const hero = await heroFor(ctx, d, env);
-  if (d.byHero && !hero) throw new HttpError(400, "Pick a hero first.");
-  const form = await readForm(ctx.request);
-  const res = await saveFacts(ctx.db, d, { userId: ctx.user.id, form, env, tz: ctx.user.tz, fromLocal: fromLocalInput, heroId: hero?.id ?? null });
-  if (res.errors) return editPage(ctx, d, { errors: res.errors, status: 400, form });
-  // A season's start moves the patches that belong to it.
-  if (ctx.params.id === "seasons") await ctx.db.batch(seasonStmts(ctx.db));
-  return redirect(`/reference/facts/${ctx.params.id}?saved=1${hero ? `&hero=${hero.slug}` : ""}`);
+  return {
+    title: d.title, intro: d.intro, defs: [d], hero, needsHero: d.byHero && !hero,
+    back: `${path}${hero ? `?hero=${hero.slug}` : ""}`,
+    before: d.byHero ? picker(ctx, await ctx.ref(), d, env, hero, `${path}/edit`) : "",
+    // A season's start moves the patches that belong to it.
+    after: async () => { if (ctx.params.id === "seasons") await ctx.db.batch(seasonStmts(ctx.db)); },
+  };
 }
+
+export async function editShow(ctx) {
+  const page = await factPage(ctx);
+  if (page.needsHero) return refPage(ctx, { title: page.title, intro: page.intro, body: html`${page.before}<p class="sub">Pick a hero.</p>`, editing: true });
+  return editPage(ctx, page);
+}
+
+export async function editSave(ctx) {
+  const page = await factPage(ctx);
+  if (page.needsHero) throw new HttpError(400, "Pick a hero first.");
+  return savePage(ctx, page, `/reference/facts/${ctx.params.id}?saved=1${page.hero ? `&hero=${page.hero.slug}` : ""}`);
+}
+
+// ---- /reference/<heroes|maps|modes>/edit ----
+
+const editorPage = (key) => ({ ...EDITORS[key], back: `/reference/${key}` });
+export const editorShow = (key) => (ctx) => editPage(ctx, editorPage(key));
+export const editorSave = (key) => (ctx) => savePage(ctx, editorPage(key), `/reference/${key}?saved=${key}`);

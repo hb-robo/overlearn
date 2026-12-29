@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
 import { syncCatalog } from "../src/data/ow/overfast/sync-catalog.ts";
-import { saveHeroes, saveMaps, saveModes } from "../src/data/ow/reference-editor.js";
+import { factEnv, saveFacts } from "../src/data/ow/fact-editor.js";
+import { EDITORS } from "../src/data/ow/fact-tables.js";
 import { loadRef } from "../src/data/ref.js";
 import { mapPicker } from "../src/pages/form-bits.js";
 
@@ -112,19 +113,18 @@ test("OverFast's answer wins over ours, with role history kept", async () => {
 test("a field set by hand is left alone until it is handed back", async () => {
   const s = start();
   await s.sync(26);
-  const ref = () => loadRef(s.env.DB, s.one("SELECT id FROM games WHERE slug = 'ow2'").id);
-  const heroRow = (slug, over) => ({ id: s.hero(slug).id, name: s.hero(slug).name, slug, aliases: null, art_key: null, role_id: s.group(s.now(slug, "role")), ...over });
-  await saveHeroes(s.env.DB, [heroRow("ana", { role_id: s.group("damage") }), heroRow("lucio", { name: "Lucio" })], [], "admin");
-  const busan = (over) => ({ id: s.map("busan").id, name: "Busan", slug: "busan", mode_id: s.mode("control").id, aliases: null, art_key: null, parts: [], newParts: [], ...over });
-  await saveMaps(s.env.DB, [busan({ mode_id: s.mode("push").id })], [], "admin");
-  const modes = async (over = {}) => (await ref()).modes.map((m) => ({ ...m, ...(over[m.slug] ?? {}) }));
-  await saveModes(s.env.DB, await modes({ clash: { retired: 0 } }), [], [], [], "admin");
+  const edit = (page, form) => saveFacts(s.env.DB, EDITORS[page].defs, { userId: "admin", form: new URLSearchParams(form), env });
+  const env = await factEnv(s.env.DB);
+  const [ana, lucio] = [s.hero("ana").id, s.hero("lucio").id];
+  assert.deepEqual(await edit("heroes", { [`role_id_${ana}`]: s.group("damage"), [`name_${ana}`]: "Ana", [`name_${lucio}`]: "Lucio" }), {});
+  assert.deepEqual(await edit("maps", { [`mode_id_${s.map("busan").id}`]: s.mode("push").id }), {});
+  assert.deepEqual(await edit("modes", { [`retired_${s.mode("clash").id}`]: "0", [`name_${s.mode("push").id}`]: "Push" }), {});
   assert.deepEqual(s.raw.prepare("SELECT table_name || '.' || field AS f FROM ow_fact_edits ORDER BY f").all().map((x) => x.f),
     ["ow_game_modes.retired", "ow_heroes.name", "ow_heroes.role_id", "ow_maps.mode_id"], "only what actually changed");
   const r = await s.sync(27);
   assert.deepEqual([r.updated, r.rolesMoved, r.subrolesMoved], [[], [], []]);
   assert.deepEqual([s.now("ana", "role"), s.hero("lucio").name, s.map("busan").mode_id, s.mode("clash").retired], ["damage", "Lucio", s.mode("push").id, 0]);
-  await saveHeroes(s.env.DB, [heroRow("ana", { unlock: true }), heroRow("lucio", { unlock: true })], [], "admin");
+  assert.deepEqual(await edit("heroes", { [`rs_role_id_${ana}`]: "1", [`rs_name_${lucio}`]: "1" }), {});
   await s.sync(28);
   assert.deepEqual([s.now("ana", "role"), s.now("ana", "subrole"), s.hero("lucio").name], ["support", "tactician", "Lúcio"]);
 });
