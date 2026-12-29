@@ -1,11 +1,11 @@
 /**
- * Saves the heroes' pick, win and ban rates (ow_hero_stats) and when each slice
- * was last read (ow_hero_stats_sync). Every read is kept as that day's snapshot;
- * nothing is deleted.
+ * Saves the heroes' pick, win and ban rates (ow_hero_stats) and the time of each
+ * slice's last sync (ow_hero_stats_sync). Keeps every read as that day's snapshot
+ * and never deletes one.
  */
 import type { OwHeroStatsSyncRow } from "./rows.js";
 
-/** What one answer covers: a platform, mode, region and rank */
+/** The platform, mode, region and rank that one OverFast answer covers */
 export type HeroStatsSlice = Pick<OwHeroStatsSyncRow, "platform" | "gamemode" | "region" | "rank_slug">;
 
 /** One hero's rates; the ban rate is null in Quick Play */
@@ -60,7 +60,7 @@ export async function saveHeroStats(
   ]);
 }
 
-/** Records a failed read; the slice keeps the date it was last read */
+/** Records a failed read, keeping the date of the slice's last good one */
 export async function saveHeroStatsError(
   db: D1Database,
   slice: HeroStatsSlice,

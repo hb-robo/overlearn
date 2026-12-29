@@ -12,7 +12,7 @@ import {
 
 type Get = (path: string) => Promise<Response>;
 
-/** What a lookup found; candidates are the profiles to pick from when the status is "pick" */
+/** The result of a lookup; candidates are the profiles to pick from when the status is "pick" */
 export interface PlayerAnswer {
   status: NonNullable<GameAccountRow["fetch_status"]>;
   summary: OverfastPlayerSummary | null;
@@ -21,7 +21,7 @@ export interface PlayerAnswer {
 
 const isBlizzardId = (s: unknown) => /^[0-9a-f]{8,64}%7C[0-9a-f]{8,64}$/i.test(String(s ?? ""));
 
-/** Public profiles with this exact name, newest first, at most 12 */
+/** Finds up to 12 public profiles with this exact name, newest first */
 async function searchByName(
   get: Get,
   name: string
@@ -39,7 +39,7 @@ async function searchByName(
   }
 }
 
-/** Looks a player up. Never throws: a failure is the status "error". */
+/** Looks a player up. Never throws: a failure returns the status "error". */
 export async function fetchPlayer(
   account: Pick<GameAccountRow, "handle" | "blizzard_id">,
   { fetchImpl = fetch, base = OVERFAST_BASE_URI } = {}

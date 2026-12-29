@@ -1,6 +1,6 @@
 /**
- * Overwatch player profile sync, run on demand for one account. Not run by the
- * cron: social/game-accounts.js says when an account is due.
+ * Syncs one player's Overwatch profile on demand. The cron doesn't run it:
+ * social/game-accounts.js says when an account is due.
  */
 import type { Env } from "../../../env.js";
 import { nowIso } from "../../../lib/time.js";
@@ -12,8 +12,8 @@ import { fetchPlayer, type PlayerAnswer } from "./player-profile.ts";
 
 /**
  * Fetches a player's profile and saves it, their ranks and the rank images.
- * Never throws for a failed fetch: it is kept as fetch_status so the page can
- * say why the banner is plain.
+ * Never throws for a failed fetch: it saves the failure as fetch_status so the
+ * page can say why the banner is plain.
  */
 export async function syncOverwatchPlayer(
   env: Pick<Env, "DB" | "FETCH" | "OVERFAST_URL">,

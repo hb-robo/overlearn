@@ -1,6 +1,6 @@
 /**
- * Saves the heroes' kits: ow_abilities, ow_perks, ow_stadium_powers, the
- * hero's own facts, and when each hero was last read (ow_kit_sync).
+ * Saves the heroes' kits (ow_abilities, ow_perks, ow_stadium_powers), their own
+ * facts, and the time of each hero's last sync (ow_kit_sync).
  */
 import { slugOf } from "../../lib/text.js";
 import { ulid } from "../../lib/ulid.js";
@@ -63,7 +63,7 @@ function kitStatements(db: D1Database, heroId: string, kit: Kit, facts: HeroFact
   return stmts;
 }
 
-/** Inserts what is new and refreshes the rest, except fields set by hand. Never deletes. */
+/** Inserts new rows and refreshes the rest, except fields an admin set by hand. Never deletes. */
 export async function saveHeroKit(
   db: D1Database,
   heroId: string,

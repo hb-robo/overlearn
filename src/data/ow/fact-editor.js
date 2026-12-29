@@ -1,8 +1,8 @@
-// Reads and saves the tables described in fact-tables.js. A saved field that a
-// refresh also writes is remembered as set by hand (../hand-edits.ts), and
-// "use synced" forgets it. Rows are never deleted from here: games, cues and
-// patches point at them. The exception is a child row (a map's part), which
-// can go while nothing uses it.
+// Reads and saves the tables that fact-tables.js describes. Saving a field that a
+// refresh also writes marks it as set by hand (../hand-edits.ts), and
+// "use synced" clears that mark. The editor never deletes rows, because games,
+// cues and patches point at them. The exception is a child row (a map's part),
+// which an admin can remove while nothing uses it.
 import { ulid } from "../../lib/ulid.js";
 import { nowIso } from "../../lib/time.js";
 import { slugOf } from "../../lib/text.js";
@@ -27,8 +27,8 @@ export async function factEnv(db) {
   };
 }
 
-// Rows of a fact table (one hero's for the kit), each with _id, _locked (the
-// fields edited by hand) and, for a children column, the list of its rows.
+// Loads a fact table's rows (one hero's for the kit), each with _id, _locked (the
+// fields an admin edited by hand) and, for a children column, the list of its rows.
 export async function loadFacts(db, def, heroId = null) {
   const byHero = def.byHero && heroId;
   const where = [byHero && "hero_id = ?1", def.where].filter(Boolean).join(" AND ") || "1 = 1";
@@ -46,13 +46,13 @@ export async function loadFacts(db, def, heroId = null) {
 
 const csv = (s) => String(s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 
-// What is wrong with the names in a list, if anything.
+// Checks the names in a list and returns the first problem, if any.
 function listProblem(labels, what, max) {
   if (labels.some((l) => l.length > max)) return `keep a ${what}'s name under ${max} characters.`;
   return new Set(labels.map((l) => l.toLowerCase())).size < labels.length ? `two ${what}s have the same name.` : null;
 }
 
-// A posted value for a column: { value } or { error }. Empty means null when allowed.
+// Reads a posted value for a column as { value } or { error }. Empty means null where the column allows it.
 function cleanFact(col, raw, row, env, tz, fromLocal) {
   const s = String(raw ?? "").trim();
   if (!s) return col.nullable ? { value: null } : { error: `${col.label} can't be empty.` };
@@ -81,7 +81,7 @@ function cleanFact(col, raw, row, env, tz, fromLocal) {
   return { error: "Unknown field." };
 }
 
-// Statements that add child rows by label. taken: the parent's slugs so far.
+// Builds the statements that add child rows by label. taken: the parent's slugs so far.
 export function addChildren(db, child, parentId, labels, { taken = [], ordinal = 0 } = {}) {
   const slugs = new Set(taken);
   return labels.map((label, i) => {
@@ -92,7 +92,7 @@ export function addChildren(db, child, parentId, labels, { taken = [], ordinal =
   });
 }
 
-// A children column's posted changes: labels, ticked removals and new ones.
+// Reads a children column's posted changes: labels, ticked removals and new ones.
 function childChanges(db, col, row, form) {
   const { child, k } = col;
   const errors = [];
@@ -116,7 +116,7 @@ function childChanges(db, col, row, form) {
   return { errors, stmts };
 }
 
-// One table's part of a posted page: { errors, stmts }.
+// Reads one table's part of a posted page. Returns { errors, stmts }.
 async function tableChanges(db, def, { userId, form, env, tz, fromLocal, heroId }) {
   const rows = await loadFacts(db, def, heroId);
   const at = nowIso();
@@ -174,7 +174,7 @@ async function tableChanges(db, def, { userId, form, env, tz, fromLocal, heroId 
     after.push(v);
     const id = ulid();
     stmts.push(...[def.add.insert(db, id, v, heroId)].flat());
-    // A kit row typed by hand keeps what was typed when its page is next read.
+    // Protects a hand-typed kit row from the next read of its hero's page.
     if (def.byHero) for (const col of def.cols) if (col.sync && v[col.k] != null) stmts.push(rememberHandEdit(db, editTable(def), id, col.k, by));
   }
   if (def.what) errors.push(...repeats(after, def.what));
@@ -182,7 +182,7 @@ async function tableChanges(db, def, { userId, form, env, tz, fromLocal, heroId 
 }
 
 // Saves a posted page, all its tables or none. Returns { errors } or {}.
-// Fields the form left out are left alone.
+// Leaves alone any field the form didn't send.
 export async function saveFacts(db, defs, { heroId = null, ...posted }) {
   const errors = [];
   const stmts = [];

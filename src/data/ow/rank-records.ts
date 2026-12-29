@@ -1,6 +1,6 @@
 /**
- * Saves what a player's profile says about ranks: their rank history
- * (rank_snapshots) and the rank and division images.
+ * Saves the ranks on a player's profile as rank history (rank_snapshots), and
+ * the rank and division images.
  */
 import { ulid } from "../../lib/ulid.js";
 import { keepEdited } from "../hand-edits.ts";
@@ -10,10 +10,10 @@ import { httpsUrl } from "./overfast/fields.ts";
 import { OVERWATCH_QUEUES, type OverwatchPlatform, overwatchRankSlug } from "./player-ranks.ts";
 
 /**
- * Every rank and division image a refresh sees is kept (ow_ranks, ow_rank_divisions;
+ * Saves every rank and division image a refresh sees (ow_ranks, ow_rank_divisions;
  * migration 0080), so the coach line can draw ranks the viewer has never been in.
- * Blizzard draws one image per rank and one per division number, so each is
- * stored once. A rank the ladder does not list is skipped.
+ * Blizzard draws one image per rank and one per division number, so we store each
+ * one once. Skips a rank the ladder does not list.
  */
 export async function saveEmblems(
   db: D1Database,
@@ -33,8 +33,8 @@ export async function saveEmblems(
 }
 
 /**
- * rank_snapshots (data plan): one row per BattleTag, platform and queue whenever the
- * rank changes, so a rank history builds up from refreshes.
+ * Adds a rank_snapshots row (data plan) for a BattleTag, platform and queue whenever
+ * the rank changes, so refreshes build up a rank history.
  */
 export async function snapshotRanks(
   db: D1Database,

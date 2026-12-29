@@ -1,9 +1,9 @@
 /**
  * Keeps the Overwatch catalog the same as OverFast's (/roles, /heroes, /maps
- * and /gamemodes), run by the cron. OverFast decides: a name, role, sub-role,
- * mode or image that differs from its answer is changed to match, unless an
- * admin set that field by hand (ow_fact_edits). No hero, map or mode is ever
- * deleted, and ids and slugs never change.
+ * and /gamemodes). The cron runs it. OverFast decides: the sync changes any name,
+ * role, sub-role, mode or image that differs from its answer, unless an admin
+ * set that field by hand (ow_fact_edits). It never deletes a hero, map or mode,
+ * and never changes ids or slugs.
  */
 import type { Env } from "../../../env.js";
 import { selectRows } from "../../../lib/db.ts";

@@ -1,18 +1,18 @@
 /**
- * What the catalog's list syncs (catalog-roles.ts, catalog-heroes.ts,
- * catalog-maps.ts) share: one run's state and the statements they all build.
+ * Holds one catalog run's state and builds the statements that
+ * catalog-roles.ts, catalog-heroes.ts and catalog-maps.ts share.
  */
 import { errorMessage } from "../../../lib/errors.ts";
 import type { OwCatalogSyncRow } from "../rows.js";
 
-/** What one sync run changed, logged by the cron handler */
+/** Lists one sync run's changes for the cron handler to log */
 export interface CatalogSyncReport {
   heroesAdded: string[];
   rolesMoved: string[];
   subrolesMoved: string[];
   modesAdded: string[];
   mapsAdded: string[];
-  /** Existing rows brought in line with OverFast: "ow_maps paraiso: name" */
+  /** Existing rows the run changed to match OverFast: "ow_maps paraiso: name" */
   updated: string[];
   unknown: string[];
   errors: string[];
@@ -27,12 +27,12 @@ export interface CatalogRun {
   db: D1Database;
   doFetch: FetchFn;
   at: string;
-  /** "table:row_id:field" of every field set by hand */
+  /** "table:row_id:field" of every field an admin set by hand */
   handEdits: Set<string>;
   report: CatalogSyncReport;
 }
 
-/** Statement that inserts one row; undefined columns are saved as null */
+/** Builds the statement that inserts one row, saving undefined columns as null */
 export function insertRowStatement(
   db: D1Database,
   table: string,
@@ -44,7 +44,7 @@ export function insertRowStatement(
     .bind(...columns.map((c) => row[c] ?? null));
 }
 
-/** The update for the columns OverFast has different, leaving out fields set by hand. Empty when nothing changed. */
+/** Builds the update for columns that differ from OverFast's, skipping fields an admin set by hand. Empty when nothing changed. */
 export function updateChangedStatements(
   { db, handEdits, report }: CatalogRun,
   table: string,
@@ -85,7 +85,7 @@ export function saveSyncedStatement(
     .bind(kind, entries, at);
 }
 
-/** Runs one list's sync. A failure is reported and saved, and doesn't stop the others. */
+/** Runs one list's sync. Reports and saves a failure without stopping the others. */
 export async function attempt(
   run: CatalogRun,
   kind: SyncKind,

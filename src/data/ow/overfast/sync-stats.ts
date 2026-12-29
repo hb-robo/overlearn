@@ -1,7 +1,7 @@
 /**
  * Collects each hero's pick, win and ban rate from OverFast into ow_hero_stats.
- * OverFast answers one slice at a time (platform, mode, region, rank), so a few
- * are read per cron run and each one again after a week.
+ * OverFast answers one slice at a time (platform, mode, region, rank), so each
+ * cron run reads a few, and rereads each one after a week.
  */
 import type { Env } from "../../../env.js";
 import { selectRows } from "../../../lib/db.ts";
@@ -16,7 +16,7 @@ import { OVERFAST_BASE_URI, type OverfastHeroStats } from "./api.ts";
 
 const REGIONS: Array<HeroStatsSlice["region"]> = ["americas", "europe", "asia"];
 
-// The 60 slices are done within a day (the cron runs every 3 hours).
+// Covers the 60 slices within a day (the cron runs every 3 hours).
 const PER_RUN: number = 8;
 const REFRESH_MS: number = 7 * 86400_000;
 
@@ -27,7 +27,7 @@ interface HeroStatsReport {
   errors: string[];
 }
 
-/** Every slice we keep: all ranks together in both modes, and each rank in Competitive */
+/** Lists every slice we keep: all ranks together in both modes, and each rank in Competitive */
 export function statSlices(
   ranks: Array<string>
 ) {

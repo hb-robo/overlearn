@@ -8,7 +8,7 @@ import { fromLocalInput } from "../../../lib/time.js";
 import type { Flag } from "../../rows.js";
 
 /**
- * Struct for parsed patch details from Blizzard's patch notes HTML
+ * One patch's details from Blizzard's patch notes HTML
  */
 export interface DetectedPatch {
   version: string; // Date in post's title (YYYY-MM-DD), identifies patch
@@ -33,7 +33,7 @@ const POST_ID_REGEX: RegExp = /\bid="patch-\d{4}-\d{2}-\d{2}"[^>]*>/g;
 // Post title element, e.g. <h3 class="PatchNotes-patchTitle">Overwatch 2 Patch Notes – February 9, 2026</h3>
 const TITLE_CLASS_REGEX: RegExp = /<h3 class="PatchNotes-patchTitle"[^>]*>([\s\S]*?)<\/h3>/;
 // Post title text, e.g. "Overwatch 2 Patch Notes – February 9, 2026"
-// Used to extract the patch's release date from the post title.
+// Captures the patch's release date
 const POST_TITLE_REGEX: RegExp = /^\s*Overwatch(?: 2)?(?: Retail)? Patch Notes\s*[–—-]\s*([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})\s*$/;
 // Replay wipe/keep lines, e.g. "Replay codes from the November 3 patch are still available."
 const REPLAY_CODES_STR: string = String.raw`Replay codes?(?: and highlights)?(?: from (?:the )?(?:previous|([A-Za-z]+\.? \d{1,2}(?:st|nd|rd|th)?(?:, \d{4})?)) (?:patch|update)(?: and onwards?)?)?`;
@@ -261,7 +261,7 @@ async function fetchPatches(
 
 /**
  * Fetches this month's and last month's patches, oldest first.
- * Failing pages are reported in errors without stopping others
+ * Reports failing pages in errors without stopping the others
  */
 export async function fetchRecent(
   nowMs: number = Date.now(),

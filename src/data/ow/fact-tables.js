@@ -1,6 +1,6 @@
-// The Overwatch fact tables an admin can see and edit, one entry each: which
-// columns show, which can change, and which an automatic refresh also writes
-// (sync: true; a hand edit to one is remembered so the refresh leaves it).
+// Defines the Overwatch fact tables an admin can see and edit, one entry each:
+// which columns show, which can change, and which an automatic refresh also
+// writes (sync: true; the refresh skips any the admin has edited by hand).
 // fact-editor.js reads and saves them, pages/facts.js draws them.
 //
 // A table (def):
@@ -38,18 +38,18 @@ const aliases = { k: "aliases", label: "Nicknames", type: "aliases", max: 80, nu
 const RETIRED = [["0", "In the queue"], ["1", "Retired"]];
 const QUEUES = [["role", "role"], ["open", "open"]];
 
-// The team size and queue a new format gets when none is typed: "5v5-role" is 5 and role.
+// Works out a new format's team size and queue when the admin types none: "5v5-role" is 5 and role.
 const sizeOf = (slug) => { const m = /^(\d+)v\d+/.exec(slug); return m ? Number(m[1]) : null; };
 const queueOf = (slug) => /[-_](role|open)$/.exec(slug)?.[1] ?? null;
 
-// Each hero's role and sub-role right now: { hero_id, role_id, subrole_id }.
+// Selects each hero's current role and sub-role: { hero_id, role_id, subrole_id }.
 const currentRolesSql = `SELECT m.entity_id AS _id, m.entity_id AS hero_id, m.group_id AS role_id,
   (SELECT s.group_id FROM entity_group_members s INNER JOIN entity_groups sg ON sg.id = s.group_id AND sg.kind = 'subrole'
    WHERE s.entity_id = m.entity_id AND ${inForce("s")}) AS subrole_id
   FROM entity_group_members m INNER JOIN entity_groups g ON g.id = m.group_id AND g.kind = 'role'
   WHERE ${inForce("m")}`;
 
-// Rows in panels by the list they point at, with any that point nowhere last.
+// Groups rows into panels by the list they point at, with any that point nowhere last.
 const grouped = (rows, list, key, none) => [...list, { id: null, name: none }]
   .map(({ id, name }) => ({ id, title: name, rows: rows.filter((r) => (r[key] ?? null) === id) }))
   .filter((g) => g.rows.length);

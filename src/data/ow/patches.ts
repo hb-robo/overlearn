@@ -1,6 +1,6 @@
-// Game patches: the table the replay deadlines (log/replay.js) and the cron watcher
-// (blizzard/sync-patches.ts) work from. The table is small (a few rows a month), so pages
-// load it whole.
+// Reads and saves game patches. The replay deadlines (log/replay.js) and the cron
+// watcher (blizzard/sync-patches.ts) work from this table. It is small (a few rows
+// a month), so pages load it whole.
 import { selectRows } from "../../lib/db.ts";
 import { ulid } from "../../lib/ulid.js";
 import { keepEdited } from "../hand-edits.ts";
@@ -15,8 +15,8 @@ export async function getPatch(db: D1Database, id: string) {
   return db.prepare("SELECT * FROM ow_game_patches WHERE id = ?").bind(id).first<OwGamePatchRow>();
 }
 
-// Matches point at the latest patch out when they were played. After a
-// patch is added, moved or removed, repoint every match.
+// Points every match at the latest patch out at the time of the game. Run after
+// adding, moving or removing a patch.
 function repoint(db: D1Database) {
   return db
     .prepare(
@@ -50,7 +50,7 @@ export function seasonStmts(db: D1Database) {
 
 const FIELDS = ["released_at", "version", "title", "wipes_replays", "confirmed", "replay_note", "source_url"] as const;
 
-/** What the patch form or the watcher saves; anything left out is saved as null */
+/** The fields the patch form or the watcher saves; savePatch stores a missing one as null */
 type PatchFields = Pick<OwGamePatchRow, "released_at"> & Partial<Pick<OwGamePatchRow, (typeof FIELDS)[number]>>;
 
 // Insert or update one patch (by id), then repoint matches.
@@ -79,13 +79,12 @@ export async function deletePatch(db: D1Database, id: string) {
   ]);
 }
 
-// Patches the watcher read off the patch notes: [{ version, released_at,
-// title, wipes_replays, confirmed, replay_note, source_url }]. New versions
-// are added; an unconfirmed row (an expected patch, or one found earlier)
-// takes the notes' word. When the notes say outright whether replays were
-// wiped, the row counts as confirmed; when the watcher had to infer it (no
-// replay line at all), an admin confirms it. Confirmed rows are never
-// touched. Returns what changed, for the logs.
+// Saves the patches the watcher read off the patch notes: [{ version, released_at,
+// title, wipes_replays, confirmed, replay_note, source_url }]. Adds new versions,
+// and updates an unconfirmed row (an expected patch, or one found earlier) to
+// match the notes. Notes that say outright whether a patch wiped replays confirm
+// the row; when the watcher had to infer it (no replay line at all), an admin
+// confirms it. Never touches confirmed rows. Returns the changes, for the logs.
 export async function recordDetected(db: D1Database, found: Array<DetectedPatch>) {
   const known = new Map((await listPatches(db)).map((p) => [p.version, p]));
   const changes: string[] = [];

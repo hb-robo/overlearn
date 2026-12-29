@@ -1,7 +1,7 @@
 /**
  * Collects each hero's page from OverFast: abilities, perks, Stadium powers and
- * the hero's own facts (hit points, story...). Run by the cron, a few heroes per
- * run: the first passes read every hero once, then it only reads again after a patch.
+ * the hero's own facts (hit points, story...). The cron reads a few heroes per
+ * run: the first passes read every hero once, later ones only read after a patch.
  */
 import type { Env } from "../../../env.js";
 import { errorMessage } from "../../../lib/errors.ts";
@@ -20,16 +20,16 @@ interface KitSyncReport {
   errors: string[];
 }
 
-// Patch notes say when abilities and perks change, so the pages are read again
-// only after a patch, not on a timer. OverFast can lag a patch, so the whole
-// roster is read at each of these delays after the latest patch's release.
+// Abilities and perks only change in a patch, so the sync rereads the pages after
+// one rather than on a timer. OverFast can lag a patch, so the sync reads the
+// whole roster at each of these delays after the latest patch's release.
 export const CHECKPOINT_DAYS: Array<number> = [0, 1, 3];
-const RETRY_MS: number = 6 * 3600_000; // a hero that failed is tried again after this
+const RETRY_MS: number = 6 * 3600_000; // wait this long before retrying a hero that failed
 
 /**
  * Reads heroes never read, failed at least RETRY_MS ago, or last read before the
- * stale line (stalest first), up to limit per run. A hero whose page has no
- * abilities or perks (an empty payload) is recorded as an error and writes nothing.
+ * stale line (stalest first), up to limit per run. Records an error, and saves no
+ * kit, for a hero whose page has no abilities or perks (an empty payload).
  */
 export async function syncKit(
   env: Pick<Env, "DB" | "FETCH">,

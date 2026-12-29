@@ -29,7 +29,7 @@ export async function syncHeroes(
   const roles = new Map(groups.filter((g) => g.kind === "role").map((g) => [g.slug, g]));
   const subroles = new Map(groups.filter((g) => g.kind === "subrole").map((g) => [`${g.parent_id}:${g.slug}`, g.id]));
 
-  // The role and sub-role each hero is in now: "hero_id:role" -> group id
+  // Maps each hero to their current role and sub-role: "hero_id:role" -> group id
   const current = new Map(
     (await selectRows<{ entity_id: string; group_id: string; kind: string }>(
       db,

@@ -1,10 +1,10 @@
 /**
- * Brings the maps, and the game modes they are played in, in line with
- * OverFast's /maps and /gamemodes.
+ * Brings the maps and their game modes in line with OverFast's /maps and
+ * /gamemodes.
  *
- * A map's `uses` say where it is played. A mode with no Standard or Stadium map
- * is retired, and the pickers hide its maps. Workshop and Practice Range are
- * not matchmade modes and are skipped.
+ * A map's `uses` say where players can play it. The sync retires a mode with no
+ * Standard or Stadium map, and the pickers hide its maps. It skips Workshop and
+ * Practice Range, which are not matchmade modes.
  */
 import { runInBatches, selectRows } from "../../../lib/db.ts";
 import { errorMessage } from "../../../lib/errors.ts";
@@ -22,7 +22,7 @@ import {
 } from "./catalog-run.ts";
 import { httpsUrl, jsonList, text } from "./fields.ts";
 
-// Game modes assigned to maps that aren't used for normal gameplay
+// Game modes that OverFast lists on maps but matchmaking doesn't use
 const SKIP_MODES: Set<string> = new Set([
   "workshop",
   "practice-range",
@@ -45,7 +45,7 @@ const STADIUM_ROUNDS: Array<string> = [
   "R7",
 ];
 
-/** In Quick Play or Competitive, or in Stadium. Null when OverFast doesn't say. */
+/** Checks whether Quick Play, Competitive or Stadium uses the map. Null when OverFast doesn't say. */
 function isPlayable(
   map: OverfastMap
 ) {
@@ -53,14 +53,14 @@ function isPlayable(
   return map.uses.includes("standard") || map.uses.includes("stadium");
 }
 
-/** Brings the modes the maps are played in up to date. Returns mode ids by OverFast key. */
+/** Updates the maps' game modes. Returns mode ids by OverFast key. */
 async function syncModes(
   run: CatalogRun,
   maps: Array<OverfastMap>
 ) {
   const { db, doFetch, report } = run;
   const bySlug = indexBySlug(await selectRows<OwGameModeRow>(db, "SELECT * FROM ow_game_modes"));
-  // Without /gamemodes the maps can still be synced: new modes are named from their key.
+  // The maps can still sync without /gamemodes: new modes take their name from their key.
   let details = new Map<string, OverfastGameMode>();
   try {
     details = new Map(

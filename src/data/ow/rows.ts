@@ -60,14 +60,14 @@ export interface OwMapModeRow {
   mode_id: string;
 }
 
-/** What OverFast says about a role. */
+/** A role's description and icon from OverFast. */
 export interface OwRoleFactsRow {
   group_id: string;
   description: string | null;
   icon_url: string | null;
 }
 
-/** When one of OverFast's lists was last read. */
+/** The last sync of one of OverFast's lists. */
 export interface OwCatalogSyncRow {
   kind: "roles" | "heroes" | "maps";
   entries: number;
@@ -86,7 +86,7 @@ export interface OwFactEditRow {
   edited_at: string;
 }
 
-/** One hero's rates in one slice, as read on one day. */
+/** One hero's rates in one slice on one day. */
 export interface OwHeroStatsRow {
   hero_id: string;
   platform: "pc" | "console";
@@ -102,7 +102,7 @@ export interface OwHeroStatsRow {
   banrate: number | null;
 }
 
-/** When one slice of the hero stats was last read. */
+/** The last sync of one slice of the hero stats. */
 export interface OwHeroStatsSyncRow extends Pick<OwHeroStatsRow, "platform" | "gamemode" | "region" | "rank_slug"> {
   tried_at: string;
   /** Last success; null if it never worked. */
@@ -141,7 +141,7 @@ export interface OwPerkRow extends OwKitRow {
 
 export type OwStadiumPowerRow = OwKitRow;
 
-/** When a hero's page was last read. */
+/** The last sync of a hero's page. */
 export interface OwKitSyncRow {
   hero_id: string;
   /** The latest try, failed or not. */

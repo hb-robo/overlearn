@@ -1,5 +1,5 @@
 /**
- * Functions for reading a player's ranks from OverFast's player summary.
+ * Reads a player's ranks from OverFast's player summary.
  */
 import type { OverfastPlayerRanks, OverfastPlayerSummary } from "./overfast/api.ts";
 
@@ -29,9 +29,9 @@ export function rankedOverwatchPlatforms(
 }
 
 /**
- * The player's displayed platform for their profile's competitive ranks.
- * Player choice is prioritized, then first ranked platform, then null if none
- * or Blizzard profile is private
+ * Returns the platform whose competitive ranks the player's profile shows: the
+ * player's choice, else their first ranked platform, else null if they have no
+ * ranks or a private Blizzard profile
  */
 export function shownOverwatchPlatform(
   summary: OverfastPlayerSummary | null | undefined,
@@ -41,7 +41,7 @@ export function shownOverwatchPlatform(
 }
 
 /** 
- * The player's ranks on the platform they show, if any, or null
+ * Returns the player's ranks on the platform they show, or null if none
  */
 export function shownOverwatchRanks(
   summary: OverfastPlayerSummary | null | undefined,
@@ -54,7 +54,7 @@ export function shownOverwatchRanks(
 }
 
 /**
- * Custom rank slug to correct Blizzard's internal name for Champion rank, "ultimate"
+ * Returns our slug for a rank, correcting Blizzard's internal name for Champion, "ultimate"
  */
 export function overwatchRankSlug(
   division: string

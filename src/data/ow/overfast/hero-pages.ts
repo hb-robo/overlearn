@@ -6,7 +6,7 @@ import type { OwHeroRow, OwPerkRow } from "../rows.js";
 import { OVERFAST_BASE_URI, type OverfastHeroAbility, type OverfastHeroPage, type OverfastHeroPerk } from "./api.ts";
 import { text } from "./fields.ts";
 
-/** A power, or what an ability or perk has in common with one */
+/** A Stadium power, and the base for abilities and perks */
 interface KitItem {
   name: string;
   description: string | null;
@@ -31,7 +31,7 @@ export interface Kit {
 
 export type HeroFacts = Partial<Pick<OwHeroRow, "description" | "location" | "birthday" | "age" | "health" | "armor" | "shields" | "backgrounds" | "story">>;
 
-/** One hero's page. Throws on an HTTP error. */
+/** Fetches one hero's page. Throws on an HTTP error. */
 export async function fetchHeroPage(
   key: string,
   doFetch: typeof globalThis.fetch
@@ -41,7 +41,7 @@ export async function fetchHeroPage(
   return res.json<OverfastHeroPage>();
 }
 
-/** The abilities, perks and Stadium powers on a hero's page. Entries with no usable name are skipped. */
+/** Reads the abilities, perks and Stadium powers on a hero's page. Skips entries with no usable name. */
 export function parseKit(hero: Partial<OverfastHeroPage>): Kit {
   const clean = (e: OverfastHeroPerk): KitItem => ({ name: String(e?.name ?? "").trim(), description: e?.description ? String(e.description) : null, icon: typeof e?.icon === "string" ? e.icon : null });
   const named = (e: KitItem) => !!e.name && !!slugOf(e.name);
@@ -56,8 +56,8 @@ export function parseKit(hero: Partial<OverfastHeroPage>): Kit {
 }
 
 /**
- * The hero's own facts, as ow_heroes columns. What the page leaves out is left
- * out here too, so a thin answer never blanks a column.
+ * Reads the hero's own facts as ow_heroes columns. Omits any the page doesn't
+ * have, so a thin answer never blanks a column.
  */
 export function parseHeroFacts(hero: Partial<OverfastHeroPage>): HeroFacts {
   const int = (v: unknown) => (Number.isInteger(v) ? v : undefined);

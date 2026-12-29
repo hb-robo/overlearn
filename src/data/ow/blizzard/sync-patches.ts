@@ -1,6 +1,6 @@
 /**
- * Blizzard Overwatch patch synchronization job run by Cloudflare Workers cron 
- * and the manual admin-only check button on /reference/patches. 
+ * Syncs Overwatch patches from Blizzard's patch notes. The Cloudflare Workers cron
+ * and the admin-only check button on /reference/patches both run it.
  */
 import type { Env } from "../../../env.js";
 import { recordDetected } from "../patches.ts";

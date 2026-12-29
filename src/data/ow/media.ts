@@ -1,15 +1,15 @@
-// Map banners, hero portraits, and mode and role icons, passed through from
-// the addresses the syncs saved on the rows (overfast/sync-catalog.ts). Pages
-// link /media/<kind>/<slug>, so the CSP stays 'self' and only slugs in the
-// reference tables can be fetched: this is not an open proxy. A row with no
-// saved address has no image until a sync fills it in.
+// Serves map banners, hero portraits, and mode and role icons from the addresses
+// the syncs save on the rows (overfast/sync-catalog.ts). Pages link
+// /media/<kind>/<slug>, so the CSP stays 'self'. It only fetches slugs in the
+// reference tables, so it is not an open proxy. A row with no saved address has
+// no image until a sync fills it in.
 //
 // Caching: see proxyImage.
 import type { Env } from "../../env.js";
 import { proxyImage } from "../../lib/proxy-image.js";
 import type { OwGameModeRow, OwHeroRow, OwMapRow } from "./rows.js";
 
-/** The parts of loadRef()'s answer an image is found by */
+/** The parts of loadRef()'s answer that we look images up in */
 interface MediaRef {
   heroes: Array<Pick<OwHeroRow, "slug" | "portrait_url">>;
   maps: Array<Pick<OwMapRow, "slug" | "screenshot_url">>;
