@@ -111,10 +111,11 @@ export interface OverfastGameMode {
   screenshot?: string;
 }
 
-/** 
- * A player's rank in one queue. 
- * OverFast's "division" is our "rank", and its "tier" is our "division",
- * to better align with the game's terminology
+/**
+ * A player's rank in one queue. OverFast's words are the reverse of the game's
+ * and ours: its "division" is our rank_tier ("gold"), its "tier" our
+ * rank_division (3). So rank_icon is the rank_tier's emblem, and tier_icon the
+ * rank_division's numbered badge.
  */
 export interface OverfastPlayerRank {
   division: string; // e.g. "gold"; Champion is "ultimate" (see rankSlug)

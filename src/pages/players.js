@@ -68,7 +68,7 @@ function view(tab) {
       const sec = await SECTIONS[tab].section(vctx, { base: `${base}/games` });
       return page(ctx, { title: `${name} · ${LABELS[tab]}`, heading: LABELS[tab], crumb: [[base, name]], body: sec.body });
     }
-    const line = cp ? coachLine(vctx, await ctx.ref(), cp, new Set((await emblemTiers(ctx.db)).map((r) => r.division))) : "";
+    const line = cp ? coachLine(vctx, await ctx.ref(), cp, new Set((await emblemTiers(ctx.db)).map((r) => r.rank_tier))) : "";
     // Buttons first (Follow, Suggest), then the counts. Suggest shows only
     // when their settings let this player send one.
     const mayJoin = !(await suggestBlock(ctx.db, ctx.user.id, subject.id));

@@ -135,13 +135,13 @@ export async function modes(ctx) {
     html`Modes and their icons come from ${OVERFAST}, including retired modes; queue formats are ours.`);
 }
 
-// /media/ranks/<tier>: the emblem saved for a tier (src/data/social/game-accounts.js).
+// /media/ranks/<rank_tier>: the emblem saved for a rank tier (src/data/social/game-accounts.js).
 export async function rankEmblem(ctx) {
-  const tier = ctx.url.pathname.split("/")[3];
-  return ladderImage(ctx, (await emblemTiers(ctx.db)).find((r) => r.division === tier)?.icon_url);
+  const rank_tier = ctx.url.pathname.split("/")[3];
+  return ladderImage(ctx, (await emblemTiers(ctx.db)).find((r) => r.rank_tier === rank_tier)?.icon_url);
 }
 
-// /media/divisions/<1-5>: the numbered badge saved for a division.
+// /media/divisions/<rank_division>: the numbered badge saved for a division, 1 to 5.
 export async function divisionBadge(ctx) {
   return ladderImage(ctx, await divisionBadgeUrl(ctx.db, Number(ctx.url.pathname.split("/")[3])));
 }

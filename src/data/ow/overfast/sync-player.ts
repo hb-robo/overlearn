@@ -130,15 +130,16 @@ async function snapshotRanks(
   for (const queue of QUEUES) {
     const r = ranks[queue];
     if (!r) continue;
-    const slug = rankSlug(r.division);
+    const rank_tier = rankSlug(r.division);
+    const rank_division = r.tier;
     const last = await db
       .prepare("SELECT rank_tier, rank_division FROM rank_snapshots WHERE user_id = ? AND game_id = ? AND queue = ? AND source = 'overfast' ORDER BY taken_at DESC LIMIT 1")
       .bind(userId, gameId, queue)
       .first<Pick<RankSnapshotRow, "rank_tier" | "rank_division">>();
-    if (last && last.rank_tier === slug && last.rank_division === r.tier) continue;
+    if (last && last.rank_tier === rank_tier && last.rank_division === rank_division) continue;
     stmts.push(
       db.prepare("INSERT INTO rank_snapshots (id, user_id, game_id, queue, rank_tier, rank_division, source, taken_at) VALUES (?, ?, ?, ?, ?, ?, 'overfast', ?)")
-        .bind(ulid(), userId, gameId, queue, slug, r.tier, at),
+        .bind(ulid(), userId, gameId, queue, rank_tier, rank_division, at),
     );
   }
   if (stmts.length) await db.batch(stmts);

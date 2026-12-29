@@ -1387,8 +1387,8 @@ test("the watcher records new patches, updates expected ones and leaves confirme
     urls.push(url);
     return new Response(url.includes("/2026/11/") ? NOTES : "<html>nothing</html>", { status: 200 });
   };
-  const { syncPatches } = await import("../src/data/ow/blizzard/sync-patches.ts");
-  const report = await syncPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
+  const { syncOverwatchPatches } = await import("../src/data/ow/blizzard/sync-patches.ts");
+  const report = await syncOverwatchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
   assert.deepEqual(urls, ["https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/", "https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/10/"]);
   assert.deepEqual(report.errors, []);
   const rows = Object.fromEntries(db.prepare("SELECT version, title, wipes_replays, confirmed, released_at, replay_note FROM ow_game_patches").all().map((r) => [r.version, { ...r }]));
@@ -1398,11 +1398,11 @@ test("the watcher records new patches, updates expected ones and leaves confirme
   assert.deepEqual([rows["2026-11-16"].wipes_replays, rows["2026-11-16"].confirmed, rows["2026-11-16"].title, rows["2026-11-16"].released_at], [0, 1, "Season 6", "2026-11-16T18:00:00Z"],
     "the expected row takes the notes' word, keeps its title and time");
   assert.equal(rows["2026-11-10"].replay_note, "hand-checked", "confirmed rows are never touched");
-  const again = await syncPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
+  const again = await syncOverwatchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
   assert.deepEqual(again.changes, [], "a second run changes nothing");
 
   env.FETCH = async () => new Response("down", { status: 503 });
-  const down = await syncPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
+  const down = await syncOverwatchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
   assert.equal(down.errors.length, 2);
 });
 
@@ -2745,7 +2745,7 @@ test("rank emblems: saved per tier from any refresh, served publicly, used in th
   const acc = db.prepare("SELECT * FROM game_accounts WHERE id = 'ACC1'").get();
   await refreshGameAccount(env.DB, acc, { gameId: game, fetchImpl: async () => new Response(JSON.stringify(summary), { status: 200 }) });
   const tiers = await emblemTiers(env.DB);
-  assert.deepEqual(tiers.map((t) => [t.division, t.icon_url]).sort(), [["bronze", "https://cdn.test/bronze3.png"], ["gold", "https://cdn.test/gold2.png"]], "one image per rank");
+  assert.deepEqual(tiers.map((t) => [t.rank_tier, t.icon_url]).sort(), [["bronze", "https://cdn.test/bronze3.png"], ["gold", "https://cdn.test/gold2.png"]], "one image per rank");
   assert.deepEqual(db.prepare("SELECT division, icon_url FROM ow_rank_divisions WHERE icon_url IS NOT NULL").all().map((r) => [r.division, r.icon_url]), [[4, "https://cdn.test/div4.png"]], "division image stored once per number");
   env.FETCH = async (url) => (url === "https://cdn.test/gold2.png" ? new Response("png", { status: 200, headers: { "content-type": "image/png" } }) : new Response("no", { status: 404 }));
   const anon = (path) => worker.fetch(new Request(ORIGIN + path), env);
