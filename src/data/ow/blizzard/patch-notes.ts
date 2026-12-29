@@ -51,10 +51,6 @@ const KEPT: RegExp = new RegExp(String.raw`${CODES} (?:(?:are|is|remain) (?:stil
 // "Season N" sets when that season starts (patches.ts).
 const LAUNCH: RegExp = /\bSeason (\d+)\s*[:–—-]/;
 
-function monthUrl(year: number, month: number) {
-  return `${PATCH_NOTES}live/${year}/${String(month).padStart(2, "0")}/`;
-}
-
 const MONTHS: Array<string> = [
   "january", 
   "february", 
@@ -69,6 +65,14 @@ const MONTHS: Array<string> = [
   "november", 
   "december"
 ];
+
+/**
+ * Builds a URL to fetch specific year-month spans of Blizzard patch notes
+ */
+function monthUrl(year: number, month: number): string {
+  const paddedMonth: string = String(month).padStart(2, "0");
+  return `${PATCH_NOTES}live/${year}/${paddedMonth}/`;
+}
 
 /**
  * Turns HTML into plain text, with each block's text on a line of its own
