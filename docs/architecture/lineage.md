@@ -86,7 +86,7 @@ flowchart LR
   src_pages_notifications_js -->|1| Core_social
   src_pages_password_login_js -->|5| Core_accounts
   src_pages_patches_js -->|1| Bridge_ow
-  src_pages_patches_js -->|1| OW_facts
+  src_pages_patches_js -->|2| OW_facts
   src_pages_plan_js -->|2| Core_practice
   src_pages_profile_js -->|2| Core_accounts
   src_pages_profile_js -->|1| Core_sources
@@ -128,7 +128,7 @@ flowchart LR
 | `pages/map-groups.js` | 5 | `entity_group_members`, `entity_groups` | — (0) |
 | `pages/notifications.js` | 2 | `notifications`, `user_settings` | Core_accounts (1) |
 | `pages/password-login.js` | 4 | `auth_attempts`, `sessions`, `user_badges`, `user_settings`, `users` | — (0) |
-| `pages/patches.js` | 8 | `ow_game_patches`, `ow_matches` | Core_play_log (1) |
+| `pages/patches.js` | 8 | `ow_game_patches`, `ow_matches`, `ow_seasons` | Core_play_log (1) |
 | `pages/plan.js` | 8 | `cues`, `goals` | Bridge_ow, Core_accounts, Core_coaching, Core_play_log, Core_practice, Core_registry, Core_sources, OW_facts (23) |
 | `pages/players.js` | 1 | — | Core_accounts, Core_coaching, Core_social (4) |
 | `pages/profile.js` | 9 | `game_accounts`, `ow_rank_divisions`, `ow_ranks`, `rank_snapshots`, `sources` | Bridge_ow, Core_accounts, Core_checkins, Core_coaching, Core_play_log, Core_practice, Core_registry, Core_social, Core_sources, OW_facts (22) |
@@ -168,8 +168,8 @@ Direct access only (the file's own SQL). *Named in code* = the table's name appe
 | `sessions` | `lib/auth.js` | `lib/auth.js`, `pages/about.js` | — |
 | `login_codes` | `data/social/login-codes.js`, `data/social/user-account.js`, `pages/link-login.js`, `pages/login.js` | `data/social/login-codes.js`, `pages/link-login.js`, `pages/login.js` | — |
 | `auth_attempts` | `data/social/password-login.js` | `data/social/password-login.js` | — |
-| `game_accounts` | `data/social/game-accounts.js` | `data/social/coaching.js`, `data/social/follows.js`, `data/social/game-accounts.js`, `data/social/players.js`, `data/social/user-account.js`, `pages/coach.js` | — |
-| `rank_snapshots` | `data/social/game-accounts.js` | `data/social/game-accounts.js`, `data/social/user-account.js`, `data/stats/progress.js` | — |
+| `game_accounts` | `data/ow/overfast/sync-player.ts`, `data/social/game-accounts.js` | `data/social/coaching.js`, `data/social/follows.js`, `data/social/game-accounts.js`, `data/social/players.js`, `data/social/user-account.js`, `pages/coach.js` | — |
+| `rank_snapshots` | `data/ow/overfast/sync-player.ts` | `data/ow/overfast/sync-player.ts`, `data/social/user-account.js`, `data/stats/progress.js` | — |
 | `user_badges` | `data/social/badges.js`, `data/social/login-codes.js`, `data/social/password-login.js` | `data/social/badges.js`, `data/social/user-account.js` | — |
 
 ### Core_practice
@@ -260,8 +260,8 @@ Direct access only (the file's own SQL). *Named in code* = the table's name appe
 | `ow_game_modes` | `data/ow/fact-tables.js` | `data/ow/fact-editor.js`, `data/ow/overfast/sync-catalog.ts`, `data/ref.js`, `data/stats/profile-summary.js` | `pages/facts.js` |
 | `ow_game_formats` | `data/ow/fact-tables.js` | `data/ref.js`, `data/stats/profile-summary.js` | — |
 | `ow_game_patches` | `data/ow/patches.ts` | `data/log/matches.js`, `data/log/review.js`, `data/ow/overfast/sync-heroes.ts`, `data/ow/patches.ts`, `pages/facts.js` | — |
-| `ow_ranks` | `data/social/game-accounts.js` | `data/ow/fact-tables.js`, `data/ow/overfast/sync-stats.ts`, `data/ref.js`, `data/social/game-accounts.js` | — |
-| `ow_rank_divisions` | `data/social/game-accounts.js` | `data/ow/fact-tables.js`, `data/ref.js` | — |
+| `ow_ranks` | `data/ow/overfast/sync-player.ts` | `data/ow/fact-tables.js`, `data/ow/overfast/sync-stats.ts`, `data/ref.js`, `data/social/game-accounts.js` | — |
+| `ow_rank_divisions` | `data/ow/overfast/sync-player.ts` | `data/ow/fact-tables.js`, `data/ref.js` | — |
 | `ow_seasons` | `data/ow/fact-tables.js`, `data/ow/patches.ts` | `data/ow/fact-tables.js`, `data/ow/patches.ts` | — |
 | `ow_situations` | — | `data/log/match-sql.js`, `data/log/matches.js`, `data/ow/fact-tables.js`, `data/ref.js` | — |
 

@@ -10,7 +10,7 @@ import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replayGoalChecks, replaySchedule } from "../src/data/practice/schedule.js";
 import { syncKit } from "../src/data/ow/overfast/sync-heroes.ts";
 import { seasonStmts } from "../src/data/ow/patches.ts";
-import { saveEmblems } from "../src/data/social/game-accounts.js";
+import { saveEmblems } from "../src/data/ow/overfast/sync-player.ts";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
@@ -2735,7 +2735,8 @@ test("Cues tab: Suggested and Needs review tabs show only when something is in t
 });
 
 test("rank emblems: saved per tier from any refresh, served publicly, used in the coach line", async () => {
-  const { refreshGameAccount, emblemTiers } = await import("../src/data/social/game-accounts.js");
+  const { emblemTiers } = await import("../src/data/social/game-accounts.js");
+  const { refreshGameAccount } = await import("../src/data/ow/overfast/sync-player.ts");
   const { db, env } = setup();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
   db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown) VALUES ('ACC1', '01JZERO0000000000000000000', ?, 'Zero#1234', 1)").run(game);

@@ -2,12 +2,10 @@
 // profile banner: icon, namecard, title and current-season ranks.
 //
 // Overwatch has no official profile API. OverFast reads the public career page
-// (ow/overfast/player.ts), so it only works for public profiles. The handle is typed in and unverified
+// (ow/overfast/sync-player.ts), so it only works for public profiles. The handle is typed in and unverified
 // until Battle.net sign-in lands.
 import { nowIso } from "../../lib/time.js";
 import { ulid } from "../../lib/ulid.js";
-import { keepEdited } from "../hand-edits.ts";
-import { fetchPlayer } from "../ow/overfast/player.ts";
 
 const STALE_MS = 24 * 60 * 60 * 1000;
 
@@ -111,57 +109,8 @@ export const needsRefresh = (a, nowMs = Date.now()) =>
 
 export const isStale = (a, nowMs = Date.now()) => !a.fetched_at || nowMs - Date.parse(a.fetched_at) > STALE_MS;
 
-// Fetches and stores the profile. Never throws for a failed fetch: it is kept
-// as fetch_status so the page can say why the banner is plain.
-export async function refreshGameAccount(db, account, { fetchImpl, base, gameId } = {}) {
-  const { status, profile, candidates } = await fetchPlayer(account, { fetchImpl, base });
-  const now = nowIso();
-  // Keep the last good profile when a refresh fails.
-  const keep = !profile && account.profile_json;
-  await db
-    .prepare("UPDATE game_accounts SET profile_json = ?, fetch_status = ?, candidates_json = ?, fetched_at = ?, updated_at = ? WHERE id = ? AND user_id = ?")
-    .bind(keep ? account.profile_json : profile ? JSON.stringify(profile) : null, status, candidates?.length ? JSON.stringify(candidates) : null, now, now, account.id, account.user_id)
-    .run();
-  if (profile && gameId) {
-    await snapshotRanks(db, account.user_id, gameId, profile.ranks, now);
-    await saveEmblems(db, profile.ranks, now);
-  }
-  return status;
-}
-
-// Every rank and division image a refresh sees is kept (ow_ranks, ow_rank_divisions;
-// migration 0080), so the coach line can draw ranks the viewer has never been in.
-// Blizzard draws one image per rank and one per division number, so each is
-// stored once. A rank the ladder does not list (r.division unknown) is skipped.
-export async function saveEmblems(db, ranks, at) {
-  const stmts = [];
-  for (const r of Object.values(ranks)) {
-    if (r.icon && r.division) stmts.push(db.prepare(`UPDATE ow_ranks SET icon_url = ${keepEdited("ow_ranks", "icon_url", { fresh: "?1" })}, icon_seen_at = ?2 WHERE slug = ?3`).bind(r.icon, at, r.division));
-    if (r.divisionIcon && r.tier) stmts.push(db.prepare(`UPDATE ow_rank_divisions SET icon_url = ${keepEdited("ow_rank_divisions", "icon_url", { fresh: "?1", row: "CAST(ow_rank_divisions.division AS TEXT)" })}, icon_seen_at = ?2 WHERE division = ?3`).bind(r.divisionIcon, at, r.tier));
-  }
-  if (stmts.length) await db.batch(stmts);
-}
-
 // Ranks with a saved image, lowest first. [{ division, icon_url }] (division is the rank's slug: "gold").
 export async function emblemTiers(db) {
   const { results } = await db.prepare("SELECT slug AS division, icon_url FROM ow_ranks WHERE icon_url IS NOT NULL ORDER BY ordinal").all();
   return results;
-}
-
-// rank_snapshots (data plan): one row per queue whenever the rank changes,
-// so a rank history builds up from refreshes.
-async function snapshotRanks(db, userId, gameId, ranks, at) {
-  const stmts = [];
-  for (const [queue, r] of Object.entries(ranks)) {
-    const last = await db
-      .prepare("SELECT rank_tier, rank_division FROM rank_snapshots WHERE user_id = ? AND game_id = ? AND queue = ? AND source = 'overfast' ORDER BY taken_at DESC LIMIT 1")
-      .bind(userId, gameId, queue)
-      .first();
-    if (last && last.rank_tier === r.division && last.rank_division === r.tier) continue;
-    stmts.push(
-      db.prepare("INSERT INTO rank_snapshots (id, user_id, game_id, queue, rank_tier, rank_division, source, taken_at) VALUES (?, ?, ?, ?, ?, ?, 'overfast', ?)")
-        .bind(ulid(), userId, gameId, queue, r.division, r.tier, at),
-    );
-  }
-  if (stmts.length) await db.batch(stmts);
 }

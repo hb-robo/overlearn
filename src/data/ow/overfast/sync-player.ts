@@ -1,14 +1,18 @@
 // A player's public profile from OverFast, which reads Blizzard's career page.
-// Only fetches; social/game-accounts.js decides when, and saves the answer.
-import type { GameAccountRow } from "../../rows.js";
+// Fetches one account on demand and saves the answer, its ranks and their
+// images. Not run by the cron: social/game-accounts.js says when one is due.
+import { nowIso } from "../../../lib/time.js";
+import { ulid } from "../../../lib/ulid.js";
+import { keepEdited } from "../../hand-edits.ts";
+import type { GameAccountRow, RankSnapshotRow } from "../../rows.js";
 import {
   OVERFAST_BASE_URI,
-  rankSlug,
   type OverfastPlayer,
   type OverfastPlayerRank,
   type OverfastPlayerRanks,
   type OverfastPlayerSearch,
-  type OverfastPlayerSummary
+  type OverfastPlayerSummary,
+  rankSlug
 } from "./api.ts";
 
 const QUEUES = ["tank", "damage", "support", "open"] as const;
@@ -155,4 +159,67 @@ export async function fetchPlayer(
   } catch {
     return { status: "error", profile: null, candidates: null };
   }
+}
+
+// Fetches and stores the profile. Never throws for a failed fetch: it is kept
+// as fetch_status so the page can say why the banner is plain.
+export async function refreshGameAccount(
+  db: D1Database,
+  account: GameAccountRow,
+  { fetchImpl, base, gameId }: { fetchImpl?: typeof fetch; base?: string; gameId?: string } = {}
+) {
+  const { status, profile, candidates } = await fetchPlayer(account, { fetchImpl, base });
+  const now = nowIso();
+  // Keep the last good profile when a refresh fails.
+  const keep = !profile && account.profile_json;
+  await db
+    .prepare("UPDATE game_accounts SET profile_json = ?, fetch_status = ?, candidates_json = ?, fetched_at = ?, updated_at = ? WHERE id = ? AND user_id = ?")
+    .bind(keep ? account.profile_json : profile ? JSON.stringify(profile) : null, status, candidates?.length ? JSON.stringify(candidates) : null, now, now, account.id, account.user_id)
+    .run();
+  if (profile && gameId) {
+    await snapshotRanks(db, account.user_id, gameId, profile.ranks, now);
+    await saveEmblems(db, profile.ranks, now);
+  }
+  return status;
+}
+
+// Every rank and division image a refresh sees is kept (ow_ranks, ow_rank_divisions;
+// migration 0080), so the coach line can draw ranks the viewer has never been in.
+// Blizzard draws one image per rank and one per division number, so each is
+// stored once. A rank the ladder does not list (r.division unknown) is skipped.
+export async function saveEmblems(
+  db: D1Database,
+  ranks: Record<string, PlayerRank>,
+  at: string
+) {
+  const stmts: Array<D1PreparedStatement> = [];
+  for (const r of Object.values(ranks)) {
+    if (r.icon && r.division) stmts.push(db.prepare(`UPDATE ow_ranks SET icon_url = ${keepEdited("ow_ranks", "icon_url", { fresh: "?1" })}, icon_seen_at = ?2 WHERE slug = ?3`).bind(r.icon, at, r.division));
+    if (r.divisionIcon && r.tier) stmts.push(db.prepare(`UPDATE ow_rank_divisions SET icon_url = ${keepEdited("ow_rank_divisions", "icon_url", { fresh: "?1", row: "CAST(ow_rank_divisions.division AS TEXT)" })}, icon_seen_at = ?2 WHERE division = ?3`).bind(r.divisionIcon, at, r.tier));
+  }
+  if (stmts.length) await db.batch(stmts);
+}
+
+// rank_snapshots (data plan): one row per queue whenever the rank changes,
+// so a rank history builds up from refreshes.
+async function snapshotRanks(
+  db: D1Database,
+  userId: string,
+  gameId: string,
+  ranks: Record<string, PlayerRank>,
+  at: string
+) {
+  const stmts: Array<D1PreparedStatement> = [];
+  for (const [queue, r] of Object.entries(ranks)) {
+    const last = await db
+      .prepare("SELECT rank_tier, rank_division FROM rank_snapshots WHERE user_id = ? AND game_id = ? AND queue = ? AND source = 'overfast' ORDER BY taken_at DESC LIMIT 1")
+      .bind(userId, gameId, queue)
+      .first<Pick<RankSnapshotRow, "rank_tier" | "rank_division">>();
+    if (last && last.rank_tier === r.division && last.rank_division === r.tier) continue;
+    stmts.push(
+      db.prepare("INSERT INTO rank_snapshots (id, user_id, game_id, queue, rank_tier, rank_division, source, taken_at) VALUES (?, ?, ?, ?, ?, ?, 'overfast', ?)")
+        .bind(ulid(), userId, gameId, queue, r.division, r.tier, at),
+    );
+  }
+  if (stmts.length) await db.batch(stmts);
 }

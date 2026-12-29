@@ -10,7 +10,8 @@
 // cue (owner-only pages) are dropped.
 import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { emblemTiers, isStale, refreshGameAccount, shownGameAccount } from "../data/social/game-accounts.js";
+import { refreshGameAccount } from "../data/ow/overfast/sync-player.ts";
+import { emblemTiers, isStale, shownGameAccount } from "../data/social/game-accounts.js";
 import { badgesFor } from "../data/social/badges.js";
 import { coachProfile } from "../data/social/coaching.js";
 import { loadRef } from "../data/ref.js";
