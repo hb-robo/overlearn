@@ -86,7 +86,7 @@ flowchart LR
   src_pages_notifications_js -->|1| Core_social
   src_pages_password_login_js -->|5| Core_accounts
   src_pages_patches_js -->|1| Bridge_ow
-  src_pages_patches_js -->|2| OW_facts
+  src_pages_patches_js -->|1| OW_facts
   src_pages_plan_js -->|2| Core_practice
   src_pages_profile_js -->|2| Core_accounts
   src_pages_profile_js -->|1| Core_sources
@@ -128,7 +128,7 @@ flowchart LR
 | `pages/map-groups.js` | 5 | `entity_group_members`, `entity_groups` | — (0) |
 | `pages/notifications.js` | 2 | `notifications`, `user_settings` | Core_accounts (1) |
 | `pages/password-login.js` | 4 | `auth_attempts`, `sessions`, `user_badges`, `user_settings`, `users` | — (0) |
-| `pages/patches.js` | 8 | `ow_game_patches`, `ow_matches`, `ow_seasons` | Core_play_log (1) |
+| `pages/patches.js` | 8 | `ow_game_patches`, `ow_matches` | Core_play_log (1) |
 | `pages/plan.js` | 8 | `cues`, `goals` | Bridge_ow, Core_accounts, Core_coaching, Core_play_log, Core_practice, Core_registry, Core_sources, OW_facts (23) |
 | `pages/players.js` | 1 | — | Core_accounts, Core_coaching, Core_social (4) |
 | `pages/profile.js` | 9 | `game_accounts`, `ow_rank_divisions`, `ow_ranks`, `rank_snapshots`, `sources` | Bridge_ow, Core_accounts, Core_checkins, Core_coaching, Core_play_log, Core_practice, Core_registry, Core_social, Core_sources, OW_facts (22) |

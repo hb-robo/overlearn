@@ -15,7 +15,7 @@ import { errorBox, statusTag, whenCell } from "./layout.js";
 import { formActions } from "./form-bits.js";
 import { refPage } from "./reference.js";
 import { STATUS_ICONS } from "../icons.js";
-import { syncPatches } from "../data/ow/blizzard/sync-patches.ts";
+import { syncOverwatchPatches } from "../data/ow/blizzard/sync-patches.ts";
 
 const DAY = 86400000;
 // "Season 6" stays a name; "Hotfix" reads as "the hotfix".
@@ -162,7 +162,7 @@ function checkedNotice(v, owner) {
 export async function check(ctx) {
   let seen = 0, changed = 0, errs;
   try {
-    const report = await syncPatches(ctx.env);
+    const report = await syncOverwatchPatches(ctx.env);
     seen = report.seen;
     changed = report.changes.length;
     errs = report.errors.length;

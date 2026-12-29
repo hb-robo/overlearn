@@ -1,35 +1,27 @@
-// What OverFast's API answers, one interface per endpoint. Only the fields we
-// read are listed. OverFast can change its answers without notice and nothing
-// checks them against these types, so keep the runtime guards where they're used.
+/**
+ * Interfaces for OverFast's API endpoint returns.
+ */
 
-export const OVERFAST_BASE: string = "https://overfast-api.tekrop.fr";
+export const OVERFAST_BASE_URI: string = "https://overfast-api.tekrop.fr";
 
-export const OW_ART = {
-  heroIndex: `${OVERFAST_BASE}/heroes`,
-  roleIndex: `${OVERFAST_BASE}/roles`,
-  map: (key: string) => `${OVERFAST_BASE}/static/maps/${key}.jpg`,
-  // Stadium has no icon there.
-  mode: (key: string) => (key === "stadium" ? null : `${OVERFAST_BASE}/static/gamemodes/${key}-icon.svg`),
-};
-
-/** One entry of /heroes. */
+/** One entry from /heroes endpoint. */
 export interface OverfastHero {
   key: string;
   name: string;
   portrait?: string | null;
   role: string;
   subrole?: string | null;
-  /** "quickplay", "stadium" */
-  gamemodes?: Array<string>;
+  gamemodes?: Array<string>; // "quickplay", "stadium"
 }
 
-/** A name, text and icon: a perk or a Stadium power */
+/** A name, text and icon for a hero's perk or Stadium power */
 export interface OverfastHeroPerk {
   name: string;
   description?: string;
   icon?: string;
 }
 
+/** Extension over OverfastHeroPerk that adds video information */
 export interface OverfastHeroAbility extends OverfastHeroPerk {
   video?: {
     thumbnail?: string;
@@ -40,11 +32,11 @@ export interface OverfastHeroAbility extends OverfastHeroPerk {
   } | null;
 }
 
+/** A story for a hero, including a summary and media links */
 export interface OverfastHeroStory {
   summary: string;
   media: {
-    /** "video", "comic", "short-story" */
-    type: string;
+    type: string; // e.g. "video", "comic", "short-story"
     link: string;
   } | null;
   chapters: Array<{
@@ -54,13 +46,12 @@ export interface OverfastHeroStory {
   }>;
 }
 
-/** /heroes/{key}: one hero's page. It has no key of its own. */
+/** Response from /heroes/{key} endpoint for one hero's page */
 export interface OverfastHeroPage {
   name: string;
   description?: string;
   location?: string;
-  /** "Jan 1" */
-  birthday?: string | null;
+  birthday?: string | null; // e.g. "Jan 1"
   age?: number | null;
   hitpoints?: {
     health: number;
@@ -73,26 +64,26 @@ export interface OverfastHeroPage {
     minor?: Array<OverfastHeroPerk>;
     major?: Array<OverfastHeroPerk>;
   } | null;
-  /** Null for a hero not in Stadium */
-  stadium_powers?: Array<OverfastHeroPerk> | null;
+  stadium_powers?: Array<OverfastHeroPerk> | null; // Null if hero not in Stadium
   backgrounds?: Array<{
     url: string;
-    /** Screen sizes it is for: "min", "xs"... "xl+" */
-    sizes: Array<string>;
+    sizes: Array<string>; // screen sizes the bg is for, e.g. "min", "xs"... "xl+"
   }>;
   story?: OverfastHeroStory;
 }
 
-/** One hero in /heroes/stats, for the slice asked for. Rates are percentages. */
+/** 
+ * One entry from /heroes/stats endpoint, with percentages as rates.
+ * This is for 5v5 Role Queue only (last checked 12-29-2026)
+ */
 export interface OverfastHeroStats {
   hero: string;
   pickrate: number;
   winrate: number;
-  /** Null in Quick Play */
-  banrate?: number | null;
+  banrate?: number | null; // null in Quick Play
 }
 
-/** One entry of /roles */
+/** One entry from /roles endpoint */
 export interface OverfastRole {
   key: string;
   name: string;
@@ -100,19 +91,18 @@ export interface OverfastRole {
   description?: string;
 }
 
-/** One entry of /maps */
+/** One entry from /maps endpoint */
 export interface OverfastMap {
   key: string;
   name: string;
   screenshot?: string;
   gamemodes?: Array<string>;
-  /** Where it is played: "standard", "stadium", "arcade", "training", "workshop" */
-  uses?: Array<string>;
+  uses?: Array<string>; // where it's played, e.g. "standard", "stadium", etc.
   location?: string;
   country_code?: string | null;
 }
 
-/** One entry of /gamemodes */
+/** One entry from /gamemodes endpoint */
 export interface OverfastGameMode {
   key: string;
   name: string;
@@ -121,12 +111,14 @@ export interface OverfastGameMode {
   screenshot?: string;
 }
 
-/** A player's rank in one queue. OverFast's division is our rank, and its tier our division. */
+/** 
+ * A player's rank in one queue. 
+ * OverFast's "division" is our "rank", and its "tier" is our "division",
+ * to better align with the game's terminology
+ */
 export interface OverfastPlayerRank {
-  /** "gold"; Champion is "ultimate" (see rankSlug) */
-  division: string;
-  /** 5 (lowest) to 1 */
-  tier: number;
+  division: string; // e.g. "gold"; Champion is "ultimate" (see rankSlug)
+  tier: number; // 5 (lowest) to 1 (highest)
   role_icon?: string;
   rank_icon?: string;
   tier_icon?: string;
@@ -141,7 +133,7 @@ export interface OverfastPlayerRanks {
   open: OverfastPlayerRank | null;
 }
 
-/** /players/{id}/summary */
+/** Response from /players/{id}/summary endpoint */
 export interface OverfastPlayerSummary {
   username: string;
   avatar?: string | null;
@@ -153,26 +145,24 @@ export interface OverfastPlayerSummary {
   } | null;
 }
 
-/** One entry of /players?name= */
+/** One entry from /players?name= endpoint*/
 export interface OverfastPlayer {
   name: string;
   blizzard_id: string;
   avatar?: string | null;
   title: string | null;
-  /** Unix seconds */
-  last_updated_at?: number | null;
+  last_updated_at?: number | null; // Unix seconds
   is_public?: boolean | null;
 }
 
-/** /players?name= */
+/** Response from /players?name= endpoint */
 export interface OverfastPlayerSearch {
   total: number;
   results: Array<OverfastPlayer>;
 }
 
 /**
- * Our slug for a rank OverFast names. Blizzard's career pages call Champion
- * "ultimate" internally and OverFast passes that on; the game never shows it.
+ * Custom rank slug to correct Blizzard's internal name for Champion rank, "ultimate".
  */
 export function rankSlug(
   division: string

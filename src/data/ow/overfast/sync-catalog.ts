@@ -30,7 +30,7 @@ import type {
   OwRoleFactsRow,
 } from "../rows.js";
 import {
-  OVERFAST_BASE,
+  OVERFAST_BASE_URI,
   type OverfastGameMode,
   type OverfastHero,
   type OverfastMap,
@@ -194,7 +194,7 @@ async function syncRoles(
   run: Run
 ) {
   const { db, doFetch, report } = run;
-  const list = await getJsonList<OverfastRole>(`${OVERFAST_BASE}/roles`, doFetch);
+  const list = await getJsonList<OverfastRole>(`${OVERFAST_BASE_URI}/roles`, doFetch);
   const roles = await selectRows<EntityGroupRow>(db, "SELECT * FROM entity_groups WHERE kind = 'role'");
   const facts = new Map(
     (await selectRows<OwRoleFactsRow>(db, "SELECT * FROM ow_role_facts")).map((f) => [
@@ -227,7 +227,7 @@ async function syncHeroes(
   run: Run
 ) {
   const { db, doFetch, at, handEdits, report } = run;
-  const list = await getJsonList<OverfastHero>(`${OVERFAST_BASE}/heroes`, doFetch);
+  const list = await getJsonList<OverfastHero>(`${OVERFAST_BASE_URI}/heroes`, doFetch);
   const bySlug = indexBySlug(await selectRows<OwHeroRow>(db, "SELECT * FROM ow_heroes"));
   const groups = await selectRows<EntityGroupRow>(db, "SELECT * FROM entity_groups WHERE kind IN ('role', 'subrole')");
   const roles = new Map(groups.filter((g) => g.kind === "role").map((g) => [g.slug, g]));
@@ -318,7 +318,7 @@ async function syncModes(
   let details = new Map<string, OverfastGameMode>();
   try {
     details = new Map(
-      (await getJsonList<OverfastGameMode>(`${OVERFAST_BASE}/gamemodes`, doFetch)).map((mode) => [
+      (await getJsonList<OverfastGameMode>(`${OVERFAST_BASE_URI}/gamemodes`, doFetch)).map((mode) => [
         mode.key,
         mode,
       ]),
@@ -361,7 +361,7 @@ async function syncMaps(
   run: Run
 ) {
   const { db, doFetch, report } = run;
-  const list = await getJsonList<OverfastMap>(`${OVERFAST_BASE}/maps`, doFetch);
+  const list = await getJsonList<OverfastMap>(`${OVERFAST_BASE_URI}/maps`, doFetch);
   const modes = await syncModes(run, list);
   const bySlug = indexBySlug(await selectRows<OwMapRow>(db, "SELECT * FROM ow_maps"));
   const mapModes = new Map<string, Set<string>>();

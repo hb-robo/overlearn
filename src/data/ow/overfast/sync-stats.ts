@@ -10,7 +10,7 @@ import { getJsonList } from "../../../lib/fetch-json.ts";
 import { flattenString } from "../../../lib/text.js";
 import { indexBySlug } from "../../reference-rows.ts";
 import type { OwHeroRow, OwHeroStatsSyncRow } from "../rows.js";
-import { OVERFAST_BASE, type OverfastHeroStats } from "./api.ts";
+import { OVERFAST_BASE_URI, type OverfastHeroStats } from "./api.ts";
 
 type Slice = Pick<OwHeroStatsSyncRow, "platform" | "gamemode" | "region" | "rank_slug">;
 
@@ -92,7 +92,7 @@ export async function syncHeroStats(
     try {
       const query = new URLSearchParams({ platform, gamemode, region });
       if (rank_slug !== "all") query.set("competitive_division", rank_slug);
-      const list = await getJsonList<OverfastHeroStats>(`${OVERFAST_BASE}/heroes/stats?${query}`, doFetch);
+      const list = await getJsonList<OverfastHeroStats>(`${OVERFAST_BASE_URI}/heroes/stats?${query}`, doFetch);
       const rows = [];
       for (const o of list) {
         const hero = heroes.get(flattenString(o?.hero));

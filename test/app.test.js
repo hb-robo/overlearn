@@ -1480,18 +1480,18 @@ test("ttl_days games expire a fixed time after they're played", async () => {
 });
 
 test("map banners and hero portraits: passed through for seeded slugs only", async () => {
-  const { resetMediaCache } = await import("../src/data/ow/media.ts");
-  resetMediaCache();
   const calls = [];
   const FETCH = async (url) => {
     calls.push(url);
-    if (url.endsWith("/roles")) return Response.json([{ key: "tank", icon: "https://cdn.test/Tank.svg" }]);
-    if (url.endsWith("/heroes")) return Response.json([{ key: "ana", portrait: "https://cdn.test/ana.png" }, { key: "dmon", portrait: "https://cdn.test/dmon.png" }]);
-    if (url.endsWith("/heroes/hudson")) return Response.json({ portrait: "https://cdn.test/hudson.png" });
-    if (url.startsWith("https://cdn.test/") || url.includes("/static/maps/busan.jpg") || url.endsWith("/static/gamemodes/control-icon.svg")) return new Response("img", { headers: { "content-type": url.endsWith(".png") ? "image/png" : url.endsWith(".svg") ? "image/svg+xml" : "image/jpeg" } });
-    return new Response("nope", { status: 404 });
+    return new Response("img", { headers: { "content-type": url.endsWith(".png") ? "image/png" : url.endsWith(".svg") ? "image/svg+xml" : "image/jpeg" } });
   };
-  const { req } = setup({ FETCH });
+  const { req, db } = setup({ FETCH });
+  db.exec(`
+    UPDATE ow_heroes SET portrait_url = 'https://cdn.test/ana.png' WHERE slug = 'ana';
+    UPDATE ow_maps SET screenshot_url = 'https://cdn.test/busan.jpg' WHERE slug = 'busan';
+    UPDATE ow_game_modes SET icon_url = 'https://cdn.test/control.svg' WHERE slug = 'control';
+    INSERT INTO ow_role_facts (group_id, icon_url) SELECT id, 'https://cdn.test/tank.svg' FROM entity_groups WHERE kind = 'role' AND lower(name) = 'tank' AND owner_id IS NULL;
+  `);
   let r = await req("/media/maps/busan");
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("content-type"), "image/jpeg");
@@ -1499,26 +1499,16 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   r = await req("/media/heroes/ana");
   assert.equal(r.status, 200);
   assert.equal(r.text, "img");
-  assert.equal((await req("/media/heroes/d-mon")).status, 200, "our slug d-mon is OverFast's dmon");
-  assert.equal(calls.filter((u) => u.endsWith("/heroes")).length, 1, "the hero list is fetched once");
-  assert.equal((await req("/media/heroes/hudson")).status, 200, "a hero missing from the list falls back to their own page");
-  assert.equal((await req("/media/heroes/mercy")).status, 404, "seeded but the source has no portrait");
   r = await req("/media/modes/control");
   assert.deepEqual([r.status, r.headers.get("content-type")], [200, "image/svg+xml"]);
   r = await req("/media/roles/tank");
   assert.deepEqual([r.status, r.headers.get("content-type")], [200, "image/svg+xml"]);
-  // A synced row carries the image's address: no lookup.
-  const synced = setup({ FETCH });
-  synced.db.prepare("UPDATE ow_heroes SET portrait_url = 'https://cdn.test/mercy.png' WHERE slug = 'mercy'").run();
-  const lookups = calls.length;
-  assert.equal((await synced.req("/media/heroes/mercy")).status, 200);
-  assert.deepEqual(calls.slice(lookups), ["https://cdn.test/mercy.png"]);
-  const before = calls.length;
+  assert.deepEqual(calls, ["https://cdn.test/busan.jpg", "https://cdn.test/ana.png", "https://cdn.test/control.svg", "https://cdn.test/tank.svg"], "only the saved addresses are fetched");
+  assert.equal((await req("/media/heroes/mercy")).status, 404, "seeded but no address saved yet");
   assert.equal((await req("/media/heroes/not-a-hero")).status, 404);
   assert.equal((await req("/media/maps/evil")).status, 404);
   assert.equal((await req("/media/roles/healer")).status, 404, "only the game's roles");
-  assert.equal((await req("/media/modes/stadium")).status, 404, "no Stadium icon at the source");
-  assert.equal(calls.length, before, "unknown slugs never reach the source");
+  assert.equal(calls.length, 4, "nothing is fetched without a saved address");
 
   // The games table shows the banner and portraits.
   const s = await signedIn();

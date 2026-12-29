@@ -10,9 +10,9 @@ import { staleBefore } from "../../../lib/time.js";
 import { ulid } from "../../../lib/ulid.js";
 import type { OwHeroRow, OwPerkRow } from "../rows.js";
 import { keepEdited } from "../../hand-edits.ts";
-import { OVERFAST_BASE, type OverfastHeroAbility, type OverfastHeroPage, type OverfastHeroPerk } from "./api.ts";
+import { OVERFAST_BASE_URI, type OverfastHeroAbility, type OverfastHeroPage, type OverfastHeroPerk } from "./api.ts";
 
-const BASE = `${OVERFAST_BASE}/heroes`;
+const BASE = `${OVERFAST_BASE_URI}/heroes`;
 const PER_RUN = 20; // a Worker run has a small subrequest budget
 
 /** A power, or what an ability or perk has in common with one */

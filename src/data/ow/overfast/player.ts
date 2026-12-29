@@ -2,7 +2,7 @@
 // Only fetches; social/game-accounts.js decides when, and saves the answer.
 import type { GameAccountRow } from "../../rows.js";
 import {
-  OVERFAST_BASE,
+  OVERFAST_BASE_URI,
   rankSlug,
   type OverfastPlayer,
   type OverfastPlayerRank,
@@ -133,7 +133,7 @@ function summaryToProfile(
 /** Looks a player up. Never throws: a failure is the status "error". */
 export async function fetchPlayer(
   account: Pick<GameAccountRow, "handle" | "blizzard_id">,
-  { fetchImpl = fetch, base = OVERFAST_BASE } = {}
+  { fetchImpl = fetch, base = OVERFAST_BASE_URI } = {}
 ): Promise<PlayerAnswer> {
   const get: Get = (path) =>
     fetchImpl(`${base}${path}`, { headers: { accept: "application/json", "user-agent": "Overlearn/1.0" }, signal: AbortSignal.timeout(8000) });
