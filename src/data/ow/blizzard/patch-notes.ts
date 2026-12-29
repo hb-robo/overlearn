@@ -180,38 +180,48 @@ function detectPatch(version: string, notes: string, sourceUrl: string): Detecte
 }
 
 /**
+ * Returns the date of the earlier patch whose replays these notes say still work,
+ * or null if they don't name one
+ */
+function keptPatchVersion(patch: DetectedPatch): string | null {
+  if (patch.wipes_replays) return null;
+  const keptFrom: string = REPLAYS_KEPT_REGEX.exec(patch.replay_note)?.[1] ?? "";
+  const [, monthName, day, year] = PATCH_DATE_REGEX.exec(keptFrom) ?? [];
+  if (!monthName || !day) return null;
+  if (year) return toIsoDate(year, monthName, day);
+
+  // without a year, a date later than this patch means last year,
+  // e.g. January notes that mention "the December 16 patch"
+  const patchYear: number = Number(patch.version.slice(0, 4));
+  const sameYear: string | null = toIsoDate(String(patchYear), monthName, day);
+  if (sameYear && sameYear <= patch.version) return sameYear;
+  return toIsoDate(String(patchYear - 1), monthName, day);
+}
+
+/**
+ * Confirms patches with no replay line of their own when a later patch's notes
+ * say their replays still work. Updates the patches in place.
+ */
+export function confirmEarlierPatches(patches: Array<DetectedPatch>): void {
+  for (const patch of patches) {
+    const keptVersion: string | null = keptPatchVersion(patch);
+    const target: DetectedPatch | undefined = patches.find((x) => x.version === keptVersion);
+    if (!target || target.confirmed) continue;
+
+    target.confirmed = 1;
+    target.replay_note = `No replay line. A full patch starts a new replay version; the ${patch.version} notes say: "${patch.replay_note}"`;
+  }
+}
+
+/**
  * Parses a Blizzard patch notes archive page into a list of detected patches
  */
 export function parsePatchNotes(page: string, sourceUrl: string): Array<DetectedPatch> {
   // Extract the notes for each patch version from the page
   const notesByDate: Map<string, string> = extractNotesByDate(page);
-  const patches: Array<DetectedPatch> = [...notesByDate.keys()].sort().map(
+  return [...notesByDate.keys()].sort().map(
     (version) => detectPatch(version, notesByDate.get(version) ?? "", sourceUrl)
   );
-
-  // Look for patches that explicitly mention that an earlier patch's
-  // replays are still available.
-  for (const patch of patches) {
-    if (patch.wipes_replays) continue;
-    const keptFrom: string | undefined = REPLAYS_KEPT_REGEX.exec(patch.replay_note)?.[1];
-    if (!keptFrom) continue;
-    const [, month, day, year] = PATCH_DATE_REGEX.exec(keptFrom) ?? [];
-    if (!month || !day) continue;
-
-    const keptVersion: string | null = toIsoDate(
-      year ?? patch.version.slice(0, 4), month, day
-    );
-    const patchTarget: DetectedPatch | undefined = patches.find(
-      (x) => x.version === keptVersion
-    );
-    // If the earlier patch is found and it was previously unconfirmed, 
-    // mark it as confirmed and note that its replays are still available.
-    if (patchTarget && !patchTarget.confirmed) {
-      patchTarget.confirmed = 1;
-      patchTarget.replay_note = `No replay line. A full patch starts a new replay version; the ${patch.version} notes say codes "from the ${keptFrom} patch are still available".`;
-    }
-  }
-  return patches;
 }
 
 /**
@@ -250,7 +260,7 @@ async function fetchPatches(
 }
 
 /**
- * Fetches this month's and last month's patches.
+ * Fetches this month's and last month's patches, oldest first.
  * Failing pages are reported in errors without stopping others
  */
 export async function fetchRecent(
@@ -267,5 +277,9 @@ export async function fetchRecent(
       errors.push(`${url}: ${errorMessage(e)}`);
     }
   }
+
+  // needs every page at once: a patch can be confirmed by the next month's notes
+  found.sort((a, b) => (a.version < b.version ? -1 : 1));
+  confirmEarlierPatches(found);
   return { found, errors };
 }

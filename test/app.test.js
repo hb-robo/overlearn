@@ -1272,8 +1272,9 @@ const NOTES = `<html><head><script>var x = "Overwatch Retail Patch Notes &ndash;
 </body></html>`;
 
 test("patch notes parse into wiped, kept and inferred patches", async () => {
-  const { parsePatchNotes } = await import("../src/data/ow/blizzard/patch-notes.ts");
+  const { confirmEarlierPatches, parsePatchNotes } = await import("../src/data/ow/blizzard/patch-notes.ts");
   const found = parsePatchNotes(NOTES, "https://example.test/notes");
+  confirmEarlierPatches(found);
   assert.deepEqual(found.map((p) => [p.version, p.title, p.wipes_replays, p.confirmed]), [
     ["2026-10-28", "Patch", 1, 0],
     ["2026-11-03", "Season 5", 1, 1],
@@ -1282,7 +1283,7 @@ test("patch notes parse into wiped, kept and inferred patches", async () => {
   ], "scripts, links, tests, announcements and addenda aren't patches; Oct 28 was posted a day early; Nov 3 is confirmed by the Nov 16 hotfix's wording");
   assert.equal(found[3].replay_note, "Replay codes from the November 3 patch are still available.");
   assert.equal(found[2].replay_note, "Replay codes have been wiped.");
-  assert.match(found[1].replay_note, /the 2026-11-16 notes say codes "from the November 3 patch/);
+  assert.match(found[1].replay_note, /the 2026-11-16 notes say: "Replay codes from the November 3 patch are still available\."/);
   assert.equal(found[3].released_at, "2026-11-16T19:00:00Z", "11:00 Pacific");
   const [coded] = parsePatchNotes('<div class="anchor" id="patch-2026-11-16"></div><h3 class="PatchNotes-patchTitle">Overwatch&nbsp;Retail Patch Notes &ndash; November&nbsp;16, 2026</h3><p>Replay&nbsp;codes from the November&#160;3, 2026 patch are still available.</p>', "https://example.test/notes");
   assert.deepEqual([coded.version, coded.wipes_replays, coded.replay_note], ["2026-11-16", 0, "Replay codes from the November 3, 2026 patch are still available."], "non-breaking spaces read as spaces");
@@ -1336,9 +1337,26 @@ test("every replay wording Blizzard has used is read, and silence is left for an
   assert.deepEqual([bold.wipes_replays, bold.confirmed, bold.replay_note], [0, 1, "Replay codes from the January 12 patch are still available."]);
   const [not] = await parsePost("<h4>Hotfix Update</h4><p>Replay codes have <b>NOT</b> been wiped.</p>");
   assert.deepEqual([not.wipes_replays, not.confirmed], [0, 1]);
-  const { parsePatchNotes } = await import("../src/data/ow/blizzard/patch-notes.ts");
+  const { confirmEarlierPatches, parsePatchNotes } = await import("../src/data/ow/blizzard/patch-notes.ts");
   const linked = parsePatchNotes(NOTES.replace("November 3 patch", "<b>November 3</b> patch"), "https://example.test/notes");
+  confirmEarlierPatches(linked);
   assert.equal(linked.find((p) => p.version === "2026-11-03").confirmed, 1, "a date in bold still finds its patch");
+});
+
+test("a patch is confirmed by the next month's notes, across a new year too", async () => {
+  const { fetchRecent } = await import("../src/data/ow/blizzard/patch-notes.ts");
+  const post = (date, line) => `<div class="anchor" id="patch-2026-01-01"></div><h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes – ${date}</h3><h4>Update</h4><p>${line}</p>`;
+  for (const [now, earlier, later, line, expected] of [
+    ["2026-12-05", ["2026/11", "November 30, 2026"], ["2026/12", "December 2, 2026"], "Replay codes from the November 30 patch are still available.", [["2026-11-30", 1, 1], ["2026-12-02", 0, 1]]],
+    ["2027-01-10", ["2026/12", "December 16, 2026"], ["2027/01", "January 6, 2027"], "Replay codes from the December 16 patch are still available.", [["2026-12-16", 1, 1], ["2027-01-06", 0, 1]]],
+    // Notes that name no patch confirm only themselves.
+    ["2026-12-05", ["2026/11", "November 30, 2026"], ["2026/12", "December 2, 2026"], "Replay codes are still available.", [["2026-11-30", 1, 0], ["2026-12-02", 0, 1]]],
+  ]) {
+    const pages = { [earlier[0]]: post(earlier[1], "Big patch."), [later[0]]: post(later[1], line) };
+    const { found, errors } = await fetchRecent(Date.parse(`${now}T00:00:00Z`), async (url) => new Response(pages[url.split("/live/")[1].slice(0, 7)]));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(found.map((p) => [p.version, p.wipes_replays, p.confirmed]), expected, `${now}: ${line}`);
+  }
 });
 
 test("a patch's date is read from its title, and a date that doesn't exist is skipped", async () => {
