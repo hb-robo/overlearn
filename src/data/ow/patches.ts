@@ -80,7 +80,7 @@ export async function deletePatch(db: D1Database, id: string) {
 }
 
 // Patches the watcher read off the patch notes: [{ version, released_at,
-// title, wipes_replays, explicit, replay_note, source_url }]. New versions
+// title, wipes_replays, confirmed, replay_note, source_url }]. New versions
 // are added; an unconfirmed row (an expected patch, or one found earlier)
 // takes the notes' word. When the notes say outright whether replays were
 // wiped, the row counts as confirmed; when the watcher had to infer it (no
@@ -94,8 +94,8 @@ export async function recordDetected(db: D1Database, found: Array<DetectedPatch>
       released_at: f.released_at,
       version: f.version,
       title: f.title,
-      wipes_replays: f.wipes_replays ? 1 : 0,
-      confirmed: f.explicit ? 1 : 0,
+      wipes_replays: f.wipes_replays,
+      confirmed: f.confirmed,
       replay_note: f.replay_note,
       source_url: f.source_url,
     };

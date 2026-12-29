@@ -1,55 +1,47 @@
-// Reads Overwatch's patch notes for the replay-deadline watcher
-// (watch.ts). Blizzard titles each patch "Overwatch Retail
-// Patch Notes – <Month D, YYYY>" and, from Sept 2026 on, says one of:
-//   "Replay codes have been wiped."                       -> wiped
-//   "Replay codes from the November 3 patch are still available." -> kept
-// Full patches (season launches, mid-season patches) say neither. They
-// start a new replay version, which the hotfixes after them confirm ("codes
-// from the November 3 patch..."), so no replay line reads as a wipe the
-// watcher had to infer, and an admin confirms it.
-
-// TODO: rewrite file header
+/**
+ * Parses Blizzard's HTML patch notes to detect replay wipe events, hero kit 
+ * changes, season boundaries, and new modes/formats.
+ */
 import { decodeHTML } from "entities";
 import { errorMessage } from "../../../lib/errors.ts";
 import { fromLocalInput } from "../../../lib/time.js";
 import type { Flag } from "../../rows.js";
 
-// TODO: confirm that the comments for this interface make any sense
-/** One patch as the notes describe it */
+/**
+ * Struct for parsed patch details from Blizzard's patch notes HTML
+ */
 export interface DetectedPatch {
-  /** YYYY-MM-DD */
-  version: string;
-  title: string;
-  source_url: string;
-  released_at: string;
-  wipes_replays: Flag;
-  /** The notes said outright whether replays were wiped */
-  explicit: boolean;
-  replay_note: string;
+  version: string; // Date in post's title (YYYY-MM-DD), identifies patch
+  title: string; // Generated label e.g. "Season 6", "Hotfix", "Bug fix update"
+  source_url: string; // URL of the patch notes monthly archive page
+  released_at: string; // UTC ISO 8601 timestamp of patch release date, 11:00 AM Pacific Time assumed
+  wipes_replays: Flag; // 1 if the patch wipes replays, 0 if it keeps them
+  // 1 if the patch notes explicitly mention replays being wiped or kept,
+  // or if a later patch explicitly mentions that this patch's replays are still available
+  confirmed: Flag;
+  replay_note: string; // Quoted sentence or reason for the replay status
 }
 
-const PATCH_NOTES = "https://overwatch.blizzard.com/en-us/news/patch-notes/";
+const PATCH_NOTES_BASE_URI = "https://overwatch.blizzard.com/en-us/news/patch-notes/";
 
-
-// TODO: parse through constants below and clarify comments
-
-// Every post on the page opens with <div class="anchor" id="patch-2026-02-09">.
-// That is the day it was posted, which can be a day before the patch, so the
-// patch's date is read from its title.
-const POST: RegExp = /\bid="patch-\d{4}-\d{2}-\d{2}"[^>]*>/g;
-const HEADING: RegExp = /<h3 class="PatchNotes-patchTitle"[^>]*>([\s\S]*?)<\/h3>/;
-// Ends at the date: technical tests, announcements and addenda to older notes
-// are posts too, but not patches.
-const TITLE: RegExp = /^\s*Overwatch(?: 2)?(?: Retail)? Patch Notes\s*[–—-]\s*([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})\s*$/;
-// "Replay codes", then maybe which patch they are from (group 1: its date).
-// Safe on long input: no nested or overlapping quantifiers.
-const CODES: string = String.raw`Replay codes?(?: and highlights)?(?: from (?:the )?(?:previous|([A-Za-z]+\.? \d{1,2}(?:st|nd|rd|th)?(?:, \d{4})?)) (?:patch|update)(?: and onwards?)?)?`;
-const WIPED: RegExp = new RegExp(String.raw`${CODES} (?:(?:have been|has been|were|are|are being|will be) (?:wiped|removed|reset)|(?:are|is) (?:no longer|not) available)\b[^.\n]*\.?`, "i");
-const KEPT: RegExp = new RegExp(String.raw`${CODES} (?:(?:are|is|remain) (?:still )?available|(?:have|has|were) not been (?:wiped|removed|reset))\b[^.\n]*\.?`, "i");
-// A season's launch is headed "Season 6: Chasing Shadows". Without the colon or
-// dash it is only a mention ("Season 18 continues"), and a patch titled
-// "Season N" sets when that season starts (patches.ts).
-const LAUNCH: RegExp = /\bSeason (\d+)\s*[:–—-]/;
+// Post HTML ID, e.g. <div class="anchor" id="patch-2026-02-09">.
+// This is the post's publication date, not necessarily the patch's release date
+const POST_ID_REGEX: RegExp = /\bid="patch-\d{4}-\d{2}-\d{2}"[^>]*>/g;
+// Post title element, e.g. <h3 class="PatchNotes-patchTitle">Overwatch 2 Patch Notes – February 9, 2026</h3>
+const TITLE_CLASS_REGEX: RegExp = /<h3 class="PatchNotes-patchTitle"[^>]*>([\s\S]*?)<\/h3>/;
+// Post title text, e.g. "Overwatch 2 Patch Notes – February 9, 2026"
+// Used to extract the patch's release date from the post title.
+const POST_TITLE_REGEX: RegExp = /^\s*Overwatch(?: 2)?(?: Retail)? Patch Notes\s*[–—-]\s*([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})\s*$/;
+// Replay wipe/keep lines, e.g. "Replay codes from the November 3 patch are still available."
+const REPLAY_CODES_STR: string = String.raw`Replay codes?(?: and highlights)?(?: from (?:the )?(?:previous|([A-Za-z]+\.? \d{1,2}(?:st|nd|rd|th)?(?:, \d{4})?)) (?:patch|update)(?: and onwards?)?)?`;
+const REPLAYS_WIPED_REGEX: RegExp = new RegExp(
+  String.raw`${REPLAY_CODES_STR} (?:(?:have been|has been|were|are|are being|will be) (?:wiped|removed|reset)|(?:are|is) (?:no longer|not) available)\b[^.\n]*\.?`, "i"
+);
+const REPLAYS_KEPT_REGEX: RegExp = new RegExp(
+  String.raw`${REPLAY_CODES_STR} (?:(?:are|is|remain) (?:still )?available|(?:have|has|were) not been (?:wiped|removed|reset))\b[^.\n]*\.?`, "i"
+);
+// Season launch lines to begin a post, e.g. "Season 6: Chasing Shadows"
+const SEASON_LAUNCH_REGEX: RegExp = /\bSeason (\d+)\s*[:–—-]/;
 
 const MONTHS: Array<string> = [
   "january", 
@@ -71,7 +63,7 @@ const MONTHS: Array<string> = [
  */
 function monthUrl(year: number, month: number): string {
   const paddedMonth: string = String(month).padStart(2, "0");
-  return `${PATCH_NOTES}live/${year}/${paddedMonth}/`;
+  return `${PATCH_NOTES_BASE_URI}live/${year}/${paddedMonth}/`;
 }
 
 /**
@@ -123,7 +115,7 @@ function patchKind(notes: string): string {
   const heading: string = lines[0] ?? "";
   const next: string = lines[1] ?? "";
 
-  const season: RegExpExecArray | null = LAUNCH.exec(heading);
+  const season: RegExpExecArray | null = SEASON_LAUNCH_REGEX.exec(heading);
   if (season && !/mid-?season/i.test(heading)) return `Season ${season[1]}`;
 
   const openingLine: string = /^\s*This\b[^.]*/.exec(next)?.[0] ?? "";
@@ -138,7 +130,7 @@ function patchKind(notes: string): string {
 // TODO: simplify and standardize
 // Patch notes page HTML -> one entry per patch date, oldest first.
 export function parsePatchNotes(page: string, sourceUrl: string): Array<DetectedPatch> {
-  const posts: RegExpExecArray[] = [...page.matchAll(POST)];
+  const posts: RegExpExecArray[] = [...page.matchAll(POST_ID_REGEX)];
   
   const byDate: Map<string, string> = new Map<string, string>();
   posts.forEach((post: RegExpExecArray, i: number) => {
@@ -146,9 +138,9 @@ export function parsePatchNotes(page: string, sourceUrl: string): Array<Detected
       post.index + post[0].length, 
       posts[i + 1]?.index
     );
-    const heading: RegExpExecArray | null = HEADING.exec(body);
+    const heading: RegExpExecArray | null = TITLE_CLASS_REGEX.exec(body);
     if (!heading) return;
-    const title: RegExpExecArray | null = TITLE.exec(pageText(heading[1]));
+    const title: RegExpExecArray | null = POST_TITLE_REGEX.exec(pageText(heading[1]));
     if (!title) return;
     const version: string | null = toIsoDate(title[3], title[1], title[2]);
     if (!version) return;
@@ -165,13 +157,13 @@ export function parsePatchNotes(page: string, sourceUrl: string): Array<Detected
       released_at: fromLocalInput(`${version}T11:00`, "America/Los_Angeles") as string 
     };
     
-    const wiped = WIPED.exec(notes);
-    if (wiped) return { ...base, wipes_replays: 1, explicit: true, replay_note: wiped[0] };
+    const wiped = REPLAYS_WIPED_REGEX.exec(notes);
+    if (wiped) return { ...base, wipes_replays: 1, confirmed: 1, replay_note: wiped[0] };
     
-    const kept = KEPT.exec(notes);
-    if (kept) return { ...base, wipes_replays: 0, explicit: true, replay_note: kept[0], keptFrom: kept[1] };
+    const kept = REPLAYS_KEPT_REGEX.exec(notes);
+    if (kept) return { ...base, wipes_replays: 0, confirmed: 1, replay_note: kept[0], keptFrom: kept[1] };
     
-    return { ...base, wipes_replays: 1, explicit: false, replay_note: "No replay line. A full patch starts a new replay version." };
+    return { ...base, wipes_replays: 1, confirmed: 0, replay_note: "No replay line. A full patch starts a new replay version." };
   });
   // "Codes from the November 3 patch are still available" confirms that
   // the November 3 patch started a replay version.
@@ -180,8 +172,8 @@ export function parsePatchNotes(page: string, sourceUrl: string): Array<Detected
     // Safe on long input: no nested or overlapping quantifiers.
     const [, mon, d, y] = /^([A-Za-z]+)\.? (\d{1,2})(?:st|nd|rd|th)?(?:, (\d{4}))?$/.exec(p.keptFrom) ?? [];
     const target = mon && out.find((q) => q.version === toIsoDate(y ?? p.version.slice(0, 4), mon, d));
-    if (target && !target.explicit) {
-      target.explicit = true;
+    if (target && !target.confirmed) {
+      target.confirmed = 1;
       target.replay_note = `No replay line. A full patch starts a new replay version; the ${p.version} notes say codes "from the ${p.keptFrom} patch are still available".`;
     }
     delete p.keptFrom;
