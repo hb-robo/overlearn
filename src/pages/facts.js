@@ -6,8 +6,8 @@ import { html, raw } from "../lib/html.js";
 import { readForm, redirect, HttpError } from "../lib/http.js";
 import { fmtDateTime, fromLocalInput, toLocalInput } from "../lib/time.js";
 import { ROLE_ICONS } from "../icons.js";
-import { addRows, factEnv, loadFacts, saveFacts } from "../data/ow/fact-editor.js";
-import { EDITORS, FACTS } from "../data/ow/fact-tables.js";
+import { addRows, loadFacts, saveFacts } from "../data/fact-editor.js";
+import { EDITORS, FACTS, factEnv } from "../data/ow/fact-tables.js";
 import { seasonStmts } from "../data/ow/patches.ts";
 import { errorBox, mapImage, portrait } from "./layout.js";
 import { formActions } from "./form-bits.js";
@@ -22,7 +22,7 @@ function def(ctx) {
 }
 
 async function heroFor(ctx, d, env) {
-  if (!d.byHero) return null;
+  if (!d.per) return null;
   const slug = ctx.url.searchParams.get("hero");
   return env.heroList.find((h) => h.slug === slug) ?? null;
 }
@@ -98,11 +98,11 @@ export async function view(ctx) {
   const ref = await ctx.ref();
   const env = await factEnv(ctx.db);
   const hero = await heroFor(ctx, d, env);
-  const rows = !d.byHero || hero ? await loadFacts(ctx.db, d, hero?.id) : [];
+  const rows = !d.per || hero ? await loadFacts(ctx.db, d, hero?.id) : [];
   const tz = ctx.user?.tz ?? "UTC";
-  const editHref = !d.readOnly && (!d.byHero || hero) ? `/reference/facts/${ctx.params.id}/edit${hero ? `?hero=${hero.slug}` : ""}` : null;
-  const body = html`${d.byHero ? picker(ctx, ref, d, env, hero, `/reference/facts/${ctx.params.id}`) : ""}
-${d.byHero && !hero ? html`<p class="sub">Pick a hero.</p>` : html`<section class="panel"><div class="panel-h"><h2>${d.title}${hero ? html` · ${hero.name}` : ""}</h2><span class="aside">${rows.length}</span></div>
+  const editHref = !d.readOnly && (!d.per || hero) ? `/reference/facts/${ctx.params.id}/edit${hero ? `?hero=${hero.slug}` : ""}` : null;
+  const body = html`${d.per ? picker(ctx, ref, d, env, hero, `/reference/facts/${ctx.params.id}`) : ""}
+${d.per && !hero ? html`<p class="sub">Pick a hero.</p>` : html`<section class="panel"><div class="panel-h"><h2>${d.title}${hero ? html` · ${hero.name}` : ""}</h2><span class="aside">${rows.length}</span></div>
 <div class="tscroll"><table><thead><tr>${d.cols.map((c) => html`<th>${c.label}</th>`)}</tr></thead><tbody>${rows.map((r) => html`<tr>${d.cols.map((c) => html`<td>${cell(c, r, env, tz)}${handTag(r, c)}</td>`)}</tr>`)}</tbody></table></div></section>`}`;
   return refPage(ctx, { title: d.title, intro: d.intro, body, edit: editHref, saved: ctx.url.searchParams.get("saved") ? "Saved." : "" });
 }
@@ -172,7 +172,7 @@ async function editPage(ctx, { title, intro, defs, back, hero = null, before = "
 
 async function savePage(ctx, page, savedHref) {
   const form = await readForm(ctx.request);
-  const res = await saveFacts(ctx.db, page.defs, { userId: ctx.user.id, form, env: await factEnv(ctx.db), tz: ctx.user.tz, fromLocal: fromLocalInput, heroId: page.hero?.id ?? null });
+  const res = await saveFacts(ctx.db, page.defs, { userId: ctx.user.id, form, env: await factEnv(ctx.db), tz: ctx.user.tz, fromLocal: fromLocalInput, perId: page.hero?.id ?? null });
   if (res.errors) return editPage(ctx, page, { errors: res.errors, status: 400, form });
   await page.after?.();
   return redirect(savedHref);
@@ -187,9 +187,9 @@ async function factPage(ctx) {
   const env = await factEnv(ctx.db);
   const hero = await heroFor(ctx, d, env);
   return {
-    title: d.title, intro: d.intro, defs: [d], hero, needsHero: d.byHero && !hero,
+    title: d.title, intro: d.intro, defs: [d], hero, needsHero: d.per && !hero,
     back: `${path}${hero ? `?hero=${hero.slug}` : ""}`,
-    before: d.byHero ? picker(ctx, await ctx.ref(), d, env, hero, `${path}/edit`) : "",
+    before: d.per ? picker(ctx, await ctx.ref(), d, env, hero, `${path}/edit`) : "",
     // A season's start moves the patches that belong to it.
     after: async () => { if (ctx.params.id === "seasons") await ctx.db.batch(seasonStmts(ctx.db)); },
   };

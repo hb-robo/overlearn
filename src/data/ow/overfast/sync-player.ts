@@ -9,7 +9,7 @@ import { saveFetchedProfile } from "../../social/game-accounts.js";
 import { rankedOverwatchPlatforms } from "../player-ranks.ts";
 import { saveEmblems, snapshotRanks } from "../rank-records.ts";
 import type { OverfastPlayer, OverfastPlayerSummary } from "./api.ts";
-import { fetchOverfastPlayerSummary, isPrivateProfile, searchOverfastPlayers } from "./player-profile.ts";
+import { fetchOverfastPlayerSummary, isPrivateProfile, parsePlayerRanks, searchOverfastPlayers } from "./player-profile.ts";
 
 type FetchStatus = NonNullable<GameAccountRow["fetch_status"]>;
 
@@ -45,8 +45,9 @@ export async function syncOverwatchPlayer(
   await saveFetchedProfile(env.DB, account, { status, summary, candidates }, at);
 
   for (const platform of rankedOverwatchPlatforms(summary)) {
-    const ranks = summary?.competitive?.[platform];
-    if (!ranks) continue;
+    const platformRanks = summary?.competitive?.[platform];
+    if (!platformRanks) continue;
+    const ranks = parsePlayerRanks(platformRanks);
     await snapshotRanks(env.DB, account, gameId, platform, ranks, at);
     await saveEmblems(env.DB, ranks, at);
   }

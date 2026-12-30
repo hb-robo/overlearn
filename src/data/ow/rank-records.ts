@@ -1,13 +1,21 @@
 /**
- * Saves the ranks on a player's profile as rank history (rank_snapshots), and
+ * Saves a player's ranks as rank history (rank_snapshots), and saves and reads
  * the rank and division images.
  */
-import { httpsUrl } from "../../lib/json-fields.ts";
+import { selectRows } from "../../lib/db.ts";
 import { ulid } from "../../lib/ulid.js";
 import { keepEdited } from "../hand-edits.ts";
 import type { GameAccountRow, RankSnapshotRow } from "../rows.js";
-import type { OverfastPlayerRanks } from "./overfast/api.ts";
-import { OVERWATCH_QUEUES, type OverwatchPlatform, overwatchRankSlug } from "./player-ranks.ts";
+import type { OVERWATCH_QUEUES, OverwatchPlatform } from "./player-ranks.ts";
+
+/** A player's rank in one queue, in our terms */
+export interface PlayerRank {
+  queue: (typeof OVERWATCH_QUEUES)[number];
+  rank_tier: string; // ow_ranks slug, e.g. "gold"
+  rank_division: number; // 5 (lowest) to 1 (highest)
+  emblem_url: string | null; // the rank's image
+  badge_url: string | null; // the division's numbered image
+}
 
 /**
  * Saves every rank and division image a refresh sees (ow_ranks, ow_rank_divisions;
@@ -17,17 +25,13 @@ import { OVERWATCH_QUEUES, type OverwatchPlatform, overwatchRankSlug } from "./p
  */
 export async function saveEmblems(
   db: D1Database,
-  ranks: OverfastPlayerRanks,
+  ranks: Array<PlayerRank>,
   at: string
 ) {
   const stmts: Array<D1PreparedStatement> = [];
-  for (const queue of OVERWATCH_QUEUES) {
-    const r = ranks[queue];
-    if (!r) continue;
-    const emblem = httpsUrl(r.rank_icon);
-    const badge = httpsUrl(r.tier_icon);
-    if (emblem) stmts.push(db.prepare(`UPDATE ow_ranks SET icon_url = ${keepEdited("ow_ranks", "icon_url", { fresh: "?1" })}, icon_seen_at = ?2 WHERE slug = ?3`).bind(emblem, at, overwatchRankSlug(r.division)));
-    if (badge) stmts.push(db.prepare(`UPDATE ow_rank_divisions SET icon_url = ${keepEdited("ow_rank_divisions", "icon_url", { fresh: "?1", row: "CAST(ow_rank_divisions.division AS TEXT)" })}, icon_seen_at = ?2 WHERE division = ?3`).bind(badge, at, r.tier));
+  for (const { rank_tier, rank_division, emblem_url, badge_url } of ranks) {
+    if (emblem_url) stmts.push(db.prepare(`UPDATE ow_ranks SET icon_url = ${keepEdited("ow_ranks", "icon_url", { fresh: "?1" })}, icon_seen_at = ?2 WHERE slug = ?3`).bind(emblem_url, at, rank_tier));
+    if (badge_url) stmts.push(db.prepare(`UPDATE ow_rank_divisions SET icon_url = ${keepEdited("ow_rank_divisions", "icon_url", { fresh: "?1", row: "CAST(ow_rank_divisions.division AS TEXT)" })}, icon_seen_at = ?2 WHERE division = ?3`).bind(badge_url, at, rank_division));
   }
   if (stmts.length) await db.batch(stmts);
 }
@@ -41,15 +45,11 @@ export async function snapshotRanks(
   account: Pick<GameAccountRow, "id" | "user_id">,
   gameId: string,
   platform: OverwatchPlatform,
-  ranks: OverfastPlayerRanks,
+  ranks: Array<PlayerRank>,
   at: string
 ) {
   const stmts: Array<D1PreparedStatement> = [];
-  for (const queue of OVERWATCH_QUEUES) {
-    const r = ranks[queue];
-    if (!r) continue;
-    const rank_tier = overwatchRankSlug(r.division);
-    const rank_division = r.tier;
+  for (const { queue, rank_tier, rank_division } of ranks) {
     const last = await db
       .prepare("SELECT rank_tier, rank_division FROM rank_snapshots WHERE account_id = ? AND platform = ? AND queue = ? AND source = 'overfast' ORDER BY taken_at DESC LIMIT 1")
       .bind(account.id, platform, queue)
@@ -61,4 +61,24 @@ export async function snapshotRanks(
     );
   }
   if (stmts.length) await db.batch(stmts);
+}
+
+/** Lists the ranks with a saved image, lowest first. rank_tier is an ow_ranks slug: "gold" */
+export async function emblemTiers(
+  db: D1Database
+) {
+  return selectRows<{ rank_tier: string; icon_url: string }>(
+    db, "SELECT slug AS rank_tier, icon_url FROM ow_ranks WHERE icon_url IS NOT NULL ORDER BY ordinal"
+  );
+}
+
+/** Returns the image of a division's numbered badge (1 to 5), or null until a refresh has seen it */
+export async function divisionBadgeUrl(
+  db: D1Database,
+  rank_division: number
+) {
+  return db
+    .prepare("SELECT icon_url FROM ow_rank_divisions WHERE division = ?")
+    .bind(rank_division)
+    .first<string>("icon_url");
 }

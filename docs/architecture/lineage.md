@@ -153,7 +153,7 @@ Direct access only (the file's own SQL). *Named in code* = the table's name appe
 | `games` | — | `data/games.js`, `data/ow/fact-tables.js`, `data/practice/goals.js`, `index.js`, `pages/about.js`, `pages/layout.js`, `pages/players.js`, `pages/profile.js`, `style.js` | `pages/calendar-bits.js`, `pages/games.js`, `pages/profile.js`, `pages/summary-bits.js` |
 | `entities` | — | `data/practice/scope.js`, `data/social/coaching.js` | — |
 | `entity_parent` | — | — | — |
-| `entity_groups` | `data/entity-groups.js`, `data/ow/overfast/catalog-heroes.ts` | `data/entity-groups.js`, `data/ow/fact-editor.js`, `data/ow/fact-tables.js`, `data/ow/overfast/catalog-heroes.ts`, `data/ow/overfast/catalog-roles.ts`, `data/ow/ref.js`, `data/practice/goals.js`, `data/practice/scope.js`, `data/role-groups.js`, `data/social/coaching.js`, `data/social/user-account.js` | — |
+| `entity_groups` | `data/entity-groups.js`, `data/ow/overfast/catalog-heroes.ts` | `data/entity-groups.js`, `data/ow/fact-tables.js`, `data/ow/overfast/catalog-heroes.ts`, `data/ow/overfast/catalog-roles.ts`, `data/ow/ref.js`, `data/practice/goals.js`, `data/practice/scope.js`, `data/role-groups.js`, `data/social/coaching.js`, `data/social/user-account.js` | — |
 | `entity_group_members` | `data/entity-groups.js`, `data/role-groups.js` | `data/entity-groups.js`, `data/ow/fact-tables.js`, `data/ow/overfast/catalog-heroes.ts`, `data/ow/ref.js`, `data/role-groups.js`, `data/social/user-account.js` | — |
 | `game_slots` | — | — | — |
 | `game_slot_kinds` | — | — | — |
@@ -254,14 +254,14 @@ Direct access only (the file's own SQL). *Named in code* = the table's name appe
 | `ow_overfast_seen` | — | — | — |
 | `ow_role_facts` | `data/ow/overfast/catalog-roles.ts` | `data/ow/overfast/catalog-roles.ts`, `data/ow/ref.js` | — |
 | `ow_map_modes` | `data/ow/overfast/catalog-maps.ts` | `data/ow/overfast/catalog-maps.ts` | — |
-| `ow_heroes` | `data/ow/fact-tables.js`, `data/ow/hero-kits.ts` | `data/log/matches.js`, `data/ow/fact-editor.js`, `data/ow/fact-tables.js`, `data/ow/overfast/catalog-heroes.ts`, `data/ow/overfast/sync-kits.ts`, `data/ow/overfast/sync-stats.ts`, `data/ow/ref.js` | `data/ow/overfast/catalog-heroes.ts`, `pages/facts.js` |
+| `ow_heroes` | `data/ow/fact-tables.js`, `data/ow/hero-kits.ts` | `data/log/matches.js`, `data/ow/fact-tables.js`, `data/ow/overfast/catalog-heroes.ts`, `data/ow/overfast/sync-kits.ts`, `data/ow/overfast/sync-stats.ts`, `data/ow/ref.js` | `data/ow/overfast/catalog-heroes.ts`, `pages/facts.js` |
 | `ow_maps` | `data/ow/fact-tables.js` | `data/ow/overfast/catalog-maps.ts`, `data/ow/ref.js` | `data/ow/overfast/catalog-maps.ts`, `pages/facts.js` |
 | `ow_map_parts` | — | `data/log/match-sql.js`, `data/log/matches.js`, `data/ow/overfast/catalog-maps.ts`, `data/ow/ref.js`, `pages/facts.js` | `data/ow/fact-tables.js`, `data/ow/map-parts.ts` |
-| `ow_game_modes` | `data/ow/fact-tables.js` | `data/ow/fact-editor.js`, `data/ow/overfast/catalog-maps.ts`, `data/ow/ref.js`, `data/stats/profile-summary.js` | `pages/facts.js` |
+| `ow_game_modes` | `data/ow/fact-tables.js` | `data/ow/fact-tables.js`, `data/ow/overfast/catalog-maps.ts`, `data/ow/ref.js`, `data/stats/profile-summary.js` | `pages/facts.js` |
 | `ow_game_formats` | `data/ow/fact-tables.js` | `data/ow/ref.js`, `data/stats/profile-summary.js` | — |
 | `ow_game_patches` | `data/ow/patches.ts` | `data/log/matches.js`, `data/log/review.js`, `data/ow/overfast/sync-kits.ts`, `data/ow/patches.ts`, `pages/facts.js` | — |
-| `ow_ranks` | `data/ow/rank-records.ts` | `data/ow/fact-tables.js`, `data/ow/overfast/sync-stats.ts`, `data/ow/ref.js`, `data/social/game-accounts.js` | — |
-| `ow_rank_divisions` | `data/ow/rank-records.ts` | `data/ow/fact-tables.js`, `data/ow/ref.js`, `data/social/game-accounts.js` | — |
+| `ow_ranks` | `data/ow/rank-records.ts` | `data/ow/fact-tables.js`, `data/ow/overfast/sync-stats.ts`, `data/ow/rank-records.ts`, `data/ow/ref.js` | — |
+| `ow_rank_divisions` | `data/ow/rank-records.ts` | `data/ow/fact-tables.js`, `data/ow/rank-records.ts`, `data/ow/ref.js` | — |
 | `ow_seasons` | `data/ow/fact-tables.js`, `data/ow/patches.ts` | `data/ow/fact-tables.js`, `data/ow/patches.ts` | — |
 | `ow_situations` | — | `data/log/match-sql.js`, `data/log/matches.js`, `data/ow/fact-tables.js`, `data/ow/ref.js` | — |
 

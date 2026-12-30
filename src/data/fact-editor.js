@@ -1,39 +1,24 @@
-// Reads and saves the tables that fact-tables.js describes. Saving a field that a
-// refresh also writes marks it as set by hand (../hand-edits.ts), and
-// "use synced" clears that mark. The editor never deletes rows, because games,
+// Reads and saves the fact tables that a game describes (ow/fact-tables.js
+// explains the format). Saving a field that a refresh also writes marks it as
+// set by hand (hand-edits.ts), and "use synced" clears that mark. The editor never deletes rows, because games,
 // cues and patches point at them. The exception is a child row (a map's part),
 // which an admin can remove while nothing uses it.
-import { ulid } from "../../lib/ulid.js";
-import { nowIso } from "../../lib/time.js";
-import { slugOf } from "../../lib/text.js";
-import { forgetHandEdit, handEdits, rememberHandEdit } from "../hand-edits.ts";
-import { cleanAliases, cleanArtKey, isSlug, repeats } from "../reference-rows.ts";
+import { ulid } from "../lib/ulid.js";
+import { nowIso } from "../lib/time.js";
+import { slugOf } from "../lib/text.js";
+import { forgetHandEdit, handEdits, rememberHandEdit } from "./hand-edits.ts";
+import { cleanAliases, cleanArtKey, isSlug, repeats } from "./reference-rows.ts";
 
 export const addRows = (def) => def.add?.rows ?? 2;
 const editTable = (def) => def.editTable ?? def.table;
 
-// Lists the pages need around a table: roles, sub-roles, heroes and modes.
-export async function factEnv(db) {
-  const [roles, heroes, subroles, modes] = await db.batch([
-    db.prepare("SELECT id, name FROM entity_groups WHERE kind = 'role' ORDER BY ordinal, name"),
-    db.prepare("SELECT id, name, slug FROM ow_heroes ORDER BY name"),
-    db.prepare("SELECT id, parent_id, name FROM entity_groups WHERE kind = 'subrole'"),
-    db.prepare("SELECT id, name FROM ow_game_modes ORDER BY name"),
-  ]);
-  return {
-    roles: new Map(roles.results.map((r) => [r.id, r.name])), roleList: roles.results,
-    heroes: new Map(heroes.results.map((h) => [h.id, h.name])), heroList: heroes.results,
-    subroles: subroles.results, modeList: modes.results,
-  };
-}
-
-// Loads a fact table's rows (one hero's for the kit), each with _id, _locked (the
+// Loads a fact table's rows (only perId's, if the table has `per`), each with _id, _locked (the
 // fields an admin edited by hand) and, for a children column, the list of its rows.
-export async function loadFacts(db, def, heroId = null) {
-  const byHero = def.byHero && heroId;
-  const where = [byHero && "hero_id = ?1", def.where].filter(Boolean).join(" AND ") || "1 = 1";
+export async function loadFacts(db, def, perId = null) {
+  const one = def.per && perId;
+  const where = [one && `${def.per.column} = ?1`, def.where].filter(Boolean).join(" AND ") || "1 = 1";
   const sql = def.rows ? `SELECT * FROM (${def.rows}) ORDER BY ${def.order}` : `SELECT *, ${def.idExpr ?? "id"} AS _id FROM ${def.table} WHERE ${where} ORDER BY ${def.order}`;
-  const { results } = await db.prepare(sql).bind(...(byHero ? [heroId] : [])).all();
+  const { results } = await db.prepare(sql).bind(...(one ? [perId] : [])).all();
   const locked = def.cols.some((c) => c.sync) ? await handEdits(db, editTable(def)) : new Map();
   for (const r of results) r._locked = locked.get(r._id) ?? [];
   for (const col of def.cols.filter((c) => c.type === "children")) {
@@ -117,8 +102,8 @@ function childChanges(db, col, row, form) {
 }
 
 // Reads one table's part of a posted page. Returns { errors, stmts }.
-async function tableChanges(db, def, { userId, form, env, tz, fromLocal, heroId }) {
-  const rows = await loadFacts(db, def, heroId);
+async function tableChanges(db, def, { userId, form, env, tz, fromLocal, perId }) {
+  const rows = await loadFacts(db, def, perId);
   const at = nowIso();
   const by = { userId, at };
   const errors = [];
@@ -140,7 +125,7 @@ async function tableChanges(db, def, { userId, form, env, tz, fromLocal, heroId 
         continue;
       }
       if (!form.has(`${col.k}_${row._id}`)) continue;
-      // Still blank (a hero with no role yet): not a mistake in this save.
+      // Still blank (nothing was picked before either): not a mistake in this save.
       if (row[col.k] == null && !String(form.get(`${col.k}_${row._id}`)).trim()) continue;
       const r = cleanFact(col, form.get(`${col.k}_${row._id}`), row, env, tz, fromLocal);
       if (r.error) { errors.push(`${row.name ?? row._id}: ${r.error}`); continue; }
@@ -165,17 +150,17 @@ async function tableChanges(db, def, { userId, form, env, tz, fromLocal, heroId 
       if (r.error) wrong.push(r.error);
       else v[col.k] = r.value ?? (col.fromName && v.name ? slugOf(v.name) : null);
     }
-    if (def.byHero && !heroId) wrong.push("Pick a hero first.");
+    if (def.per && !perId) wrong.push(`Pick a ${def.per.what} first.`);
     const slug = def.add.slug ? def.add.slug(v) : v.slug;
     if (!wrong.length && slug === "") wrong.push("the name needs letters or numbers.");
-    if (!wrong.length && def.byHero && rows.some((r) => r.slug === slug)) wrong.push(`this hero already has "${v.name}".`);
+    if (!wrong.length && def.per && rows.some((r) => r.slug === slug)) wrong.push(`this ${def.per.what} already has "${v.name}".`);
     errors.push(...wrong.map((w) => `New row ${i + 1}: ${w}`));
     if (wrong.length) continue;
     after.push(v);
     const id = ulid();
-    stmts.push(...[def.add.insert(db, id, v, heroId)].flat());
-    // Protects a hand-typed kit row from the next read of its hero's page.
-    if (def.byHero) for (const col of def.cols) if (col.sync && v[col.k] != null) stmts.push(rememberHandEdit(db, editTable(def), id, col.k, by));
+    stmts.push(...[def.add.insert(db, id, v, perId)].flat());
+    // Protects a hand-typed row from the next refresh.
+    if (def.per) for (const col of def.cols) if (col.sync && v[col.k] != null) stmts.push(rememberHandEdit(db, editTable(def), id, col.k, by));
   }
   if (def.what) errors.push(...repeats(after, def.what));
   return { errors, stmts };
@@ -183,11 +168,11 @@ async function tableChanges(db, def, { userId, form, env, tz, fromLocal, heroId 
 
 // Saves a posted page, all its tables or none. Returns { errors } or {}.
 // Leaves alone any field the form didn't send.
-export async function saveFacts(db, defs, { heroId = null, ...posted }) {
+export async function saveFacts(db, defs, { perId = null, ...posted }) {
   const errors = [];
   const stmts = [];
   for (const def of defs) {
-    const changes = await tableChanges(db, def, { ...posted, heroId });
+    const changes = await tableChanges(db, def, { ...posted, perId });
     errors.push(...changes.errors);
     stmts.push(...changes.stmts);
   }

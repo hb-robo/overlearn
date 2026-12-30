@@ -124,12 +124,3 @@ export const needsRefresh = (a, nowMs = Date.now()) =>
   isStale(a, nowMs) || (a.fetch_status === "private" && nowMs - Date.parse(a.fetched_at) > RECHECK_PRIVATE_MS);
 
 export const isStale = (a, nowMs = Date.now()) => !a.fetched_at || nowMs - Date.parse(a.fetched_at) > STALE_MS;
-
-// Ranks with a saved image, lowest first. [{ rank_tier, icon_url }] (rank_tier is an ow_ranks slug: "gold").
-export async function emblemTiers(db) {
-  const { results } = await db.prepare("SELECT slug AS rank_tier, icon_url FROM ow_ranks WHERE icon_url IS NOT NULL ORDER BY ordinal").all();
-  return results;
-}
-
-// The numbered badge Blizzard draws for a division (1 to 5), or null until a refresh has seen it.
-export const divisionBadgeUrl = (db, rank_division) => db.prepare("SELECT icon_url FROM ow_rank_divisions WHERE division = ?").bind(rank_division).first("icon_url");

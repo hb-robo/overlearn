@@ -3,11 +3,14 @@
  * This collects data from Blizzard's career pages if the profile is public.
  */
 import { getJson, HttpError } from "../../../lib/fetch-json.ts";
+import { httpsUrl } from "../../../lib/json-fields.ts";
 import type { GameAccountRow } from "../../rows.js";
-import { rankedOverwatchPlatforms } from "../player-ranks.ts";
+import { OVERWATCH_QUEUES, overwatchRankSlug, rankedOverwatchPlatforms } from "../player-ranks.ts";
+import type { PlayerRank } from "../rank-records.ts";
 import {
   OVERFAST_BASE_URI,
   type OverfastPlayer,
+  type OverfastPlayerRanks,
   type OverfastPlayerSearch,
   type OverfastPlayerSummary
 } from "./api.ts";
@@ -80,4 +83,24 @@ export function isPrivateProfile(
   summary: OverfastPlayerSummary
 ): boolean{
   return !summary.avatar && !rankedOverwatchPlatforms(summary).length;
+}
+
+/**
+ * Turns one platform's ranks into ours, leaving out queues with no rank.
+ * OverFast's "division" is our tier, and its "tier" our division.
+ */
+export function parsePlayerRanks(
+  ranks: OverfastPlayerRanks
+): PlayerRank[] {
+  return OVERWATCH_QUEUES.flatMap((queue) => {
+    const rank = ranks[queue];
+    if (!rank) return [];
+    return [{
+      queue,
+      rank_tier: overwatchRankSlug(rank.division),
+      rank_division: rank.tier,
+      emblem_url: httpsUrl(rank.rank_icon) ?? null,
+      badge_url: httpsUrl(rank.tier_icon) ?? null
+    }];
+  });
 }

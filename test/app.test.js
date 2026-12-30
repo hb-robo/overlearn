@@ -2775,7 +2775,7 @@ test("Cues tab: Suggested and Needs review tabs show only when something is in t
 });
 
 test("rank emblems: saved per tier from any refresh, served publicly, used in the coach line", async () => {
-  const { emblemTiers } = await import("../src/data/social/game-accounts.js");
+  const { emblemTiers } = await import("../src/data/ow/rank-records.ts");
   const { syncOverwatchPlayer } = await import("../src/data/ow/overfast/sync-player.ts");
   const { db, env } = setup();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
@@ -4330,7 +4330,7 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   const gold = db.prepare("SELECT id FROM ow_ranks WHERE slug = 'gold'").get();
   r = await req("/reference/facts/ranks/edit", { method: "POST", form: { [`icon_url_${gold.id}`]: "https://img.example/gold.png" } });
   assert.equal(r.status, 303, r.text);
-  await saveEmblems(env.DB, { tank: { division: "gold", tier: 3, rank_icon: "https://api.example/gold.png", tier_icon: "https://api.example/d3.png" } }, "2026-12-24T00:00:00Z");
+  await saveEmblems(env.DB, [{ queue: "tank", rank_tier: "gold", rank_division: 3, emblem_url: "https://api.example/gold.png", badge_url: "https://api.example/d3.png" }], "2026-12-24T00:00:00Z");
   assert.equal(db.prepare("SELECT icon_url FROM ow_ranks WHERE id = ?").get(gold.id).icon_url, "https://img.example/gold.png");
   assert.equal(db.prepare("SELECT icon_url FROM ow_rank_divisions WHERE division = 3").get().icon_url, "https://api.example/d3.png", "an unedited division still refreshes");
 

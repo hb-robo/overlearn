@@ -1,20 +1,20 @@
 // Defines the Overwatch fact tables an admin can see and edit, one entry each:
 // which columns show, which can change, and which an automatic refresh also
 // writes (sync: true; the refresh skips any the admin has edited by hand).
-// fact-editor.js reads and saves them, pages/facts.js draws them.
+// ../fact-editor.js reads and saves them, pages/facts.js draws them.
 //
 // A table (def):
 //   title, intro   what the page says
 //   table, order   where the rows are, and their order
 //   where, rows    a condition, or a whole query that gives each row its _id
 //   editTable      where hand edits are remembered, if not under `table`
-//   byHero         one hero's rows at a time
+//   per            { column, what }: one parent's rows at a time, e.g. one hero's
 //   readOnly       shown, never edited
 //   what           "hero": names and short names can't repeat
 //   groups         (rows, env) => [{ title, role, rows }], a panel each
 //   prefix         put before new-row field names, when two tables share a page
 //   clash, inUse   what to say when the database refuses a repeat or a removal
-//   add            { rows, cols, insert(db, id, values, heroId) }: blank rows
+//   add            { rows, cols, insert(db, id, values, perId) }: blank rows
 //                  for new entries; insert returns one statement or several
 //
 // A column:
@@ -28,9 +28,10 @@
 import { nowIso } from "../../lib/time.js";
 import { slugOf } from "../../lib/text.js";
 import { NAME_MAX } from "../reference-rows.ts";
-import { addChildren } from "./fact-editor.js";
+import { addChildren } from "../fact-editor.js";
 import { inForce, moveRoleStmts, setSubroleStmts } from "../role-groups.js";
 
+const PER_HERO = { column: "hero_id", what: "hero" };
 const artKey = { k: "art_key", label: "Art key", type: "artkey", max: NAME_MAX, nullable: true, placeholder: "same", cls: "mono u-w110" };
 const newSlug = { k: "slug", label: "Short name", type: "slug", max: NAME_MAX, nullable: true, fromName: true, placeholder: "from the name", cls: "mono u-w190" };
 const slug = { k: "slug", label: "Short name", type: "slug", max: NAME_MAX, cls: "mono u-w190" };
@@ -103,7 +104,7 @@ export const FACTS = {
       { k: "subrole_id", label: "Sub-role", type: "select", nullable: true, sync: true, save: (db, heroId, subroleId) => setSubroleStmts(db, heroId, subroleId), options: (r, env) => env.subroles.filter((s) => s.parent_id === r.role_id).map((s) => [s.id, s.name]) }],
   },
   abilities: {
-    title: "Abilities", table: "ow_abilities", order: "slot, name", byHero: true,
+    title: "Abilities", table: "ow_abilities", order: "slot, name", per: PER_HERO,
     intro: "Each hero's abilities, refreshed from the game's art source after patches. Fields you edit by hand are kept through refreshes; tick \"use synced\" to hand one back.",
     cols: [
       { k: "name", label: "Name", type: "text", max: 60, sync: true }, { k: "slot", label: "Slot", type: "text", max: 20, nullable: true },
@@ -115,7 +116,7 @@ export const FACTS = {
       slug: (v) => slugOf(v.name) },
   },
   perks: {
-    title: "Perks", table: "ow_perks", order: "tier, name", byHero: true,
+    title: "Perks", table: "ow_perks", order: "tier, name", per: PER_HERO,
     intro: "Each hero's minor and major perks, refreshed from the game's art source after patches. Fields you edit by hand are kept through refreshes; tick \"use synced\" to hand one back.",
     cols: [
       { k: "name", label: "Name", type: "text", max: 60, sync: true }, { k: "tier", label: "Tier", type: "select", options: () => [["minor", "minor"], ["major", "major"]], sync: true },
@@ -127,7 +128,7 @@ export const FACTS = {
       slug: (v) => slugOf(v.name) },
   },
   "stadium-powers": {
-    title: "Stadium powers", table: "ow_stadium_powers", order: "name", byHero: true,
+    title: "Stadium powers", table: "ow_stadium_powers", order: "name", per: PER_HERO,
     intro: "Each hero's Stadium powers, refreshed from OverFast after patches. Fields you edit by hand are kept through refreshes; tick \"use synced\" to hand one back.",
     cols: [
       { k: "name", label: "Name", type: "text", max: 60, sync: true },
@@ -137,7 +138,7 @@ export const FACTS = {
   },
   // Measurements, not facts to correct: shown, never edited.
   "hero-stats": {
-    title: "Hero stats", table: "ow_hero_stats", byHero: true, readOnly: true,
+    title: "Hero stats", table: "ow_hero_stats", per: PER_HERO, readOnly: true,
     idExpr: "platform || gamemode || region || rank_slug", order: "platform DESC, gamemode, rank_slug <> 'all', (SELECT r.ordinal FROM ow_ranks r WHERE r.slug = rank_slug), region",
     where: `day = (SELECT max(x.day) FROM ow_hero_stats x WHERE x.hero_id = ow_hero_stats.hero_id AND x.platform = ow_hero_stats.platform
       AND x.gamemode = ow_hero_stats.gamemode AND x.region = ow_hero_stats.region AND x.rank_slug = ow_hero_stats.rank_slug)`,
@@ -237,3 +238,18 @@ export const EDITORS = {
     intro: "A mode's name and whether it is in the queue follow OverFast; one you change here stays as you set it until you tick \"use synced\". Rename modes and queue formats, or add one. A retired mode keeps its maps for the day it returns, but they are left out of the log and cue map pickers. A mode's icon comes from the game's art source by its short name, or by the art key if you set one. Team size and queue drive the summary filters; a new format's team size and queue come from its name (\"5v5 role\") when left blank. Modes and formats can't be deleted, because games point at them.",
   },
 };
+
+// Lists the pages need around a table: roles, sub-roles, heroes and modes.
+export async function factEnv(db) {
+  const [roles, heroes, subroles, modes] = await db.batch([
+    db.prepare("SELECT id, name FROM entity_groups WHERE kind = 'role' ORDER BY ordinal, name"),
+    db.prepare("SELECT id, name, slug FROM ow_heroes ORDER BY name"),
+    db.prepare("SELECT id, parent_id, name FROM entity_groups WHERE kind = 'subrole'"),
+    db.prepare("SELECT id, name FROM ow_game_modes ORDER BY name"),
+  ]);
+  return {
+    roles: new Map(roles.results.map((r) => [r.id, r.name])), roleList: roles.results,
+    heroes: new Map(heroes.results.map((h) => [h.id, h.name])), heroList: heroes.results,
+    subroles: subroles.results, modeList: modes.results,
+  };
+}

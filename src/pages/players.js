@@ -11,7 +11,8 @@
 import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { syncOverwatchPlayer } from "../data/ow/overfast/sync-player.ts";
-import { emblemTiers, isStale, shownGameAccount } from "../data/social/game-accounts.js";
+import { emblemTiers } from "../data/ow/rank-records.ts";
+import { isStale, shownGameAccount } from "../data/social/game-accounts.js";
 import { badgesFor } from "../data/social/badges.js";
 import { coachProfile } from "../data/social/coaching.js";
 import { loadRef } from "../data/ow/ref.js";
