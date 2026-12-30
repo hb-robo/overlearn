@@ -1,5 +1,5 @@
-/** Tells the APIs we read who is calling */
-const USER_AGENT: string = "Overlearn/1.0";
+/** Tells the sites we read who is calling */
+export const USER_AGENT: string = "Overlearn/1.0";
 
 /** An HTTP error answer, with its status for callers that treat some differently */
 export class HttpError extends Error {

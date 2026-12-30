@@ -1384,7 +1384,7 @@ test("every replay wording Blizzard has used is read, and silence is left for an
 });
 
 test("a patch is confirmed by the next month's notes, across a new year too", async () => {
-  const { fetchRecent } = await import("../src/data/ow/blizzard/patch-notes.ts");
+  const { fetchRecentPatches } = await import("../src/data/ow/blizzard/patch-notes.ts");
   const post = (date, line) => `<div class="anchor" id="patch-2026-01-01"></div><h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes – ${date}</h3><h4>Update</h4><p>${line}</p>`;
   for (const [now, earlier, later, line, expected] of [
     ["2026-12-05", ["2026/11", "November 30, 2026"], ["2026/12", "December 2, 2026"], "Replay codes from the November 30 patch are still available.", [["2026-11-30", 1, 1], ["2026-12-02", 0, 1]]],
@@ -1393,7 +1393,7 @@ test("a patch is confirmed by the next month's notes, across a new year too", as
     ["2026-12-05", ["2026/11", "November 30, 2026"], ["2026/12", "December 2, 2026"], "Replay codes are still available.", [["2026-11-30", 1, 0], ["2026-12-02", 0, 1]]],
   ]) {
     const pages = { [earlier[0]]: post(earlier[1], "Big patch."), [later[0]]: post(later[1], line) };
-    const { found, errors } = await fetchRecent(Date.parse(`${now}T00:00:00Z`), async (url) => new Response(pages[url.split("/live/")[1].slice(0, 7)]));
+    const { found, errors } = await fetchRecentPatches(Date.parse(`${now}T00:00:00Z`), async (url) => new Response(pages[url.split("/live/")[1].slice(0, 7)]));
     assert.deepEqual(errors, []);
     assert.deepEqual(found.map((p) => [p.version, p.wipes_replays, p.confirmed]), expected, `${now}: ${line}`);
   }

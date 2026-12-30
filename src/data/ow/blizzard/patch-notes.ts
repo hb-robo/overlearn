@@ -2,25 +2,11 @@
  * Parses Blizzard's HTML patch notes to detect replay wipe events and 
  * season boundaries.
  */
-import { decodeHTML } from "entities";
 import { errorMessage } from "../../../lib/errors.ts";
-import { fromLocalInput } from "../../../lib/time.js";
-import type { Flag } from "../../rows.js";
-
-/**
- * One patch's details from Blizzard's patch notes HTML
- */
-export interface DetectedPatch {
-  version: string; // Date in post's title (YYYY-MM-DD), identifies patch
-  title: string; // Generated label e.g. "Season 6", "Hotfix", "Bug fix update"
-  source_url: string; // URL of the patch notes monthly archive page
-  released_at: string; // UTC ISO 8601 timestamp of patch release date, 11:00 AM Pacific Time assumed
-  wipes_replays: Flag; // 1 if the patch wipes replays, 0 if it keeps them
-  // 1 if the patch notes explicitly mention replays being wiped or kept,
-  // or if a later patch explicitly mentions that this patch's replays are still available
-  confirmed: Flag;
-  replay_note: string; // Quoted sentence or reason for the replay status
-}
+import { USER_AGENT } from "../../../lib/fetch-json.ts";
+import { htmlToText } from "../../../lib/html-text.ts";
+import { fromLocalInput, toIsoDate } from "../../../lib/time.js";
+import type { DetectedPatch } from "../patches.ts";
 
 const PATCH_NOTES_BASE_URI = "https://overwatch.blizzard.com/en-us/news/patch-notes/";
 const FETCH_TIMEOUT_MS: number = 15000;
@@ -46,67 +32,12 @@ const REPLAYS_KEPT_REGEX: RegExp = new RegExp(
 // Season launch lines to begin a post, e.g. "Season 6: Chasing Shadows"
 const SEASON_LAUNCH_REGEX: RegExp = /\bSeason (\d+)\s*[:–—-]/;
 
-const MONTHS: Array<string> = [
-  "january", 
-  "february", 
-  "march", 
-  "april", 
-  "may", 
-  "june", 
-  "july", 
-  "august", 
-  "september", 
-  "october", 
-  "november", 
-  "december"
-];
-
 /**
  * Builds a URL to fetch specific year-month spans of Blizzard patch notes
  */
 function monthUrl(year: number, month: number): string {
   const paddedMonth: string = String(month).padStart(2, "0");
   return `${PATCH_NOTES_BASE_URI}live/${year}/${paddedMonth}/`;
-}
-
-/**
- * Turns HTML into plain text, with each block's text on a line of its own
- */
-function pageText(html: string): string {
-  // drop all embedded HTML scripts and styles in their entirety
-  const withoutScripts: string = html.replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, " ");
-  // drop inline tags, which can sit inside a sentence, without ending the line
-  const withoutInline: string = withoutScripts.replace(/<\/?(?:a|b|strong|i|em|u|span)\b[^>]*>/gi, "");
-  // remove all other tags from the remaining text, and separate them into lines
-  const withoutTags: string = withoutInline.replace(/<[^>]+>/g, "\n");
-
-  // normalize the remaining text
-  const decoded: string = decodeHTML(withoutTags);
-  const singleSpaced: string = decoded.replace(/[^\S\n]+/g, " ");
-  const withoutBlankLines: string = singleSpaced.replace(/\s*\n\s*/g, "\n");
-
-  return withoutBlankLines;
-}
-
-/**
- * Builds a YYYY-MM-DD string from year/month/day strings, or returns null on error
- */
-function toIsoDate(year: string, monthName: string, day: string): string | null {
-  // returns the month number by looking up the first 3 letters of the month
-  const monthIndex: number = MONTHS.findIndex(
-    (x) => x.startsWith(monthName.toLowerCase().slice(0, 3))
-  );
-  if (monthIndex < 0 || monthIndex > 11) return null;
-
-  // check for and terminate if date invalid;
-  // an impossible date like February 31 rolls over into the next month
-  const date: Date = new Date(Date.UTC(Number(year), monthIndex, Number(day)));
-  if (date.getUTCMonth() !== monthIndex) return null;
-
-  const month: number = monthIndex + 1;
-  const paddedMonth: string = String(month).padStart(2, "0");
-  const paddedDay: string = String(day).padStart(2, "0");
-  return `${year}-${paddedMonth}-${paddedDay}`;
 }
 
 /** 
@@ -145,13 +76,13 @@ function extractNotesByDate(page: string): Map<string, string> {
       );
       const heading: RegExpExecArray | null = TITLE_CLASS_REGEX.exec(body);
       if (!heading) return;
-      const title: RegExpExecArray | null = POST_TITLE_REGEX.exec(pageText(heading[1]));
+      const title: RegExpExecArray | null = POST_TITLE_REGEX.exec(htmlToText(heading[1]));
       if (!title) return;
       const [, monthName, day, year] = title;
       const version: string | null = toIsoDate(year, monthName, day);
       if (!version) return;
 
-      const notes: string = pageText(body.slice(heading.index + heading[0].length));
+      const notes: string = htmlToText(body.slice(heading.index + heading[0].length));
       byDate.set(version, `${(byDate.get(version) ?? "")}\n${notes}`);
     }
   );
@@ -250,7 +181,7 @@ async function fetchPatches(
   const response: Response = await fetch(url, {
     headers: { 
       accept: "text/html", 
-      "user-agent": "Overlearn patch watcher" 
+      "user-agent": USER_AGENT
     },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
   });
@@ -263,7 +194,7 @@ async function fetchPatches(
  * Fetches this month's and last month's patches, oldest first.
  * Reports failing pages in errors without stopping the others
  */
-export async function fetchRecent(
+export async function fetchRecentPatches(
   nowMs: number = Date.now(),
   fetch: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<{ found: Array<DetectedPatch>; errors: string[] }> {

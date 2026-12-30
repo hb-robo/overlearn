@@ -93,3 +93,22 @@ export function staleBefore(patchMs, nowMs, checkpointDays) {
   const passed = checkpointDays.map((d) => patchMs + d * 86400_000).filter((t) => t <= nowMs);
   return passed.length ? new Date(Math.max(...passed)).toISOString() : null;
 }
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/**
+ * Turns a written date's parts into YYYY-MM-DD: "2026", "February", "9" ->
+ * "2026-02-09". Reads the month by its first 3 letters. Null if there is no such date.
+ * @param {string} year
+ * @param {string} monthName
+ * @param {string} day
+ * @returns {string | null}
+ */
+export function toIsoDate(year, monthName, day) {
+  const month = MONTHS.indexOf(monthName.toLowerCase().slice(0, 3));
+  if (month < 0) return null;
+  // An impossible date like February 31 rolls over into the next month.
+  const date = new Date(Date.UTC(Number(year), month, Number(day)));
+  if (date.getUTCMonth() !== month) return null;
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}

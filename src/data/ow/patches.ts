@@ -4,8 +4,23 @@
 import { selectRows } from "../../lib/db.ts";
 import { ulid } from "../../lib/ulid.js";
 import { keepEdited } from "../hand-edits.ts";
-import type { DetectedPatch } from "./blizzard/patch-notes.ts";
+import type { Flag } from "../rows.js";
 import type { OwGamePatchRow } from "./rows.js";
+
+/**
+ * One patch's details as the watcher read them off the patch notes
+ */
+export interface DetectedPatch {
+  version: string; // Date in post's title (YYYY-MM-DD), identifies patch
+  title: string; // Generated label e.g. "Season 6", "Hotfix", "Bug fix update"
+  source_url: string; // URL of the patch notes monthly archive page
+  released_at: string; // UTC ISO 8601 timestamp of patch release date, 11:00 AM Pacific Time assumed
+  wipes_replays: Flag; // 1 if the patch wipes replays, 0 if it keeps them
+  // 1 if the patch notes explicitly mention replays being wiped or kept,
+  // or if a later patch explicitly mentions that this patch's replays are still available
+  confirmed: Flag;
+  replay_note: string; // Quoted sentence or reason for the replay status
+}
 
 export async function listPatches(db: D1Database) {
   return selectRows<OwGamePatchRow>(db, "SELECT * FROM ow_game_patches ORDER BY released_at DESC");

@@ -4,7 +4,7 @@
  */
 import type { Env } from "../../../env.js";
 import { recordDetected } from "../patches.ts";
-import { fetchRecent } from "./patch-notes.ts";
+import { fetchRecentPatches } from "./patch-notes.ts";
 
 interface PatchSyncReport {
   seen: number;
@@ -19,7 +19,7 @@ export async function syncOverwatchPatches(
   env: Pick<Env, "DB" | "FETCH">,
   { nowMs = Date.now() } = {}
 ): Promise<PatchSyncReport> {
-  const { found, errors } = await fetchRecent(
+  const { found, errors } = await fetchRecentPatches(
     nowMs, env.FETCH ?? globalThis.fetch
   );
   const changes: string[] = await recordDetected(env.DB, found);
