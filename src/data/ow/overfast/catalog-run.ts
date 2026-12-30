@@ -2,6 +2,7 @@
  * Holds one catalog run's state and builds the statements that
  * catalog-roles.ts, catalog-heroes.ts and catalog-maps.ts share.
  */
+import type { ColumnValue } from "../../../lib/db.ts";
 import { errorMessage } from "../../../lib/errors.ts";
 import type { OwCatalogSyncRow } from "../rows.js";
 
@@ -18,30 +19,16 @@ export interface CatalogSyncReport {
   errors: string[];
 }
 
-type FetchFn = typeof globalThis.fetch;
 type SyncKind = OwCatalogSyncRow["kind"];
-type Column = string | number | null | undefined;
 
 /** One run's shared state */
 export interface CatalogRun {
   db: D1Database;
-  doFetch: FetchFn;
+  doFetch: typeof globalThis.fetch;
   at: string;
   /** "table:row_id:field" of every field an admin set by hand */
   handEdits: Set<string>;
   report: CatalogSyncReport;
-}
-
-/** Builds the statement that inserts one row, saving undefined columns as null */
-export function insertRowStatement(
-  db: D1Database,
-  table: string,
-  row: Record<string, Column>
-) {
-  const columns = Object.keys(row);
-  return db
-    .prepare(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`)
-    .bind(...columns.map((c) => row[c] ?? null));
 }
 
 /** Builds the update for columns that differ from OverFast's, skipping fields an admin set by hand. Empty when nothing changed. */
@@ -49,9 +36,9 @@ export function updateChangedStatements(
   { db, handEdits, report }: CatalogRun,
   table: string,
   row: { id: string; slug: string },
-  fresh: Record<string, Column>
+  fresh: Record<string, ColumnValue>
 ) {
-  const current = row as unknown as Record<string, Column>;
+  const current = row as unknown as Record<string, ColumnValue>;
   const changed = Object.keys(fresh).filter((c) =>
     fresh[c] !== undefined &&
     fresh[c] !== current[c] &&

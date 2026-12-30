@@ -58,8 +58,7 @@ export async function fetchOverfastPlayerSummary(
 export async function searchOverfastPlayers(
   name: string,
   fetch: typeof globalThis.fetch
-): Promise<OverfastPlayer[]>
-{
+): Promise<OverfastPlayer[]> {
   const body = await getPlayerJson<OverfastPlayerSearch>(
     `/players?name=${encodeURIComponent(name)}&limit=12&order_by=last_updated_at:desc`, fetch
   );
@@ -79,7 +78,6 @@ export async function searchOverfastPlayers(
  */
 export function isPrivateProfile(
   summary: OverfastPlayerSummary
-): boolean
-{
+): boolean{
   return !summary.avatar && !rankedOverwatchPlatforms(summary).length;
 }

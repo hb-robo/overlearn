@@ -2,11 +2,11 @@
  * Saves the ranks on a player's profile as rank history (rank_snapshots), and
  * the rank and division images.
  */
+import { httpsUrl } from "../../lib/json-fields.ts";
 import { ulid } from "../../lib/ulid.js";
 import { keepEdited } from "../hand-edits.ts";
 import type { GameAccountRow, RankSnapshotRow } from "../rows.js";
 import type { OverfastPlayerRanks } from "./overfast/api.ts";
-import { httpsUrl } from "./overfast/fields.ts";
 import { OVERWATCH_QUEUES, type OverwatchPlatform, overwatchRankSlug } from "./player-ranks.ts";
 
 /**

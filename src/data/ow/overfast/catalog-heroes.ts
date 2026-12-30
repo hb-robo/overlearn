@@ -8,8 +8,9 @@
  *
  * /heroes has no other fields; sync-kits.ts reads the rest from each hero's page.
  */
-import { runInBatches, selectRows } from "../../../lib/db.ts";
+import { insertRowStatement, runInBatches, selectRows } from "../../../lib/db.ts";
 import { getJsonList } from "../../../lib/fetch-json.ts";
+import { httpsUrl, json } from "../../../lib/json-fields.ts";
 import { flattenString, nameFromKey, slugOf } from "../../../lib/text.js";
 import { ulid } from "../../../lib/ulid.js";
 import { artKeyFor, indexBySlug } from "../../reference-rows.ts";
@@ -19,11 +20,9 @@ import type { OwHeroRow } from "../rows.js";
 import { OVERFAST_BASE_URI, type OverfastHero } from "./api.ts";
 import {
   type CatalogRun,
-  insertRowStatement,
   saveSyncedStatement,
   updateChangedStatements
 } from "./catalog-run.ts";
-import { httpsUrl, jsonList } from "./fields.ts";
 
 // A new hero's role starts at the beginning of time (see moveRoleStmts), so
 // their sub-role does too. Otherwise older games would find a role but no sub-role.
@@ -81,7 +80,7 @@ function heroColumns(hero: OverfastHero) {
   return {
     name: hero.name,
     portrait_url: httpsUrl(hero.portrait),
-    gamemodes: jsonList(hero.gamemodes)
+    gamemodes: json(hero.gamemodes)
   };
 }
 

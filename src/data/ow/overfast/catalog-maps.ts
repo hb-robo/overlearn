@@ -6,48 +6,28 @@
  * Standard or Stadium map, and the pickers hide its maps. It skips Workshop and
  * Practice Range, which are not matchmade modes.
  */
-import { runInBatches, selectRows } from "../../../lib/db.ts";
+import { insertRowStatement, runInBatches, selectRows } from "../../../lib/db.ts";
 import { errorMessage } from "../../../lib/errors.ts";
 import { getJsonList } from "../../../lib/fetch-json.ts";
+import { httpsUrl, json, text } from "../../../lib/json-fields.ts";
 import { flattenString, nameFromKey, slugOf } from "../../../lib/text.js";
 import { ulid } from "../../../lib/ulid.js";
 import { artKeyFor, indexBySlug } from "../../reference-rows.ts";
 import type { Flag } from "../../rows.js";
+import { addPayloadStageStatements, addStadiumRoundStatements } from "../map-parts.ts";
 import type { OwGameModeRow, OwMapModeRow, OwMapRow } from "../rows.js";
 import { OVERFAST_BASE_URI, type OverfastGameMode, type OverfastMap } from "./api.ts";
 import {
   type CatalogRun,
-  insertRowStatement,
   saveSyncedStatement,
   updateChangedStatements
 } from "./catalog-run.ts";
-import { httpsUrl, jsonList, text } from "./fields.ts";
 
 // Game modes that OverFast lists on maps but matchmaking doesn't use
 const SKIP_MODES: Set<string> = new Set([
   "workshop",
   "practice-range",
 ]);
-
-// Escort and Hybrid map sections
-const PAYLOAD_POINTS: Array<string> = [
-  "1st",
-  "2nd",
-  "3rd",
-];
-
-// Stadium maps play up to 7 rounds
-const STADIUM_ROUNDS: Array<string> = [
-  "R1",
-  "R2",
-  "R3",
-  "R4",
-  "R5",
-  "R6",
-  "R7",
-];
-// Stadium rounds sort after a map's own stages or sub-maps
-const FIRST_ROUND_ORDINAL: number = 10;
 
 /**
  * The saved maps that one sync compares OverFast's list with
@@ -185,33 +165,11 @@ async function loadSavedMaps(db: D1Database): Promise<SavedMaps> {
 function mapFacts(map: OverfastMap) {
   return {
     name: map.name,
-    uses: jsonList(map.uses),
+    uses: json(map.uses),
     location: text(map.location),
     country_code: text(map.country_code),
     screenshot_url: httpsUrl(map.screenshot)
   };
-}
-
-/**
- * Builds the statements that add a map's stages or rounds, in order
- */
-function addPartStatements(
-  db: D1Database,
-  mapId: string,
-  labels: string[],
-  kind: "stage" | "round",
-  firstOrdinal: number
-): D1PreparedStatement[] {
-  return labels.map(
-    (label, i) => insertRowStatement(db, "ow_map_parts", {
-      id: ulid(),
-      map_id: mapId,
-      slug: slugOf(label),
-      label,
-      ordinal: firstOrdinal + i,
-      kind
-    })
-  );
 }
 
 /**
@@ -236,7 +194,7 @@ function addMapStatements(
 
   const isStandard: boolean = map.uses?.includes("standard") ?? true;
   if (mainMode.key === "escort" || mainMode.key === "hybrid") {
-    stmts.push(...addPartStatements(db, id, PAYLOAD_POINTS, "stage", 0));
+    stmts.push(...addPayloadStageStatements(db, id));
   } else if (isStandard && mainMode.key === "control") {
     report.unknown.push(`map ${map.name}: add its sub-maps on the maps editor`);
   } else if (isStandard && mainMode.key === "flashpoint") {
@@ -313,7 +271,7 @@ function mapStatements(
     : addMapStatements(run, id, map, modes[0]);
 
   if (map.uses?.includes("stadium") && !withRounds.has(id)) {
-    stmts.push(...addPartStatements(run.db, id, STADIUM_ROUNDS, "round", FIRST_ROUND_ORDINAL));
+    stmts.push(...addStadiumRoundStatements(run.db, id));
   }
   stmts.push(...mapModeStatements(run.db, id, savedModeIds.get(id) ?? new Set<string>(), modeIds));
   return stmts;

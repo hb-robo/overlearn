@@ -2,7 +2,7 @@
  * Interfaces for OverFast's API endpoint returns, matching its published schema
  * (/openapi.json, v4.16.3, last checked 12-29-2026). A field is optional or null
  * only where the schema says so. Nothing enforces that at runtime, so the syncs
- * still check values before saving them (fields.ts).
+ * still check values before saving them (lib/json-fields.ts).
  */
 
 export const OVERFAST_BASE_URI: string = "https://overfast-api.tekrop.fr";

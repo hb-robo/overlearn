@@ -22,6 +22,12 @@ test("parseKit reads abilities and both perk tiers", () => {
   assert.deepEqual(parseHeroFacts({ age: "old", hitpoints: null }), {}, "nothing usable, nothing written");
 });
 
+test("parseKit drops icon and video links that aren't https", () => {
+  const video = { thumbnail: "http://x/t.jpg", link: { mp4: "https://x/v.mp4", webm: "javascript:alert(1)" } };
+  const [ability] = parseKit({ abilities: [{ name: "Roll", description: "Rolls.", icon: "http://x/i.png", video }] }).abilities;
+  assert.deepEqual(ability, { name: "Roll", description: "Rolls.", icon: null, thumbnail: null, mp4: "https://x/v.mp4", webm: null });
+});
+
 test("syncKit collects, makes entities, never deletes, and rotates heroes", async () => {
   const raw = migratedDb();
   const env = { DB: d1(raw) };
