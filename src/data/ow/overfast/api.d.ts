@@ -5,8 +5,6 @@
  * still check values before saving them (lib/json-fields.ts).
  */
 
-export const OVERFAST_BASE_URI: string = "https://overfast-api.tekrop.fr";
-
 /** One entry from /heroes endpoint. */
 export interface OverfastHero {
   key: string;

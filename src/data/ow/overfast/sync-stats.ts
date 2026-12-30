@@ -12,7 +12,8 @@ import { indexBySlug } from "../../reference-rows.ts";
 import { type HeroRates, type HeroStatsSlice, saveHeroStats, saveHeroStatsError } from "../hero-stats.ts";
 import { OVERWATCH_PLATFORMS } from "../player-ranks.ts";
 import type { OwHeroRow, OwHeroStatsSyncRow } from "../rows.d.ts";
-import { OVERFAST_BASE_URI, type OverfastHeroStats } from "./api.ts";
+import type { OverfastHeroStats } from "./api.d.ts";
+import { OVERFAST_BASE_URI } from "./base-uri.ts";
 
 const REGIONS: Array<HeroStatsSlice["region"]> = ["americas", "europe", "asia"];
 

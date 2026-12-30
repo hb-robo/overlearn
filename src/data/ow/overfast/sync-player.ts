@@ -8,7 +8,7 @@ import type { GameAccountRow } from "../../rows.d.ts";
 import { saveFetchedProfile } from "../../social/game-accounts.js";
 import { rankedOverwatchPlatforms } from "../player-ranks.ts";
 import { saveEmblems, snapshotRanks } from "../rank-records.ts";
-import type { OverfastPlayer, OverfastPlayerSummary } from "./api.ts";
+import type { OverfastPlayer, OverfastPlayerSummary } from "./api.d.ts";
 import { fetchOverfastPlayerSummary, isPrivateProfile, parsePlayerRanks, searchOverfastPlayers } from "./player-profile.ts";
 
 type FetchStatus = NonNullable<GameAccountRow["fetch_status"]>;

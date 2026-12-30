@@ -7,13 +7,13 @@ import { httpsUrl } from "../../../lib/json-fields.ts";
 import type { GameAccountRow } from "../../rows.d.ts";
 import { OVERWATCH_QUEUES, overwatchRankSlug, rankedOverwatchPlatforms } from "../player-ranks.ts";
 import type { PlayerRank } from "../rank-records.ts";
-import {
-  OVERFAST_BASE_URI,
-  type OverfastPlayer,
-  type OverfastPlayerRanks,
-  type OverfastPlayerSearch,
-  type OverfastPlayerSummary
-} from "./api.ts";
+import type {
+  OverfastPlayer,
+  OverfastPlayerRanks,
+  OverfastPlayerSearch,
+  OverfastPlayerSummary
+} from "./api.d.ts";
+import { OVERFAST_BASE_URI } from "./base-uri.ts";
 
 
 const BLIZZARD_ID_REGEX: RegExp = /^[0-9a-f]{8,64}%7C[0-9a-f]{8,64}$/i;

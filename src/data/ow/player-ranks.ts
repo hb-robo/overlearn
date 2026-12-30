@@ -1,7 +1,7 @@
 /**
  * Reads a player's ranks from OverFast's player summary.
  */
-import type { OverfastPlayerRanks, OverfastPlayerSummary } from "./overfast/api.ts";
+import type { OverfastPlayerRanks, OverfastPlayerSummary } from "./overfast/api.d.ts";
 
 // The queues a player can have a rank in
 export const OVERWATCH_QUEUES = ["tank", "damage", "support", "open"] as const;

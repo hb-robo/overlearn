@@ -9,7 +9,8 @@ import { getJson } from "../../../lib/fetch-json.ts";
 import { staleBefore } from "../../../lib/time.js";
 import { saveHeroKit, saveHeroKitError } from "../hero-kits.ts";
 import type { OwHeroRow } from "../rows.d.ts";
-import { OVERFAST_BASE_URI, type OverfastHeroPage } from "./api.ts";
+import type { OverfastHeroPage } from "./api.d.ts";
+import { OVERFAST_BASE_URI } from "./base-uri.ts";
 import { parseHeroFacts, parseKit } from "./hero-page-parser.ts";
 
 const PER_RUN = 20; // a Worker run has a small subrequest budget

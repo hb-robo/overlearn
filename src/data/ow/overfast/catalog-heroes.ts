@@ -17,7 +17,8 @@ import { artKeyFor, indexBySlug } from "../../reference-rows.ts";
 import { addSubroleStmt, BEGINNING, moveRoleStmts, moveSubroleStmts } from "../../role-groups.js";
 import type { EntityGroupRow } from "../../rows.d.ts";
 import type { OwHeroRow } from "../rows.d.ts";
-import { OVERFAST_BASE_URI, type OverfastHero } from "./api.ts";
+import type { OverfastHero } from "./api.d.ts";
+import { OVERFAST_BASE_URI } from "./base-uri.ts";
 import {
   type CatalogRun,
   saveSyncedStatement,

@@ -17,7 +17,8 @@ import type { Flag } from "../../rows.d.ts";
 import { addPayloadStageStatements, addStadiumRoundStatements, namedPartsOf } from "../map-parts.ts";
 import { isInMainQueues } from "../map-uses.ts";
 import type { OwGameModeRow, OwMapModeRow, OwMapRow } from "../rows.d.ts";
-import { OVERFAST_BASE_URI, type OverfastGameMode, type OverfastMap } from "./api.ts";
+import type { OverfastGameMode, OverfastMap } from "./api.d.ts";
+import { OVERFAST_BASE_URI } from "./base-uri.ts";
 import {
   type CatalogRun,
   saveSyncedStatement,

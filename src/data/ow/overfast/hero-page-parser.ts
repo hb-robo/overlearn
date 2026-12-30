@@ -4,7 +4,7 @@
 import { httpsUrl, int, json, list, text } from "../../../lib/json-fields.ts";
 import { slugOf } from "../../../lib/text.js";
 import type { HeroFacts, Kit, KitItem, KitPerk } from "../hero-kits.ts";
-import type { OverfastHeroAbility, OverfastHeroPage, OverfastHeroPerk } from "./api.ts";
+import type { OverfastHeroAbility, OverfastHeroPage, OverfastHeroPerk } from "./api.d.ts";
 
 /** Reads the abilities, perks and Stadium powers on a hero's page. Skips entries with no usable name. */
 export function parseKit(hero: Partial<OverfastHeroPage>): Kit {
