@@ -5,9 +5,9 @@
  * set that field by hand (ow_fact_edits). It never deletes a hero, map or mode,
  * and never changes ids or slugs.
  */
-import type { Env } from "../../../env.js";
+import type { Env } from "../../../env.d.ts";
 import { selectRows } from "../../../lib/db.ts";
-import type { OwFactEditRow } from "../rows.js";
+import type { OwFactEditRow } from "../rows.d.ts";
 import { syncHeroes } from "./catalog-heroes.ts";
 import { syncMaps } from "./catalog-maps.ts";
 import { syncRoles } from "./catalog-roles.ts";

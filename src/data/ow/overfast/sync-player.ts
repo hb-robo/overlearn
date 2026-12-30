@@ -2,9 +2,9 @@
  * Syncs one player's Overwatch profile on demand. The cron doesn't run it:
  * social/game-accounts.js says when an account is due.
  */
-import type { Env } from "../../../env.js";
+import type { Env } from "../../../env.d.ts";
 import { nowIso } from "../../../lib/time.js";
-import type { GameAccountRow } from "../../rows.js";
+import type { GameAccountRow } from "../../rows.d.ts";
 import { saveFetchedProfile } from "../../social/game-accounts.js";
 import { rankedOverwatchPlatforms } from "../player-ranks.ts";
 import { saveEmblems, snapshotRanks } from "../rank-records.ts";

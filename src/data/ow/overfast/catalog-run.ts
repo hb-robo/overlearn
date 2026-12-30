@@ -4,7 +4,7 @@
  */
 import type { ColumnValue } from "../../../lib/db.ts";
 import { errorMessage } from "../../../lib/errors.ts";
-import type { OwCatalogSyncRow } from "../rows.js";
+import type { OwCatalogSyncRow } from "../rows.d.ts";
 
 /** Lists one sync run's changes for the cron handler to log */
 export interface CatalogSyncReport {

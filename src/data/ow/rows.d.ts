@@ -1,5 +1,5 @@
-/** Rows of the ow_* tables. The notes in ../rows.ts apply here too. */
-import type { Flag } from "../rows.js";
+/** Rows of the ow_* tables. The notes in ../rows.d.ts apply here too. */
+import type { Flag } from "../rows.d.ts";
 
 export interface OwHeroRow {
   id: string;

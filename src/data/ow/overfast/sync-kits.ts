@@ -3,12 +3,12 @@
  * the hero's own facts (hit points, story...). The cron reads a few heroes per
  * run: the first passes read every hero once, later ones only read after a patch.
  */
-import type { Env } from "../../../env.js";
+import type { Env } from "../../../env.d.ts";
 import { errorMessage } from "../../../lib/errors.ts";
 import { getJson } from "../../../lib/fetch-json.ts";
 import { staleBefore } from "../../../lib/time.js";
 import { saveHeroKit, saveHeroKitError } from "../hero-kits.ts";
-import type { OwHeroRow } from "../rows.js";
+import type { OwHeroRow } from "../rows.d.ts";
 import { OVERFAST_BASE_URI, type OverfastHeroPage } from "./api.ts";
 import { parseHeroFacts, parseKit } from "./hero-page-parser.ts";
 

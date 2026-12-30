@@ -13,10 +13,10 @@ import { httpsUrl, json, text } from "../../../lib/json-fields.ts";
 import { flattenString, nameFromKey, slugOf } from "../../../lib/text.js";
 import { ulid } from "../../../lib/ulid.js";
 import { artKeyFor, indexBySlug } from "../../reference-rows.ts";
-import type { Flag } from "../../rows.js";
+import type { Flag } from "../../rows.d.ts";
 import { addPayloadStageStatements, addStadiumRoundStatements, namedPartsOf } from "../map-parts.ts";
 import { isInMainQueues } from "../map-uses.ts";
-import type { OwGameModeRow, OwMapModeRow, OwMapRow } from "../rows.js";
+import type { OwGameModeRow, OwMapModeRow, OwMapRow } from "../rows.d.ts";
 import { OVERFAST_BASE_URI, type OverfastGameMode, type OverfastMap } from "./api.ts";
 import {
   type CatalogRun,

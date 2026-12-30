@@ -5,7 +5,7 @@
 import { selectRows } from "../../lib/db.ts";
 import { ulid } from "../../lib/ulid.js";
 import { keepEdited } from "../hand-edits.ts";
-import type { GameAccountRow, RankSnapshotRow } from "../rows.js";
+import type { GameAccountRow, RankSnapshotRow } from "../rows.d.ts";
 import type { OVERWATCH_QUEUES, OverwatchPlatform } from "./player-ranks.ts";
 
 /** A player's rank in one queue, in our terms */

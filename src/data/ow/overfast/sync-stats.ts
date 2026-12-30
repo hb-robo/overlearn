@@ -3,7 +3,7 @@
  * OverFast answers one slice at a time (platform, mode, region, rank), so each
  * cron run reads a few, and rereads each one after a week.
  */
-import type { Env } from "../../../env.js";
+import type { Env } from "../../../env.d.ts";
 import { selectRows } from "../../../lib/db.ts";
 import { errorMessage } from "../../../lib/errors.ts";
 import { getJsonList } from "../../../lib/fetch-json.ts";
@@ -11,7 +11,7 @@ import { flattenString } from "../../../lib/text.js";
 import { indexBySlug } from "../../reference-rows.ts";
 import { type HeroRates, type HeroStatsSlice, saveHeroStats, saveHeroStatsError } from "../hero-stats.ts";
 import { OVERWATCH_PLATFORMS } from "../player-ranks.ts";
-import type { OwHeroRow, OwHeroStatsSyncRow } from "../rows.js";
+import type { OwHeroRow, OwHeroStatsSyncRow } from "../rows.d.ts";
 import { OVERFAST_BASE_URI, type OverfastHeroStats } from "./api.ts";
 
 const REGIONS: Array<HeroStatsSlice["region"]> = ["americas", "europe", "asia"];

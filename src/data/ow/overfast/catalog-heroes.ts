@@ -15,8 +15,8 @@ import { flattenString, nameFromKey, slugOf } from "../../../lib/text.js";
 import { ulid } from "../../../lib/ulid.js";
 import { artKeyFor, indexBySlug } from "../../reference-rows.ts";
 import { addSubroleStmt, BEGINNING, moveRoleStmts, moveSubroleStmts } from "../../role-groups.js";
-import type { EntityGroupRow } from "../../rows.js";
-import type { OwHeroRow } from "../rows.js";
+import type { EntityGroupRow } from "../../rows.d.ts";
+import type { OwHeroRow } from "../rows.d.ts";
 import { OVERFAST_BASE_URI, type OverfastHero } from "./api.ts";
 import {
   type CatalogRun,

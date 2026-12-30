@@ -3,7 +3,7 @@
  * slice's last sync (ow_hero_stats_sync). Keeps every read as that day's snapshot
  * and never deletes one.
  */
-import type { OwHeroStatsSyncRow } from "./rows.js";
+import type { OwHeroStatsSyncRow } from "./rows.d.ts";
 
 /** The platform, mode, region and rank that one OverFast answer covers */
 export type HeroStatsSlice = Pick<OwHeroStatsSyncRow, "platform" | "gamemode" | "region" | "rank_slug">;

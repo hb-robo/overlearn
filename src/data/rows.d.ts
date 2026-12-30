@@ -1,6 +1,6 @@
 /**
  * D1 rows as SELECT returns them, one interface per table, matching migrations/.
- * A game's own tables are in its folder (ow/rows.ts).
+ * A game's own tables are in its folder (ow/rows.d.ts).
  * A query that reads only some columns should say so with a Pick, e.g.
  * `Pick<OwMapRow, "id" | "slug">`. Nothing checks these against the database:
  * a migration that changes a column here has to change it in this file too.

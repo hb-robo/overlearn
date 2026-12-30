@@ -4,8 +4,8 @@
 import { runInBatches, selectRows } from "../../../lib/db.ts";
 import { getJsonList } from "../../../lib/fetch-json.ts";
 import { httpsUrl, text } from "../../../lib/json-fields.ts";
-import type { EntityGroupRow } from "../../rows.js";
-import type { OwRoleFactsRow } from "../rows.js";
+import type { EntityGroupRow } from "../../rows.d.ts";
+import type { OwRoleFactsRow } from "../rows.d.ts";
 import { OVERFAST_BASE_URI, type OverfastRole } from "./api.ts";
 import { type CatalogRun, saveSyncedStatement } from "./catalog-run.ts";
 

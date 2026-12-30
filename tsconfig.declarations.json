@@ -1,0 +1,10 @@
+{
+  // Checks our own .d.ts files. The main config can't: its skipLibCheck skips
+  // every .d.ts file, and without it the Cloudflare and Node types clash.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["@cloudflare/workers-types"],
+    "skipLibCheck": false
+  },
+  "include": ["src/**/*.d.ts"]
+}

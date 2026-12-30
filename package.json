@@ -13,7 +13,7 @@
     "e2e": "node --test test/e2e/*.e2e.js",
     "brand": "node scripts/build-brand.mjs",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.declarations.json",
     "lint:sql": "sqlfluff lint migrations",
     "audit": "npm audit --audit-level=high",
     "build:client": "node scripts/build-client.mjs",

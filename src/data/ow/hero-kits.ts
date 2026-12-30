@@ -5,7 +5,7 @@
 import { slugOf } from "../../lib/text.js";
 import { ulid } from "../../lib/ulid.js";
 import { keepEdited } from "../hand-edits.ts";
-import type { OwHeroRow, OwPerkRow } from "./rows.js";
+import type { OwHeroRow, OwPerkRow } from "./rows.d.ts";
 
 /** A Stadium power, and the base for abilities and perks */
 export interface KitItem {

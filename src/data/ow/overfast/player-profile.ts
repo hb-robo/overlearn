@@ -4,7 +4,7 @@
  */
 import { getJson, HttpError } from "../../../lib/fetch-json.ts";
 import { httpsUrl } from "../../../lib/json-fields.ts";
-import type { GameAccountRow } from "../../rows.js";
+import type { GameAccountRow } from "../../rows.d.ts";
 import { OVERWATCH_QUEUES, overwatchRankSlug, rankedOverwatchPlatforms } from "../player-ranks.ts";
 import type { PlayerRank } from "../rank-records.ts";
 import {

@@ -5,9 +5,9 @@
 // no image until a sync fills it in.
 //
 // Caching: see proxyImage.
-import type { Env } from "../../env.js";
+import type { Env } from "../../env.d.ts";
 import { proxyImage } from "../../lib/proxy-image.js";
-import type { OwGameModeRow, OwHeroRow, OwMapRow } from "./rows.js";
+import type { OwGameModeRow, OwHeroRow, OwMapRow } from "./rows.d.ts";
 
 /** The parts of loadRef()'s answer that we look images up in */
 interface MediaRef {

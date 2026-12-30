@@ -4,8 +4,8 @@
 import { selectRows } from "../../lib/db.ts";
 import { ulid } from "../../lib/ulid.js";
 import { keepEdited } from "../hand-edits.ts";
-import type { Flag } from "../rows.js";
-import type { OwGamePatchRow } from "./rows.js";
+import type { Flag } from "../rows.d.ts";
+import type { OwGamePatchRow } from "./rows.d.ts";
 
 /**
  * One patch's details as the watcher read them off the patch notes
