@@ -73,7 +73,7 @@ async function fetchModeDetails(
 /**
  * Turns OverFast's mode into the ow_game_modes columns it decides
  */
-function modeFacts(
+function modeColumns(
   mode: OverfastGameMode | undefined,
   retired: Flag | undefined
 ) {
@@ -105,24 +105,24 @@ async function syncModes(
   const ids: Map<string, string> = new Map<string, string>();
   const stmts: D1PreparedStatement[] = [];
   for (const key of keys) {
-    const facts = modeFacts(details.get(key), isRetired(key, maps));
+    const columns = modeColumns(details.get(key), isRetired(key, maps));
     const saved: OwGameModeRow | undefined = savedModes.get(flattenString(key));
     if (saved) {
       ids.set(key, saved.id);
-      stmts.push(...updateChangedStatements(run, "ow_game_modes", saved, facts));
+      stmts.push(...updateChangedStatements(run, "ow_game_modes", saved, columns));
       continue;
     }
 
     const id: string = ulid();
-    const name: string = facts.name ?? nameFromKey(key);
+    const name: string = columns.name ?? nameFromKey(key);
     ids.set(key, id);
     stmts.push(insertRowStatement(db, "ow_game_modes", {
       id,
       slug: slugOf(key),
       art_key: artKeyFor(key),
-      ...facts,
+      ...columns,
       name,
-      retired: facts.retired ?? 1
+      retired: columns.retired ?? 1
     }));
     report.modesAdded.push(name);
   }
@@ -154,7 +154,7 @@ async function loadSavedMaps(db: D1Database): Promise<SavedMaps> {
 /**
  * Turns OverFast's map into the ow_maps columns it decides
  */
-function mapFacts(map: OverfastMap) {
+function mapColumns(map: OverfastMap) {
   return {
     name: map.name,
     uses: json(map.uses),
@@ -180,7 +180,7 @@ function addMapStatements(
       slug: slugOf(map.key),
       art_key: artKeyFor(map.key),
       mode_id: mainMode.id,
-      ...mapFacts(map)
+      ...mapColumns(map)
     }),
     ...addPayloadStageStatements(db, id, mainMode.key)
   ];
@@ -206,7 +206,7 @@ function updateMapStatements(
 ): D1PreparedStatement[] {
   const needsArtKey: boolean = !saved.art_key && saved.slug !== map.key;
   return updateChangedStatements(run, "ow_maps", saved, {
-    ...mapFacts(map),
+    ...mapColumns(map),
     mode_id: modeIds.includes(saved.mode_id) ? undefined : modeIds[0],
     art_key: needsArtKey ? map.key : undefined
   });

@@ -1,6 +1,6 @@
 /**
  * Saves the heroes' kits (ow_abilities, ow_perks, ow_stadium_powers), their own
- * facts, and the time of each hero's last sync (ow_kit_sync).
+ * facts, and when each hero was last tried and last read (ow_kit_sync).
  */
 import { slugOf } from "../../lib/text.js";
 import { ulid } from "../../lib/ulid.js";
@@ -85,7 +85,7 @@ function kitStatements(db: D1Database, heroId: string, kit: Kit, facts: HeroFact
         .bind(ulid(), heroId, slug, p.name, p.description, p.icon, nowIso, nowIso, nowIso),
     );
   }
-  stmts.push(db.prepare("INSERT INTO ow_kit_sync (hero_id, synced_at, error) VALUES (?, ?, NULL) ON CONFLICT (hero_id) DO UPDATE SET synced_at = excluded.synced_at, error = NULL").bind(heroId, nowIso));
+  stmts.push(db.prepare("INSERT INTO ow_kit_sync (hero_id, tried_at, synced_at, error) VALUES (?1, ?2, ?2, NULL) ON CONFLICT (hero_id) DO UPDATE SET tried_at = excluded.tried_at, synced_at = excluded.synced_at, error = NULL").bind(heroId, nowIso));
   return stmts;
 }
 
@@ -100,7 +100,7 @@ export async function saveHeroKit(
   await db.batch(kitStatements(db, heroId, kit, facts, at));
 }
 
-/** Marks a failed read, so one broken hero doesn't starve the rest of the queue */
+/** Records a failed read, so one broken hero doesn't starve the rest of the queue. Leaves the date of their last good one. */
 export async function saveHeroKitError(
   db: D1Database,
   heroId: string,
@@ -108,7 +108,7 @@ export async function saveHeroKitError(
   at: string
 ) {
   await db
-    .prepare("INSERT INTO ow_kit_sync (hero_id, synced_at, error) VALUES (?, ?, ?) ON CONFLICT (hero_id) DO UPDATE SET synced_at = excluded.synced_at, error = excluded.error")
+    .prepare("INSERT INTO ow_kit_sync (hero_id, tried_at, error) VALUES (?, ?, ?) ON CONFLICT (hero_id) DO UPDATE SET tried_at = excluded.tried_at, error = excluded.error")
     .bind(heroId, at, message.slice(0, 200))
     .run();
 }

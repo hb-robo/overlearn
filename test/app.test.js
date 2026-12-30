@@ -8,7 +8,7 @@ import { startSession } from "../src/lib/auth.js";
 import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replayGoalChecks, replaySchedule } from "../src/data/practice/schedule.js";
-import { syncKit } from "../src/data/ow/overfast/sync-kits.ts";
+import { syncHeroKits } from "../src/data/ow/overfast/sync-kits.ts";
 import { seasonStmts } from "../src/data/ow/patches.ts";
 import { saveEmblems } from "../src/data/ow/rank-records.ts";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
@@ -4311,7 +4311,7 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   const perk = db.prepare("SELECT id, description FROM ow_perks WHERE hero_id = ? AND slug = 'sure-shot'").get(hero.id);
   assert.equal(perk.description, "Typed by hand.");
   const fake = async () => new Response(JSON.stringify({ abilities: [{ name: "Peacekeeper", description: "Revolver.", icon: "https://x/p.png" }], perks: { minor: [], major: [{ name: "Sure Shot", description: "From the API." }] } }));
-  await syncKit({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-24T00:00:00Z"), doFetch: fake });
+  await syncHeroKits({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-24T00:00:00Z"), doFetch: fake });
   assert.equal(db.prepare("SELECT description FROM ow_perks WHERE id = ?").get(perk.id).description, "Typed by hand.", "a hand-typed description survives the kit refresh");
   assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE hero_id = ? AND slug = 'peacekeeper'").get(hero.id).description, "Revolver.", "unedited rows still refresh");
   // Edit the refreshed ability's text: kept on the next refresh, and "use synced" hands it back.
@@ -4319,11 +4319,11 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   r = await req(`/reference/facts/abilities/edit?hero=${hero.slug}`, { method: "POST", form: { [`description_${ab.id}`]: "Corrected." } });
   assert.equal(r.status, 303, r.text);
   db.prepare("UPDATE ow_kit_sync SET synced_at = '2000-01-01T00:00:00Z'").run();
-  await syncKit({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-25T00:00:00Z"), doFetch: fake });
+  await syncHeroKits({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-25T00:00:00Z"), doFetch: fake });
   assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE id = ?").get(ab.id).description, "Corrected.");
   r = await req(`/reference/facts/abilities/edit?hero=${hero.slug}`, { method: "POST", form: { [`rs_description_${ab.id}`]: "1" } });
   db.prepare("UPDATE ow_kit_sync SET synced_at = '2000-01-01T00:00:00Z'").run();
-  await syncKit({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-26T00:00:00Z"), doFetch: fake });
+  await syncHeroKits({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-26T00:00:00Z"), doFetch: fake });
   assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE id = ?").get(ab.id).description, "Revolver.");
 
   // Ranks and divisions: a hand-set image survives the profile image refresh.

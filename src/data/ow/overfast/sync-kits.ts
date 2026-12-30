@@ -38,10 +38,10 @@ async function fetchHeroPage(
 
 /**
  * Reads heroes never read, failed at least RETRY_MS ago, or last read before the
- * stale line (stalest first), up to limit per run. Records an error, and saves no
+ * stale line (longest untried first), up to limit per run. Records an error, and saves no
  * kit, for a hero whose page has no abilities or perks (an empty payload).
  */
-export async function syncKit(
+export async function syncHeroKits(
   env: Pick<Env, "DB" | "FETCH">,
   { limit = PER_RUN, nowMs = Date.now(), doFetch = env.FETCH ?? fetch } = {},
 ): Promise<KitSyncReport> {
@@ -55,8 +55,8 @@ export async function syncKit(
     .prepare(
       `SELECT h.id, h.slug, h.art_key FROM ow_heroes AS h
        LEFT JOIN ow_kit_sync AS s ON s.hero_id = h.id
-       WHERE (s.hero_id IS NULL OR (s.error IS NOT NULL AND s.synced_at < ?1) OR (s.error IS NULL AND s.synced_at < COALESCE(?2, '')))
-       ORDER BY s.synced_at IS NOT NULL, s.synced_at, h.slug LIMIT ?3`,
+       WHERE (s.hero_id IS NULL OR (s.error IS NOT NULL AND s.tried_at < ?1) OR (s.error IS NULL AND s.synced_at < COALESCE(?2, '')))
+       ORDER BY s.tried_at IS NOT NULL, s.tried_at, h.slug LIMIT ?3`,
     )
     .bind(new Date(nowMs - RETRY_MS).toISOString(), stale, limit)
     .all<Pick<OwHeroRow, "id" | "slug" | "art_key">>();

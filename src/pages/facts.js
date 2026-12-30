@@ -80,7 +80,7 @@ export async function index(ctx) {
       own("Patches", "/reference/patches", "/reference/patches/new", await ctx.db.prepare("SELECT COUNT(*) AS n FROM ow_game_patches").first("n"), "Add"),
     ]],
   ];
-  const kit = await ctx.db.prepare("SELECT COUNT(*) AS n, MAX(synced_at) AS last, SUM(error IS NOT NULL) AS bad FROM ow_kit_sync").first();
+  const kit = await ctx.db.prepare("SELECT COUNT(synced_at) AS n, MAX(synced_at) AS last, SUM(error IS NOT NULL) AS bad FROM ow_kit_sync").first();
   const cat = await ctx.db.prepare("SELECT kind, entries, synced_at, error FROM ow_catalog_sync ORDER BY kind").all();
   const row = (r) => html`<tr><td><a href="${r.view}">${r.title}</a>${r.note ? html` <span class="small muted">${r.note}</span>` : ""}</td><td class="r num">${r.n ?? ""}</td><td class="r num">${r.hand ?? html`<span class="muted" title="Refreshes only add rows here, so hand edits are not tracked">–</span>`}</td>${admin ? html`<td class="r">${r.edit ? html`<a class="btn sm" href="${r.edit}">${r.editLabel}</a>` : ""}</td>` : ""}</tr>`;
   const body = html`${sections.map(([title, blurb, rows]) => html`<section class="panel"><div class="panel-h"><h2>${title}</h2><span class="aside">${rows.length}</span></div>

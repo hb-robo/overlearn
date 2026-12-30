@@ -12,7 +12,7 @@
 import { serveAsset } from "./assets.js";
 import { syncCatalog } from "./data/ow/overfast/sync-catalog.ts";
 import { syncHeroStats } from "./data/ow/overfast/sync-stats.ts";
-import { syncKit } from "./data/ow/overfast/sync-kits.ts";
+import { syncHeroKits } from "./data/ow/overfast/sync-kits.ts";
 import { syncOverwatchPatches } from "./data/ow/blizzard/sync-patches.ts";
 import { currentGame } from "./data/games.js";
 import { loadRef } from "./data/ow/ref.js";
@@ -279,7 +279,7 @@ export default {
       ),
     );
     exec.waitUntil(
-      syncKit(env).then(
+      syncHeroKits(env).then(
         (report) => console.log(JSON.stringify({ kitSync: report })),
         (e) => console.error("kit sync failed", e),
       ),

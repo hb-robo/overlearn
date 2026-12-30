@@ -243,8 +243,11 @@
       }
     },
     "ow_kit_sync": {
+      "tried_at": {
+        "note": "Latest try, failed or not. The cron reads the longest untried heroes first"
+      },
       "synced_at": {
-        "note": "The cron reads the stalest heroes first"
+        "note": "Last success. NULL = none on record"
       }
     },
     "ow_overfast_seen": {

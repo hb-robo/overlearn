@@ -145,7 +145,9 @@ export type OwStadiumPowerRow = OwKitRow;
 export interface OwKitSyncRow {
   hero_id: string;
   /** The latest try, failed or not. */
-  synced_at: string;
+  tried_at: string;
+  /** Last success; null if there is none on record. */
+  synced_at: string | null;
   /** Why it failed; null if it worked. */
   error: string | null;
 }
