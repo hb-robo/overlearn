@@ -41,3 +41,32 @@ The `ow_*` fact tables no longer carry `game_id`: the prefix says the game. Keys
 `ow_roles`, `ow_subroles`, `ow_hero_roles`, the `ow_hero_current_roles` view and the `hero_groups` / `hero_group_members` / `scope_refs` views are gone. A role or sub-role is an `entity_groups` row of `member_kind = 'hero'` with the id it always had, a `slug` (support, medic) and, for a sub-role, `parent_id` = its role. A hero's role over time is `entity_group_members` rows with `valid_from` / `valid_until` (NULL = in force); triggers keep one role and one sub-role per hero at a time and a sub-role period inside its role period. A pick of a role (a goal or cue scope, a coach pick) is a group pick, so `item_scope.group_id` and `coach_profile_picks.group_id` carry it and the `role` / `subrole` entity kinds and slot kinds were removed; `ref_id` is unchanged.
 
 Writers: moving a hero to another role (the heroes editor, `moveRoleStmts` in `src/data/role-groups.js`) ends the old role and sub-role at now and starts the new role; the sub-role editor (`/reference/facts/hero-roles`) corrects the current sub-role in place. A new hero's first role starts at the beginning of time, like the seeded ones. `src/lib/member-at.js` answers "in the group at time T" for every group the same way. The OverFast catalog sync (`src/data/ow-catalog.js`, 0088) writes roles through `moveRoleStmts` and sub-roles through `moveSubroleStmts`, only when OverFast's own answer changes.
+
+## Player profiles for several games (analysis, 2026-12-30; proposed, not approved or built)
+
+**Recommendation:** leave the saved profile format alone while Overwatch is the only game. Change it when work on the second game starts, with two real games to check the design against.
+
+### Today
+- `game_accounts` has one row per user, game and account name, and one "shown" account per game, so it already allows several games per user.
+- `profile_json` holds OverFast's player summary as sent. Migration 0093 chose that over our own trimmed shape, so a new format would reverse a decision; read 0093 first.
+- Pages use only the avatar, namecard and ranks from it. `src/data/ow/player-ranks.ts`, `src/pages/profile.js` and `src/pages/settings.js` read OverFast's shape directly, including its reversed words (its "division" is our `rank_tier`, its "tier" our `rank_division`).
+- `blizzard_id` and `shown_platform` are Overwatch columns in a generic table, against goal 9.
+- Each request loads the shown account for the current game only.
+
+### What our own format gains
+- Pages can show a player from any game without knowing the source.
+- Only the parser changes when OverFast does.
+- It costs a parser change and a refetch for each new field. Switching is cheap: `profile_json` is a cache, so clear it and each profile is fetched again on a later visit, as 0093 did.
+
+### Proposed split
+
+| Part | Same for every game? | Where |
+|---|---|---|
+| Avatar, banner image | Yes | One shared profile type |
+| Ranks | No: Overwatch has one per platform and queue; another game may have just one | Each game's folder, which also draws them |
+| `blizzard_id`, `shown_platform` | No | An Overwatch table such as `ow_accounts` |
+
+Don't design one rank format for all games up front: it would guess at the second game's rules. `PlayerRank` in `src/data/ow/rank-records.ts` is already Overwatch's own rank type, and `parsePlayerRanks` in `src/data/ow/overfast/player-profile.ts` fills it, so the Overwatch half can start from those.
+
+### Open decision
+In the combined all-games view, whose name and avatar represent the player: a main game they pick, or their Overlearn handle?
