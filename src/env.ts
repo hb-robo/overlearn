@@ -8,7 +8,6 @@ export interface Env {
 
   APP_ORIGIN?: string;
   GAME_SLUG?: string;
-  OVERFAST_URL?: string;
   /** "1" turns it on. */
   PILOT_SIGNUPS?: string;
 

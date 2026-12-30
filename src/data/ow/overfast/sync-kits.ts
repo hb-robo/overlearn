@@ -8,7 +8,7 @@ import { errorMessage } from "../../../lib/errors.ts";
 import { staleBefore } from "../../../lib/time.js";
 import { saveHeroKit, saveHeroKitError } from "../hero-kits.ts";
 import type { OwHeroRow } from "../rows.js";
-import { fetchHeroPage, parseHeroFacts, parseKit } from "./hero-pages.ts";
+import { fetchHeroPage, parseHeroFacts, parseKit } from "./hero-page-parser.ts";
 
 const PER_RUN = 20; // a Worker run has a small subrequest budget
 

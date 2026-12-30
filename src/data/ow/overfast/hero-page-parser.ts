@@ -1,44 +1,18 @@
 /**
  * Fetches a hero's page from OverFast and reads its kit and facts.
  */
+import { getJson } from "../../../lib/fetch-json.ts";
 import { slugOf } from "../../../lib/text.js";
-import type { OwHeroRow, OwPerkRow } from "../rows.js";
+import type { HeroFacts, Kit, KitItem, KitPerk } from "../hero-kits.ts";
 import { OVERFAST_BASE_URI, type OverfastHeroAbility, type OverfastHeroPage, type OverfastHeroPerk } from "./api.ts";
 import { text } from "./fields.ts";
-
-/** A Stadium power, and the base for abilities and perks */
-interface KitItem {
-  name: string;
-  description: string | null;
-  icon: string | null;
-}
-
-interface KitAbility extends KitItem {
-  thumbnail: string | null;
-  mp4: string | null;
-  webm: string | null;
-}
-
-interface KitPerk extends KitItem {
-  tier: OwPerkRow["tier"];
-}
-
-export interface Kit {
-  abilities: Array<KitAbility>;
-  perks: Array<KitPerk>;
-  powers: Array<KitItem>;
-}
-
-export type HeroFacts = Partial<Pick<OwHeroRow, "description" | "location" | "birthday" | "age" | "health" | "armor" | "shields" | "backgrounds" | "story">>;
 
 /** Fetches one hero's page. Throws on an HTTP error. */
 export async function fetchHeroPage(
   key: string,
   doFetch: typeof globalThis.fetch
 ): Promise<OverfastHeroPage> {
-  const res = await doFetch(`${OVERFAST_BASE_URI}/heroes/${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(8000) });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json<OverfastHeroPage>();
+  return getJson<OverfastHeroPage>(`${OVERFAST_BASE_URI}/heroes/${encodeURIComponent(key)}`, doFetch);
 }
 
 /** Reads the abilities, perks and Stadium powers on a hero's page. Skips entries with no usable name. */

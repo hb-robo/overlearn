@@ -8,7 +8,10 @@ import type { GameAccountRow } from "../../rows.js";
 import { saveFetchedProfile } from "../../social/game-accounts.js";
 import { rankedOverwatchPlatforms } from "../player-ranks.ts";
 import { saveEmblems, snapshotRanks } from "../rank-records.ts";
-import { fetchPlayer, type PlayerAnswer } from "./player-profile.ts";
+import type { OverfastPlayer, OverfastPlayerSummary } from "./api.ts";
+import { fetchOverfastPlayerSummary, isPrivateProfile, searchOverfastPlayers } from "./player-profile.ts";
+
+type FetchStatus = NonNullable<GameAccountRow["fetch_status"]>;
 
 /**
  * Fetches a player's profile and saves it, their ranks and the rank images.
@@ -16,22 +19,36 @@ import { fetchPlayer, type PlayerAnswer } from "./player-profile.ts";
  * page can say why the banner is plain.
  */
 export async function syncOverwatchPlayer(
-  env: Pick<Env, "DB" | "FETCH" | "OVERFAST_URL">,
+  env: Pick<Env, "DB" | "FETCH">,
   account: GameAccountRow,
   gameId: string
-): Promise<PlayerAnswer["status"]> {
-  const answer: PlayerAnswer = await fetchPlayer(account, {
-    fetchImpl: env.FETCH,
-    base: env.OVERFAST_URL || undefined
-  });
-  const at: string = nowIso();
-  await saveFetchedProfile(env.DB, account, answer, at);
+): Promise<FetchStatus> {
+  const doFetch = env.FETCH ?? fetch;
+  let status: FetchStatus;
+  let summary: OverfastPlayerSummary | null = null;
+  let candidates: Array<OverfastPlayer> = [];
+  try {
+    summary = await fetchOverfastPlayerSummary(account, doFetch);
+    if (summary) {
+      status = isPrivateProfile(summary) ? "private" : "ok";
+    } else {
+      // Blizzard 404s some tags whose profile is public, so offer the public
+      // profiles with that name, unless the player already picked one.
+      if (!account.blizzard_id) candidates = await searchOverfastPlayers(account.handle.split("#")[0], doFetch);
+      status = candidates.length ? "pick" : "not_found";
+    }
+  } catch {
+    status = "error";
+  }
 
-  for (const platform of rankedOverwatchPlatforms(answer.summary)) {
-    const ranks = answer.summary?.competitive?.[platform];
+  const at: string = nowIso();
+  await saveFetchedProfile(env.DB, account, { status, summary, candidates }, at);
+
+  for (const platform of rankedOverwatchPlatforms(summary)) {
+    const ranks = summary?.competitive?.[platform];
     if (!ranks) continue;
     await snapshotRanks(env.DB, account, gameId, platform, ranks, at);
     await saveEmblems(env.DB, ranks, at);
   }
-  return answer.status;
+  return status;
 }

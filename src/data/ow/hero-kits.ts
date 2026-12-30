@@ -5,7 +5,33 @@
 import { slugOf } from "../../lib/text.js";
 import { ulid } from "../../lib/ulid.js";
 import { keepEdited } from "../hand-edits.ts";
-import type { HeroFacts, Kit } from "./overfast/hero-pages.ts";
+import type { OwHeroRow, OwPerkRow } from "./rows.js";
+
+/** A Stadium power, and the base for abilities and perks */
+export interface KitItem {
+  name: string;
+  description: string | null;
+  icon: string | null;
+}
+
+interface KitAbility extends KitItem {
+  thumbnail: string | null;
+  mp4: string | null;
+  webm: string | null;
+}
+
+export interface KitPerk extends KitItem {
+  tier: OwPerkRow["tier"];
+}
+
+export interface Kit {
+  abilities: Array<KitAbility>;
+  perks: Array<KitPerk>;
+  powers: Array<KitItem>;
+}
+
+/** The ow_heroes columns a hero's page can fill */
+export type HeroFacts = Partial<Pick<OwHeroRow, "description" | "location" | "birthday" | "age" | "health" | "armor" | "shields" | "backgrounds" | "story">>;
 
 /**
  * Builds the statements that record one hero's kit. Same-slug duplicates in one

@@ -1194,6 +1194,18 @@ test("BattleTag Blizzard can't find by number: pick the profile from the name se
   assert.match(r.text, /Diamond <\/span><img class="rk-badge" src="\/media\/divisions\/3" alt="3">/);
 });
 
+test("BattleTag lookup: a failed name search is an error, an empty one is not found", async () => {
+  let search = () => new Response("down", { status: 503 });
+  const FETCH = async (url) => (String(url).includes("/players?name=") ? search() : new Response("{}", { status: 404 }));
+  const { req, db } = await signedIn({ FETCH });
+  await req("/settings/accounts", { method: "POST", form: { handle: "ROBO#11428" } });
+  const account = () => db.prepare("SELECT * FROM game_accounts").get();
+  assert.equal(account().fetch_status, "error", "OverFast being down doesn't mean the BattleTag is wrong");
+  search = () => Response.json({ total: 0, results: [] });
+  await req(`/settings/accounts/${account().id}/refresh`, { method: "POST" });
+  assert.equal(account().fetch_status, "not_found");
+});
+
 test("pre-queue panel on Next up: goals for the last heroes played, groups first; heroes without a goal are named", async () => {
   const { req, db } = await signedIn();
   let r = await req("/");
