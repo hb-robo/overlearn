@@ -72,6 +72,7 @@ const ROUTES = [
   ["POST", `/reference/patches/${ID}/confirm`, patches.confirm, "admin"],
   ["POST", `/reference/patches/${ID}/delete`, patches.remove, "admin"],
   ["GET", "/reference/facts", facts.index, "public"],
+  ["POST", "/reference/facts/sync", facts.sync, "admin"],
   ["GET", "/reference/facts/(heroes|maps|modes)(?:/edit)?", (ctx) => redirect(ctx.url.pathname.replace("/facts", "")), "public"],
   ["GET", "/reference/facts/formats", () => redirect("/reference/modes"), "public"],
   ["GET", "/reference/facts/formats/edit", () => redirect("/reference/modes/edit"), "admin"],

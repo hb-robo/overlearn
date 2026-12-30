@@ -68,7 +68,7 @@ flowchart LR
   src_pages_cues_js -->|2| Core_play_log
   src_pages_cues_js -->|2| Core_sources
   src_pages_devlog_js -->|1| Core_site
-  src_pages_facts_js -->|2| OW_facts
+  src_pages_facts_js -->|8| OW_facts
   src_pages_games_js -->|2| Core_practice
   src_pages_games_js -->|1| Core_play_log
   src_pages_goals_js -->|2| Core_practice
@@ -118,7 +118,7 @@ flowchart LR
 | `pages/coach.js` | 9 | `coach_students`, `cues`, `follows`, `goals`, `notifications` | Core_accounts, Core_coaching, Core_practice, Core_registry, Core_sources (10) |
 | `pages/cues.js` | 5 | `cue_grade_gaps`, `cue_revisions`, `cues`, `item_provenance`, `source_events`, `sources` | Bridge_ow, Core_accounts, Core_play_log, Core_practice, OW_facts (7) |
 | `pages/devlog.js` | 8 | `changelog_entries` | — (0) |
-| `pages/facts.js` | 10 | `ow_game_patches`, `ow_seasons` | Bridge_ow, Core_registry, OW_facts (7) |
+| `pages/facts.js` | 11 | `ow_abilities`, `ow_catalog_sync`, `ow_game_patches`, `ow_heroes`, `ow_kit_sync`, `ow_perks`, `ow_seasons`, `ow_stadium_powers` | Bridge_ow, Core_registry, OW_facts (4) |
 | `pages/games.js` | 2 | `cues`, `goals`, `matches` | Bridge_ow, Core_accounts, Core_play_log, Core_practice, Core_sources, OW_facts (13) |
 | `pages/goals.js` | 10 | `goals`, `item_provenance`, `source_events`, `sources` | Core_accounts, Core_play_log, Core_practice, Core_registry (6) |
 | `pages/hero-groups.js` | 5 | `entity_group_members`, `entity_groups` | — (0) |
