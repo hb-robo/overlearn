@@ -1,6 +1,6 @@
 /**
- * Collects each hero's page from OverFast: abilities, perks, Stadium powers and
- * the hero's own facts (hit points, story...). The cron reads a few heroes per
+ * Reads each hero's page from OverFast and saves it to D1: ow_abilities, ow_perks,
+ * ow_stadium_powers, and the hit points, story and other facts in ow_heroes. The cron reads a few heroes per
  * run: the first passes read every hero once, later ones only read after a patch.
  */
 import type { Env } from "../../../env.d.ts";
@@ -28,7 +28,7 @@ const RETRY_MS: number = 6 * 3600_000; // wait this long before retrying a hero 
 
 /**
  * Reads heroes never read, failed at least RETRY_MS ago, or last read before the
- * stale line (longest untried first), up to limit per run. Records an error, and saves no
+ * latest checkpoint after a patch (see CHECKPOINT_DAYS; longest untried first), up to limit per run. Records an error, and saves no
  * kit, for a hero whose page has no abilities or perks (an empty payload).
  */
 export async function syncHeroKits(

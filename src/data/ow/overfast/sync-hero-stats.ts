@@ -1,5 +1,5 @@
 /**
- * Collects each hero's pick, win and ban rate from OverFast into ow_hero_stats.
+ * Reads each hero's pick, win and ban rate from OverFast into ow_hero_stats.
  * OverFast answers one slice at a time (platform, mode, region, rank), so each
  * cron run reads a few, and rereads each one after a week.
  */
@@ -25,7 +25,7 @@ interface HeroStatsReport {
   errors: string[];
 }
 
-/** Lists every slice we keep: all ranks together in both modes, and each rank in Competitive */
+/** Lists every slice to read: all ranks together in both modes, and each rank in Competitive */
 export function statSlices(
   ranks: Array<string>
 ) {
@@ -45,7 +45,8 @@ export function statSlices(
 const sliceKey = (s: HeroStatsSlice) => `${s.platform} ${s.gamemode} ${s.region} ${s.rank_slug}`;
 
 /**
- * Reads the slices that are due, longest untried first, up to limit per run
+ * Reads the slices with no success in the last week (ow_hero_stats_sync), longest
+ * untried first, up to limit per run
  */
 export async function syncHeroStats(
   env: Pick<Env, "DB" | "FETCH">,

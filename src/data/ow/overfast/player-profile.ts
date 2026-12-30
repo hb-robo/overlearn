@@ -1,6 +1,6 @@
 /**
- * Fetches a player's public profile from OverFast's /players, which reads
- * Blizzard's career pages, and turns their ranks into ours.
+ * Looks up a player's public profile on OverFast.
+ * This collects data from Blizzard's career pages if the profile is public.
  */
 import { getJson, HttpError } from "../../../lib/fetch-json.ts";
 import { httpsUrl } from "../../../lib/json-fields.ts";
@@ -86,8 +86,8 @@ export function isPrivateProfile(
 }
 
 /**
- * Turns one platform's ranks into ours, leaving out queues with no rank.
- * OverFast's "division" is our tier, and its "tier" our division.
+ * Turns one platform's ranks into PlayerRanks, leaving out queues with no rank.
+ * OverFast's "division" is rank_tier in D1, and its "tier" is rank_division.
  */
 export function parsePlayerRanks(
   ranks: OverfastPlayerRanks

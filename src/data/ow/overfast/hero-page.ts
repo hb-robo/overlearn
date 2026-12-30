@@ -1,6 +1,6 @@
 /**
- * Fetches a hero's page from OverFast's /heroes/{key} and turns it into our kit
- * and facts.
+ * Fetches a hero's page from OverFast's /heroes/{key} and turns it into the
+ * Kit and HeroFacts that ../hero-kits.ts saves to D1.
  */
 import { getJson } from "../../../lib/fetch-json.ts";
 import { httpsUrl, int, json, list, text } from "../../../lib/json-fields.ts";
@@ -31,7 +31,7 @@ export function parseKit(hero: Partial<OverfastHeroPage>): Kit {
 
 /**
  * Reads the hero's own facts as ow_heroes columns. Omits any the page doesn't
- * have, so a thin answer never blanks a column.
+ * have, so a missing field never blanks a column.
  */
 export function parseHeroFacts(hero: Partial<OverfastHeroPage>): HeroFacts {
   const facts = {

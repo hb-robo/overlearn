@@ -1,6 +1,6 @@
 /**
- * Brings the maps and their game modes in line with OverFast's /maps and
- * /gamemodes.
+ * Updates the maps in D1 (ow_maps, ow_map_modes, ow_map_parts) and their game
+ * modes (ow_game_modes) to match OverFast's /maps and /gamemodes.
  *
  * A map's `uses` say where players can play it. The sync retires a mode with no
  * Standard or Stadium map, and the pickers hide its maps. It skips Workshop and
@@ -32,17 +32,17 @@ const SKIP_MODES: Set<string> = new Set([
 ]);
 
 /**
- * The saved maps that one sync compares OverFast's list with
+ * The D1 rows that one sync compares with OverFast's /maps
  */
 interface SavedMaps {
   maps: Map<string, OwMapRow>; // by flattened slug or art_key
-  modeIds: Map<string, Set<string>>; // each map's modes, by map id
-  withRounds: Set<string>; // ids of maps that already have Stadium rounds
+  modeIds: Map<string, Set<string>>; // ow_game_modes ids, by ow_maps id
+  withRounds: Set<string>; // ow_maps ids that already have Stadium rounds in ow_map_parts
 }
 
 /**
  * Checks whether to retire a mode: 0 if any of its maps is in the main queues, 1
- * if none is, or undefined (leave the column alone) when OverFast doesn't say
+ * if none is, or undefined (leave the column alone) when a map has no `uses`
  */
 function isRetired(modeKey: string, maps: OverfastMap[]): Flag | undefined {
   const inQueues: Array<boolean | null> = maps
@@ -88,7 +88,8 @@ function modeColumns(
 }
 
 /**
- * Updates the maps' game modes. Returns mode ids by OverFast key.
+ * Adds or updates the maps' game modes in ow_game_modes. Returns their ids by
+ * OverFast key.
  */
 async function syncModes(
   run: CatalogRun,
@@ -132,7 +133,8 @@ async function syncModes(
 }
 
 /**
- * Loads every saved map, its modes, and whether it has Stadium rounds
+ * Loads every map from ow_maps, its modes from ow_map_modes, and whether it has
+ * Stadium rounds in ow_map_parts
  */
 async function loadSavedMaps(db: D1Database): Promise<SavedMaps> {
   const maps: OwMapRow[] = await selectRows<OwMapRow>(db, "SELECT * FROM ow_maps");
@@ -166,8 +168,9 @@ function mapColumns(map: OverfastMap) {
 }
 
 /**
- * Builds the statements that add a new map, with its stages if it has a payload.
- * Reports a map whose parts an admin has to name.
+ * Builds the statements that add a new map to ow_maps, and its stages to
+ * ow_map_parts if it has a payload. Reports a map whose sub-maps or points an
+ * admin has to name.
  */
 function addMapStatements(
   { db, report }: CatalogRun,
@@ -196,8 +199,8 @@ function addMapStatements(
 }
 
 /**
- * Builds the update for a saved map's changed columns. Keeps its main mode
- * while OverFast still lists it.
+ * Builds the update for the ow_maps columns that differ from OverFast's. Changes
+ * the main mode (mode_id) only if OverFast no longer lists it for the map.
  */
 function updateMapStatements(
   run: CatalogRun,
@@ -214,7 +217,7 @@ function updateMapStatements(
 }
 
 /**
- * Builds the statements that make a map's saved modes match OverFast's
+ * Builds the statements that make a map's ow_map_modes rows match OverFast's
  */
 function mapModeStatements(
   db: D1Database,
@@ -235,8 +238,8 @@ function mapModeStatements(
 }
 
 /**
- * Builds every statement one of OverFast's maps needs, or none if the entry is
- * unusable or has no matchmade mode
+ * Builds every statement one of OverFast's maps needs, or none if the entry has
+ * no key, name or matchmade mode
  */
 function mapStatements(
   run: CatalogRun,
@@ -269,7 +272,7 @@ function mapStatements(
 }
 
 /**
- * Syncs the map list, and the game modes the maps use, from OverFast
+ * Fetches OverFast's /maps and /gamemodes and saves the differences to D1
  */
 export async function syncMaps(run: CatalogRun): Promise<void> {
   const maps: OverfastMap[] = await getJsonList<OverfastMap>(

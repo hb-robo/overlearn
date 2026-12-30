@@ -1,10 +1,11 @@
 /**
- * Makes our heroes match OverFast's /heroes. OverFast decides every field it
- * sends, unless an admin set ours by hand:
+ * Updates the heroes in D1 (ow_heroes, and their role and sub-role in
+ * entity_group_members) to match OverFast's /heroes. OverFast decides every field
+ * it sends, except those an admin set by hand (ow_fact_edits):
  *
  *   key                         slug for a new hero, and art_key where they differ
  *   name, portrait, gamemodes   columns of ow_heroes
- *   role, subrole               dated group memberships, so old games keep the old role
+ *   role, subrole               dated rows of entity_group_members, so old games still show the old role
  *
  * /heroes has no other fields; sync-hero-kits.ts reads the rest from each hero's page.
  */
@@ -25,17 +26,17 @@ import {
   updateChangedStatements
 } from "./catalog-run.ts";
 
-/** A role or sub-role; parent_id is a sub-role's role */
+/** A role or sub-role from entity_groups; a sub-role's parent_id is its role */
 type HeroGroup = Pick<EntityGroupRow, "id" | "slug" | "parent_id">;
 
-/** One of our heroes, with their current role and sub-role as OverFast's keys */
+/** An ow_heroes row, with the slugs of the hero's current role and sub-role */
 interface SavedHero extends OwHeroRow {
   role: string | null;
   subrole: string | null;
 }
 
 /**
- * Everything we have saved that OverFast's /heroes can change
+ * The D1 rows that OverFast's /heroes can change
  */
 interface Roster {
   heroes: Map<string, SavedHero>; // by flattened slug or art_key
@@ -44,7 +45,7 @@ interface Roster {
 }
 
 /**
- * Loads our heroes, roles and sub-roles
+ * Loads the heroes from ow_heroes, and the roles and sub-roles from entity_groups
  */
 async function loadRoster(db: D1Database): Promise<Roster> {
   const currentGroup = (kind: "role" | "subrole") => `
@@ -71,7 +72,7 @@ async function loadRoster(db: D1Database): Promise<Roster> {
 }
 
 /**
- * Turns OverFast's name, portrait and gamemodes into our columns
+ * Turns OverFast's name, portrait and gamemodes into ow_heroes columns
  */
 function heroColumns(hero: OverfastHero) {
   return {
@@ -82,8 +83,9 @@ function heroColumns(hero: OverfastHero) {
 }
 
 /**
- * Builds the statement that adds the hero's sub-role under their role, or none
- * if we have it. Adds it to the roster too, so later heroes in the run share it.
+ * Builds the statement that adds the hero's sub-role to entity_groups, under
+ * their role, or none if it's already there. Adds it to the roster too, so later
+ * heroes in the run share it.
  */
 function newSubroleStatements(
   { db, report }: CatalogRun,
@@ -102,7 +104,7 @@ function newSubroleStatements(
 /**
  * Returns the hero's sub-role, or undefined if OverFast sent none. A sub-role
  * has only one role, so this reports a hero who has it under another and
- * returns undefined: the role that had the sub-role first keeps it.
+ * returns undefined: the sub-role stays with the role that had it first.
  */
 function subroleFor(
   { report }: CatalogRun,
@@ -119,7 +121,8 @@ function subroleFor(
 }
 
 /**
- * Builds the statements that add a new hero with their role and sub-role
+ * Builds the statements that add a new hero to ow_heroes, and their role and
+ * sub-role to entity_group_members
  */
 function addHeroStatements(
   { db, at, report }: CatalogRun,
@@ -142,7 +145,7 @@ function addHeroStatements(
 }
 
 /**
- * Builds the update for a saved hero's changed columns
+ * Builds the update for the ow_heroes columns that differ from OverFast's
  */
 function updateHeroStatements(
   run: CatalogRun,
@@ -157,8 +160,8 @@ function updateHeroStatements(
 }
 
 /**
- * Builds the dated moves for a saved hero whose role or sub-role changed,
- * leaving alone any an admin set by hand
+ * Builds the dated entity_group_members rows for a hero whose role or sub-role
+ * changed, leaving alone any an admin set by hand
  */
 function moveHeroStatements(
   { db, at, handEdits, report }: CatalogRun,
@@ -187,7 +190,7 @@ function moveHeroStatements(
 
 /**
  * Builds every statement one of OverFast's heroes needs, or none if the
- * entry is unusable or its role is unknown
+ * entry has no key or name, or its role isn't in entity_groups
  */
 function heroStatements(
   run: CatalogRun,
@@ -215,7 +218,7 @@ function heroStatements(
 }
 
 /**
- * Syncs the hero list, and each hero's role and sub-role, from OverFast
+ * Fetches OverFast's /heroes and saves the differences to D1
  */
 export async function syncHeroes(run: CatalogRun): Promise<void> {
   const heroes: OverfastHero[] = await getJsonList<OverfastHero>(

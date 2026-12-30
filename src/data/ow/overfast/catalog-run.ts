@@ -1,6 +1,7 @@
 /**
- * Holds one catalog run's state and builds the statements that
- * catalog-roles.ts, catalog-heroes.ts and catalog-maps.ts share.
+ * What catalog-roles.ts, catalog-heroes.ts and catalog-maps.ts share: one run's
+ * state and report, the update for changed columns, and the ow_catalog_sync row
+ * that records each list's last success and error.
  */
 import type { ColumnValue } from "../../../lib/db.ts";
 import { errorMessage } from "../../../lib/errors.ts";
@@ -14,28 +15,28 @@ export interface CatalogSyncReport {
   subrolesMoved: string[];
   modesAdded: string[];
   mapsAdded: string[];
-  /** Existing rows the run changed to match OverFast: "ow_maps paraiso: name" */
+  /** D1 rows the run changed to match OverFast: "ow_maps paraiso: name" */
   updated: string[];
-  /** Roles OverFast names that we don't have, and heroes skipped for one */
+  /** OverFast roles missing from entity_groups, and heroes skipped because of one */
   unknown: string[];
-  /** What the sync can't settle, for an admin to fix by hand */
+  /** Maps whose parts an admin has to name, and heroes whose sub-role belongs to another role */
   needsAdmin: string[];
   errors: string[];
 }
 
 type SyncKind = OwCatalogSyncRow["kind"];
 
-/** One run's shared state */
+/** The database, fetch function, time, hand edits and report that one run's syncs share */
 export interface CatalogRun {
   db: D1Database;
   fetchFn: typeof globalThis.fetch;
   at: string;
-  /** "table:row_id:field" of every field an admin set by hand */
+  /** "table:row_id:field" of every field an admin set by hand (ow_fact_edits) */
   handEdits: Set<string>;
   report: CatalogSyncReport;
 }
 
-/** Builds the update for columns that differ from OverFast's, skipping fields an admin set by hand. Empty when nothing changed. */
+/** Builds the update for a D1 row's columns that differ from OverFast's, skipping fields an admin set by hand. Empty when nothing changed. */
 export function updateChangedStatements(
   { db, handEdits, report }: CatalogRun,
   table: string,
@@ -76,7 +77,7 @@ export function saveSyncedStatement(
     .bind(kind, entries, at);
 }
 
-/** Runs one list's sync. Reports and saves a failure without stopping the others. */
+/** Runs one list's sync. Adds a failure to the report and to ow_catalog_sync, without stopping the others. */
 export async function attempt(
   run: CatalogRun,
   kind: SyncKind,

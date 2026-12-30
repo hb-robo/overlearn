@@ -1,6 +1,6 @@
 /**
- * Makes each role's description and icon match OverFast's /roles. Never adds a
- * role: it reports one we don't have.
+ * Updates each role's description and icon in D1 (ow_role_facts) to match
+ * OverFast's /roles. Never adds a role: it reports one missing from entity_groups.
  */
 import { runInBatches, selectRows } from "../../../lib/db.ts";
 import { getJsonList } from "../../../lib/fetch-json.ts";
@@ -11,11 +11,11 @@ import type { OverfastRole } from "./api.d.ts";
 import { OVERFAST_BASE_URI } from "./base-uri.ts";
 import { type CatalogRun, saveSyncedStatement } from "./catalog-run.ts";
 
-/** One of our roles, with its saved text and icon */
+/** A role from entity_groups, with its description and icon from ow_role_facts */
 type SavedRole = Pick<EntityGroupRow, "id" | "slug"> & Pick<OwRoleFactsRow, "description" | "icon_url">;
 
 /**
- * Loads our roles by OverFast's key, e.g. "tank"
+ * Loads the roles from entity_groups and ow_role_facts, by slug, e.g. "tank"
  */
 async function loadSavedRoles(db: D1Database): Promise<Map<string | null, SavedRole>> {
   const roles: SavedRole[] = await selectRows<SavedRole>(
@@ -39,8 +39,9 @@ function roleColumns(role: OverfastRole) {
 }
 
 /**
- * Builds the statement one of OverFast's roles needs, or none if we don't have
- * the role or nothing changed. A field OverFast leaves out stays as we have it.
+ * Builds the statement that updates a role's ow_role_facts row, or none if
+ * nothing changed or the role isn't in entity_groups. A field OverFast leaves out
+ * is not changed.
  */
 function roleStatements(
   { db, report }: CatalogRun,
@@ -73,7 +74,7 @@ function roleStatements(
 }
 
 /**
- * Syncs the roles' descriptions and icons from OverFast
+ * Fetches OverFast's /roles and saves the differences to D1
  */
 export async function syncRoles(run: CatalogRun): Promise<void> {
   const roles: OverfastRole[] = await getJsonList<OverfastRole>(

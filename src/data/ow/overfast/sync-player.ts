@@ -14,8 +14,9 @@ import { fetchOverfastPlayerSummary, isPrivateProfile, parsePlayerRanks, searchO
 type FetchStatus = NonNullable<GameAccountRow["fetch_status"]>;
 
 /**
- * Fetches a player's profile and saves it, their ranks and the rank images.
- * Never throws for a failed fetch: it saves the failure as fetch_status so the
+ * Fetches a player's profile and saves it (game_accounts), their ranks
+ * (rank_snapshots) and the rank images (ow_ranks, ow_rank_divisions).
+ * Never throws for a failed fetch: it saves the failure as game_accounts.fetch_status so the
  * page can say why the banner is plain.
  */
 export async function syncOverwatchPlayer(
