@@ -1,6 +1,6 @@
 /**
- * Saves a player's ranks as rank history (rank_snapshots), and saves and reads
- * the rank and division images.
+ * Saves a player's ranks as rank history (rank_snapshots), and saves and reads the
+ * image addresses of ranks (ow_ranks) and divisions (ow_rank_divisions).
  */
 import { selectRows } from "../../lib/db.ts";
 import { ulid } from "../../lib/ulid.js";
@@ -8,7 +8,7 @@ import { keepEdited } from "../hand-edits.ts";
 import type { GameAccountRow, RankSnapshotRow } from "../rows.d.ts";
 import type { OVERWATCH_QUEUES, OverwatchPlatform } from "./player-ranks.ts";
 
-/** A player's rank in one queue, in our terms */
+/** A player's rank in one queue, named as in rank_snapshots: rank_tier "gold", rank_division 3 */
 export interface PlayerRank {
   queue: (typeof OVERWATCH_QUEUES)[number];
   rank_tier: string; // ow_ranks slug, e.g. "gold"
@@ -18,10 +18,10 @@ export interface PlayerRank {
 }
 
 /**
- * Saves every rank and division image a refresh sees (ow_ranks, ow_rank_divisions;
- * migration 0080), so the coach line can draw ranks the viewer has never been in.
- * Blizzard draws one image per rank and one per division number, so we store each
- * one once. Skips a rank the ladder does not list.
+ * Saves the image addresses that came with a player's ranks to ow_ranks and
+ * ow_rank_divisions. Blizzard has one image per rank and one per division number,
+ * the same for every player, so one player's profile gives the images for all.
+ * Skips a rank that isn't in ow_ranks.
  */
 export async function saveEmblems(
   db: D1Database,
@@ -37,8 +37,8 @@ export async function saveEmblems(
 }
 
 /**
- * Adds a rank_snapshots row (data plan) for a BattleTag, platform and queue whenever
- * the rank changes, so refreshes build up a rank history.
+ * Adds a rank_snapshots row for each queue whose rank differs from the latest row
+ * for the same account, platform and queue.
  */
 export async function snapshotRanks(
   db: D1Database,
@@ -63,7 +63,7 @@ export async function snapshotRanks(
   if (stmts.length) await db.batch(stmts);
 }
 
-/** Lists the ranks with a saved image, lowest first. rank_tier is an ow_ranks slug: "gold" */
+/** Lists the ow_ranks rows that have an image address, lowest rank first. rank_tier is the slug: "gold" */
 export async function emblemTiers(
   db: D1Database
 ) {
@@ -72,7 +72,7 @@ export async function emblemTiers(
   );
 }
 
-/** Returns the image of a division's numbered badge (1 to 5), or null until a refresh has seen it */
+/** Returns the image address of a division's numbered badge (1 to 5) from ow_rank_divisions, or null if it has none yet */
 export async function divisionBadgeUrl(
   db: D1Database,
   rank_division: number

@@ -1,5 +1,6 @@
 /**
- * Reads a player's ranks from OverFast's player summary.
+ * Reads a player's ranks from OverFast's player summary (OverfastPlayerSummary),
+ * which game_accounts.profile_json stores.
  */
 import type { OverfastPlayerRanks, OverfastPlayerSummary } from "./overfast/api.d.ts";
 
@@ -54,7 +55,7 @@ export function shownOverwatchRanks(
 }
 
 /**
- * Returns our slug for a rank, correcting Blizzard's internal name for Champion, "ultimate"
+ * Returns a rank's ow_ranks slug, correcting Blizzard's internal name for Champion, "ultimate"
  */
 export function overwatchRankSlug(
   division: string

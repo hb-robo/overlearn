@@ -1,7 +1,7 @@
 /**
- * Saves the heroes' pick, win and ban rates (ow_hero_stats) and the time of each
- * slice's last sync (ow_hero_stats_sync). Keeps every read as that day's snapshot
- * and never deletes one.
+ * Saves the heroes' pick, win and ban rates (ow_hero_stats), and when each slice
+ * was last tried and last read (ow_hero_stats_sync). Each hero has one row per
+ * slice and day: a second read that day replaces it, and no day is ever deleted.
  */
 import type { OwHeroStatsSyncRow } from "./rows.d.ts";
 
@@ -32,7 +32,7 @@ function saveTryStatement(
     .bind(platform, gamemode, region, rank_slug, at, synced, error);
 }
 
-/** Saves one slice as the day's snapshot */
+/** Saves one slice's rates to ow_hero_stats under the day they were read */
 export async function saveHeroStats(
   db: D1Database,
   slice: HeroStatsSlice,
@@ -60,7 +60,10 @@ export async function saveHeroStats(
   ]);
 }
 
-/** Records a failed read, keeping the date of the slice's last good one */
+/**
+ * Saves a failed read's time and error to ow_hero_stats_sync. Leaves synced_at, the
+ * slice's last success, unchanged.
+ */
 export async function saveHeroStatsError(
   db: D1Database,
   slice: HeroStatsSlice,

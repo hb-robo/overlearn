@@ -1,19 +1,19 @@
-// Overwatch's reference data, loaded once per request: small (~50 heroes, ~40
-// maps), so pages resolve names in memory instead of joining.
+// Loads Overwatch's heroes, maps, modes, formats, groups, ranks and situations from
+// D1, once per request. They are small (~50 heroes, ~40 maps), so pages look names
+// up in memory instead of joining.
 import { resolveName } from "../../lib/match.js";
 import { memberAt } from "../../lib/member-at.js";
 import { splitRefs } from "../../lib/refs.js";
 import { MAIN_QUEUE_USES } from "./map-uses.ts";
 
-// Custom hero groups belong to one user: only that user's (and the system
-// and curated ones) are loaded. Signed out (userId null) sees no custom
-// groups.
+// Returns the hero groups with no owner (roles, sub-roles and curated groups) and the
+// custom groups that userId owns. With userId null (signed out), no custom groups.
 export async function loadRef(db, gameId, userId = null) {
   const q = (sql) => db.prepare(sql).bind(gameId);
   const [heroes, maps, modes, formats, groups, members, parts, mapGroups, mapGroupMembers, situations, ranks, divisions] = await db.batch([
     db.prepare("SELECT id, slug, name, aliases, art_key, portrait_url FROM ow_heroes ORDER BY name"),
-    // retired: not offered in the pickers. Its mode is out of the queue, or
-    // OverFast lists the map as arcade only.
+    // retired = 1 hides the map from the pickers: its mode is retired, or none of its
+    // uses is "standard" or "stadium".
     db.prepare(`SELECT m.id, m.slug, m.name, m.mode_id, m.aliases, m.art_key, m.screenshot_url,
         (o.retired OR (m.uses IS NOT NULL AND NOT EXISTS (SELECT 1 FROM json_each(m.uses) u WHERE u.value IN (${MAIN_QUEUE_USES.map((use) => `'${use}'`).join(", ")})))) AS retired
        FROM ow_maps m JOIN ow_game_modes o ON o.id = m.mode_id ORDER BY m.name`),
@@ -40,9 +40,9 @@ export async function loadRef(db, gameId, userId = null) {
   const modeList = modes.results;
   const partList = parts.results;
 
-  // Sides and the clutch-time swap are game-wide (ow_situations), but a pick
-  // is logged and a cue scoped per map, so every map of a mode that has them
-  // lists them after its own parts. Those entries carry situation: true.
+  // Attack, Defense and overtime (ow_situations) are the same on every map, but picks
+  // and cues are saved per map. So each map whose mode has offers_situations = 1 gets
+  // them after its own ow_map_parts rows, marked situation: true.
   const sideModes = new Set(modeList.filter((m) => m.offers_situations).map((m) => m.id));
   for (const m of mapList) {
     if (!sideModes.has(m.mode_id)) continue;
@@ -54,12 +54,13 @@ export async function loadRef(db, gameId, userId = null) {
     for (const r of list) byId.set(r.id, r);
   }
 
-  // Maps in each map group: a mode group is every map of its mode.
+  // Each map group's map ids. A group with an ow_map_group_modes row has every map of
+  // that mode; any other has the maps in entity_group_members.
   const picked = new Map();
   for (const m of mapGroupMembers.results) picked.set(m.group_id, [...(picked.get(m.group_id) ?? []), m.map_id]);
   const mapGroupMaps = new Map(mapGroups.results.map((g) => [g.id, g.mode_id ? mapList.filter((m) => m.mode_id === g.mode_id).map((m) => m.id) : picked.get(g.id) ?? []]));
 
-  // One name, or several joined with "or" ("Ana or Kiriko").
+  // Returns the name for an id, or several joined with "or" ("Ana or Kiriko").
   const name = (id) => {
     if (Array.isArray(id) || (id && String(id).includes(","))) {
       const ids = splitRefs(id);
@@ -71,7 +72,7 @@ export async function loadRef(db, gameId, userId = null) {
     return r ? r.name ?? r.label : null;
   };
 
-  // Roles in their own order (ordinal), not alphabetical: Tank, Damage, Support.
+  // Roles by entity_groups.ordinal, not alphabetical: Tank, Damage, Support.
   const roles = groupList.filter((g) => g.kind === "role").sort((a, b) => (a.ordinal ?? 99) - (b.ordinal ?? 99) || a.name.localeCompare(b.name));
   // Each hero's current role and sub-role, for the tags the quick log shows.
   const currentGroupOf = (groupNames) => {

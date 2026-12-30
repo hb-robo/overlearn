@@ -7,7 +7,7 @@
 //   title, intro   what the page says
 //   table, order   where the rows are, and their order
 //   where, rows    a condition, or a whole query that gives each row its _id
-//   editTable      where hand edits are remembered, if not under `table`
+//   editTable      the ow_fact_edits.table_name for hand edits, if it isn't `table`
 //   per            { column, what }: one parent's rows at a time, e.g. one hero's
 //   readOnly       shown, never edited
 //   what           "hero": names and short names can't repeat
@@ -18,10 +18,11 @@
 //                  for new entries; insert returns one statement or several
 //
 // A column:
-//   k, label, type ro (shown only), face (a picture), text, long, url,
-//                  datetime, int, select, slug, aliases, artkey, list
-//                  (comma separated), or children (a list kept in another
-//                  table: child)
+//   k              the column's name in the table
+//   label          its heading on the page
+//   type           ro (shown only), face (a picture), text, long, url, datetime,
+//                  int, select, slug, aliases, artkey, list (comma separated),
+//                  or children (rows of another table, described by child)
 //   sync           a refresh writes it too
 //   save           (db, rowId, value, at) => statements, when it isn't a plain column
 //   nullable, max, min, options(row, env), num, blank, placeholder, cls, show
@@ -50,7 +51,8 @@ const currentRolesSql = `SELECT m.entity_id AS _id, m.entity_id AS hero_id, m.gr
   FROM entity_group_members m INNER JOIN entity_groups g ON g.id = m.group_id AND g.kind = 'role'
   WHERE ${inForce("m")}`;
 
-// Groups rows into panels by the list they point at, with any that point nowhere last.
+// Groups rows into one panel per list entry whose id is in row[key]. Rows with no
+// match go last, in a panel titled `none`.
 const grouped = (rows, list, key, none) => [...list, { id: null, name: none }]
   .map(({ id, name }) => ({ id, title: name, rows: rows.filter((r) => (r[key] ?? null) === id) }))
   .filter((g) => g.rows.length);
@@ -136,7 +138,7 @@ export const FACTS = {
       { k: "valid_from", label: "From", type: "datetime" }, { k: "valid_until", label: "Until", type: "datetime", nullable: true },
     ],
   },
-  // Measurements, not facts to correct: shown, never edited.
+  // Read-only: these are measured rates, so there is nothing for an admin to correct.
   "hero-stats": {
     title: "Hero stats", table: "ow_hero_stats", per: PER_HERO, readOnly: true,
     idExpr: "platform || gamemode || region || rank_slug", order: "platform DESC, gamemode, rank_slug <> 'all', (SELECT r.ordinal FROM ow_ranks r WHERE r.slug = rank_slug), region",
@@ -239,7 +241,7 @@ export const EDITORS = {
   },
 };
 
-// Lists the pages need around a table: roles, sub-roles, heroes and modes.
+// Loads the roles, sub-roles, heroes and modes that a table's columns and dropdowns use.
 export async function factEnv(db) {
   const [roles, heroes, subroles, modes] = await db.batch([
     db.prepare("SELECT id, name FROM entity_groups WHERE kind = 'role' ORDER BY ordinal, name"),

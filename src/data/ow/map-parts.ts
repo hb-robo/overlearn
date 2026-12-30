@@ -1,15 +1,16 @@
 /**
- * Knows which parts (ow_map_parts) a map has, and builds the ones every map of a
- * kind shares: a payload map's stages and a Stadium map's rounds.
+ * Builds the ow_map_parts rows that are the same on every map: the stages of an
+ * Escort or Hybrid map, and the rounds of a Stadium map. Also says which modes'
+ * maps have parts that an admin has to name (Control and Flashpoint).
  */
 import { insertRowStatement } from "../../lib/db.ts";
 import { slugOf } from "../../lib/text.js";
 import { ulid } from "../../lib/ulid.js";
 
-// The modes, by slug, whose maps have a payload
+// ow_game_modes slugs of the modes whose maps have a payload
 const PAYLOAD_MODES: Array<string> = ["escort", "hybrid"];
 
-// The modes whose maps each have parts of their own, which an admin has to name
+// Modes whose maps each have differently named parts, and what those parts are called
 const NAMED_PARTS: Map<string, string> = new Map([
   ["control", "sub-maps"],
   ["flashpoint", "points"]
@@ -24,7 +25,7 @@ const STADIUM_ROUNDS: Array<string> = ["R1", "R2", "R3", "R4", "R5", "R6", "R7"]
 // Stadium rounds sort after a map's own stages or sub-maps
 const FIRST_ROUND_ORDINAL: number = 10;
 
-/** Builds the statements that add parts to a map, in order */
+/** Builds the statements that add a map's parts to ow_map_parts, in the order of labels */
 function addPartStatements(
   db: D1Database,
   mapId: string,
@@ -44,12 +45,12 @@ function addPartStatements(
   );
 }
 
-/** Returns what a mode's maps call the parts an admin has to name, or undefined if they have none */
+/** Returns "sub-maps" for Control, "points" for Flashpoint, or undefined for any other mode */
 export function namedPartsOf(mode: string): string | undefined {
   return NAMED_PARTS.get(mode);
 }
 
-/** Builds the statements that add a new map's stages, or none if its mode has no payload */
+/** Builds the statements that add a new map's stages to ow_map_parts, or none if its mode has no payload */
 export function addPayloadStageStatements(
   db: D1Database,
   mapId: string,
@@ -59,7 +60,7 @@ export function addPayloadStageStatements(
   return addPartStatements(db, mapId, PAYLOAD_STAGES, "stage", 0);
 }
 
-/** Builds the statements that add a Stadium map's rounds */
+/** Builds the statements that add a Stadium map's rounds to ow_map_parts */
 export function addStadiumRoundStatements(
   db: D1Database,
   mapId: string

@@ -60,14 +60,14 @@ export interface OwMapModeRow {
   mode_id: string;
 }
 
-/** A role's description and icon from OverFast. */
+/** ow_role_facts: a role's description and icon from OverFast. group_id is its entity_groups id. */
 export interface OwRoleFactsRow {
   group_id: string;
   description: string | null;
   icon_url: string | null;
 }
 
-/** The last sync of one of OverFast's lists. */
+/** ow_catalog_sync: the last sync of OverFast's /roles, /heroes or /maps. */
 export interface OwCatalogSyncRow {
   kind: "roles" | "heroes" | "maps";
   entries: number;
@@ -77,7 +77,7 @@ export interface OwCatalogSyncRow {
   error: string | null;
 }
 
-/** A field an admin set by hand, which the syncs leave alone. */
+/** ow_fact_edits: a field an admin set by hand, which the syncs leave alone. */
 export interface OwFactEditRow {
   table_name: string;
   row_id: string;
@@ -86,7 +86,7 @@ export interface OwFactEditRow {
   edited_at: string;
 }
 
-/** One hero's rates in one slice on one day. */
+/** ow_hero_stats: one hero's rates on one day, for one platform, mode, region and rank. */
 export interface OwHeroStatsRow {
   hero_id: string;
   platform: "pc" | "console";
@@ -102,15 +102,16 @@ export interface OwHeroStatsRow {
   banrate: number | null;
 }
 
-/** The last sync of one slice of the hero stats. */
+/** ow_hero_stats_sync: the last sync of one platform, mode, region and rank. */
 export interface OwHeroStatsSyncRow extends Pick<OwHeroStatsRow, "platform" | "gamemode" | "region" | "rank_slug"> {
+  /** The latest try, failed or not. */
   tried_at: string;
   /** Last success; null if it never worked. */
   synced_at: string | null;
   error: string | null;
 }
 
-/** Columns every part of a hero's kit has. */
+/** The columns that ow_abilities, ow_perks and ow_stadium_powers share. */
 interface OwKitRow {
   id: string;
   hero_id: string;
@@ -123,12 +124,12 @@ interface OwKitRow {
   /** Set by an admin, never by the sync. */
   valid_until: string | null;
   first_seen_at: string;
-  /** Behind the hero's ow_kit_sync.synced_at once OverFast stops listing it. */
+  /** Older than the hero's ow_kit_sync.synced_at once OverFast stops listing it. */
   last_seen_at: string;
 }
 
 export interface OwAbilityRow extends OwKitRow {
-  /** Ours; OverFast has no slot. */
+  /** Set by an admin; OverFast doesn't send one. */
   slot: "primary" | "secondary" | "ability1" | "ability2" | "ability3" | "ultimate" | "passive" | null;
   video_thumbnail_url: string | null;
   video_mp4_url: string | null;
@@ -141,14 +142,14 @@ export interface OwPerkRow extends OwKitRow {
 
 export type OwStadiumPowerRow = OwKitRow;
 
-/** The last sync of a hero's page. */
+/** ow_kit_sync: the last sync of a hero's page (/heroes/{key}). */
 export interface OwKitSyncRow {
   hero_id: string;
   /** The latest try, failed or not. */
   tried_at: string;
   /** Last success; null if there is none on record. */
   synced_at: string | null;
-  /** Why it failed; null if it worked. */
+  /** Why the latest try failed; null if it worked. */
   error: string | null;
 }
 
@@ -169,7 +170,7 @@ export interface OwRankDivisionRow {
   icon_seen_at: string | null;
 }
 
-/** One of Blizzard's patches, from the patch notes. */
+/** ow_game_patches: one Overwatch patch, read from Blizzard's patch notes or added by an admin. */
 export interface OwGamePatchRow {
   id: string;
   released_at: string;
@@ -179,7 +180,7 @@ export interface OwGamePatchRow {
   source_url: string | null;
   created_at: string;
   title: string | null;
-  /** 0 while the watcher only inferred it. */
+  /** 1 if the patch notes or an admin say whether it wipes replays; 0 if that is a guess. */
   confirmed: Flag;
   replay_note: string | null;
   season_id: string | null;

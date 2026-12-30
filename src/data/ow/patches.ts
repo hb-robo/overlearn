@@ -1,6 +1,8 @@
-// Reads and saves game patches. The replay deadlines (log/replay.js) and the cron
-// watcher (blizzard/sync-patches.ts) work from this table. It is small (a few rows
-// a month), so pages load it whole.
+// Reads and saves Overwatch patches (ow_game_patches), and updates what depends on
+// them: each match's patch (ow_matches.patch_id) and the season starts (ow_seasons).
+// log/replay.js works out replay deadlines from the patches, and
+// blizzard/sync-patches.ts adds new ones. The table is small (a few rows a month),
+// so pages load it whole.
 import { selectRows } from "../../lib/db.ts";
 import { ulid } from "../../lib/ulid.js";
 import { keepEdited } from "../hand-edits.ts";
@@ -8,7 +10,7 @@ import type { Flag } from "../rows.d.ts";
 import type { OwGamePatchRow } from "./rows.d.ts";
 
 /**
- * One patch's details as the watcher read them off the patch notes
+ * One patch's details, as blizzard/patch-notes.ts reads them from the patch notes
  */
 export interface DetectedPatch {
   version: string; // Date in post's title (YYYY-MM-DD), identifies patch
@@ -30,8 +32,8 @@ export async function getPatch(db: D1Database, id: string) {
   return db.prepare("SELECT * FROM ow_game_patches WHERE id = ?").bind(id).first<OwGamePatchRow>();
 }
 
-// Points every match at the latest patch out at the time of the game. Run after
-// adding, moving or removing a patch.
+// Sets every match's ow_matches.patch_id to the latest patch released before the
+// match was played. Run after adding or removing a patch, or changing its date.
 function repoint(db: D1Database) {
   return db
     .prepare(
@@ -42,10 +44,11 @@ function repoint(db: D1Database) {
     );
 }
 
-// A patch belongs to the latest season that had started when it came out, and
-// a season starts with the patch titled "Season N" (the watcher, or an admin
-// moving that patch, moves the season). Patch titles carry no year, so "Season
-// N" means the newest era's season N. Run after any patch change.
+// Updates ow_seasons.starts_at, then ow_game_patches.season_id. A season starts when
+// the patch titled "Season N" was released, so changing that patch's date moves the
+// season. A patch belongs to the latest season that had started when it was
+// released. Titles have no year, so "Season N" means season N of the newest era.
+// Run after any patch change.
 export function seasonStmts(db: D1Database) {
   return [
     db
@@ -65,10 +68,11 @@ export function seasonStmts(db: D1Database) {
 
 const FIELDS = ["released_at", "version", "title", "wipes_replays", "confirmed", "replay_note", "source_url"] as const;
 
-/** The fields the patch form or the watcher saves; savePatch stores a missing one as null */
+/** The ow_game_patches columns savePatch writes; it saves a missing one as null */
 type PatchFields = Pick<OwGamePatchRow, "released_at"> & Partial<Pick<OwGamePatchRow, (typeof FIELDS)[number]>>;
 
-// Insert or update one patch (by id), then repoint matches.
+// Updates the patch with this id, or adds a new one if id is null. Then updates the
+// seasons and every match's patch.
 export async function savePatch(db: D1Database, p: PatchFields, id: string | null = null) {
   const vals = FIELDS.map((k) => p[k] ?? null);
   const stmt = id
@@ -94,12 +98,12 @@ export async function deletePatch(db: D1Database, id: string) {
   ]);
 }
 
-// Saves the patches the watcher read off the patch notes: [{ version, released_at,
-// title, wipes_replays, confirmed, replay_note, source_url }]. Adds new versions,
-// and updates an unconfirmed row (an expected patch, or one found earlier) to
-// match the notes. Notes that say outright whether a patch wiped replays confirm
-// the row; when the watcher had to infer it (no replay line at all), an admin
-// confirms it. Never touches confirmed rows. Returns the changes, for the logs.
+// Saves the patches read from Blizzard's patch notes to ow_game_patches. Adds new
+// versions, and updates a row with confirmed = 0 (one an admin added ahead of its
+// release, or one read earlier) to match the notes. confirmed = 1 means the notes
+// say whether replays were wiped; if they don't, the row stays at 0 until an admin
+// confirms it. Never changes a row with confirmed = 1. Returns a line per change,
+// for the logs.
 export async function recordDetected(db: D1Database, found: Array<DetectedPatch>) {
   const known = new Map((await listPatches(db)).map((p) => [p.version, p]));
   const changes: string[] = [];
@@ -114,8 +118,8 @@ export async function recordDetected(db: D1Database, found: Array<DetectedPatch>
       source_url: f.source_url,
     };
     const had = known.get(f.version);
-    // A "Season N" patch we have no season for starts it, in the newest era
-    // (Season 1 opens a new era named for the year, as 2026 Season 1 did).
+    // A new "Season N" patch adds that season to ow_seasons, in the newest era.
+    // Season 1 starts a new era named after the year, as 2026 Season 1 did.
     const season = /^Season (\d+)$/.exec(f.title ?? "");
     if (!had && season) {
       await db
@@ -132,7 +136,7 @@ export async function recordDetected(db: D1Database, found: Array<DetectedPatch>
       await savePatch(db, row);
       changes.push(`added ${f.version} (wipes ${row.wipes_replays}, confirmed ${row.confirmed})`);
     } else if (!had.confirmed) {
-      // Keep the expected time of day when the notes only give a date.
+      // The notes give only a date, so if it matches the row's, use the row's time.
       const keepTime = had.released_at.slice(0, 10) === f.version ? had.released_at : row.released_at;
       const same = had.wipes_replays === row.wipes_replays && had.replay_note === row.replay_note && had.confirmed === row.confirmed;
       if (!same) {

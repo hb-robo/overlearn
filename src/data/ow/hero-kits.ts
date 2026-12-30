@@ -1,6 +1,6 @@
 /**
- * Saves the heroes' kits (ow_abilities, ow_perks, ow_stadium_powers), their own
- * facts, and when each hero was last tried and last read (ow_kit_sync).
+ * Saves the heroes' kits (ow_abilities, ow_perks, ow_stadium_powers), their hit
+ * points, story and other facts (ow_heroes), and when each hero was last tried and last read (ow_kit_sync).
  */
 import { slugOf } from "../../lib/text.js";
 import { ulid } from "../../lib/ulid.js";
@@ -34,8 +34,8 @@ export interface Kit {
 export type HeroFacts = Partial<Pick<OwHeroRow, "description" | "location" | "birthday" | "age" | "health" | "armor" | "shields" | "backgrounds" | "story">>;
 
 /**
- * Builds the statements that record one hero's kit. Same-slug duplicates in one
- * payload collapse to the first.
+ * Builds the statements that record one hero's kit. If two abilities, perks or
+ * powers have the same slug, only the first is saved.
  */
 function kitStatements(db: D1Database, heroId: string, kit: Kit, facts: HeroFacts, nowIso: string) {
   const stmts = [];
@@ -89,7 +89,10 @@ function kitStatements(db: D1Database, heroId: string, kit: Kit, facts: HeroFact
   return stmts;
 }
 
-/** Inserts new rows and refreshes the rest, except fields an admin set by hand. Never deletes. */
+/**
+ * Adds new abilities, perks and Stadium powers and updates the rest, except fields
+ * an admin set by hand (ow_fact_edits). Never deletes one.
+ */
 export async function saveHeroKit(
   db: D1Database,
   heroId: string,
@@ -100,7 +103,10 @@ export async function saveHeroKit(
   await db.batch(kitStatements(db, heroId, kit, facts, at));
 }
 
-/** Records a failed read, so one broken hero doesn't starve the rest of the queue. Leaves the date of their last good one. */
+/**
+ * Saves a failed read's time and error to ow_kit_sync, so the next run tries other
+ * heroes first. Leaves synced_at, the hero's last success, unchanged.
+ */
 export async function saveHeroKitError(
   db: D1Database,
   heroId: string,

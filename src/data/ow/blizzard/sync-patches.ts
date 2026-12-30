@@ -13,7 +13,8 @@ interface PatchSyncReport {
 }
 
 /**
- * Reads Blizzard's recent patch notes and records new or updated patches
+ * Reads Blizzard's patch notes for this month and last, and saves new or changed
+ * patches to ow_game_patches
  */
 export async function syncOverwatchPatches(
   env: Pick<Env, "DB" | "FETCH">,
