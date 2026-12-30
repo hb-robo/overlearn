@@ -174,7 +174,7 @@ export interface OwRankDivisionRow {
 export interface OwGamePatchRow {
   id: string;
   released_at: string;
-  /** Its date in the notes, YYYY-MM-DD. */
+  /** Its date in the notes, YYYY-MM-DD; for a patch not in the notes yet, its release date. */
   version: string | null;
   wipes_replays: Flag;
   source_url: string | null;
@@ -184,4 +184,6 @@ export interface OwGamePatchRow {
   confirmed: Flag;
   replay_note: string | null;
   season_id: string | null;
+  /** 1 once the sync has seen it in Blizzard's notes; its version must not change after that. */
+  from_notes: Flag;
 }

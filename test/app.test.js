@@ -1487,6 +1487,48 @@ test("patch list: public to read; the owner adds, confirms, edits and deletes", 
   assert.equal(db.prepare("SELECT patch_id FROM ow_match_log WHERE id = ?").get(after).patch_id, null);
 });
 
+test("a patch from the notes stays deleted, and moving its date doesn't add it twice", async () => {
+  const { req, db, env } = await signedIn();
+  clearPatches(db);
+  const { recordDetected } = await import("../src/data/ow/patches.ts");
+  const notes = { version: "2026-12-15", released_at: "2026-12-15T19:00:00Z", title: "Patch", wipes_replays: 1, confirmed: 0, replay_note: "n", source_url: "https://x" };
+  const sync = () => recordDetected(env.DB, [notes]);
+  const patches = () => db.prepare("SELECT id, version, released_at, from_notes FROM ow_game_patches").all().map((p) => ({ ...p }));
+  const form = { released_at: "2026-12-16T14:00", title: "Patch", wipes_replays: "1", replay_note: "n", source_url: "https://x" };
+
+  await sync();
+  const [{ id }] = patches();
+  assert.equal((await req(`/reference/patches/${id}/edit`, { method: "POST", form })).status, 303);
+  const moved = [{ id, version: "2026-12-15", released_at: "2026-12-16T19:00:00Z", from_notes: 1 }];
+  assert.deepEqual(patches(), moved);
+  assert.deepEqual(await sync(), []);
+  assert.deepEqual(patches(), moved, "the sync recognises it");
+  notes.replay_note = "changed";
+  assert.equal((await sync()).length, 1);
+  assert.deepEqual(patches(), moved, "new text in the notes doesn't move the date back");
+
+  assert.match((await req(`/reference/patches/${id}/edit`)).text, /won't add it back/);
+  await req(`/reference/patches/${id}/delete`, { method: "POST" });
+  assert.deepEqual(await sync(), []);
+  assert.deepEqual(patches(), []);
+
+  // Added again by hand: no longer ignored, and the sync finds it.
+  await req("/reference/patches", { method: "POST", form: { ...form, released_at: "2026-12-15T14:00", confirmed: "1" } });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ow_ignored_patches").get().n, 0);
+  assert.deepEqual(await sync(), []);
+  assert.deepEqual(patches().map((p) => [p.version, p.from_notes]), [["2026-12-15", 1]]);
+});
+
+test("deleting an expected patch doesn't hide the real one", async () => {
+  const { req, db, env } = await signedIn();
+  clearPatches(db);
+  const { recordDetected } = await import("../src/data/ow/patches.ts");
+  await req("/reference/patches", { method: "POST", form: { released_at: "2027-03-02T14:00", title: "Rumor", source_url: "" } });
+  await req(`/reference/patches/${db.prepare("SELECT id FROM ow_game_patches").get().id}/delete`, { method: "POST" });
+  const added = await recordDetected(env.DB, [{ version: "2027-03-02", released_at: "2027-03-02T19:00:00Z", title: "Patch", wipes_replays: 0, confirmed: 1, replay_note: "n", source_url: "https://x" }]);
+  assert.equal(added.length, 1);
+});
+
 test("a coming wipe shows over the review queue and on games to review", async () => {
   const { req, db } = await signedIn();
   clearPatches(db);

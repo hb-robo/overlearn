@@ -82,7 +82,7 @@ function patchForm(ctx, p, errors) {
   <label class="fields">Source<input class="inp" type="url" name="source_url" value="${v.source_url ?? ""}" placeholder="https://overwatch.blizzard.com/en-us/news/patch-notes/" autocomplete="off"></label>
   ${formActions(p?.id ? "Save changes" : "Add patch", "/reference/patches")}
 </form>
-${p?.id ? html`<form method="post" action="/reference/patches/${p.id}/delete" class="row"><button class="btn sm danger">Delete this patch</button><span class="small muted">Games' review-by dates are worked out again.</span></form>` : ""}`;
+${p?.id ? html`<form method="post" action="/reference/patches/${p.id}/delete" class="row"><button class="btn sm danger">Delete this patch</button><span class="small muted">Games' review-by dates are worked out again.${p.from_notes ? html` The patch notes check won't add it back.` : ""}</span></form>` : ""}`;
 }
 
 export async function form(ctx, { errors = [], draft = null, status = 200 } = {}) {
@@ -120,7 +120,8 @@ ${patches.length ? html`<section class="panel tscroll"><table class="patches">
 
 export async function save(ctx) {
   const id = ctx.params.id ?? null;
-  if (id && !(await getPatch(ctx.db, id))) throw new HttpError(404, "No such patch.");
+  const saved = id ? await getPatch(ctx.db, id) : null;
+  if (id && !saved) throw new HttpError(404, "No such patch.");
   const f = await readForm(ctx.request);
   const tz = ctx.user.tz;
   const local = f.get("released_at") ?? "";
@@ -130,7 +131,8 @@ export async function save(ctx) {
     id,
     released_local: local,
     released_at,
-    version: released_at ? toLocalInput(released_at, "America/Los_Angeles").slice(0, 10) : null,
+    // The sync finds a patch by its date in the notes, so a new release date leaves that alone.
+    version: saved?.from_notes ? saved.version : released_at ? toLocalInput(released_at, "America/Los_Angeles").slice(0, 10) : null,
     title: (f.get("title") ?? "").trim() || null,
     wipes_replays: f.get("wipes_replays") === "1" ? 1 : 0,
     confirmed: f.get("confirmed") === "1" ? 1 : 0,
@@ -181,6 +183,6 @@ export async function confirm(ctx) {
 
 export async function remove(ctx) {
   if (!(await getPatch(ctx.db, ctx.params.id))) throw new HttpError(404, "No such patch.");
-  await deletePatch(ctx.db, ctx.params.id);
+  await deletePatch(ctx.db, ctx.params.id, ctx.user.id);
   return redirect("/reference/patches?saved=3");
 }

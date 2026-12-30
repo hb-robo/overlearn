@@ -72,7 +72,8 @@ const FIELDS = ["released_at", "version", "title", "wipes_replays", "confirmed",
 type PatchFields = Pick<OwGamePatchRow, "released_at"> & Partial<Pick<OwGamePatchRow, (typeof FIELDS)[number]>>;
 
 // Updates the patch with this id, or adds a new one if id is null. Then updates the
-// seasons and every match's patch.
+// seasons and every match's patch. A saved version is no longer ignored (see
+// deletePatch).
 export async function savePatch(db: D1Database, p: PatchFields, id: string | null = null) {
   const vals = FIELDS.map((k) => p[k] ?? null);
   const stmt = id
@@ -82,15 +83,28 @@ export async function savePatch(db: D1Database, p: PatchFields, id: string | nul
     : db
         .prepare(`INSERT INTO ow_game_patches (id, ${FIELDS.join(", ")}) VALUES (?, ${FIELDS.map(() => "?").join(", ")})`)
         .bind(ulid(Date.parse(p.released_at) || Date.now()), ...vals);
-  await db.batch([stmt, ...seasonStmts(db), repoint(db)]);
+  await db.batch([
+    stmt,
+    db.prepare("DELETE FROM ow_ignored_patches WHERE version = ?").bind(p.version ?? null),
+    ...seasonStmts(db),
+    repoint(db),
+  ]);
 }
 
 export async function confirmPatch(db: D1Database, id: string) {
   await db.prepare("UPDATE ow_game_patches SET confirmed = 1 WHERE id = ?").bind(id).run();
 }
 
-export async function deletePatch(db: D1Database, id: string) {
+// Deletes a patch. If it came from Blizzard's notes, adds its version to
+// ow_ignored_patches, or the next sync would add the patch again.
+export async function deletePatch(db: D1Database, id: string, userId: string) {
   await db.batch([
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO ow_ignored_patches (version, ignored_by)
+         SELECT version, ?2 FROM ow_game_patches WHERE id = ?1 AND from_notes = 1 AND version IS NOT NULL`,
+      )
+      .bind(id, userId),
     db.prepare("UPDATE ow_matches SET patch_id = NULL WHERE patch_id = ?").bind(id),
     db.prepare("DELETE FROM ow_game_patches WHERE id = ?").bind(id),
     ...seasonStmts(db),
@@ -102,12 +116,16 @@ export async function deletePatch(db: D1Database, id: string) {
 // versions, and updates a row with confirmed = 0 (one an admin added ahead of its
 // release, or one read earlier) to match the notes. confirmed = 1 means the notes
 // say whether replays were wiped; if they don't, the row stays at 0 until an admin
-// confirms it. Never changes a row with confirmed = 1. Returns a line per change,
-// for the logs.
+// confirms it. In a row with confirmed = 1 it only ever sets from_notes. Skips the
+// versions in ow_ignored_patches. Returns a line per change, for the logs.
 export async function recordDetected(db: D1Database, found: Array<DetectedPatch>) {
   const known = new Map((await listPatches(db)).map((p) => [p.version, p]));
+  const ignored = new Set(
+    (await selectRows<{ version: string }>(db, "SELECT version FROM ow_ignored_patches")).map((x) => x.version)
+  );
   const changes: string[] = [];
   for (const f of found) {
+    if (ignored.has(f.version)) continue;
     const row: PatchFields = {
       released_at: f.released_at,
       version: f.version,
@@ -137,12 +155,16 @@ export async function recordDetected(db: D1Database, found: Array<DetectedPatch>
       changes.push(`added ${f.version} (wipes ${row.wipes_replays}, confirmed ${row.confirmed})`);
     } else if (!had.confirmed) {
       // The notes give only a date, so if it matches the row's, use the row's time.
-      const keepTime = had.released_at.slice(0, 10) === f.version ? had.released_at : row.released_at;
+      // Once from_notes is set, a different date is an admin's change, so use that.
+      const keepTime = had.from_notes || had.released_at.slice(0, 10) === f.version ? had.released_at : row.released_at;
       const same = had.wipes_replays === row.wipes_replays && had.replay_note === row.replay_note && had.confirmed === row.confirmed;
       if (!same) {
         await savePatch(db, { ...row, released_at: keepTime, title: had.title || row.title }, had.id);
         changes.push(`updated ${f.version} (wipes ${row.wipes_replays}, confirmed ${row.confirmed})`);
       }
+    }
+    if (!had?.from_notes) {
+      await db.prepare("UPDATE ow_game_patches SET from_notes = 1 WHERE version = ?").bind(f.version).run();
     }
   }
   return changes;
