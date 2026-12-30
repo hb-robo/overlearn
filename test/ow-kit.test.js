@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { applyMigrations, d1, migratedDb } from "./helpers/d1.js";
-import { parseHeroFacts, parseKit } from "../src/data/ow/overfast/hero-page-parser.ts";
-import { CHECKPOINT_DAYS, syncHeroKits } from "../src/data/ow/overfast/sync-kits.ts";
+import { parseHeroFacts, parseKit } from "../src/data/ow/overfast/hero-page.ts";
+import { CHECKPOINT_DAYS, syncHeroKits } from "../src/data/ow/overfast/sync-hero-kits.ts";
 import { staleBefore } from "../src/lib/time.js";
 
 const cassidy = {

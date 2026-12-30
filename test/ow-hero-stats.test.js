@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb } from "./helpers/d1.js";
-import { statSlices, syncHeroStats } from "../src/data/ow/overfast/sync-stats.ts";
+import { statSlices, syncHeroStats } from "../src/data/ow/overfast/sync-hero-stats.ts";
 
 const start = () => {
   const raw = migratedDb();

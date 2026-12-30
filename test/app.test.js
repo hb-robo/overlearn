@@ -8,7 +8,7 @@ import { startSession } from "../src/lib/auth.js";
 import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replayGoalChecks, replaySchedule } from "../src/data/practice/schedule.js";
-import { syncHeroKits } from "../src/data/ow/overfast/sync-kits.ts";
+import { syncHeroKits } from "../src/data/ow/overfast/sync-hero-kits.ts";
 import { seasonStmts } from "../src/data/ow/patches.ts";
 import { saveEmblems } from "../src/data/ow/rank-records.ts";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";

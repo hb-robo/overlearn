@@ -6,14 +6,11 @@
 import type { Env } from "../../../env.d.ts";
 import { selectRows } from "../../../lib/db.ts";
 import { errorMessage } from "../../../lib/errors.ts";
-import { getJsonList } from "../../../lib/fetch-json.ts";
-import { flattenString } from "../../../lib/text.js";
 import { indexBySlug } from "../../reference-rows.ts";
-import { type HeroRates, type HeroStatsSlice, saveHeroStats, saveHeroStatsError } from "../hero-stats.ts";
+import { type HeroStatsSlice, saveHeroStats, saveHeroStatsError } from "../hero-stats.ts";
 import { OVERWATCH_PLATFORMS } from "../player-ranks.ts";
 import type { OwHeroRow, OwHeroStatsSyncRow } from "../rows.d.ts";
-import type { OverfastHeroStats } from "./api.d.ts";
-import { OVERFAST_BASE_URI } from "./base-uri.ts";
+import { fetchHeroStats, parseHeroStats } from "./hero-stats.ts";
 
 const REGIONS: Array<HeroStatsSlice["region"]> = ["americas", "europe", "asia"];
 
@@ -47,8 +44,6 @@ export function statSlices(
 
 const sliceKey = (s: HeroStatsSlice) => `${s.platform} ${s.gamemode} ${s.region} ${s.rank_slug}`;
 
-const isRate = (n: unknown): n is number => typeof n === "number" && n >= 0 && n <= 100;
-
 /**
  * Reads the slices that are due, longest untried first, up to limit per run
  */
@@ -76,33 +71,21 @@ export async function syncHeroStats(
   if (!due.length) return report;
 
   const heroes = indexBySlug(await selectRows<Pick<OwHeroRow, "id" | "slug" | "art_key">>(db, "SELECT id, slug, art_key FROM ow_heroes"));
-  const unknown = new Set<string>();
+  const unknownHeroes = new Set<string>();
   for (const slice of due) {
-    const { platform, gamemode, region, rank_slug } = slice;
     try {
-      const query = new URLSearchParams({ platform, gamemode, region });
-      if (rank_slug !== "all") query.set("competitive_division", rank_slug);
-      const list = await getJsonList<OverfastHeroStats>(`${OVERFAST_BASE_URI}/heroes/stats?${query}`, fetchFn);
-      const rows: Array<HeroRates> = [];
-      for (const o of list) {
-        const hero = heroes.get(flattenString(o?.hero));
-        if (!hero) {
-          unknown.add(String(o?.hero));
-          continue;
-        }
-        if (!isRate(o.pickrate) || !isRate(o.winrate)) continue;
-        rows.push([hero.id, o.pickrate, o.winrate, isRate(o.banrate) ? o.banrate : null]);
-      }
-      if (!rows.length) throw new Error("no usable rates in the answer");
-      await saveHeroStats(db, slice, rows, at);
+      const { rates, unknown } = parseHeroStats(await fetchHeroStats(slice, fetchFn), heroes);
+      for (const key of unknown) unknownHeroes.add(key);
+      if (!rates.length) throw new Error("no usable rates in the answer");
+      await saveHeroStats(db, slice, rates, at);
       report.read++;
-      report.rows += rows.length;
+      report.rows += rates.length;
     } catch (e) {
       const message = errorMessage(e);
       report.errors.push(`${sliceKey(slice)}: ${message}`);
       await saveHeroStatsError(db, slice, message, at);
     }
   }
-  report.unknown = [...unknown];
+  report.unknown = [...unknownHeroes];
   return report;
 }

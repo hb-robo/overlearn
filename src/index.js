@@ -11,8 +11,8 @@
 
 import { serveAsset } from "./assets.js";
 import { syncCatalog } from "./data/ow/overfast/sync-catalog.ts";
-import { syncHeroStats } from "./data/ow/overfast/sync-stats.ts";
-import { syncHeroKits } from "./data/ow/overfast/sync-kits.ts";
+import { syncHeroStats } from "./data/ow/overfast/sync-hero-stats.ts";
+import { syncHeroKits } from "./data/ow/overfast/sync-hero-kits.ts";
 import { syncOverwatchPatches } from "./data/ow/blizzard/sync-patches.ts";
 import { currentGame } from "./data/games.js";
 import { loadRef } from "./data/ow/ref.js";

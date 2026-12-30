@@ -1,6 +1,6 @@
 /**
- * Looks up a player's public profile on OverFast.
- * This collects data from Blizzard's career pages if the profile is public.
+ * Fetches a player's public profile from OverFast's /players, which reads
+ * Blizzard's career pages, and turns their ranks into ours.
  */
 import { getJson, HttpError } from "../../../lib/fetch-json.ts";
 import { httpsUrl } from "../../../lib/json-fields.ts";

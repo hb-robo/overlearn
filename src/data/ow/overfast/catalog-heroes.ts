@@ -6,7 +6,7 @@
  *   name, portrait, gamemodes   columns of ow_heroes
  *   role, subrole               dated group memberships, so old games keep the old role
  *
- * /heroes has no other fields; sync-kits.ts reads the rest from each hero's page.
+ * /heroes has no other fields; sync-hero-kits.ts reads the rest from each hero's page.
  */
 import { insertRowStatement, runInBatches, selectRows } from "../../../lib/db.ts";
 import { getJsonList } from "../../../lib/fetch-json.ts";
