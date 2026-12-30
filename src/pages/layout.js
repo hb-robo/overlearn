@@ -160,7 +160,7 @@ export const heroName = (ref, id) => {
   return html`<span class="role ${role}">${raw(ROLE_ICONS[role] ?? "")}${ref.name(id)}</span>`;
 };
 
-// Map banners and hero portraits, served by /media (src/data/ow/ref-media.js).
+// Map banners and hero portraits, served by /media (src/data/ow/media.ts).
 // The portrait sits over the hero's initial, so a missing image (new hero,
 // source down) still leaves something in the square.
 const mediaUrl = (kind, slug) => `/media/${kind}/${slug}`;

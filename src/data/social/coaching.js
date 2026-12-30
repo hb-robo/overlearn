@@ -57,7 +57,7 @@ export const cancelInvite = (db, coachId, id) =>
   db.prepare("DELETE FROM coach_students WHERE id = ? AND coach_id = ? AND status = 'invited'").bind(id, coachId).run();
 
 const PERSON = (alias) => `${alias}.username AS username, ${alias}.display_name AS display_name,
-  (SELECT a.handle FROM game_accounts a WHERE a.user_id = ${alias}.id AND a.game_id = cs.game_id AND a.shown = 1) AS battletag`;
+  (SELECT a.account_name FROM game_accounts a WHERE a.user_id = ${alias}.id AND a.game_id = cs.game_id AND a.shown = 1) AS battletag`;
 
 // An invite by its code, with the coach's name, bio and active student
 // count for the consent page. Null if the code is unknown, used or expired.

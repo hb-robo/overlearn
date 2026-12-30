@@ -64,10 +64,10 @@ export async function sourceFeed(db, userId, gameId) {
 
 // Catch-up for sources with no preview read: a few per call, storing the result
 // (even empty) so a dead link isn't retried on every page load.
-export async function backfillPreviews(db, fetchImpl, feed, fetchPreview, limit = 3) {
+export async function backfillPreviews(db, fetchFn, feed, fetchPreview, limit = 3) {
   const todo = [...new Map(feed.filter((x) => x.url && !x.preview_checked_at).map((x) => [x.id, x])).values()].slice(0, limit);
   await Promise.all(todo.map(async (x) => {
-    const p = await fetchPreview(fetchImpl, x.url);
+    const p = await fetchPreview(fetchFn, x.url);
     await db.prepare("UPDATE sources SET preview_image = ?, preview_title = ?, preview_desc = ?, preview_checked_at = ? WHERE id = ? AND preview_checked_at IS NULL").bind(p.image, p.title, p.desc, nowIso(), x.id).run();
   }));
   return todo.length;

@@ -22,7 +22,7 @@ export const followCounts = async (db, userId) => {
 // The newest games across everyone the viewer follows, one entry per game.
 export async function followedGames(db, viewerId, gameId, limit = 6) {
   const { results } = await db.prepare(`SELECT m.id, m.played_at, ${MAP_ID} AS map_id, o.mode_id, o.format_id, o.competitive, o.stack_size, u.username, u.display_name,
-      (SELECT a.handle FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ?2 AND a.shown = 1) AS battletag
+      (SELECT a.account_name FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ?2 AND a.shown = 1) AS battletag
     FROM follows f
     JOIN users u ON u.id = f.followee_id
     JOIN matches m ON m.user_id = u.id AND m.game_id = ?2
@@ -41,7 +41,7 @@ export async function followedGames(db, viewerId, gameId, limit = 6) {
 const VISIBLE = `u.username IS NOT NULL AND u.setup_at IS NOT NULL AND (u.profile_public = 1
   OR EXISTS (SELECT 1 FROM coach_students cs WHERE cs.coach_id = ?1 AND cs.student_id = u.id AND cs.game_id = ?2 AND cs.status = 'active'))`;
 const PERSON = `u.id, u.username, u.display_name,
-  (SELECT a.handle FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ?2 AND a.shown = 1) AS battletag,
+  (SELECT a.account_name FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ?2 AND a.shown = 1) AS battletag,
   EXISTS (SELECT 1 FROM coach_profiles c WHERE c.user_id = u.id) AS is_coach,
   EXISTS (SELECT 1 FROM follows x WHERE x.follower_id = ?1 AND x.followee_id = u.id) AS i_follow`;
 

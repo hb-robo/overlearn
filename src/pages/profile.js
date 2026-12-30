@@ -7,7 +7,10 @@ import { cap } from "../lib/text.js";
 import { html, raw } from "../lib/html.js";
 import { redirect } from "../lib/http.js";
 import { fmtDate } from "../lib/time.js";
-import { emblemTiers, isStale, refreshGameAccount, shownGameAccount } from "../data/social/game-accounts.js";
+import { overwatchRankSlug, shownOverwatchRanks } from "../data/ow/player-ranks.ts";
+import { syncOverwatchPlayer } from "../data/ow/overfast/sync-player.ts";
+import { emblemTiers } from "../data/ow/rank-records.ts";
+import { isStale, shownGameAccount } from "../data/social/game-accounts.js";
 import { followCounts } from "../data/social/follows.js";
 import { fallbackUsername } from "../lib/textcheck.js";
 import { BADGE_ICONS, ROLE_ICONS } from "../icons.js";
@@ -25,7 +28,7 @@ import { GOAL_DAYS, GOAL_WINDOW, goalProgress } from "../data/stats/progress.js"
 import { planActiveRow } from "./goal-bits.js";
 import { dayCounts } from "../data/stats/calendar.js";
 import { breakdowns, lastGames, modeRows, rangeRows, readFilter } from "../data/stats/profile-summary.js";
-import { listPatches } from "../data/ow/patches.js";
+import { listPatches } from "../data/ow/patches.ts";
 import { overviewBody, ownLinksBar } from "./profile-view.js";
 
 const PATHS = { games: "/profile", goals: "/profile/goals", cues: "/profile/cues", checkins: "/profile/checkins", coaching: "/profile/coaching" };
@@ -35,10 +38,16 @@ const RANK_QUEUES = [
   ["Role queue", ["tank", "damage", "support"]],
   ["Open queue", ["open"]],
 ];
-// With an emblem and a tier, the division name can hide on phones (CSS
-// .rk-div): the emblem already says it.
-const rankText = (r) =>
-  r.icon && r.tier ? html`<span><span class="rk-div">${cap(r.division)} </span>${r.tier}</span>` : `${cap(r.division)}${r.tier ? ` ${r.tier}` : ""}`;
+// The rank emblem, its name and the division: Blizzard's numbered badge, or
+// the plain number until its image has been seen. With an emblem and a number,
+// the name can hide on phones (CSS .rk-div): the emblem already says it.
+// r is OverFast's: its division is our rank_tier, its tier our rank_division.
+const divisionBadge = (r) => (r.tier_icon ? html`<img class="rk-badge" src="/media/divisions/${r.tier}" alt="${r.tier}">` : r.tier);
+const rankText = (r) => {
+  const name = cap(overwatchRankSlug(r.division));
+  return r.rank_icon ? html`<span class="rk-text"><span class="rk-div">${name} </span>${divisionBadge(r)}</span>`
+    : html`<span class="rk-text">${name} ${divisionBadge(r)}</span>`;
+};
 
 // Open queue's "flex" icon: Blizzard's career-page art, cut out of its
 // sprite by /media/accounts/:id/role/open and drawn as a mask like the
@@ -60,7 +69,7 @@ export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
   const p = account?.profile;
   // account.art: fixed pictures for the example player (no real account behind them).
   const media = (kind) => account.art?.[kind] ?? `/media/accounts/${account.id}/${kind}?v=${encodeURIComponent(account.fetched_at ?? "")}`;
-  const ranks = p?.ranks ?? {};
+  const ranks = shownOverwatchRanks(p, account?.shown_platform) ?? {};
   const rows = RANK_QUEUES.map(([label, qs]) => [label, qs.filter((q) => ranks[q])]).filter(([, qs]) => qs.length);
   const handle = who.username ?? fallbackUsername(who);
   return html`<section class="ident" aria-label="Player">
@@ -76,15 +85,15 @@ export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
     </div>
     <div class="aimcol">
       ${ctx.signedIn && !account ? html`<p class="aim-note">Add your BattleTag in <a href="/settings">settings</a> to show your icon, namecard and ranks here.</p>` : ""}
-      ${rows.length ? html`<div class="ranks" title="${p.season ? `Season ${p.season}, ` : ""}from the public career profile">${rows.map(([label, qs]) => html`<div class="rkrow"><span class="rkfmt">${label}</span>${qs.map((q) => html`<span class="rk role ${q}">${raw(ROLE_ICONS[q] ?? "")}${q === "open" && ranks[q].roleIcon && account.id ? flexIcon(media("role/open")) : ""}${ranks[q].icon && account.id ? html`<img class="rk-emblem" src="${media(`rank/${q}`)}" alt="">` : ""}${rankText(ranks[q])}</span>`)}</div>`)}</div>` : ""}
+      ${rows.length ? html`<div class="ranks" title="${ranks.season ? `Season ${ranks.season}, ` : ""}from the public career profile">${rows.map(([label, qs]) => html`<div class="rkrow"><span class="rkfmt">${label}</span>${qs.map((q) => html`<span class="rk role ${q}">${raw(ROLE_ICONS[q] ?? "")}${q === "open" && ranks[q].role_icon && account.id ? flexIcon(media("role/open")) : ""}${ranks[q].rank_icon ? html`<img class="rk-emblem" src="/media/ranks/${overwatchRankSlug(ranks[q].division)}" alt="">` : ""}${rankText(ranks[q])}</span>`)}</div>`)}</div>` : ""}
       ${who.banner_goal && html`<div class="aim"><span class="eyebrow">Goal</span><span class="aim-t">${who.banner_goal}</span></div>`}
     </div>
   </div>
   ${extra}
 </section>
 ${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "ok" && account.fetch_status !== "private" ? html`<p class="small faint">${
-    account.fetch_status === "pick" ? html`Overwatch can't look up ${account.handle} by its number. <a href="/settings#accounts">Pick your profile</a> from the public ones named ${account.name}.`
-    : account.fetch_status === "not_found" ? html`Overwatch has no public profile for ${account.handle}. Check the BattleTag in <a href="/settings">settings</a>.`
+    account.fetch_status === "pick" ? html`Overwatch can't look up ${account.account_name} by its number. <a href="/settings#accounts">Pick your profile</a> from the public ones named ${account.name}.`
+    : account.fetch_status === "not_found" ? html`Overwatch has no public profile for ${account.account_name}. Check the BattleTag in <a href="/settings">settings</a>.`
     : `Couldn't reach the profile source${account.fetched_at ? ` (last tried ${fmtDate(account.fetched_at, ctx.user.tz)})` : ""}. It retries on its own.`
   }</p>` : ""}`;
 }
@@ -192,7 +201,7 @@ export async function ownProfile(ctx, tab = "home") {
   ]);
   // Keep the banner fresh without making the page wait for it.
   if (account && isStale(account) && ctx.waitUntil) {
-    ctx.waitUntil(refreshGameAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
+    ctx.waitUntil(syncOverwatchPlayer(ctx.env, account, ctx.game.id));
   }
   const links = ownLinksBar({ base, fc, withCheckins, hasCoaching: !!cp });
   const sec = tab === "checkins" ? await checkins.section(ctx) : null;
@@ -201,7 +210,7 @@ export async function ownProfile(ctx, tab = "home") {
       ? html`<span class="statline">Students see this when they open your invite link · <a href="/settings/coaching#coach-profile">Edit</a></span>${coachingTab(ctx, ref, cp)}`
       : html`<span class="statline">${plural((await profileCheckinCount(ctx)), "check-in")} · only you see these</span>${sec.body}`}</section>`;
   // The links sit in the banner's foot, not on a row of their own.
-  const foot = html`${tab === "home" ? links : ""}${cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db)).map((r) => r.division))) : ""}`;
+  const foot = html`${tab === "home" ? links : ""}${cp ? coachLine(ctx, ref, cp, new Set((await emblemTiers(ctx.db)).map((r) => r.rank_tier))) : ""}`;
   const body = html`${banner(ctx, account, ctx.user, badges, foot)}
 ${tab === "home" ? "" : links}
 ${profileNotice(ctx, account)}

@@ -15,7 +15,7 @@ enabled = true
 command = "node scripts/build-client.mjs"
 
 # Every 3 hours: read the patch notes for new patches and replay wipes
-# (src/data/ow/patch-watch.js). Inherited by every env.
+# (src/data/ow/blizzard/sync-patches.ts). Inherited by every env.
 [triggers]
 crons = ["17 */3 * * *"]
 

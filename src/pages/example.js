@@ -38,7 +38,7 @@ const ACCOUNT = {
   // The example player borrows a real public career profile's avatar and
   // namecard (Hayden picked it), served by exampleMedia below.
   art: { avatar: "/media/example/avatar", namecard: "/media/example/namecard" },
-  profile: { title: null, avatar: "x", namecard: "x", ranks: { tank: { division: "platinum", tier: 2 }, support: { division: "diamond", tier: 3 }, open: { division: "diamond", tier: 5 } } },
+  profile: { title: null, avatar: "x", namecard: "x", competitive: { pc: { season: null, tank: { division: "platinum", tier: 2 }, damage: null, support: { division: "diamond", tier: 3 }, open: { division: "diamond", tier: 5 } }, console: null } },
 };
 
 // The focus goal, drawn by the same planActiveRow as a real profile.

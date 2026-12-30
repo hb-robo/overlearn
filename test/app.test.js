@@ -8,9 +8,9 @@ import { startSession } from "../src/lib/auth.js";
 import { esc, html } from "../src/lib/html.js";
 import { fromLocalInput, toLocalInput } from "../src/lib/time.js";
 import { replayGoalChecks, replaySchedule } from "../src/data/practice/schedule.js";
-import { syncKit } from "../src/data/ow/kit-sync.js";
-import { seasonStmts } from "../src/data/ow/patches.js";
-import { saveEmblems } from "../src/data/social/game-accounts.js";
+import { syncHeroKits } from "../src/data/ow/overfast/sync-hero-kits.ts";
+import { seasonStmts } from "../src/data/ow/patches.ts";
+import { saveEmblems } from "../src/data/ow/rank-records.ts";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
 import { curatedGroupId, heroId, mapId, roleGroupId } from "../scripts/lib/ref.mjs";
 
@@ -913,7 +913,7 @@ test("header: Play, History, Plan, Quick log and the account chip (Methods in it
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
   assert.match(r.text, /<details class="gear">[\s\S]*<b>zero<\/b><span>@zero<\/span>[\s\S]*href="\/profile">My profile[\s\S]*href="\/methods">Methods[\s\S]*href="\/settings">Settings[\s\S]*action="\/logout"/);
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown, profile_json, fetched_at) VALUES ('01JACC00000000000000000000', '01JZERO0000000000000000000', ?, 'ROBO#11428', 1, ?, '2026-12-06T00:00:00Z')").run(gid, JSON.stringify({ avatar: "https://cdn.example/a.png" }));
+  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, account_name, shown, profile_json, fetched_at) VALUES ('01JACC00000000000000000000', '01JZERO0000000000000000000', ?, 'ROBO#11428', 1, ?, '2026-12-06T00:00:00Z')").run(gid, JSON.stringify({ avatar: "https://cdn.example/a.png" }));
   r = await req("/methods");
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><img src="\/media\/accounts\/01JACC00000000000000000000\/avatar\?v=[^"]+" alt=""><\/span><span class="me-name">ROBO<\/span>/);
   assert.match(r.text, /<b>ROBO#11428<\/b><span>@zero<\/span>/);
@@ -972,7 +972,7 @@ const SUMMARY = {
   namecard: "https://cdn.example/namecard.png",
   title: "Night Owl",
   competitive: {
-    pc: { season: 20, tank: { division: "diamond", tier: 3, rank_icon: "https://cdn.example/Rank_DiamondTier.png" }, damage: null, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1, role_icon: "https://cdn.example/role/open.abc.svg#icon" } },
+    pc: { season: 20, tank: { division: "diamond", tier: 3, rank_icon: "https://cdn.example/Rank_DiamondTier.png", tier_icon: "https://cdn.example/TierDivision_3.png" }, damage: null, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1, role_icon: "https://cdn.example/role/open.abc.svg#icon" } },
     console: null,
   },
 };
@@ -983,7 +983,7 @@ function fakeFetch(calls) {
     if (String(url).endsWith("/players/ROBO-11428/summary")) return Response.json(SUMMARY);
     if (String(url).includes("/players/")) return new Response("{}", { status: 404 });
     if (String(url) === "https://cdn.example/role/open.abc.svg") return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><g id="icon" fill="#fff"><circle cx="32" cy="32" r="20"/></g></svg>', { headers: { "content-type": "image/svg+xml" } });
-    if (String(url) === SUMMARY.avatar || String(url).endsWith("Rank_DiamondTier.png")) return new Response("PNG", { headers: { "content-type": "image/png" } });
+    if (String(url) === SUMMARY.avatar || /(Rank_DiamondTier|TierDivision_3)\.png$/.test(String(url))) return new Response("PNG", { headers: { "content-type": "image/png" } });
     return new Response("nope", { status: 404 });
   };
 }
@@ -991,28 +991,29 @@ function fakeFetch(calls) {
 test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots, show/remove, media pass-through", async () => {
   const calls = [];
   const { req, db } = await signedIn({ FETCH: fakeFetch(calls) });
-  let r = await req("/settings/accounts", { method: "POST", form: { handle: "not a tag" } });
+  let r = await req("/settings/accounts", { method: "POST", form: { battletag: "not a tag" } });
   assert.equal(r.status, 400);
   assert.match(r.text, /Name#1234/);
-  r = await req("/settings/accounts", { method: "POST", form: { handle: "ROBO#11428" } });
+  r = await req("/settings/accounts", { method: "POST", form: { battletag: "ROBO#11428" } });
   assert.equal(r.status, 303, r.text);
   assert.equal(calls[0], "https://overfast-api.tekrop.fr/players/ROBO-11428/summary");
   const a = db.prepare("SELECT * FROM game_accounts").get();
-  assert.deepEqual([a.handle, a.shown, a.verified, a.fetch_status], ["ROBO#11428", 1, 0, "ok"]);
-  assert.deepEqual(JSON.parse(a.profile_json).ranks, { tank: { division: "diamond", tier: 3, icon: "https://cdn.example/Rank_DiamondTier.png" }, support: { division: "master", tier: 4 }, open: { division: "diamond", tier: 1, roleIcon: "https://cdn.example/role/open.abc.svg#icon" } });
+  assert.deepEqual([a.account_name, a.shown, a.verified, a.fetch_status], ["ROBO#11428", 1, 0, "ok"]);
+  assert.deepEqual(JSON.parse(a.profile_json), SUMMARY, "saved as OverFast sent it");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_snapshots WHERE source = 'overfast'").get().n, 3);
 
   r = await req("/profile");
   assert.match(r.text, /<h1>ROBO<span class="tagno">#11428<\/span><\/h1>/);
   assert.match(r.text, /Overwatch 2 · Night Owl/);
-  assert.match(r.text, /<span class="rkfmt">Role queue<\/span><span class="rk role tank">.*?Diamond <\/span>3<\/span><\/span><span class="rk role support">.*?Master 4<\/span><\/div><div class="rkrow"><span class="rkfmt">Open queue<\/span><span class="rk role open">.*?Diamond 1/s);
+  assert.match(r.text, /<span class="rkfmt">Role queue<\/span><span class="rk role tank">.*?Diamond <\/span><img[^>]*alt="3"><\/span><\/span><span class="rk role support">.*?Master 4<\/span><\/span><\/div><div class="rkrow"><span class="rkfmt">Open queue<\/span><span class="rk role open">.*?Diamond 1/s);
   assert.doesNotMatch(r.text, /Damage \d|Stadium \d/);
   assert.match(r.text, new RegExp(`<img src="/media/accounts/${a.id}/avatar\\?v=`));
-  assert.match(r.text, new RegExp(`<span class="rk role tank"><span class="ri ri-tank" aria-hidden="true"></span><img class="rk-emblem" src="/media/accounts/${a.id}/rank/tank\\?v=[^"]*" alt=""><span><span class="rk-div">Diamond </span>3`), "the division emblem when OverFast gave one");
-  assert.match(r.text, /<span class="rk role support"><span class="ri ri-support" aria-hidden="true"><\/span>Master 4/, "text only without one");
-  assert.equal((await req(`/media/accounts/${a.id}/rank/tank`)).status, 200);
-  assert.equal((await req(`/media/accounts/${a.id}/rank/support`)).status, 404);
-  assert.match(r.text, new RegExp(`<span class="rk role open"><span class="ri ri-open" style="--ri: url\\('/media/accounts/${a.id}/role/open\\?v=[^"]*'\\)" aria-hidden="true"></span>Diamond 1`), "open queue's flex icon");
+  assert.match(r.text, new RegExp(`<span class="rk role tank"><span class="ri ri-tank" aria-hidden="true"></span><img class="rk-emblem" src="/media/ranks/diamond" alt=""><span class="rk-text"><span class="rk-div">Diamond </span><img class="rk-badge" src="/media/divisions/3" alt="3">`), "the rank emblem and division badge when OverFast gave them");
+  assert.match(r.text, /<span class="rk role support"><span class="ri ri-support" aria-hidden="true"><\/span><span class="rk-text">Master 4/, "text only without one");
+  assert.equal((await req("/media/ranks/diamond")).status, 200);
+  assert.equal((await req("/media/divisions/3")).status, 200);
+  assert.equal((await req("/media/divisions/4")).status, 404, "no badge seen for that number yet");
+  assert.match(r.text, new RegExp(`<span class="rk role open"><span class="ri ri-open" style="--ri: url\\('/media/accounts/${a.id}/role/open\\?v=[^"]*'\\)" aria-hidden="true"></span><span class="rk-text">Diamond 1`), "open queue's flex icon");
   const flex = await req(`/media/accounts/${a.id}/role/open`);
   assert.equal(flex.status, 200, "fetched without the #icon fragment");
   assert.equal(flex.text, '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 64"><g id="icon" fill="#fff"><circle cx="32" cy="32" r="20"/></g></svg>');
@@ -1027,15 +1028,42 @@ test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots,
   await req(`/settings/accounts/${a.id}/refresh`, { method: "POST" });
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_snapshots").get().n, 3);
 
-  r = await req("/settings/accounts", { method: "POST", form: { handle: "Alt#2291" } });
-  const alt = db.prepare("SELECT * FROM game_accounts WHERE handle = 'Alt#2291'").get();
+  r = await req("/settings/accounts", { method: "POST", form: { battletag: "Alt#2291" } });
+  const alt = db.prepare("SELECT * FROM game_accounts WHERE account_name = 'Alt#2291'").get();
   assert.deepEqual([alt.shown, alt.fetch_status], [0, "not_found"]);
   await req(`/settings/accounts/${alt.id}/show`, { method: "POST" });
   r = await req("/profile");
   assert.match(r.text, /<h1>Alt<span class="tagno">#2291/);
   assert.match(r.text, /no public profile for Alt#2291/);
   await req(`/settings/accounts/${alt.id}/remove`, { method: "POST" });
-  assert.equal(db.prepare("SELECT handle FROM game_accounts WHERE shown = 1").get().handle, "ROBO#11428", "removing the shown one shows the next");
+  assert.equal(db.prepare("SELECT account_name FROM game_accounts WHERE shown = 1").get().account_name, "ROBO#11428", "removing the shown one shows the next");
+});
+
+test("a player ranked on PC and console chooses whose ranks show, and a refresh keeps the choice", async () => {
+  const both = { ...SUMMARY, competitive: { ...SUMMARY.competitive, console: { season: 20, tank: { division: "ultimate", tier: 5 }, damage: null, support: null, open: null } } };
+  let summary = SUMMARY;
+  const { req, db } = await signedIn({ FETCH: async () => Response.json(summary) });
+  await req("/settings/accounts", { method: "POST", form: { battletag: "ROBO#11428" } });
+  const { id } = db.prepare("SELECT id FROM game_accounts").get();
+  assert.doesNotMatch((await req("/settings")).text, /Show (console|PC) ranks/, "no choice with ranks on one platform");
+  summary = both;
+  await req(`/settings/accounts/${id}/refresh`, { method: "POST" });
+  assert.match((await req("/settings")).text, /name="platform" value="console"><button class="btn sm">Show console ranks/);
+  assert.match((await req("/profile")).text, /Diamond/);
+  assert.equal((await req(`/settings/accounts/${id}/platform`, { method: "POST", form: { platform: "switch" } })).status, 400);
+  const r = await req(`/settings/accounts/${id}/platform`, { method: "POST", form: { platform: "console" } });
+  assert.equal(r.location, "/settings?saved=platform#accounts");
+  await req(`/settings/accounts/${id}/refresh`, { method: "POST" });
+  const profile = (await req("/profile")).text;
+  assert.match(profile, /<span class="rk role tank">.*?Champion 5/);
+  assert.doesNotMatch(profile, /Diamond/);
+  assert.match((await req("/settings")).text, /Show PC ranks/);
+
+  // The choice holds when its ranks are gone, and settings still offers the way back.
+  summary = SUMMARY;
+  await req(`/settings/accounts/${id}/refresh`, { method: "POST" });
+  assert.doesNotMatch((await req("/profile")).text, /class="ranks"/);
+  assert.match((await req("/settings")).text, /Show PC ranks/);
 });
 
 test("games and cues tables: heroes one per line, no Review link; If and Then columns with a grade bar", async () => {
@@ -1144,7 +1172,7 @@ test("BattleTag Blizzard can't find by number: pick the profile from the name se
     return new Response("{}", { status: 404 });
   };
   const { req, db } = await signedIn({ FETCH });
-  await req("/settings/accounts", { method: "POST", form: { handle: "ROBO#11428" } });
+  await req("/settings/accounts", { method: "POST", form: { battletag: "ROBO#11428" } });
   let a = db.prepare("SELECT * FROM game_accounts").get();
   assert.equal(a.fetch_status, "pick");
   assert.equal(JSON.parse(a.candidates_json).length, 2);
@@ -1163,7 +1191,19 @@ test("BattleTag Blizzard can't find by number: pick the profile from the name se
   assert.deepEqual([a.blizzard_id, a.fetch_status, a.candidates_json], [BID, "ok", null]);
   assert.equal(calls.at(-1), `https://overfast-api.tekrop.fr/players/${BID}/summary`, "the ID goes in already encoded");
   r = await req("/profile");
-  assert.match(r.text, /Diamond (<\/span>)?3/);
+  assert.match(r.text, /Diamond <\/span><img class="rk-badge" src="\/media\/divisions\/3" alt="3">/);
+});
+
+test("BattleTag lookup: a failed name search is an error, an empty one is not found", async () => {
+  let search = () => new Response("down", { status: 503 });
+  const FETCH = async (url) => (String(url).includes("/players?name=") ? search() : new Response("{}", { status: 404 }));
+  const { req, db } = await signedIn({ FETCH });
+  await req("/settings/accounts", { method: "POST", form: { battletag: "ROBO#11428" } });
+  const account = () => db.prepare("SELECT * FROM game_accounts").get();
+  assert.equal(account().fetch_status, "error", "OverFast being down doesn't mean the BattleTag is wrong");
+  search = () => Response.json({ total: 0, results: [] });
+  await req(`/settings/accounts/${account().id}/refresh`, { method: "POST" });
+  assert.equal(account().fetch_status, "not_found");
 });
 
 test("pre-queue panel on Next up: goals for the last heroes played, groups first; heroes without a goal are named", async () => {
@@ -1247,31 +1287,133 @@ test("pre-queue panel on Next up: goals for the last heroes played, groups first
 // ---------- replay deadlines ----------
 
 const NOTES = `<html><head><script>var x = "Overwatch Retail Patch Notes &ndash; January 1, 2020";</script></head><body>
-<nav><a>Overwatch Retail Patch Notes &ndash; November 16, 2026</a></nav>
-<div class="PatchNotes-patch"><div class="PatchNotes-date">November 16, 2026</div>
+<nav><a href="#patch-2026-11-16">Overwatch Retail Patch Notes &ndash; November 16, 2026</a></nav>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-11-18"></div><div class="PatchNotes-date">November 18, 2026</div>
+<h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes &ndash; November 3, 2026 &ndash; Addendum</h3>
+<h4>Addendum</h4><p>One change we missed.</p><blz-button href="#patch-2026-11-18">Top of post</blz-button></div>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-11-17"></div><div class="PatchNotes-date">November 17, 2026</div>
+<h3 class="PatchNotes-patchTitle">Technical Test Notes &ndash; November 17, 2026</h3>
+<h4>About this Technical Test</h4><p>Hello, Heroes!</p><blz-button href="#patch-2026-11-17">Top of post</blz-button></div>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-11-16"></div><div class="PatchNotes-date">November 16, 2026</div>
 <h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes &ndash; November 16, 2026</h3>
-<h4>Hotfix Update</h4><p>Replay codes from the November 3 patch are still available.</p></div>
-<div class="PatchNotes-patch"><h3>Overwatch Retail Patch Notes &#8211; November 10, 2026</h3>
-<h4>Bug Fix Update</h4><p>Replay codes have been wiped.</p><p>Fixed a bug.</p></div>
-<div class="PatchNotes-patch"><h3>Overwatch Retail Patch Notes – November 3, 2026</h3>
-<h4>Reign of Talon - Season 5: Midseason</h4><p>New hero balance.</p></div>
-<div class="PatchNotes-patch"><h3>Overwatch Retail Patch Notes – October 28, 2026</h3>
-<h4>Big Patch</h4><p>No word on replays here.</p></div>
+<h4>Hotfix Update</h4><p>Replay codes from the November 3 patch are still available.</p><blz-button href="#patch-2026-11-16">Top of post</blz-button></div>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-11-10"></div><div class="PatchNotes-date">November 10, 2026</div>
+<h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes &#8211; November 10, 2026</h3>
+<h4>Bug Fix Update</h4><p>Replay codes have been wiped.</p><p>Fixed a bug.</p><blz-button href="#patch-2026-11-10">Top of post</blz-button></div>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-11-04"></div><div class="PatchNotes-date">November 4, 2026</div>
+<h3 class="PatchNotes-patchTitle">Update on Unauthorized Peripheral Usage for Console Platforms</h3>
+<p>Hello, Heroes!</p><blz-button href="#patch-2026-11-04">Top of post</blz-button></div>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-11-03"></div><div class="PatchNotes-date">November 3, 2026</div>
+<h3 class="PatchNotes-patchTitle">Overwatch 2 Retail Patch Notes - November 3, 2026</h3>
+<h4>Reign of Talon - Season 5: A Grim Doctrine</h4><p>New hero balance.</p><blz-button href="#patch-2026-11-03">Top of post</blz-button></div>
+<div class="PatchNotes-patch PatchNotes-live"><div class="anchor" id="patch-2026-10-27"></div><div class="PatchNotes-date">October 27, 2026</div>
+<h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes – October 28, 2026</h3>
+<h4>Big Patch</h4><p>No word on replays here.</p><blz-button href="#patch-2026-10-27">Top of post</blz-button></div>
 </body></html>`;
 
 test("patch notes parse into wiped, kept and inferred patches", async () => {
-  const { parsePatchNotes } = await import("../src/games/ow2-patch-notes.js");
+  const { confirmEarlierPatches, parsePatchNotes } = await import("../src/data/ow/blizzard/patch-notes.ts");
   const found = parsePatchNotes(NOTES, "https://example.test/notes");
-  assert.deepEqual(found.map((p) => [p.version, p.title, p.wipes_replays, p.explicit]), [
-    ["2026-10-28", "Patch", 1, false],
-    ["2026-11-03", "Season 5", 1, true],
-    ["2026-11-10", "Bug fix update", 1, true],
-    ["2026-11-16", "Hotfix", 0, true],
-  ], "the script's title isn't a patch; Nov 3 is confirmed by the Nov 16 hotfix's wording");
+  confirmEarlierPatches(found);
+  assert.deepEqual(found.map((p) => [p.version, p.title, p.wipes_replays, p.confirmed]), [
+    ["2026-10-28", "Patch", 1, 0],
+    ["2026-11-03", "Season 5", 1, 1],
+    ["2026-11-10", "Bug fix update", 1, 1],
+    ["2026-11-16", "Hotfix", 0, 1],
+  ], "scripts, links, tests, announcements and addenda aren't patches; Oct 28 was posted a day early; Nov 3 is confirmed by the Nov 16 hotfix's wording");
   assert.equal(found[3].replay_note, "Replay codes from the November 3 patch are still available.");
   assert.equal(found[2].replay_note, "Replay codes have been wiped.");
-  assert.match(found[1].replay_note, /the 2026-11-16 notes say codes "from the November 3 patch/);
+  assert.match(found[1].replay_note, /the 2026-11-16 notes say: "Replay codes from the November 3 patch are still available\."/);
   assert.equal(found[3].released_at, "2026-11-16T19:00:00Z", "11:00 Pacific");
+  const [coded] = parsePatchNotes('<div class="anchor" id="patch-2026-11-16"></div><h3 class="PatchNotes-patchTitle">Overwatch&nbsp;Retail Patch Notes &ndash; November&nbsp;16, 2026</h3><p>Replay&nbsp;codes from the November&#160;3, 2026 patch are still available.</p>', "https://example.test/notes");
+  assert.deepEqual([coded.version, coded.wipes_replays, coded.replay_note], ["2026-11-16", 0, "Replay codes from the November 3, 2026 patch are still available."], "non-breaking spaces read as spaces");
+});
+
+// One post in Blizzard's markup, parsed.
+const parsePost = async (body, date = "January 19, 2027") => {
+  const { parsePatchNotes } = await import("../src/data/ow/blizzard/patch-notes.ts");
+  return parsePatchNotes(`<div class="anchor" id="patch-2027-01-19"></div><h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes – ${date}</h3>${body}`, "https://example.test/notes");
+};
+
+test("a patch is named by its heading, and only a launch is named for its season", async () => {
+  for (const [heading, next, title] of [
+    // Real openings, 2025 and 2026.
+    ["Season 6: Chasing Shadows", "A mystery is unraveling in Overwatch Season 6.", "Season 6"],
+    ["Season 19 – Haunted Masquerade", "Unmask Your Power.", "Season 19"],
+    ["Season 16 - Stadium", "Enter the ultimate battleground.", "Season 16"],
+    ["Reign of Talon: Season 3 - Into The Tiger's Den", "Reign of Talon - Season 3: Into the Tiger's Den takes Overwatch to a place.", "Season 3"],
+    ["Season 18 continues - Blink, build, and flip the meta!", "Tracer is diving headfirst into Stadium midseason.", "Patch"],
+    ["Stadium Continues!", "Midseason is bursting with style as Season 16 continues.", "Patch"],
+    ["10th Anniversary", "The last 10 years, from Season 1 on.", "Patch"],
+    ["6v6 Hero Updates", "Developer Comments: the Health pool changes in Season 6.", "Patch"],
+    ["Hotfix Bug Fix Update", "This is a hotfix for bugs recently discovered.", "Hotfix"],
+    ["Hero Balance Updates", "This hotfix includes small adjustments to the six newest heroes.", "Hotfix"],
+    ["REPLAY CODES RESET", "This is a bug fix patch along with additional Stadium balance updates.", "Bug fix update"],
+    ["Game Client Update", "This is a game client patch, alongside several bug fixes.", "Client update"],
+    ["Hero Balance Changes", "Domina", "Patch"],
+  ]) assert.equal((await parsePost(`<h4>${heading}</h4><p>${next}</p><p>Bug Fixes</p><p>Hotfix</p>`))[0].title, title, heading);
+});
+
+test("every replay wording Blizzard has used is read, and silence is left for an admin", async () => {
+  for (const [line, wipes, confirmed] of [
+    ["Replay codes have been wiped.", 1, 1],
+    ["In-Game Replay Codes and Highlights from the previous patch are removed.", 1, 1],
+    ["Replay codes are no longer available.", 1, 1],
+    ["Replay codes have NOT been wiped.", 0, 1],
+    ["Replay codes are still available.", 0, 1],
+    ["Replay codes from the January 12 patch are still available.", 0, 1],
+    ["Replay codes from January 12, 2027 patch are still available.", 0, 1],
+    ["All replay codes from the January 12th patch are still available.", 0, 1],
+    ["Replay codes from the January 12 patch and onwards are still available.", 0, 1],
+    ["Replay codes from the January 12 update are still available.", 0, 1],
+    ["In-game replay codes and highlights from the previous patch are still available.", 0, 1],
+    ["Fixed a bug with replay codes.", 1, 0],
+  ]) {
+    const [p] = await parsePost(`<h4>Hotfix Update</h4><p>${line}</p>`);
+    assert.deepEqual([p.wipes_replays, p.confirmed], [wipes, confirmed], line);
+  }
+  // Tags inside the sentence don't hide it, and the saved note reads as one line.
+  const [bold] = await parsePost("<h4>Hotfix Update</h4><p>Replay codes from the <b>January <i>12</i></b> patch are <em>still</em> available.</p>");
+  assert.deepEqual([bold.wipes_replays, bold.confirmed, bold.replay_note], [0, 1, "Replay codes from the January 12 patch are still available."]);
+  const [not] = await parsePost("<h4>Hotfix Update</h4><p>Replay codes have <b>NOT</b> been wiped.</p>");
+  assert.deepEqual([not.wipes_replays, not.confirmed], [0, 1]);
+  const { confirmEarlierPatches, parsePatchNotes } = await import("../src/data/ow/blizzard/patch-notes.ts");
+  const linked = parsePatchNotes(NOTES.replace("November 3 patch", "<b>November 3</b> patch"), "https://example.test/notes");
+  confirmEarlierPatches(linked);
+  assert.equal(linked.find((p) => p.version === "2026-11-03").confirmed, 1, "a date in bold still finds its patch");
+});
+
+test("a patch is confirmed by the next month's notes, across a new year too", async () => {
+  const { fetchRecentPatches } = await import("../src/data/ow/blizzard/patch-notes.ts");
+  const post = (date, line) => `<div class="anchor" id="patch-2026-01-01"></div><h3 class="PatchNotes-patchTitle">Overwatch Retail Patch Notes – ${date}</h3><h4>Update</h4><p>${line}</p>`;
+  for (const [now, earlier, later, line, expected] of [
+    ["2026-12-05", ["2026/11", "November 30, 2026"], ["2026/12", "December 2, 2026"], "Replay codes from the November 30 patch are still available.", [["2026-11-30", 1, 1], ["2026-12-02", 0, 1]]],
+    ["2027-01-10", ["2026/12", "December 16, 2026"], ["2027/01", "January 6, 2027"], "Replay codes from the December 16 patch are still available.", [["2026-12-16", 1, 1], ["2027-01-06", 0, 1]]],
+    // Notes that name no patch confirm only themselves.
+    ["2026-12-05", ["2026/11", "November 30, 2026"], ["2026/12", "December 2, 2026"], "Replay codes are still available.", [["2026-11-30", 1, 0], ["2026-12-02", 0, 1]]],
+  ]) {
+    const pages = { [earlier[0]]: post(earlier[1], "Big patch."), [later[0]]: post(later[1], line) };
+    const { found, errors } = await fetchRecentPatches(Date.parse(`${now}T00:00:00Z`), async (url) => new Response(pages[url.split("/live/")[1].slice(0, 7)]));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(found.map((p) => [p.version, p.wipes_replays, p.confirmed]), expected, `${now}: ${line}`);
+  }
+});
+
+test("a patch's date is read from its title, and a date that doesn't exist is skipped", async () => {
+  for (const [date, version] of [
+    ["January 1, 2027", "2027-01-01"], ["December 31, 2026", "2026-12-31"], ["Sept. 8, 2026", "2026-09-08"], ["February 29, 2028", "2028-02-29"],
+    ["February 29, 2027", undefined], ["February 31, 2027", undefined], ["April 31, 2027", undefined], ["May 0, 2027", undefined], ["Smarch 3, 2027", undefined],
+  ]) assert.equal((await parsePost("<h4>Hotfix Update</h4>", date))[0]?.version, version, date);
+});
+
+test("a post that mentions a coming season doesn't start it", async () => {
+  const { db, env } = setup();
+  const { recordDetected } = await import("../src/data/ow/patches.ts");
+  const starts = () => db.prepare("SELECT starts_at FROM ow_seasons WHERE era = '2026' AND number = 7").get()?.starts_at;
+  await recordDetected(env.DB, await parsePost("<h4>Winter Event</h4><p>Play now, before Season 7 begins on February 9.</p>"));
+  assert.equal(starts(), undefined);
+  await recordDetected(env.DB, await parsePost("<h4>Season 7: Thaw</h4><p>It begins.</p>", "February 9, 2027"));
+  assert.equal(starts(), "2027-02-09T19:00:00Z");
 });
 
 test("the watcher records new patches, updates expected ones and leaves confirmed ones", async () => {
@@ -1284,8 +1426,8 @@ test("the watcher records new patches, updates expected ones and leaves confirme
     urls.push(url);
     return new Response(url.includes("/2026/11/") ? NOTES : "<html>nothing</html>", { status: 200 });
   };
-  const { watchPatches } = await import("../src/data/ow/patch-watch.js");
-  const [report] = await watchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
+  const { syncOverwatchPatches } = await import("../src/data/ow/blizzard/sync-patches.ts");
+  const report = await syncOverwatchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
   assert.deepEqual(urls, ["https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/", "https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/10/"]);
   assert.deepEqual(report.errors, []);
   const rows = Object.fromEntries(db.prepare("SELECT version, title, wipes_replays, confirmed, released_at, replay_note FROM ow_game_patches").all().map((r) => [r.version, { ...r }]));
@@ -1295,11 +1437,11 @@ test("the watcher records new patches, updates expected ones and leaves confirme
   assert.deepEqual([rows["2026-11-16"].wipes_replays, rows["2026-11-16"].confirmed, rows["2026-11-16"].title, rows["2026-11-16"].released_at], [0, 1, "Season 6", "2026-11-16T18:00:00Z"],
     "the expected row takes the notes' word, keeps its title and time");
   assert.equal(rows["2026-11-10"].replay_note, "hand-checked", "confirmed rows are never touched");
-  const again = await watchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
-  assert.deepEqual(again[0].changes, [], "a second run changes nothing");
+  const again = await syncOverwatchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
+  assert.deepEqual(again.changes, [], "a second run changes nothing");
 
   env.FETCH = async () => new Response("down", { status: 503 });
-  const [down] = await watchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
+  const down = await syncOverwatchPatches(env, { nowMs: Date.parse("2026-11-20T00:00:00Z") });
   assert.equal(down.errors.length, 2);
 });
 
@@ -1345,6 +1487,48 @@ test("patch list: public to read; the owner adds, confirms, edits and deletes", 
   assert.equal(db.prepare("SELECT patch_id FROM ow_match_log WHERE id = ?").get(after).patch_id, null);
 });
 
+test("a patch from the notes stays deleted, and moving its date doesn't add it twice", async () => {
+  const { req, db, env } = await signedIn();
+  clearPatches(db);
+  const { recordDetected } = await import("../src/data/ow/patches.ts");
+  const notes = { version: "2026-12-15", released_at: "2026-12-15T19:00:00Z", title: "Patch", wipes_replays: 1, confirmed: 0, replay_note: "n", source_url: "https://x" };
+  const sync = () => recordDetected(env.DB, [notes]);
+  const patches = () => db.prepare("SELECT id, version, released_at, from_notes FROM ow_game_patches").all().map((p) => ({ ...p }));
+  const form = { released_at: "2026-12-16T14:00", title: "Patch", wipes_replays: "1", replay_note: "n", source_url: "https://x" };
+
+  await sync();
+  const [{ id }] = patches();
+  assert.equal((await req(`/reference/patches/${id}/edit`, { method: "POST", form })).status, 303);
+  const moved = [{ id, version: "2026-12-15", released_at: "2026-12-16T19:00:00Z", from_notes: 1 }];
+  assert.deepEqual(patches(), moved);
+  assert.deepEqual(await sync(), []);
+  assert.deepEqual(patches(), moved, "the sync recognises it");
+  notes.replay_note = "changed";
+  assert.equal((await sync()).length, 1);
+  assert.deepEqual(patches(), moved, "new text in the notes doesn't move the date back");
+
+  assert.match((await req(`/reference/patches/${id}/edit`)).text, /won't add it back/);
+  await req(`/reference/patches/${id}/delete`, { method: "POST" });
+  assert.deepEqual(await sync(), []);
+  assert.deepEqual(patches(), []);
+
+  // Added again by hand: no longer ignored, and the sync finds it.
+  await req("/reference/patches", { method: "POST", form: { ...form, released_at: "2026-12-15T14:00", confirmed: "1" } });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ow_ignored_patches").get().n, 0);
+  assert.deepEqual(await sync(), []);
+  assert.deepEqual(patches().map((p) => [p.version, p.from_notes]), [["2026-12-15", 1]]);
+});
+
+test("deleting an expected patch doesn't hide the real one", async () => {
+  const { req, db, env } = await signedIn();
+  clearPatches(db);
+  const { recordDetected } = await import("../src/data/ow/patches.ts");
+  await req("/reference/patches", { method: "POST", form: { released_at: "2027-03-02T14:00", title: "Rumor", source_url: "" } });
+  await req(`/reference/patches/${db.prepare("SELECT id FROM ow_game_patches").get().id}/delete`, { method: "POST" });
+  const added = await recordDetected(env.DB, [{ version: "2027-03-02", released_at: "2027-03-02T19:00:00Z", title: "Patch", wipes_replays: 0, confirmed: 1, replay_note: "n", source_url: "https://x" }]);
+  assert.equal(added.length, 1);
+});
+
 test("a coming wipe shows over the review queue and on games to review", async () => {
   const { req, db } = await signedIn();
   clearPatches(db);
@@ -1369,7 +1553,7 @@ test("a coming wipe shows over the review queue and on games to review", async (
 });
 
 test("ttl_days games expire a fixed time after they're played", async () => {
-  const { replayState } = await import("../src/data/ow/replay.js");
+  const { replayState } = await import("../src/data/log/replay.js");
   const game = { replay_policy: "ttl_days", replay_ttl_days: 14 };
   const m = { played_at: "2026-12-01T00:00:00Z" };
   assert.deepEqual(replayState(game, [], m, Date.parse("2026-12-10T00:00:00Z")), { state: "due", at: "2026-12-15T00:00:00Z", patch: null });
@@ -1378,18 +1562,18 @@ test("ttl_days games expire a fixed time after they're played", async () => {
 });
 
 test("map banners and hero portraits: passed through for seeded slugs only", async () => {
-  const { resetMediaCache } = await import("../src/data/ow/ref-media.js");
-  resetMediaCache();
   const calls = [];
   const FETCH = async (url) => {
     calls.push(url);
-    if (url.endsWith("/roles")) return Response.json([{ key: "tank", icon: "https://cdn.test/Tank.svg" }]);
-    if (url.endsWith("/heroes")) return Response.json([{ key: "ana", portrait: "https://cdn.test/ana.png" }, { key: "dmon", portrait: "https://cdn.test/dmon.png" }]);
-    if (url.endsWith("/heroes/hudson")) return Response.json({ portrait: "https://cdn.test/hudson.png" });
-    if (url.startsWith("https://cdn.test/") || url.includes("/static/maps/busan.jpg") || url.endsWith("/static/gamemodes/control-icon.svg")) return new Response("img", { headers: { "content-type": url.endsWith(".png") ? "image/png" : url.endsWith(".svg") ? "image/svg+xml" : "image/jpeg" } });
-    return new Response("nope", { status: 404 });
+    return new Response("img", { headers: { "content-type": url.endsWith(".png") ? "image/png" : url.endsWith(".svg") ? "image/svg+xml" : "image/jpeg" } });
   };
-  const { req } = setup({ FETCH });
+  const { req, db } = setup({ FETCH });
+  db.exec(`
+    UPDATE ow_heroes SET portrait_url = 'https://cdn.test/ana.png' WHERE slug = 'ana';
+    UPDATE ow_maps SET screenshot_url = 'https://cdn.test/busan.jpg' WHERE slug = 'busan';
+    UPDATE ow_game_modes SET icon_url = 'https://cdn.test/control.svg' WHERE slug = 'control';
+    INSERT INTO ow_role_facts (group_id, icon_url) SELECT id, 'https://cdn.test/tank.svg' FROM entity_groups WHERE kind = 'role' AND lower(name) = 'tank' AND owner_id IS NULL;
+  `);
   let r = await req("/media/maps/busan");
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("content-type"), "image/jpeg");
@@ -1397,20 +1581,16 @@ test("map banners and hero portraits: passed through for seeded slugs only", asy
   r = await req("/media/heroes/ana");
   assert.equal(r.status, 200);
   assert.equal(r.text, "img");
-  assert.equal((await req("/media/heroes/d-mon")).status, 200, "our slug d-mon is OverFast's dmon");
-  assert.equal(calls.filter((u) => u.endsWith("/heroes")).length, 1, "the hero list is fetched once");
-  assert.equal((await req("/media/heroes/hudson")).status, 200, "a hero missing from the list falls back to their own page");
-  assert.equal((await req("/media/heroes/mercy")).status, 404, "seeded but the source has no portrait");
   r = await req("/media/modes/control");
   assert.deepEqual([r.status, r.headers.get("content-type")], [200, "image/svg+xml"]);
   r = await req("/media/roles/tank");
   assert.deepEqual([r.status, r.headers.get("content-type")], [200, "image/svg+xml"]);
-  const before = calls.length;
+  assert.deepEqual(calls, ["https://cdn.test/busan.jpg", "https://cdn.test/ana.png", "https://cdn.test/control.svg", "https://cdn.test/tank.svg"], "only the saved addresses are fetched");
+  assert.equal((await req("/media/heroes/mercy")).status, 404, "seeded but no address saved yet");
   assert.equal((await req("/media/heroes/not-a-hero")).status, 404);
   assert.equal((await req("/media/maps/evil")).status, 404);
   assert.equal((await req("/media/roles/healer")).status, 404, "only the game's roles");
-  assert.equal((await req("/media/modes/stadium")).status, 404, "no Stadium icon at the source");
-  assert.equal(calls.length, before, "unknown slugs never reach the source");
+  assert.equal(calls.length, 4, "nothing is fetched without a saved address");
 
   // The games table shows the banner and portraits.
   const s = await signedIn();
@@ -1561,7 +1741,7 @@ test("curated hero groups: listed on the reference page; partial members surface
   assert.doesNotMatch(r.text, /data-partial/);
 
   // A group goal is for its full members only.
-  const { loadRef } = await import("../src/data/ref.js");
+  const { loadRef } = await import("../src/data/ow/ref.js");
   const { pickGoal } = await import("../src/data/practice/goal-rank.js");
   const ref = await loadRef(env.DB, db.prepare("SELECT id FROM games LIMIT 1").get().id);
   const goals = [{ status: "live", scope_kind: "group", scope_ref: speed }];
@@ -1617,7 +1797,7 @@ test("email code: a new email signs up, picks a handle, then lands where it was 
   assert.match(r.text, /data-tz/);
   r = await req("/welcome", { method: "POST", form: { username: "admin", tz: "America/Chicago", next: "/profile/goals" } });
   assert.match(r.text, /reserved/);
-  r = await req("/welcome", { method: "POST", form: { username: "Kestrel_2", tz: "Not/AZone", handle: "", next: "/profile/goals" } });
+  r = await req("/welcome", { method: "POST", form: { username: "Kestrel_2", tz: "Not/AZone", battletag: "", next: "/profile/goals" } });
   assert.equal(r.status, 303);
   assert.equal(r.location, "/profile/goals");
   const done = db.prepare("SELECT * FROM users WHERE id = ?").get(user.id);
@@ -2637,15 +2817,16 @@ test("Cues tab: Suggested and Needs review tabs show only when something is in t
 });
 
 test("rank emblems: saved per tier from any refresh, served publicly, used in the coach line", async () => {
-  const { refreshGameAccount, emblemTiers } = await import("../src/data/social/game-accounts.js");
+  const { emblemTiers } = await import("../src/data/ow/rank-records.ts");
+  const { syncOverwatchPlayer } = await import("../src/data/ow/overfast/sync-player.ts");
   const { db, env } = setup();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown) VALUES ('ACC1', '01JZERO0000000000000000000', ?, 'Zero#1234', 1)").run(game);
+  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, account_name, shown) VALUES ('ACC1', '01JZERO0000000000000000000', ?, 'Zero#1234', 1)").run(game);
   const summary = { avatar: "https://cdn.test/a.png", competitive: { pc: { season: 1, tank: { division: "Gold", tier: 4, rank_icon: "https://cdn.test/gold4.png", tier_icon: "https://cdn.test/div4.png" }, damage: { division: "Gold", tier: 2, rank_icon: "https://cdn.test/gold2.png" }, support: { division: "Bronze", tier: 3, rank_icon: "https://cdn.test/bronze3.png" } } } };
   const acc = db.prepare("SELECT * FROM game_accounts WHERE id = 'ACC1'").get();
-  await refreshGameAccount(env.DB, acc, { gameId: game, fetchImpl: async () => new Response(JSON.stringify(summary), { status: 200 }) });
+  await syncOverwatchPlayer({ DB: env.DB, FETCH: async () => new Response(JSON.stringify(summary), { status: 200 }) }, acc, game);
   const tiers = await emblemTiers(env.DB);
-  assert.deepEqual(tiers.map((t) => [t.division, t.icon_url]).sort(), [["bronze", "https://cdn.test/bronze3.png"], ["gold", "https://cdn.test/gold2.png"]], "one image per rank");
+  assert.deepEqual(tiers.map((t) => [t.rank_tier, t.icon_url]).sort(), [["bronze", "https://cdn.test/bronze3.png"], ["gold", "https://cdn.test/gold2.png"]], "one image per rank");
   assert.deepEqual(db.prepare("SELECT division, icon_url FROM ow_rank_divisions WHERE icon_url IS NOT NULL").all().map((r) => [r.division, r.icon_url]), [[4, "https://cdn.test/div4.png"]], "division image stored once per number");
   env.FETCH = async (url) => (url === "https://cdn.test/gold2.png" ? new Response("png", { status: 200, headers: { "content-type": "image/png" } }) : new Response("no", { status: 404 }));
   const anon = (path) => worker.fetch(new Request(ORIGIN + path), env);
@@ -2782,7 +2963,7 @@ test("private BattleTag: settings steps + Check again, home banner, closable pro
   const calls = [];
   const FETCH = async (url) => (calls.push(String(url)), Response.json({ username: "Robo", privacy, ...(privacy === "public" ? { avatar: "https://cdn.example/a.png" } : {}) }));
   const { req, db } = await signedIn({ FETCH });
-  await req("/settings/accounts", { method: "POST", form: { handle: "ROBO#11428" } });
+  await req("/settings/accounts", { method: "POST", form: { battletag: "ROBO#11428" } });
   const a = db.prepare("SELECT * FROM game_accounts").get();
   assert.equal(a.fetch_status, "private");
 
@@ -2864,7 +3045,7 @@ test("Followers and Following lists, People you may know, hidden profiles left o
 
 test("BattleTag Overwatch has no profile for: its own warning, not the private one", async () => {
   const { req, db } = await signedIn({ FETCH: async () => new Response("{}", { status: 404 }) });
-  await req("/settings/accounts", { method: "POST", form: { handle: "Nobody#1234" } });
+  await req("/settings/accounts", { method: "POST", form: { battletag: "Nobody#1234" } });
   assert.equal(db.prepare("SELECT fetch_status FROM game_accounts").get().fetch_status, "not_found");
   let r = await req("/settings");
   assert.match(r.text, /Overwatch has no profile for Nobody#1234/);
@@ -3665,23 +3846,24 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
   const f = form(r.text);
   const ana = hero("ana");
   const dmg = db.prepare("SELECT id FROM entity_groups WHERE kind = 'role' AND name = 'Damage'").get().id;
-  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`n_${ana.id}`]: "Ana B", [`r_${hero("sombra").id}`]: dmg, [`a_${ana.id}`]: " Anaa, ANA-B ,anaa", [`k_${ana.id}`]: "ana-art", nn_0: "Test Hero" } });
+  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`name_${ana.id}`]: "Ana B", [`role_id_${hero("sombra").id}`]: dmg, [`aliases_${ana.id}`]: " Anaa, ANA-B ,anaa", [`art_key_${ana.id}`]: "ana-art", new_name_0: "Test Hero" } });
   assert.equal(r.status, 303, r.text);
   assert.equal(hero("ana").name, "Ana B");
+  assert.match((await req("/reference/heroes/edit")).text, new RegExp(`name="rs_name_${ana.id}"`), "a hand-set field can be handed back");
   assert.equal(hero("ana").id, ana.id, "id kept");
   assert.equal(hero("dva").aliases, "dva", "seeded shorthand lives in the table");
   assert.equal(hero("d-mon").art_key, "dmon");
   assert.ok(hero("test-hero"));
   assert.equal(hero("ana").aliases, "anaa, ana-b");
   assert.equal(hero("ana").art_key, "ana-art");
-  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`k_${ana.id}`]: "bad key!" } });
+  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`art_key_${ana.id}`]: "bad key!" } });
   assert.equal(r.status, 400, "art key must be slug-shaped");
   const roleRows = db.prepare("SELECT g.name, m.valid_until FROM entity_group_members m JOIN entity_groups g ON g.id = m.group_id WHERE m.entity_id = ? AND g.kind = 'role' ORDER BY m.valid_from").all(hero("sombra").id);
   assert.deepEqual(roleRows.map((m) => [m.name, m.valid_until !== null]), [["Support", true], ["Damage", false]], "the move ends the old role and starts the new one");
   assert.equal(db.prepare("SELECT COUNT(*) n FROM entity_group_members m JOIN entity_groups g ON g.id = m.group_id WHERE m.entity_id = ? AND g.kind = 'subrole'").get(hero("sombra").id).n, 1, "the sub-role of the old role ended, none started");
   r = await req("/reference/heroes");
   assert.match(r.text, /Ana B/);
-  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`n_${ana.id}`]: "Ana B", nn_0: "ana b" } });
+  r = await req("/reference/heroes/edit", { method: "POST", form: { ...f, [`name_${ana.id}`]: "Ana B", new_name_0: "ana b" } });
   assert.equal(r.status, 400, "duplicate name refused");
   assert.match(r.text, /More than one hero is called ana b/);
 
@@ -3690,7 +3872,7 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
   const mf = form(r.text);
   const busan = db.prepare("SELECT * FROM ow_maps WHERE slug = 'busan'").get();
   const mode = db.prepare("SELECT id FROM ow_game_modes WHERE slug = 'control'").get().id;
-  r = await req("/reference/maps/edit", { method: "POST", form: { ...mf, [`pn_${busan.id}`]: "Rooftop", nn_0: "Test Map", nm_0: mode, np_0: "A, B" } });
+  r = await req("/reference/maps/edit", { method: "POST", form: { ...mf, [`parts_new_${busan.id}`]: "Rooftop", new_name_0: "Test Map", new_mode_id_0: mode, new_parts_0: "A, B" } });
   assert.equal(r.status, 303, r.text);
   const parts = (id) => db.prepare("SELECT label FROM ow_map_parts WHERE map_id = ? AND slug NOT LIKE 'r_' ORDER BY ordinal, label").all(id).map((x) => x.label);
   assert.ok(parts(busan.id).includes("Rooftop"));
@@ -3698,14 +3880,27 @@ test("reference editors: admin renames and adds heroes, maps, parts, modes and f
   assert.deepEqual(parts(tm.id).filter((x) => !/^R\d$/.test(x)), ["A", "B"]);
   const rooftop = db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? AND label = 'Rooftop'").get(busan.id).id;
   r = await req("/reference/maps/edit");
-  r = await req("/reference/maps/edit", { method: "POST", form: { ...form(r.text), [`pd_${rooftop}`]: "1" } });
+  r = await req("/reference/maps/edit", { method: "POST", form: { [`parts_new_${busan.id}`]: "rooftop" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /Busan: two parts have the same name/);
+  r = await req("/reference/maps/edit");
+  r = await req("/reference/maps/edit", { method: "POST", form: { ...form(r.text), [`parts_remove_${rooftop}`]: "1" } });
   assert.equal(r.status, 303, r.text);
   assert.ok(!parts(busan.id).includes("Rooftop"));
+
+  // A part a cue points at can't go, and nothing else in that save happens.
+  const used = db.prepare("SELECT id FROM ow_map_parts WHERE map_id = ? AND kind <> 'round' LIMIT 1").get(busan.id).id;
+  r = await req("/cues/new", { method: "POST", form: { then_text: "Hold the point", me_ref: ana.id, map_id: busan.id, part_id: used, state: "learning" } });
+  assert.equal(r.status, 303, r.text);
+  r = await req("/reference/maps/edit", { method: "POST", form: { [`parts_remove_${used}`]: "1", [`name_${busan.id}`]: "Busan B" } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /still used by a game or a cue/);
+  assert.equal(db.prepare("SELECT name FROM ow_maps WHERE id = ?").get(busan.id).name, "Busan");
 
   // modes and formats
   r = await req("/reference/modes/edit");
   const mo = db.prepare("SELECT id FROM ow_game_formats WHERE slug = '5v5_role'").get().id;
-  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(r.text), [`f_${mo}`]: "5v5 roles", nf_0: "3v3 arcade", nm_0: "Test Mode" } });
+  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(r.text), [`name_${mo}`]: "5v5 roles", new_formats_name_0: "3v3 arcade", new_name_0: "Test Mode" } });
   assert.equal(r.status, 303, r.text);
   assert.match((await req("/reference/modes")).text, /5v5 roles[^]*3v3 arcade|3v3 arcade/);
   assert.ok(db.prepare("SELECT 1 FROM ow_game_modes WHERE slug = 'test-mode'").get());
@@ -3787,7 +3982,8 @@ test("sources: goals, cues and notes hang off a linked resource, tags link back,
 
 test("cues take several heroes and maps at once, and map groups (each game mode is one)", async () => {
   const { req, db, env } = await signedIn();
-  const { loadRef, mapMatches, refMatches } = await import("../src/data/ref.js");
+  const { loadRef } = await import("../src/data/ow/ref.js");
+  const { mapMatches, refMatches } = await import("../src/data/ref.js");
   const ref = await loadRef(env.DB, db.prepare("SELECT id FROM games LIMIT 1").get().id);
   const escort = ref.mapGroups.find((g) => g.name === "Escort");
   assert.ok(escort?.mode_id, "a group per game mode is seeded");
@@ -4108,6 +4304,14 @@ test("game data: everyone can read every fact table, only admins edit, and edits
     assert.equal(r.status, 200, key);
   }
   assert.equal((await req("/reference/facts/nonsense")).status, 404);
+  // Hero stats: the latest reading, and no editor.
+  const stat = db.prepare("INSERT INTO ow_hero_stats (hero_id, platform, gamemode, region, rank_slug, day, pickrate, winrate, banrate) VALUES ((SELECT id FROM ow_heroes WHERE slug = 'ana'), 'pc', 'competitive', 'europe', 'all', ?, ?, 46.8, 9.3)");
+  stat.run("2026-12-20", 11.1);
+  stat.run("2026-12-27", 23.1);
+  r = await req("/reference/facts/hero-stats?hero=ana");
+  assert.match(r.text, /<td>23\.1<\/td>/);
+  assert.doesNotMatch(r.text, /11\.1|hero-stats\/edit/);
+  assert.equal((await req("/reference/facts/hero-stats/edit?hero=ana")).status, 404);
 
   // Roles and sub-roles are groups: the editors write entity_groups and memberships.
   const grp = (slug) => db.prepare("SELECT id, name FROM entity_groups WHERE slug = ?").get(slug);
@@ -4117,6 +4321,8 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   r = await req("/reference/facts/hero-roles/edit", { method: "POST", form: { [`subrole_id_${cassidy}`]: grp("flanker").id } });
   assert.equal(r.status, 303, r.text);
   assert.equal(subNow(), "flanker");
+  assert.equal(db.prepare("SELECT field FROM ow_fact_edits WHERE table_name = 'ow_heroes' AND row_id = ?").get(cassidy).field, "subrole_id", "remembered, so the sync leaves it");
+  assert.match((await req("/reference/facts/hero-roles")).text, /by hand/);
   r = await req("/reference/facts/hero-roles/edit", { method: "POST", form: { [`subrole_id_${cassidy}`]: "" } });
   assert.equal(r.status, 303, r.text);
   assert.equal(subNow(), undefined, "cleared");
@@ -4147,7 +4353,7 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   const perk = db.prepare("SELECT id, description FROM ow_perks WHERE hero_id = ? AND slug = 'sure-shot'").get(hero.id);
   assert.equal(perk.description, "Typed by hand.");
   const fake = async () => new Response(JSON.stringify({ abilities: [{ name: "Peacekeeper", description: "Revolver.", icon: "https://x/p.png" }], perks: { minor: [], major: [{ name: "Sure Shot", description: "From the API." }] } }));
-  await syncKit({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-24T00:00:00Z"), doFetch: fake });
+  await syncHeroKits({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-24T00:00:00Z"), fetchFn: fake });
   assert.equal(db.prepare("SELECT description FROM ow_perks WHERE id = ?").get(perk.id).description, "Typed by hand.", "a hand-typed description survives the kit refresh");
   assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE hero_id = ? AND slug = 'peacekeeper'").get(hero.id).description, "Revolver.", "unedited rows still refresh");
   // Edit the refreshed ability's text: kept on the next refresh, and "use synced" hands it back.
@@ -4155,18 +4361,18 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   r = await req(`/reference/facts/abilities/edit?hero=${hero.slug}`, { method: "POST", form: { [`description_${ab.id}`]: "Corrected." } });
   assert.equal(r.status, 303, r.text);
   db.prepare("UPDATE ow_kit_sync SET synced_at = '2000-01-01T00:00:00Z'").run();
-  await syncKit({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-25T00:00:00Z"), doFetch: fake });
+  await syncHeroKits({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-25T00:00:00Z"), fetchFn: fake });
   assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE id = ?").get(ab.id).description, "Corrected.");
   r = await req(`/reference/facts/abilities/edit?hero=${hero.slug}`, { method: "POST", form: { [`rs_description_${ab.id}`]: "1" } });
   db.prepare("UPDATE ow_kit_sync SET synced_at = '2000-01-01T00:00:00Z'").run();
-  await syncKit({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-26T00:00:00Z"), doFetch: fake });
+  await syncHeroKits({ DB: env.DB }, { limit: 100, nowMs: Date.parse("2026-12-26T00:00:00Z"), fetchFn: fake });
   assert.equal(db.prepare("SELECT description FROM ow_abilities WHERE id = ?").get(ab.id).description, "Revolver.");
 
   // Ranks and divisions: a hand-set image survives the profile image refresh.
   const gold = db.prepare("SELECT id FROM ow_ranks WHERE slug = 'gold'").get();
   r = await req("/reference/facts/ranks/edit", { method: "POST", form: { [`icon_url_${gold.id}`]: "https://img.example/gold.png" } });
   assert.equal(r.status, 303, r.text);
-  await saveEmblems(env.DB, { a: { icon: "https://api.example/gold.png", division: "gold", divisionIcon: "https://api.example/d3.png", tier: 3 } }, "2026-12-24T00:00:00Z");
+  await saveEmblems(env.DB, [{ queue: "tank", rank_tier: "gold", rank_division: 3, emblem_url: "https://api.example/gold.png", badge_url: "https://api.example/d3.png" }], "2026-12-24T00:00:00Z");
   assert.equal(db.prepare("SELECT icon_url FROM ow_ranks WHERE id = ?").get(gold.id).icon_url, "https://img.example/gold.png");
   assert.equal(db.prepare("SELECT icon_url FROM ow_rank_divisions WHERE division = 3").get().icon_url, "https://api.example/d3.png", "an unedited division still refreshes");
 
@@ -4178,9 +4384,9 @@ test("game data: everyone can read every fact table, only admins edit, and edits
   assert.equal((await req("/reference/facts/formats")).location, "/reference/modes");
   assert.equal((await req("/reference/facts/modes/edit")).location, "/reference/modes/edit");
   const fid = db.prepare("SELECT id FROM ow_game_formats").get().id;
-  r = await req("/reference/modes/edit", { method: "POST", form: { [`fs_${fid}`]: "99" } });
+  r = await req("/reference/modes/edit", { method: "POST", form: { [`team_size_${fid}`]: "99" } });
   assert.equal(r.status, 400);
-  assert.match(r.text, /team size is a whole number/);
+  assert.match(r.text, /Team size: a whole number from 1 to 12/);
 });
 
 test("game data: Add rows never block saving, and every count on the index is what its page shows", async () => {
@@ -4223,23 +4429,32 @@ test("reference editors: a new row has the same fields as an existing one", asyn
   const mode = db.prepare("SELECT id FROM ow_game_modes LIMIT 1").get().id;
   const role = db.prepare("SELECT id FROM entity_groups WHERE kind = 'role' LIMIT 1").get().id;
   let page = (await req("/reference/heroes/edit")).text;
-  for (const k of ["nn_0", "ns_0", "na_0", "nk_0", "nr_0"]) assert.ok(k in form(page), `new hero field ${k}`);
-  let r = await req("/reference/heroes/edit", { method: "POST", form: { ...form(page), nn_0: "Newbie", ns_0: "nb", na_0: "Noob, NB", nk_0: "newbie-art", nr_0: role } });
+  for (const k of ["new_name_0", "new_slug_0", "new_aliases_0", "new_art_key_0", "new_role_id_0"]) assert.ok(k in form(page), `new hero field ${k}`);
+  let r = await req("/reference/heroes/edit", { method: "POST", form: { ...form(page), new_name_0: "Newbie", new_slug_0: "nb", new_aliases_0: "Noob, NB", new_art_key_0: "newbie-art", new_role_id_0: role } });
   assert.equal(r.status, 303, r.text);
   assert.deepEqual({ ...db.prepare("SELECT slug, aliases, art_key FROM ow_heroes WHERE name = 'Newbie'").get() }, { slug: "nb", aliases: "noob, nb", art_key: "newbie-art" });
   page = (await req("/reference/maps/edit")).text;
-  r = await req("/reference/maps/edit", { method: "POST", form: { ...form(page), nn_0: "Fresh Map", ns_0: "fresh", na_0: "frsh", nk_0: "fresh-art", nm_0: mode } });
+  r = await req("/reference/maps/edit", { method: "POST", form: { ...form(page), new_name_0: "Fresh Map", new_slug_0: "fresh", new_aliases_0: "frsh", new_art_key_0: "fresh-art", new_mode_id_0: mode } });
   assert.equal(r.status, 303, r.text);
   assert.deepEqual({ ...db.prepare("SELECT slug, aliases, art_key FROM ow_maps WHERE name = 'Fresh Map'").get() }, { slug: "fresh", aliases: "frsh", art_key: "fresh-art" });
   page = (await req("/reference/modes/edit")).text;
-  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(page), nm_0: "Arcade Two", nk_0: "arcade-2", nr_0: "1", nf_0: "4v4 open", nft_0: "4", nfq_0: "open" } });
+  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(page), new_name_0: "Arcade Two", new_art_key_0: "arcade-2", new_retired_0: "1", new_formats_name_0: "4v4 open" } });
   assert.equal(r.status, 303, r.text);
   assert.deepEqual({ ...db.prepare("SELECT slug, art_key, retired FROM ow_game_modes WHERE name = 'Arcade Two'").get() }, { slug: "arcade-two", art_key: "arcade-2", retired: 1 });
   assert.deepEqual({ ...db.prepare("SELECT team_size, queue FROM ow_game_formats WHERE name = '4v4 open'").get() }, { team_size: 4, queue: "open" });
+  // A hero with no role yet has a panel, isn't given one unseen, and doesn't block a save.
+  const nb = db.prepare("SELECT id FROM ow_heroes WHERE slug = 'nb'").get().id;
+  db.prepare("DELETE FROM entity_group_members WHERE entity_id = ?").run(nb);
+  page = (await req("/reference/heroes/edit")).text;
+  assert.match(page, /No role/);
+  r = await req("/reference/heroes/edit", { method: "POST", form: { ...form(page), [`name_${nb}`]: "Newbie Two" } });
+  assert.equal(r.status, 303, r.text);
+  assert.equal(db.prepare("SELECT name FROM ow_heroes WHERE id = ?").get(nb).name, "Newbie Two");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entity_group_members WHERE entity_id = ?").get(nb).n, 0);
   // The retired flag is edited here too (it used to be on a separate page).
   const m = db.prepare("SELECT id FROM ow_game_modes WHERE name = 'Arcade Two'").get().id;
   page = (await req("/reference/modes/edit")).text;
-  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(page), [`r_${m}`]: "0" } });
+  r = await req("/reference/modes/edit", { method: "POST", form: { ...form(page), [`retired_${m}`]: "0" } });
   assert.equal(r.status, 303, r.text);
   assert.equal(db.prepare("SELECT retired FROM ow_game_modes WHERE id = ?").get(m).retired, 0);
 });

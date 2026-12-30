@@ -5,7 +5,8 @@
 import { html } from "../lib/html.js";
 import { readForm, redirect } from "../lib/http.js";
 import { nowIso } from "../lib/time.js";
-import { createGameAccount, getGameAccount, parseBattleTag, refreshGameAccount } from "../data/social/game-accounts.js";
+import { syncOverwatchPlayer } from "../data/ow/overfast/sync-player.ts";
+import { createGameAccount, getGameAccount, parseBattleTag } from "../data/social/game-accounts.js";
 import { checkUsername } from "../lib/textcheck.js";
 import { safeNext } from "./login.js";
 import { errorBox, page } from "./layout.js";
@@ -33,7 +34,7 @@ function render(ctx, { v, errors = [], status = 200 }) {
   <input type="hidden" name="tz" value="${v.tz}" data-tz>
   ${named ? html`<input type="hidden" name="username" value="${v.username}">` : html`<label class="lbl">Handle<span class="row"><span class="mono muted">@</span><input class="field mono" name="username" value="${v.username}" maxlength="20" autocomplete="username" spellcheck="false" required autofocus></span>
     <span class="small faint">3 to 20 lowercase letters, numbers or _.</span></label>`}
-  <label class="lbl"><span>BattleTag <span class="faint u-fw4">optional, unverified</span></span><input class="field" name="handle" value="${v.handle}" placeholder="Name#1234" autocomplete="off" spellcheck="false">
+  <label class="lbl"><span>BattleTag <span class="faint u-fw4">optional, unverified</span></span><input class="field" name="battletag" value="${v.battletag}" placeholder="Name#1234" autocomplete="off" spellcheck="false">
     <span class="small faint">Fills your banner, icon and ranks if your career profile is public.</span></label>
   <button class="btn big">${named ? "Continue" : "Create account"}</button>
 </form></div>
@@ -44,12 +45,12 @@ function render(ctx, { v, errors = [], status = 200 }) {
 export async function form(ctx) {
   const next = safeNext(ctx.url.searchParams.get("next"));
   if (ctx.user.setup_at) return redirect(next);
-  return render(ctx, { v: { next, tz: "", username: ctx.user.username ?? "", handle: "" } });
+  return render(ctx, { v: { next, tz: "", username: ctx.user.username ?? "", battletag: "" } });
 }
 
 export async function save(ctx) {
   const f = await readForm(ctx.request);
-  const v = { next: safeNext(f.get("next")), tz: String(f.get("tz") ?? ""), username: String(f.get("username") ?? ""), handle: String(f.get("handle") ?? "") };
+  const v = { next: safeNext(f.get("next")), tz: String(f.get("tz") ?? ""), username: String(f.get("username") ?? ""), battletag: String(f.get("battletag") ?? "") };
   if (ctx.user.setup_at) return redirect(v.next);
   const errors = [];
   const name = checkUsername(v.username);
@@ -58,18 +59,18 @@ export async function save(ctx) {
   else if (await ctx.db.prepare("SELECT 1 FROM users WHERE username = ? COLLATE NOCASE AND id <> ?").bind(name.value, ctx.user.id).first()) {
     errors.push("That handle is taken.");
   }
-  const tag = v.handle.trim() ? parseBattleTag(v.handle) : null;
-  if (v.handle.trim() && !tag) errors.push("A BattleTag looks like Name#1234.");
+  const tag = v.battletag.trim() ? parseBattleTag(v.battletag) : null;
+  if (v.battletag.trim() && !tag) errors.push("A BattleTag looks like Name#1234.");
   if (errors.length) return render(ctx, { v, errors, status: 400 });
   await ctx.db
     .prepare("UPDATE users SET username = ?, display_name = ?, tz = ?, setup_at = ?, updated_at = ? WHERE id = ?")
     .bind(name.value, name.value, validTz(v.tz) || ctx.user.tz || "UTC", nowIso(), nowIso(), ctx.user.id)
     .run();
   if (tag && ctx.game) {
-    const { id, existed } = await createGameAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, handle: tag });
+    const { id, existed } = await createGameAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, accountName: tag });
     if (!existed) {
       // Best effort: a slow or failing lookup shouldn't block sign-up.
-      const refresh = refreshGameAccount(ctx.db, await getGameAccount(ctx.db, id), { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }).catch(() => {});
+      const refresh = syncOverwatchPlayer(ctx.env, await getGameAccount(ctx.db, id), ctx.game.id).catch(() => {});
       ctx.waitUntil ? ctx.waitUntil(refresh) : await refresh;
     }
   }

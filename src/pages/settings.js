@@ -6,7 +6,9 @@ import { standaloneIcon } from "../lib/svg-icon.js";
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, nowIso } from "../lib/time.js";
-import { createGameAccount, getGameAccount, listGameAccounts, parseBattleTag, pickProfile, refreshGameAccount, deleteGameAccount, showGameAccount } from "../data/social/game-accounts.js";
+import { OVERWATCH_PLATFORMS, rankedOverwatchPlatforms, shownOverwatchPlatform, shownOverwatchRanks } from "../data/ow/player-ranks.ts";
+import { syncOverwatchPlayer } from "../data/ow/overfast/sync-player.ts";
+import { createGameAccount, getGameAccount, listGameAccounts, parseBattleTag, pickProfile, deleteGameAccount, setShownPlatform, showGameAccount } from "../data/social/game-accounts.js";
 import { checkBannerGoal, checkTwitch, checkUsername, fallbackUsername, GOAL_MAX } from "../lib/textcheck.js";
 import { settingsBox } from "./private-bits.js";
 import { settingsSection as settingsSuggestions } from "./suggest.js";
@@ -36,6 +38,7 @@ const SAVED = {
   removed: "BattleTag removed.",
   refreshed: "Fetched again.",
   picked: "Profile picked.",
+  platform: "Ranks on your profile switched.",
   coach_added: "Coaching accepted. When your coach assigns a goal you'll get a notification, and it goes first in your plan.",
   coach_ended: "Coaching ended.",
   sharing: "Sharing saved.",
@@ -49,14 +52,15 @@ const STATUS = {
   pick: "Overwatch can't look this BattleTag up by its number. Pick your profile below",
   error: "Couldn't reach the profile source; it retries on its own",
 };
-const RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Master", "Grandmaster", "Champion", "Top 500"];
+// The ladder's ranks, plus Top 500, which is a leaderboard and not a rank.
+const goalRanks = (ref) => [...ref.ranks.map((r) => r.name), "Top 500"];
 // The banner goal builder writes one plain line, "Reach Grandmaster with
 // Support in 5v5 role queue"; the line is what's stored. Any hero is left out.
 const composeBannerGoal = (ref, { rank, scope, format }) => `Reach ${rank}${scope ? ` with ${ref.name(scope)}` : ""}${format ? ` in ${format}` : ""}`;
 // The builder's fields back from a stored line, or null when it is free text.
 function parseBannerGoal(ref, formats, line) {
   const text = String(line ?? "");
-  const rank = RANKS.find((r) => text === `Reach ${r}` || text.startsWith(`Reach ${r} `));
+  const rank = goalRanks(ref).find((r) => text === `Reach ${r}` || text.startsWith(`Reach ${r} `));
   if (!rank) return null;
   let rest = text.slice(`Reach ${rank}`.length);
   let format = "";
@@ -126,20 +130,27 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
   const ideas = IDEAS;
   const pic = (a) => html`<div class="pic sm">${a.profile?.avatar ? html`<img src="/media/accounts/${a.id}/avatar?v=${encodeURIComponent(a.fetched_at ?? "")}" alt="">` : html`<span>${a.name.slice(0, 1).toUpperCase()}</span>`}</div>`;
   const post = (path, label, cls = "btn sm") => html`<form method="post" action="${path}"><button class="${cls}">${label}</button></form>`;
+  // A button to show the other platform's ranks, when it has any.
+  const platformSwitch = (a) => {
+    const shown = shownOverwatchPlatform(a.profile, a.shown_platform);
+    const other = rankedOverwatchPlatforms(a.profile).find((p) => p !== shown);
+    if (!other) return "";
+    return html`<form method="post" action="/settings/accounts/${a.id}/platform"><input type="hidden" name="platform" value="${other}"><button class="btn sm">Show ${other === "pc" ? "PC" : "console"} ranks</button></form>`;
+  };
   const sAccounts = html`<section class="panel" id="accounts">
   <div class="panel-h"><h2>BattleTags</h2><span class="aside">The one you show becomes your profile name, with its player icon and namecard as your avatar and banner.</span></div>
   ${settingsBox(accounts)}
   ${accounts.map((a) => html`<div class="acct">${pic(a)}<div class="grow"><b>${a.name}<span class="faint mono u-fw4">#${a.number}</span></b>
     <span class="small muted">${a.fetch_status ? STATUS[a.fetch_status] ?? "" : "Not fetched yet"}${a.fetched_at ? ` · ${fmtDateTime(a.fetched_at, u.tz)}` : ""}</span></div>
     ${a.shown ? html`<span class="tag good">shown on profile</span>` : post(`/settings/accounts/${a.id}/show`, "Show on profile")}
-    ${post(`/settings/accounts/${a.id}/refresh`, "Refresh")}${post(`/settings/accounts/${a.id}/remove`, "Remove")}</div>
+    ${platformSwitch(a)}${post(`/settings/accounts/${a.id}/refresh`, "Refresh")}${post(`/settings/accounts/${a.id}/remove`, "Remove")}</div>
   ${a.candidates.length ? html`<div class="picks"><p class="small muted">Public profiles named ${a.name}, most recently played first. Which one is yours?</p>
     ${a.candidates.map((c, i) => html`<form class="acct pick" method="post" action="/settings/accounts/${a.id}/pick"><input type="hidden" name="blizzard_id" value="${c.blizzard_id}">
       <div class="pic sm">${c.avatar ? html`<img src="/media/accounts/${a.id}/candidate/${i}" alt="" loading="lazy">` : html`<span>${a.name.slice(0, 1).toUpperCase()}</span>`}</div>
       <div class="grow"><b>${c.title ?? html`<span class="faint">No title</span>`}</b><span class="small muted">${c.last_updated_at ? `Last played ${fmtDateTime(new Date(c.last_updated_at * 1000).toISOString(), u.tz)}` : ""}</span></div>
       <button class="btn sm">This is me</button></form>`)}</div>` : ""}`)}
   <form method="post" action="/settings/accounts" class="row">
-    <input class="inp mono" name="handle" value="${v.handle ?? ""}" placeholder="Name#1234" aria-label="BattleTag" required autocomplete="off" spellcheck="false">
+    <input class="inp mono" name="battletag" value="${v.battletag ?? ""}" placeholder="Name#1234" aria-label="BattleTag" required autocomplete="off" spellcheck="false">
     <button class="btn">Add BattleTag</button>
   </form>
   <p class="small faint">Not verified yet: Battle.net sign-in comes later. Icon, namecard and ranks come from your Overwatch career profile, which has to be public.</p>
@@ -164,7 +175,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
     <span class="small faint">Shown under your BattleTag. 3 to 20 lowercase letters, numbers or underscores.</span></label>
   <div class="fields" role="group" aria-labelledby="bg-k"><span id="bg-k">Banner goal</span>
     <div class="bg-build"><span class="bg-w">Reach</span>
-      <select class="inp" name="bg_rank" aria-label="Rank"><option value="">No rank goal</option>${RANKS.map((r) => html`<option${bg?.rank === r ? raw(" selected") : ""}>${r}</option>`)}</select>
+      <select class="inp" name="bg_rank" aria-label="Rank"><option value="">No rank goal</option>${goalRanks(ref).map((r) => html`<option${bg?.rank === r ? raw(" selected") : ""}>${r}</option>`)}</select>
       <span class="bg-w">with</span>${scopePicker(ref, { name: "bg_scope", value: bg?.scope ?? "", anyLabel: "Any hero", label: "Hero, role or group", cls: "inp" })}
       <span class="bg-w">in</span>
       <select class="inp" name="bg_format" aria-label="Competitive format"><option value="">Any format</option>${formats.map((f) => html`<option${bg?.format === f ? raw(" selected") : ""}>${f}</option>`)}</select></div>
@@ -298,7 +309,7 @@ export async function saveProfile(ctx) {
   const f = await readForm(ctx.request);
   const ref = await ctx.ref();
   const formats = ref.formats.map((x) => x.name);
-  const rank = RANKS.includes(f.get("bg_rank")) ? f.get("bg_rank") : "";
+  const rank = goalRanks(ref).includes(f.get("bg_rank")) ? f.get("bg_rank") : "";
   const scope = ref.heroes.some((h) => h.id === f.get("bg_scope")) || ref.groups.some((g) => g.id === f.get("bg_scope")) ? f.get("bg_scope") : "";
   const format = formats.includes(f.get("bg_format")) ? f.get("bg_format") : "";
   const v = { username: f.get("username"), banner_goal: f.get("banner_goal"), twitch: f.get("twitch"), bg_rank: rank, bg_scope: scope, bg_format: format };
@@ -341,14 +352,13 @@ export async function saveQueueBreak(ctx) {
   return redirect(settingsUrl("queue-break", "queue-break"));
 }
 
-const fetchOpts = (ctx) => ({ gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH });
 
-export async function addHandle(ctx) {
+export async function addAccount(ctx) {
   const f = await readForm(ctx.request);
-  const handle = parseBattleTag(f.get("handle"));
-  if (!handle) return render(ctx, { errors: ["A BattleTag looks like Name#1234."], v: { handle: f.get("handle") }, status: 400 });
-  const { id, existed } = await createGameAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, handle });
-  if (!existed) await refreshGameAccount(ctx.db, await getGameAccount(ctx.db, id), fetchOpts(ctx));
+  const battletag = parseBattleTag(f.get("battletag"));
+  if (!battletag) return render(ctx, { errors: ["A BattleTag looks like Name#1234."], v: { battletag: f.get("battletag") }, status: 400 });
+  const { id, existed } = await createGameAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, accountName: battletag });
+  if (!existed) await syncOverwatchPlayer(ctx.env, await getGameAccount(ctx.db, id), ctx.game.id);
   return redirect(settingsUrl("accounts", "added"));
 }
 
@@ -364,6 +374,14 @@ export async function showHandle(ctx) {
   return redirect(settingsUrl("accounts", "shown"));
 }
 
+export async function platformHandle(ctx) {
+  const a = await own(ctx);
+  const platform = (await readForm(ctx.request)).get("platform");
+  if (!OVERWATCH_PLATFORMS.includes(platform)) throw new HttpError(400, "Pick PC or console.");
+  await setShownPlatform(ctx.db, ctx.user.id, a.id, platform);
+  return redirect(settingsUrl("accounts", "platform"));
+}
+
 export async function removeHandle(ctx) {
   await own(ctx);
   await deleteGameAccount(ctx.db, ctx.user.id, ctx.params.id);
@@ -374,7 +392,7 @@ export async function pickHandle(ctx) {
   const a = await own(ctx);
   const f = await readForm(ctx.request);
   if (!(await pickProfile(ctx.db, ctx.user.id, a, String(f.get("blizzard_id") ?? "")))) throw new HttpError(400, "That profile isn't in the list.");
-  await refreshGameAccount(ctx.db, await getGameAccount(ctx.db, a.id), fetchOpts(ctx));
+  await syncOverwatchPlayer(ctx.env, await getGameAccount(ctx.db, a.id), ctx.game.id);
   return redirect(settingsUrl("accounts", "picked"));
 }
 
@@ -385,11 +403,11 @@ export async function dismissPrivateNotice(ctx) {
 
 export async function refreshHandle(ctx) {
   const a = await own(ctx);
-  await refreshGameAccount(ctx.db, a, fetchOpts(ctx));
+  await syncOverwatchPlayer(ctx.env, a, ctx.game.id);
   return redirect(settingsUrl("accounts", "refreshed"));
 }
 
-// Icon, namecard and rank emblem images, passed through from the source's CDN so the
+// Icon, namecard and open queue icon images, passed through from the source's CDN so the
 // page's CSP stays 'self' and only URLs we stored can be fetched.
 export async function media(ctx) {
   const [, , , id, kind, n] = ctx.url.pathname.split("/");
@@ -399,12 +417,13 @@ export async function media(ctx) {
   // that a coach has been linked to).
   const isOwner = a && a.user_id === ctx.user.id;
   const mine = isOwner || (a && a.shown && kind !== "candidate" && owner && (await mayView(ctx.db, ctx.user.id, owner, a.game_id)));
+  const icon = kind === "role" ? shownOverwatchRanks(a?.profile, a?.shown_platform)?.[n]?.role_icon : null;
   const src = !mine ? null
     : kind === "candidate" ? a.candidates[Number(n)]?.avatar
-    : kind === "rank" ? a.profile?.ranks?.[n]?.icon
-    : kind === "role" ? a.profile?.ranks?.[n]?.roleIcon?.split("#")[0]
+    : kind === "role" ? icon?.split("#")[0]
     : kind === "avatar" || kind === "namecard" ? a.profile?.[kind] : null;
-  if (!src) return new Response("Not found", { status: 404 });
+  // Saved as OverFast sent it, so the link is checked here.
+  if (!src?.startsWith("https://")) return new Response("Not found", { status: 404 });
   let res;
   try {
     res = await (ctx.env.FETCH ?? fetch)(src, { cf: { cacheEverything: true, cacheTtl: 86400 }, signal: AbortSignal.timeout(8000) });
@@ -415,7 +434,7 @@ export async function media(ctx) {
   if (!res.ok || !type.startsWith("image/")) return new Response("Not found", { status: 404 });
   if (kind === "role") {
     // A sprite: cut the #icon art out so it scales (src/lib/svg-icon.js).
-    const frag = a.profile.ranks[n].roleIcon.split("#")[1] || "icon";
+    const frag = icon.split("#")[1] || "icon";
     const svg = standaloneIcon(await res.text(), /^[\w-]{1,40}$/.test(frag) ? frag : "icon");
     if (!svg) return new Response("Not found", { status: 404 });
     return new Response(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" } });

@@ -6,7 +6,7 @@ import { loadPlan, PLAN_PAGE } from "../data/practice/plan.js";
 import { goalTier } from "../data/practice/goal-rank.js";
 import { GOAL_DAYS, GOAL_WINDOW, goalProgress, sortByProjection } from "../data/stats/progress.js";
 import { refsOverlap } from "../data/ref.js";
-import { loadRef } from "../data/ref.js";
+import { loadRef } from "../data/ow/ref.js";
 import { cueLine, ifParts, olderIf, stateTag } from "./cue-bits.js";
 import { cueFilterField, cuesTable, filterCues, FILTERS, needsReview, readCueFilters } from "./cues.js";
 import { goalFace, goalOverview, planActiveRow, planQueueRow } from "./goal-bits.js";

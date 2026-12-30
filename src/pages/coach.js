@@ -194,7 +194,7 @@ export const JOIN_PATH = "/join/[0-9A-Za-z-]{8,9}";
 export async function studentLink(ctx) {
   requireCoach(ctx);
   const row = await ctx.db.prepare(`SELECT cs.id, cs.student_id, cs.game_id, u.username, u.display_name,
-      (SELECT a.handle FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = cs.game_id AND a.shown = 1) AS battletag
+      (SELECT a.account_name FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = cs.game_id AND a.shown = 1) AS battletag
     FROM coach_students cs JOIN users u ON u.id = cs.student_id
     WHERE cs.id = ? AND cs.coach_id = ? AND cs.status = 'active'`).bind(ctx.params.id, ctx.user.id).first();
   if (!row || row.game_id !== ctx.game.id) throw new HttpError(404, "Not found");

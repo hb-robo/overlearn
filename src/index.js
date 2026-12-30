@@ -8,47 +8,50 @@
 // - "public": home, methods, reference pages, and /profile, which signed
 //   out shows a made-up example player (src/pages/example.js). Nobody's
 //   games, goals, cues or check-ins are shown signed out.
-import { currentUser } from "./lib/auth.js";
+
+import { serveAsset } from "./assets.js";
+import { syncCatalog } from "./data/ow/overfast/sync-catalog.ts";
+import { syncHeroStats } from "./data/ow/overfast/sync-hero-stats.ts";
+import { syncHeroKits } from "./data/ow/overfast/sync-hero-kits.ts";
+import { syncOverwatchPatches } from "./data/ow/blizzard/sync-patches.ts";
+import { currentGame } from "./data/games.js";
+import { loadRef } from "./data/ow/ref.js";
+import { syncOverwatchPlayer } from "./data/ow/overfast/sync-player.ts";
+import { needsRefresh, shownGameAccount } from "./data/social/game-accounts.js";
+import { unreadCount } from "./data/social/notifications.js";
 import { loadSettings, SETTING_DEFAULTS } from "./data/social/user-settings.js";
+import { currentUser } from "./lib/auth.js";
 import { html } from "./lib/html.js";
 import { HttpError, redirect, sameOrigin } from "./lib/http.js";
-import { currentGame, loadRef } from "./data/ref.js";
-import { needsRefresh, refreshGameAccount, shownGameAccount } from "./data/social/game-accounts.js";
-import { page } from "./pages/layout.js";
+import * as about from "./pages/about.js";
 import * as admin from "./pages/admin.js";
-import * as heroGroups from "./pages/hero-groups.js";
-import * as mapGroups from "./pages/map-groups.js";
 import * as checkins from "./pages/checkins.js";
 import * as coach from "./pages/coach.js";
 import * as cues from "./pages/cues.js";
+import * as devlog from "./pages/devlog.js";
+import { exampleMedia } from "./pages/example.js";
+import * as facts from "./pages/facts.js";
 import * as games from "./pages/games.js";
 import * as goals from "./pages/goals.js";
-import * as plan from "./pages/plan.js";
-import * as sources from "./pages/sources.js";
+import * as heroGroups from "./pages/hero-groups.js";
+import { page } from "./pages/layout.js";
+import * as linkLogin from "./pages/link-login.js";
 import * as log from "./pages/log.js";
 import * as login from "./pages/login.js";
-import * as welcome from "./pages/welcome.js";
-import * as passwordLogin from "./pages/password-login.js";
-import * as linkLogin from "./pages/link-login.js";
-import * as start from "./pages/start.js";
-import * as about from "./pages/about.js";
-import * as reference from "./pages/reference.js";
-import * as refEdit from "./pages/reference-edit.js";
-import * as facts from "./pages/facts.js";
-import * as review from "./pages/review.js";
-import * as profile from "./pages/profile.js";
-import { exampleMedia } from "./pages/example.js";
-import * as players from "./pages/players.js";
-import * as settings from "./pages/settings.js";
+import * as mapGroups from "./pages/map-groups.js";
 import * as notifications from "./pages/notifications.js";
-import * as suggest from "./pages/suggest.js";
-import { unreadCount } from "./data/social/notifications.js";
+import * as passwordLogin from "./pages/password-login.js";
 import * as patches from "./pages/patches.js";
-import * as devlog from "./pages/devlog.js";
-import { serveAsset } from "./assets.js";
-import { watchPatches } from "./data/ow/patch-watch.js";
-import { syncKit } from "./data/ow/kit-sync.js";
-import { syncCatalog } from "./data/ow/catalog-sync.js";
+import * as plan from "./pages/plan.js";
+import * as players from "./pages/players.js";
+import * as profile from "./pages/profile.js";
+import * as reference from "./pages/reference.js";
+import * as review from "./pages/review.js";
+import * as settings from "./pages/settings.js";
+import * as sources from "./pages/sources.js";
+import * as start from "./pages/start.js";
+import * as suggest from "./pages/suggest.js";
+import * as welcome from "./pages/welcome.js";
 
 const ID = "([0-9A-Z]{26})";
 const FACT = "([a-z-]{3,20})";
@@ -69,17 +72,18 @@ const ROUTES = [
   ["POST", `/reference/patches/${ID}/confirm`, patches.confirm, "admin"],
   ["POST", `/reference/patches/${ID}/delete`, patches.remove, "admin"],
   ["GET", "/reference/facts", facts.index, "public"],
-  ["GET", "/reference/facts/(modes|formats)", () => redirect("/reference/modes"), "public"],
-  ["GET", "/reference/facts/(modes|formats)/edit", () => redirect("/reference/modes/edit"), "admin"],
+  ["GET", "/reference/facts/(heroes|maps|modes)(?:/edit)?", (ctx) => redirect(ctx.url.pathname.replace("/facts", "")), "public"],
+  ["GET", "/reference/facts/formats", () => redirect("/reference/modes"), "public"],
+  ["GET", "/reference/facts/formats/edit", () => redirect("/reference/modes/edit"), "admin"],
   ["GET", `/reference/facts/${FACT}`, facts.view, "public"],
   ["GET", `/reference/facts/${FACT}/edit`, facts.editShow, "admin"],
   ["POST", `/reference/facts/${FACT}/edit`, facts.editSave, "admin"],
-  ["GET", "/reference/heroes/edit", refEdit.heroesShow, "admin"],
-  ["POST", "/reference/heroes/edit", refEdit.heroesSave, "admin"],
-  ["GET", "/reference/maps/edit", refEdit.mapsShow, "admin"],
-  ["POST", "/reference/maps/edit", refEdit.mapsSave, "admin"],
-  ["GET", "/reference/modes/edit", refEdit.modesShow, "admin"],
-  ["POST", "/reference/modes/edit", refEdit.modesSave, "admin"],
+  ["GET", "/reference/heroes/edit", facts.editorShow("heroes"), "admin"],
+  ["POST", "/reference/heroes/edit", facts.editorSave("heroes"), "admin"],
+  ["GET", "/reference/maps/edit", facts.editorShow("maps"), "admin"],
+  ["POST", "/reference/maps/edit", facts.editorSave("maps"), "admin"],
+  ["GET", "/reference/modes/edit", facts.editorShow("modes"), "admin"],
+  ["POST", "/reference/modes/edit", facts.editorSave("modes"), "admin"],
   ["GET", "/reference/heroes/groups/new", heroGroups.show, "admin"],
   ["POST", "/reference/heroes/groups/new", heroGroups.save, "admin"],
   ["GET", `/reference/heroes/groups/${ID}/edit`, heroGroups.show, "admin"],
@@ -187,15 +191,17 @@ const ROUTES = [
   ["POST", "/settings/notifications", notifications.saveEmail, "user"],
   ["GET", "/settings/export", settings.exportData, "user"],
   ["POST", "/settings/delete", settings.deleteSelf, "user"],
-  ["POST", "/settings/accounts", settings.addHandle, "user"],
+  ["POST", "/settings/accounts", settings.addAccount, "user"],
   ["POST", `/settings/accounts/${ID}/show`, settings.showHandle, "user"],
+  ["POST", `/settings/accounts/${ID}/platform`, settings.platformHandle, "user"],
   ["POST", `/settings/accounts/${ID}/remove`, settings.removeHandle, "user"],
   ["POST", `/settings/accounts/${ID}/refresh`, settings.refreshHandle, "user"],
   ["POST", `/settings/accounts/${ID}/pick`, settings.pickHandle, "user"],
   ["POST", "/settings/private-notice/dismiss", settings.dismissPrivateNotice, "user"],
-  ["GET", `/media/accounts/${ID}/(?:avatar|namecard|candidate/\\d{1,2}|rank/(?:tank|damage|support|open)|role/open)`, settings.media, "user"],
+  ["GET", `/media/accounts/${ID}/(?:avatar|namecard|candidate/\\d{1,2}|role/open)`, settings.media, "user"],
   ["GET", "/media/example/(?:avatar|namecard)", exampleMedia, "public"],
   ["GET", "/media/ranks/[a-z]{3,12}", reference.rankEmblem, "public"],
+  ["GET", "/media/divisions/[1-9]", reference.divisionBadge, "public"],
   ["GET", "/media/(heroes|maps|modes|roles)/[a-z0-9-]{1,40}", reference.image, "public"],
   ["GET", "/games", profile.gamesPage, "public"],
   ["GET", `/games/${ID}`, games.show, "user"],
@@ -261,9 +267,9 @@ export default {
   // and replay wipes.
   async scheduled(event, env, exec) {
     exec.waitUntil(
-      watchPatches(env).then(
-        (report) => console.log(JSON.stringify({ patchWatch: report })),
-        (e) => console.error("patch watch failed", e),
+      syncOverwatchPatches(env).then(
+        (report) => console.log(JSON.stringify({ patchSync: report })),
+        (e) => console.error("patch sync failed", e),
       ),
     );
     exec.waitUntil(
@@ -273,9 +279,15 @@ export default {
       ),
     );
     exec.waitUntil(
-      syncKit(env).then(
+      syncHeroKits(env).then(
         (report) => console.log(JSON.stringify({ kitSync: report })),
         (e) => console.error("kit sync failed", e),
+      ),
+    );
+    exec.waitUntil(
+      syncHeroStats(env).then(
+        (report) => console.log(JSON.stringify({ heroStatsSync: report })),
+        (e) => console.error("hero stats sync failed", e),
       ),
     );
   },
@@ -331,7 +343,7 @@ export default {
         // A private profile is checked again every 15 minutes while the
         // player browses, so the warnings clear once it's public.
         if (ctx.me?.fetch_status === "private" && ctx.waitUntil && needsRefresh(ctx.me)) {
-          ctx.waitUntil(refreshGameAccount(env.DB, ctx.me, { gameId: ctx.game.id, base: env.OVERFAST_URL || undefined, fetchImpl: env.FETCH }));
+          ctx.waitUntil(syncOverwatchPlayer(env, ctx.me, ctx.game.id));
         }
         // The header shows a count when something is waiting.
         if (signed && request.method === "GET") ctx.unread = await unreadCount(env.DB, signed.id).catch(() => 0);

@@ -10,10 +10,12 @@
 // cue (owner-only pages) are dropped.
 import { html } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
-import { emblemTiers, isStale, refreshGameAccount, shownGameAccount } from "../data/social/game-accounts.js";
+import { syncOverwatchPlayer } from "../data/ow/overfast/sync-player.ts";
+import { emblemTiers } from "../data/ow/rank-records.ts";
+import { isStale, shownGameAccount } from "../data/social/game-accounts.js";
 import { badgesFor } from "../data/social/badges.js";
 import { coachProfile } from "../data/social/coaching.js";
-import { loadRef } from "../data/ref.js";
+import { loadRef } from "../data/ow/ref.js";
 import { followedSources } from "../data/practice/sources.js";
 import { suggestBlock } from "../data/social/suggestions.js";
 import { follow, followCounts, followedGames, followList, isFollowing, suggestions, unfollow } from "../data/social/follows.js";
@@ -59,7 +61,7 @@ function view(tab) {
       followCounts(ctx.db, subject.id),
     ]);
     if (account && isStale(account) && ctx.waitUntil) {
-      ctx.waitUntil(refreshGameAccount(ctx.db, account, { gameId: ctx.game.id, base: ctx.env.OVERFAST_URL || undefined, fetchImpl: ctx.env.FETCH }));
+      ctx.waitUntil(syncOverwatchPlayer(ctx.env, account, ctx.game.id));
     }
     const name = account?.name ?? subject.display_name;
     // The full games list is still there for other players.
@@ -67,7 +69,7 @@ function view(tab) {
       const sec = await SECTIONS[tab].section(vctx, { base: `${base}/games` });
       return page(ctx, { title: `${name} · ${LABELS[tab]}`, heading: LABELS[tab], crumb: [[base, name]], body: sec.body });
     }
-    const line = cp ? coachLine(vctx, await ctx.ref(), cp, new Set((await emblemTiers(ctx.db)).map((r) => r.division))) : "";
+    const line = cp ? coachLine(vctx, await ctx.ref(), cp, new Set((await emblemTiers(ctx.db)).map((r) => r.rank_tier))) : "";
     // Buttons first (Follow, Suggest), then the counts. Suggest shows only
     // when their settings let this player send one.
     const mayJoin = !(await suggestBlock(ctx.db, ctx.user.id, subject.id));

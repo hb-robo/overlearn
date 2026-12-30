@@ -1,5 +1,5 @@
 // Role icons: Blizzard's own role art, served by /media/roles/<role>
-// (src/data/ow/ref-media.js) and drawn as a CSS mask so they take the role's
+// (src/data/ow/media.ts) and drawn as a CSS mask so they take the role's
 // color from currentColor (src/style.js .ri). Shared by the server pages
 // and /app.js.
 const ri = (role) => `<span class="ri ri-${role}" aria-hidden="true"></span>`;

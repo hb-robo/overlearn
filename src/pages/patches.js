@@ -1,7 +1,7 @@
 // /reference/patches: the game's patches and which ones wiped replays.
 // They set the "review by" dates on games. Anyone can read the list; the
 // signed-in owner (the admin, while there's one user) adds, edits and
-// confirms rows. The cron watcher (src/data/ow/patch-watch.js) adds rows it
+// confirms rows. The cron watcher (src/data/ow/blizzard/sync-patches.ts) adds rows it
 // reads off the patch notes.
 //
 // Also the shared wording for a game's replay state, used by the game list,
@@ -9,13 +9,13 @@
 import { html, raw } from "../lib/html.js";
 import { HttpError, readForm, redirect } from "../lib/http.js";
 import { fmtDate, fmtDateTime, fromLocalInput, toLocalInput } from "../lib/time.js";
-import { confirmPatch, deletePatch, getPatch, listPatches, savePatch } from "../data/ow/patches.js";
-import { nextWipe } from "../data/ow/replay.js";
+import { confirmPatch, deletePatch, getPatch, listPatches, savePatch } from "../data/ow/patches.ts";
+import { nextWipe } from "../data/log/replay.js";
 import { errorBox, statusTag, whenCell } from "./layout.js";
 import { formActions } from "./form-bits.js";
 import { refPage } from "./reference.js";
 import { STATUS_ICONS } from "../icons.js";
-import { watchPatches } from "../data/ow/patch-watch.js";
+import { syncOverwatchPatches } from "../data/ow/blizzard/sync-patches.ts";
 
 const DAY = 86400000;
 // "Season 6" stays a name; "Hotfix" reads as "the hotfix".
@@ -82,7 +82,7 @@ function patchForm(ctx, p, errors) {
   <label class="fields">Source<input class="inp" type="url" name="source_url" value="${v.source_url ?? ""}" placeholder="https://overwatch.blizzard.com/en-us/news/patch-notes/" autocomplete="off"></label>
   ${formActions(p?.id ? "Save changes" : "Add patch", "/reference/patches")}
 </form>
-${p?.id ? html`<form method="post" action="/reference/patches/${p.id}/delete" class="row"><button class="btn sm danger">Delete this patch</button><span class="small muted">Games' review-by dates are worked out again.</span></form>` : ""}`;
+${p?.id ? html`<form method="post" action="/reference/patches/${p.id}/delete" class="row"><button class="btn sm danger">Delete this patch</button><span class="small muted">Games' review-by dates are worked out again.${p.from_notes ? html` The patch notes check won't add it back.` : ""}</span></form>` : ""}`;
 }
 
 export async function form(ctx, { errors = [], draft = null, status = 200 } = {}) {
@@ -120,7 +120,8 @@ ${patches.length ? html`<section class="panel tscroll"><table class="patches">
 
 export async function save(ctx) {
   const id = ctx.params.id ?? null;
-  if (id && !(await getPatch(ctx.db, id))) throw new HttpError(404, "No such patch.");
+  const saved = id ? await getPatch(ctx.db, id) : null;
+  if (id && !saved) throw new HttpError(404, "No such patch.");
   const f = await readForm(ctx.request);
   const tz = ctx.user.tz;
   const local = f.get("released_at") ?? "";
@@ -130,7 +131,8 @@ export async function save(ctx) {
     id,
     released_local: local,
     released_at,
-    version: released_at ? toLocalInput(released_at, "America/Los_Angeles").slice(0, 10) : null,
+    // The sync finds a patch by its date in the notes, so a new release date leaves that alone.
+    version: saved?.from_notes ? saved.version : released_at ? toLocalInput(released_at, "America/Los_Angeles").slice(0, 10) : null,
     title: (f.get("title") ?? "").trim() || null,
     wipes_replays: f.get("wipes_replays") === "1" ? 1 : 0,
     confirmed: f.get("confirmed") === "1" ? 1 : 0,
@@ -158,11 +160,14 @@ function checkedNotice(v, owner) {
   return html`<div class="notice ${errs ? "due" : "ok"}" role="status">${text}</div>`;
 }
 
-// Runs the cron watcher on demand (the same code, src/data/ow/patch-watch.js).
+// Runs the cron watcher on demand (the same code, src/data/ow/blizzard/sync-patches.ts).
 export async function check(ctx) {
-  let seen = 0, changed = 0, errs = 0;
+  let seen = 0, changed = 0, errs;
   try {
-    for (const r of await watchPatches(ctx.env)) { seen += r.seen; changed += r.changes.length; errs += r.errors.length; }
+    const report = await syncOverwatchPatches(ctx.env);
+    seen = report.seen;
+    changed = report.changes.length;
+    errs = report.errors.length;
   } catch (e) {
     console.error("patch check failed", e);
     errs = 1;
@@ -178,6 +183,6 @@ export async function confirm(ctx) {
 
 export async function remove(ctx) {
   if (!(await getPatch(ctx.db, ctx.params.id))) throw new HttpError(404, "No such patch.");
-  await deletePatch(ctx.db, ctx.params.id);
+  await deletePatch(ctx.db, ctx.params.id, ctx.user.id);
   return redirect("/reference/patches?saved=3");
 }

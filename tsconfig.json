@@ -2,8 +2,13 @@
   // Gradual migration: .js and .ts files coexist. Wrangler bundles .ts directly
   // (esbuild strips types), so there is no build step; tsc only checks.
   // Rename a file to .ts and it is checked under `strict`; .js files are not
-  // checked (checkJs false). Imports keep the `.js` suffix, TS resolves it to
-  // the .ts file.
+  // checked (checkJs false). Imports of a .ts file name it `.ts`: the tests run
+  // in plain Node, which does not map .js to .ts.
+  // A module that holds only types and describes something from outside our code
+  // (a table, an API answer, the Worker's env) is a .d.ts file. Import it with
+  // `import type`, by its full name: it doesn't exist at runtime. Types that belong
+  // to a module's own functions stay in that module. skipLibCheck skips .d.ts files,
+  // so tsconfig.declarations.json checks ours.
   "compilerOptions": {
     "target": "ES2023",
     "module": "ES2022",
@@ -14,6 +19,7 @@
     "checkJs": false,
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,

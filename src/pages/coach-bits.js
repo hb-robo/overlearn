@@ -34,17 +34,17 @@ const roleChip = (r) => html`<span class="role ${r.toLowerCase()}">${raw(ROLE_IC
 // whether they're taking more, and languages last. Role and rank names stay as
 // tooltips and screen-reader text.
 const roleIcon = (r) => html`<span class="role ${r.toLowerCase()}" title="${r}">${raw(ROLE_ICONS[r.toLowerCase()] ?? "")}<span class="vh">${r}</span></span>`;
-// One tier emblem on a dark chip: the saved game emblem (emblems: Set of
-// tiers, see emblemTiers) or a tier-coloured badge until one is seen.
-const TIER_COLORS = { bronze: "#C98A55", silver: "#B4BDC8", gold: "#F0C24B", platinum: "#7FD6E4", diamond: "#6FA2FF", master: "#B98CF0", grandmaster: "#F07BA0", champion: "#FFB454" };
-const tierIcon = (t, emblems) => html`<span class="tier${emblems?.has(t) ? " real" : ""}" title="${cap(t)}">${emblems?.has(t) ? html`<img src="/media/ranks/${t}" alt="">` : html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l5.5 2.8v4.4c0 2.7-2.4 4.6-5.5 5.8-3.1-1.2-5.5-3.1-5.5-5.8V4.3z" fill="${TIER_COLORS[t] ?? "#B4BDC8"}"/></svg>`}</span>`;
+// One rank tier emblem on a dark chip: the saved game emblem (emblems: Set of
+// rank tiers, see emblemTiers) or a coloured badge until one is seen.
+const RANK_TIER_COLORS = { bronze: "#C98A55", silver: "#B4BDC8", gold: "#F0C24B", platinum: "#7FD6E4", emerald: "#4FC98A", diamond: "#6FA2FF", master: "#B98CF0", grandmaster: "#F07BA0", champion: "#FFB454" };
+const rankTierIcon = (t, emblems) => html`<span class="tier${emblems?.has(t) ? " real" : ""}" title="${cap(t)}">${emblems?.has(t) ? html`<img src="/media/ranks/${t}" alt="">` : html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l5.5 2.8v4.4c0 2.7-2.4 4.6-5.5 5.8-3.1-1.2-5.5-3.1-5.5-5.8V4.3z" fill="${RANK_TIER_COLORS[t] ?? "#B4BDC8"}"/></svg>`}</span>`;
 function rankIcons(cp, emblems) {
   const lo = cp.rank_low, hi = cp.rank_high;
   if (!lo && !hi) return null;
   const text = html`<span class="vh">${rankRange(cp)}</span>`;
-  if (lo && hi && lo !== hi) return html`<span class="cl-ranks">${tierIcon(lo, emblems)}<span aria-hidden="true">to</span>${tierIcon(hi, emblems)}${text}</span>`;
-  if (lo && hi) return html`<span class="cl-ranks">${tierIcon(lo, emblems)}${text}</span>`;
-  return html`<span class="cl-ranks">${hi ? html`<span aria-hidden="true">up to</span>` : ""}${tierIcon(lo || hi, emblems)}${lo ? html`<span aria-hidden="true">and up</span>` : ""}${text}</span>`;
+  if (lo && hi && lo !== hi) return html`<span class="cl-ranks">${rankTierIcon(lo, emblems)}<span aria-hidden="true">to</span>${rankTierIcon(hi, emblems)}${text}</span>`;
+  if (lo && hi) return html`<span class="cl-ranks">${rankTierIcon(lo, emblems)}${text}</span>`;
+  return html`<span class="cl-ranks">${hi ? html`<span aria-hidden="true">up to</span>` : ""}${rankTierIcon(lo || hi, emblems)}${lo ? html`<span aria-hidden="true">and up</span>` : ""}${text}</span>`;
 }
 export function coachLine(ctx, ref, cp, emblems) {
   const rs = roles(ref, cp, ref.roles.map((r) => r.name));

@@ -78,10 +78,14 @@ test("rank series: one per queue, ordered by tier and division, starting point c
     { queue: "support", rank_tier: "platinum", rank_division: 3, taken_at: day(20) },
     { queue: "tank", rank_tier: "gold", rank_division: 2, taken_at: day(20) },
   ];
-  const s = rankSeries(snaps, LADDER, day(5));
+  const s = rankSeries(snaps, LADDER, day(5), { accountId: "a", platform: "pc" });
   assert.equal(s.length, 1); // tank has one point
   assert.deepEqual(s[0].points.map((p) => p.v), [14, 15, 17]);
   assert.equal(s[0].points[0].at, day(5));
+  const mine = { account_id: "a", platform: "pc" };
+  const champion = { queue: "support", rank_tier: "champion", rank_division: 1, taken_at: day(15) };
+  const mixed = [...snaps.map((x) => ({ ...x, ...mine })), { ...champion, ...mine, platform: "console" }, { ...champion, ...mine, account_id: "b" }];
+  assert.deepEqual(rankSeries(mixed, LADDER, day(5), { accountId: "a", platform: "pc" })[0].points.map((p) => p.v), [14, 15, 17], "console ranks and other BattleTags stay out");
 });
 
 test("the Progress page is gone: old URLs land on Games", async () => {

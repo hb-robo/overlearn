@@ -4,8 +4,8 @@
 import { html, raw } from "../lib/html.js";
 import { ROLE_ICONS } from "../icons.js";
 import { mapImage, page, partTag, portrait, tabLink } from "./layout.js";
-import { refImage } from "../data/ow/ref-media.js";
-import { emblemTiers } from "../data/social/game-accounts.js";
+import { refImage } from "../data/ow/media.ts";
+import { divisionBadgeUrl, emblemTiers } from "../data/ow/rank-records.ts";
 
 // Two tabs: Game data (the index, and every page under it: heroes, maps,
 // modes, each fact table) and Patches.
@@ -100,7 +100,7 @@ export async function maps(ctx) {
 ${roundsPanel(ref)}
 ${mapGroupsPanel(ref, ctx.user?.is_admin, { group: "Group saved.", archived: "Group archived." }[ctx.url.searchParams.get("saved")])}`;
   return shell(ctx, "Maps", body, `${ref.maps.length} maps in ${modes.length} modes. Parts are the sub-maps or points you can tag a hero with in the quick log and scope a cue to (Attack, Defense and OT are game-wide, offered on Escort and Hybrid maps). Stadium games use rounds R1 to R7 on any map instead.`,
-    html`Maps, their modes and banners come from ${OVERFAST}, checked every 3 hours, including maps of retired modes. Parts, nicknames and map groups are ours.`);
+    html`Maps, their modes and banners come from ${OVERFAST}, checked every 3 hours, including maps not played now. Parts, nicknames and map groups are ours.`);
 }
 
 // Stadium rounds are parts of every map, so the table above leaves them out;
@@ -110,7 +110,7 @@ function roundsPanel(ref) {
   if (!rounds.length) return "";
   const labels = [...new Set(rounds.map((p) => p.label))];
   return html`<section class="panel" id="rounds"><div class="panel-h"><h2>Stadium rounds</h2><span class="aside">${rounds.length}</span></div>
-  <p class="small muted u-m0">${labels.map((l) => html`<span class="ptag">${partTag(l)}</span> `)} on each of ${ref.maps.length} maps, so ${rounds.length} rows; they are not listed per map above.</p></section>`;
+  <p class="small muted u-m0">${labels.map((l) => html`<span class="ptag">${partTag(l)}</span> `)} on ${new Set(rounds.map((p) => p.map_id)).size} maps, so ${rounds.length} rows; they are not listed per map above.</p></section>`;
 }
 
 // Map groups a cue can scope to: one per game mode (it follows the mode),
@@ -135,21 +135,29 @@ export async function modes(ctx) {
     html`Modes and their icons come from ${OVERFAST}, including retired modes; queue formats are ours.`);
 }
 
-// /media/ranks/<tier>: the emblem saved for a tier (src/data/people/game-accounts.js),
-// fetched from the stored URL only.
+// /media/ranks/<rank_tier>: the emblem saved for a rank tier (src/data/social/game-accounts.js).
 export async function rankEmblem(ctx) {
-  const tier = ctx.url.pathname.split("/")[3];
-  const row = (await emblemTiers(ctx.db)).find((r) => r.division === tier);
+  const rank_tier = ctx.url.pathname.split("/")[3];
+  return ladderImage(ctx, (await emblemTiers(ctx.db)).find((r) => r.rank_tier === rank_tier)?.icon_url);
+}
+
+// /media/divisions/<rank_division>: the numbered badge saved for a division, 1 to 5.
+export async function divisionBadge(ctx) {
+  return ladderImage(ctx, await divisionBadgeUrl(ctx.db, Number(ctx.url.pathname.split("/")[3])));
+}
+
+// Fetched from the stored URL only.
+async function ladderImage(ctx, url) {
   let res = null;
   try {
-    if (row) res = await (ctx.env.FETCH ?? fetch)(row.icon_url, { cf: { cacheEverything: true, cacheTtl: 7 * 86400 }, signal: AbortSignal.timeout(8000) });
+    if (url) res = await (ctx.env.FETCH ?? fetch)(url, { cf: { cacheEverything: true, cacheTtl: 7 * 86400 }, signal: AbortSignal.timeout(8000) });
   } catch { /* upstream fetch failed: fall through to 404 */ }
   const type = res?.headers.get("content-type") ?? "";
   if (!res?.ok || !type.startsWith("image/")) return new Response("Not found", { status: 404, headers: { "cache-control": "public, max-age=3600" } });
   return new Response(res.body, { headers: { "content-type": type, "cache-control": "public, max-age=86400, stale-while-revalidate=604800", "x-content-type-options": "nosniff" } });
 }
 
-// /media/heroes/<slug>, /media/maps/<slug>, /media/roles/<role>: see src/data/ow/ref-media.js.
+// /media/heroes/<slug>, /media/maps/<slug>, /media/roles/<role>: see src/data/ow/media.ts.
 export async function image(ctx) {
   const [, , kind, slug] = ctx.url.pathname.split("/");
   const res = await refImage(ctx.env, await ctx.ref(), kind, slug);

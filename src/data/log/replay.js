@@ -3,7 +3,7 @@
 // it that wipes replays; ttl_days games get a fixed number of days. Works on
 // the patch list that patches.js loads whole.
 import { nowIso } from "../../lib/time.js";
-import { MATCH_FROM } from "../log/match-sql.js";
+import { MATCH_FROM } from "./match-sql.js";
 
 // Oldest first, wiping patches only.
 const wipes = (patches) => patches.filter((p) => p.wipes_replays).sort((a, b) => (a.released_at < b.released_at ? -1 : 1));

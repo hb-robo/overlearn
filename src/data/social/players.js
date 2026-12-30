@@ -19,11 +19,11 @@ export async function mayView(db, viewerId, subject, gameId) {
 export async function searchPlayers(db, q, gameId, selfId, limit = 20) {
   const like = `${escapeLike(q)}%`;
   const { results } = await db.prepare(`SELECT u.id, u.username, u.display_name,
-      (SELECT a.handle FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ? AND a.shown = 1) AS battletag,
+      (SELECT a.account_name FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ? AND a.shown = 1) AS battletag,
       EXISTS (SELECT 1 FROM coach_profiles c WHERE c.user_id = u.id) AS is_coach
     FROM users u
     WHERE u.id <> ? AND u.username IS NOT NULL AND u.setup_at IS NOT NULL AND u.profile_public = 1
-      AND (u.username LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ? AND a.shown = 1 AND a.handle LIKE ? ESCAPE '\\'))
+      AND (u.username LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ? AND a.shown = 1 AND a.account_name LIKE ? ESCAPE '\\'))
     ORDER BY u.username LIMIT ?`).bind(gameId, selfId, like, gameId, like, limit).all();
   return results;
 }
@@ -34,7 +34,7 @@ export const playerById = (db, id) => db.prepare("SELECT * FROM users WHERE id =
 // home page's "New players" feed. Never includes the viewer.
 export async function newestPlayers(db, gameId, selfId, limit = 8) {
   const { results } = await db.prepare(`SELECT u.id, u.username, u.display_name, u.created_at,
-      (SELECT a.handle FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ? AND a.shown = 1) AS battletag,
+      (SELECT a.account_name FROM game_accounts a WHERE a.user_id = u.id AND a.game_id = ? AND a.shown = 1) AS battletag,
       EXISTS (SELECT 1 FROM coach_profiles c WHERE c.user_id = u.id) AS is_coach
     FROM users u
     WHERE u.id <> ? AND u.username IS NOT NULL AND u.setup_at IS NOT NULL AND u.profile_public = 1

@@ -618,6 +618,8 @@ html:not(.js) .jsonly { display: none !important; }
 .rk { font: 600 13px/1 var(--sans); color: var(--text); height: 26px; padding: 0 9px; gap: 6px; border-radius: 3px; background: rgba(18,22,28,.7); white-space: nowrap; }
 .rk .ri { width: 14px; height: 14px; }
 .rk-emblem { width: 18px; height: 18px; object-fit: contain; flex: none; }
+.rk-text { display: inline-flex; align-items: center; gap: 4px; }
+.rk-badge { height: 20px; width: auto; flex: none; }
 .aim { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; text-align: right; max-width: 340px; }
 .aim-t { font: 600 20px/1.2 var(--display); color: var(--text); overflow-wrap: anywhere; }
 @media (max-width: 600px) { .aimcol, .ranks, .aim { align-items: flex-start; text-align: left; } .aim-note { text-align: left; } .rkrow { justify-content: flex-start; flex-wrap: nowrap; } .rkfmt { text-align: left; min-width: 0; } .rk-div { display: none; } }
