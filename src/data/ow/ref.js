@@ -3,6 +3,7 @@
 import { resolveName } from "../../lib/match.js";
 import { memberAt } from "../../lib/member-at.js";
 import { splitRefs } from "../../lib/refs.js";
+import { MAIN_QUEUE_USES } from "./map-uses.ts";
 
 // Custom hero groups belong to one user: only that user's (and the system
 // and curated ones) are loaded. Signed out (userId null) sees no custom
@@ -14,7 +15,7 @@ export async function loadRef(db, gameId, userId = null) {
     // retired: not offered in the pickers. Its mode is out of the queue, or
     // OverFast lists the map as arcade only.
     db.prepare(`SELECT m.id, m.slug, m.name, m.mode_id, m.aliases, m.art_key, m.screenshot_url,
-        (o.retired OR (m.uses IS NOT NULL AND NOT EXISTS (SELECT 1 FROM json_each(m.uses) u WHERE u.value IN ('standard', 'stadium')))) AS retired
+        (o.retired OR (m.uses IS NOT NULL AND NOT EXISTS (SELECT 1 FROM json_each(m.uses) u WHERE u.value IN (${MAIN_QUEUE_USES.map((use) => `'${use}'`).join(", ")})))) AS retired
        FROM ow_maps m JOIN ow_game_modes o ON o.id = m.mode_id ORDER BY m.name`),
     db.prepare("SELECT id, slug, name, art_key, icon_url, retired, offers_situations FROM ow_game_modes ORDER BY name"),
     db.prepare("SELECT id, slug, name, team_size, queue FROM ow_game_formats ORDER BY name"),

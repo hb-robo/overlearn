@@ -10,12 +10,16 @@ import type { OwCatalogSyncRow } from "../rows.js";
 export interface CatalogSyncReport {
   heroesAdded: string[];
   rolesMoved: string[];
+  subrolesAdded: string[];
   subrolesMoved: string[];
   modesAdded: string[];
   mapsAdded: string[];
   /** Existing rows the run changed to match OverFast: "ow_maps paraiso: name" */
   updated: string[];
+  /** Roles OverFast names that we don't have, and heroes skipped for one */
   unknown: string[];
+  /** What the sync can't settle, for an admin to fix by hand */
+  needsAdmin: string[];
   errors: string[];
 }
 

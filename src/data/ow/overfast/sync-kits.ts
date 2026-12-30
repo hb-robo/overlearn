@@ -5,10 +5,12 @@
  */
 import type { Env } from "../../../env.js";
 import { errorMessage } from "../../../lib/errors.ts";
+import { getJson } from "../../../lib/fetch-json.ts";
 import { staleBefore } from "../../../lib/time.js";
 import { saveHeroKit, saveHeroKitError } from "../hero-kits.ts";
 import type { OwHeroRow } from "../rows.js";
-import { fetchHeroPage, parseHeroFacts, parseKit } from "./hero-page-parser.ts";
+import { OVERFAST_BASE_URI, type OverfastHeroPage } from "./api.ts";
+import { parseHeroFacts, parseKit } from "./hero-page-parser.ts";
 
 const PER_RUN = 20; // a Worker run has a small subrequest budget
 
@@ -25,6 +27,14 @@ interface KitSyncReport {
 // whole roster at each of these delays after the latest patch's release.
 export const CHECKPOINT_DAYS: Array<number> = [0, 1, 3];
 const RETRY_MS: number = 6 * 3600_000; // wait this long before retrying a hero that failed
+
+/** Fetches one hero's page. Throws on an HTTP error. */
+async function fetchHeroPage(
+  key: string,
+  doFetch: typeof globalThis.fetch
+): Promise<OverfastHeroPage> {
+  return getJson<OverfastHeroPage>(`${OVERFAST_BASE_URI}/heroes/${encodeURIComponent(key)}`, doFetch);
+}
 
 /**
  * Reads heroes never read, failed at least RETRY_MS ago, or last read before the

@@ -14,7 +14,7 @@ import { httpsUrl, json } from "../../../lib/json-fields.ts";
 import { flattenString, nameFromKey, slugOf } from "../../../lib/text.js";
 import { ulid } from "../../../lib/ulid.js";
 import { artKeyFor, indexBySlug } from "../../reference-rows.ts";
-import { moveRoleStmts, moveSubroleStmts } from "../../role-groups.js";
+import { addSubroleStmt, BEGINNING, moveRoleStmts, moveSubroleStmts } from "../../role-groups.js";
 import type { EntityGroupRow } from "../../rows.js";
 import type { OwHeroRow } from "../rows.js";
 import { OVERFAST_BASE_URI, type OverfastHero } from "./api.ts";
@@ -23,10 +23,6 @@ import {
   saveSyncedStatement,
   updateChangedStatements
 } from "./catalog-run.ts";
-
-// A new hero's role starts at the beginning of time (see moveRoleStmts), so
-// their sub-role does too. Otherwise older games would find a role but no sub-role.
-const NEW_HERO_SUBROLE_START: string = "1970-01-01T00:00:00Z";
 
 /** A role or sub-role; parent_id is a sub-role's role */
 type HeroGroup = Pick<EntityGroupRow, "id" | "slug" | "parent_id">;
@@ -98,16 +94,8 @@ function newSubroleStatements(
 
   const id: string = ulid();
   roster.subroles.set(subrole, { id, slug: subrole, parent_id: role.id });
-  report.unknown.push(`new sub-role ${subrole} added`);
-  return [
-    db
-      .prepare(`
-        INSERT INTO entity_groups (id, owner_id, game_id, kind, member_kind, name, slug, parent_id)
-        VALUES (?, NULL, (SELECT g.id FROM ow_game AS g), 'subrole', 'hero', ?, ?, ?)
-        `
-      )
-      .bind(id, nameFromKey(subrole), subrole, role.id)
-  ];
+  report.subrolesAdded.push(subrole);
+  return [addSubroleStmt(db, { id, slug: subrole, name: nameFromKey(subrole), roleId: role.id })];
 }
 
 /**
@@ -123,7 +111,7 @@ function subroleFor(
 ): HeroGroup | undefined {
   const subrole: HeroGroup | undefined = roster.subroles.get(hero.subrole);
   if (subrole && subrole.parent_id !== role.id) {
-    report.unknown.push(`hero ${hero.key}: sub-role ${hero.subrole} is not a ${hero.role} sub-role`);
+    report.needsAdmin.push(`hero ${hero.key}: sub-role ${hero.subrole} is not a ${hero.role} sub-role`);
     return undefined;
   }
   return subrole;
@@ -148,7 +136,7 @@ function addHeroStatements(
       ...heroColumns(hero)
     }),
     ...moveRoleStmts(db, id, role.id, at),
-    ...(subrole ? moveSubroleStmts(db, id, subrole.id, NEW_HERO_SUBROLE_START) : [])
+    ...(subrole ? moveSubroleStmts(db, id, subrole.id, BEGINNING) : [])
   ];
 }
 

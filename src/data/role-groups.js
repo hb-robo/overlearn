@@ -7,6 +7,9 @@ import { NOW_SQL } from "../lib/time.js";
 // sub-role at a time; a move ends the old rows and starts new ones, so games
 // played before the move still resolve to the old role (see member-at.js).
 
+// When a first role or sub-role starts: before any game, so older games find it too.
+export const BEGINNING = "1970-01-01T00:00:00Z";
+
 // SQL: the membership row `alias` is in force right now.
 export const inForce = (alias) =>
   `${alias}.valid_from <= ${NOW_SQL} AND (${alias}.valid_until IS NULL OR ${alias}.valid_until > ${NOW_SQL})`;
@@ -23,9 +26,15 @@ export function moveRoleStmts(db, entityId, roleId, at) {
     db.prepare(`DELETE FROM entity_group_members WHERE ${mine} AND valid_from >= ?3 AND ${changing}`).bind(entityId, roleId, at),
     db.prepare(`UPDATE entity_group_members SET valid_until = ?3 WHERE ${mine} AND valid_until IS NULL AND ${changing}`).bind(entityId, roleId, at),
     db.prepare(`INSERT INTO entity_group_members (group_id, entity_id, valid_from)
-      SELECT ?2, ?1, COALESCE((SELECT ?3 WHERE EXISTS (SELECT 1 FROM entity_group_members p WHERE p.entity_id = ?1 AND p.group_id IN (SELECT id FROM entity_groups WHERE kind = 'role'))), '1970-01-01T00:00:00Z')
+      SELECT ?2, ?1, COALESCE((SELECT ?3 WHERE EXISTS (SELECT 1 FROM entity_group_members p WHERE p.entity_id = ?1 AND p.group_id IN (SELECT id FROM entity_groups WHERE kind = 'role'))), '${BEGINNING}')
       WHERE ${changing}`).bind(entityId, roleId, at),
   ];
+}
+
+// Statement that adds a sub-role under a role. It gets the role's game.
+export function addSubroleStmt(db, { id, slug, name, roleId }) {
+  return db.prepare(`INSERT INTO entity_groups (id, owner_id, game_id, kind, member_kind, name, slug, parent_id)
+    SELECT ?1, NULL, r.game_id, 'subrole', r.member_kind, ?2, ?3, r.id FROM entity_groups r WHERE r.id = ?4 AND r.kind = 'role'`).bind(id, name, slug, roleId);
 }
 
 // Statements that set a hero's current sub-role (null = none) as a correction:

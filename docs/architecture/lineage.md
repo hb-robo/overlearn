@@ -153,7 +153,7 @@ Direct access only (the file's own SQL). *Named in code* = the table's name appe
 | `games` | — | `data/games.js`, `data/ow/fact-tables.js`, `data/practice/goals.js`, `index.js`, `pages/about.js`, `pages/layout.js`, `pages/players.js`, `pages/profile.js`, `style.js` | `pages/calendar-bits.js`, `pages/games.js`, `pages/profile.js`, `pages/summary-bits.js` |
 | `entities` | — | `data/practice/scope.js`, `data/social/coaching.js` | — |
 | `entity_parent` | — | — | — |
-| `entity_groups` | `data/entity-groups.js`, `data/ow/overfast/catalog-heroes.ts` | `data/entity-groups.js`, `data/ow/fact-tables.js`, `data/ow/overfast/catalog-heroes.ts`, `data/ow/overfast/catalog-roles.ts`, `data/ow/ref.js`, `data/practice/goals.js`, `data/practice/scope.js`, `data/role-groups.js`, `data/social/coaching.js`, `data/social/user-account.js` | — |
+| `entity_groups` | `data/entity-groups.js`, `data/role-groups.js` | `data/entity-groups.js`, `data/ow/fact-tables.js`, `data/ow/overfast/catalog-heroes.ts`, `data/ow/overfast/catalog-roles.ts`, `data/ow/ref.js`, `data/practice/goals.js`, `data/practice/scope.js`, `data/role-groups.js`, `data/social/coaching.js`, `data/social/user-account.js` | — |
 | `entity_group_members` | `data/entity-groups.js`, `data/role-groups.js` | `data/entity-groups.js`, `data/ow/fact-tables.js`, `data/ow/overfast/catalog-heroes.ts`, `data/ow/ref.js`, `data/role-groups.js`, `data/social/user-account.js` | — |
 | `game_slots` | — | — | — |
 | `game_slot_kinds` | — | — | — |

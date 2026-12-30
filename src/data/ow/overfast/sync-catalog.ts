@@ -31,11 +31,13 @@ export async function syncCatalog(
     report: {
       heroesAdded: [],
       rolesMoved: [],
+      subrolesAdded: [],
       subrolesMoved: [],
       modesAdded: [],
       mapsAdded: [],
       updated: [],
       unknown: [],
+      needsAdmin: [],
       errors: [],
     },
   };

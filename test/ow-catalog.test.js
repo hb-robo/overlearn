@@ -154,9 +154,25 @@ test("a sub-role stays with one role, and a hero who has it under another still 
   assert.deepEqual([s.now("one", "role"), s.now("one", "subrole")], ["damage", "brand-new"]);
   assert.deepEqual([s.now("two", "role"), s.now("two", "subrole")], ["support", undefined]);
   assert.equal(s.now("ana", "subrole"), "tactician", "a tank sub-role doesn't replace a support hero's own");
-  assert.deepEqual(r.unknown.filter((u) => u.startsWith("hero")), [
+  assert.deepEqual(r.subrolesAdded, ["brand-new"]);
+  const role = s.one("SELECT game_id, member_kind FROM entity_groups WHERE id = ?", s.group("damage"));
+  assert.deepEqual({ ...s.one("SELECT game_id, member_kind, name FROM entity_groups WHERE slug = 'brand-new'") }, { ...role, name: "Brand New" }, "in its role's game");
+  assert.deepEqual(r.needsAdmin, [
     "hero two: sub-role brand-new is not a support sub-role",
     "hero ana: sub-role stalwart is not a support sub-role",
+  ]);
+});
+
+test("a new map whose parts need names is left for an admin, unless it isn't Standard", async () => {
+  const s = start();
+  const r = await s.sync(26, { maps: [
+    { key: "new-control", name: "New Control", gamemodes: ["control"], uses: ["standard"] },
+    { key: "new-flash", name: "New Flash", gamemodes: ["flashpoint"], uses: ["standard"] },
+    { key: "new-stadium", name: "New Stadium", gamemodes: ["control"], uses: ["stadium"] },
+  ] });
+  assert.deepEqual(r.needsAdmin, [
+    "map New Control: add its sub-maps on the maps editor",
+    "map New Flash: add its points on the maps editor",
   ]);
 });
 

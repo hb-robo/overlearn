@@ -1,19 +1,10 @@
 /**
- * Fetches a hero's page from OverFast and reads its kit and facts.
+ * Reads a hero's kit and facts from their OverFast page.
  */
-import { getJson } from "../../../lib/fetch-json.ts";
 import { httpsUrl, int, json, list, text } from "../../../lib/json-fields.ts";
 import { slugOf } from "../../../lib/text.js";
 import type { HeroFacts, Kit, KitItem, KitPerk } from "../hero-kits.ts";
-import { OVERFAST_BASE_URI, type OverfastHeroAbility, type OverfastHeroPage, type OverfastHeroPerk } from "./api.ts";
-
-/** Fetches one hero's page. Throws on an HTTP error. */
-export async function fetchHeroPage(
-  key: string,
-  doFetch: typeof globalThis.fetch
-): Promise<OverfastHeroPage> {
-  return getJson<OverfastHeroPage>(`${OVERFAST_BASE_URI}/heroes/${encodeURIComponent(key)}`, doFetch);
-}
+import type { OverfastHeroAbility, OverfastHeroPage, OverfastHeroPerk } from "./api.ts";
 
 /** Reads the abilities, perks and Stadium powers on a hero's page. Skips entries with no usable name. */
 export function parseKit(hero: Partial<OverfastHeroPage>): Kit {

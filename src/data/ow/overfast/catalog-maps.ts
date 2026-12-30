@@ -14,7 +14,8 @@ import { flattenString, nameFromKey, slugOf } from "../../../lib/text.js";
 import { ulid } from "../../../lib/ulid.js";
 import { artKeyFor, indexBySlug } from "../../reference-rows.ts";
 import type { Flag } from "../../rows.js";
-import { addPayloadStageStatements, addStadiumRoundStatements } from "../map-parts.ts";
+import { addPayloadStageStatements, addStadiumRoundStatements, namedPartsOf } from "../map-parts.ts";
+import { isInMainQueues } from "../map-uses.ts";
 import type { OwGameModeRow, OwMapModeRow, OwMapRow } from "../rows.js";
 import { OVERFAST_BASE_URI, type OverfastGameMode, type OverfastMap } from "./api.ts";
 import {
@@ -39,24 +40,15 @@ interface SavedMaps {
 }
 
 /**
- * Checks whether Quick Play, Competitive or Stadium uses the map.
- * Returns null when OverFast doesn't say.
- */
-function isPlayable(map: OverfastMap): boolean | null {
-  if (!Array.isArray(map.uses)) return null;
-  return map.uses.includes("standard") || map.uses.includes("stadium");
-}
-
-/**
- * Checks whether to retire a mode: 0 if any of its maps is playable, 1 if none
- * is, or undefined (leave the column alone) when OverFast doesn't say
+ * Checks whether to retire a mode: 0 if any of its maps is in the main queues, 1
+ * if none is, or undefined (leave the column alone) when OverFast doesn't say
  */
 function isRetired(modeKey: string, maps: OverfastMap[]): Flag | undefined {
-  const playable: Array<boolean | null> = maps
+  const inQueues: Array<boolean | null> = maps
     .filter((map) => map?.gamemodes?.includes(modeKey))
-    .map(isPlayable);
-  if (playable.includes(true)) return 0;
-  if (playable.includes(null)) return undefined;
+    .map((map) => Array.isArray(map.uses) ? isInMainQueues(map.uses) : null);
+  if (inQueues.includes(true)) return 0;
+  if (inQueues.includes(null)) return undefined;
   return 1;
 }
 
@@ -174,7 +166,7 @@ function mapFacts(map: OverfastMap) {
 
 /**
  * Builds the statements that add a new map, with its stages if it has a payload.
- * Reports a Control or Flashpoint map, whose parts an admin has to name.
+ * Reports a map whose parts an admin has to name.
  */
 function addMapStatements(
   { db, report }: CatalogRun,
@@ -189,16 +181,14 @@ function addMapStatements(
       art_key: artKeyFor(map.key),
       mode_id: mainMode.id,
       ...mapFacts(map)
-    })
+    }),
+    ...addPayloadStageStatements(db, id, mainMode.key)
   ];
 
   const isStandard: boolean = map.uses?.includes("standard") ?? true;
-  if (mainMode.key === "escort" || mainMode.key === "hybrid") {
-    stmts.push(...addPayloadStageStatements(db, id));
-  } else if (isStandard && mainMode.key === "control") {
-    report.unknown.push(`map ${map.name}: add its sub-maps on the maps editor`);
-  } else if (isStandard && mainMode.key === "flashpoint") {
-    report.unknown.push(`map ${map.name}: add its points on the maps editor`);
+  const namedParts: string | undefined = namedPartsOf(mainMode.key);
+  if (isStandard && namedParts) {
+    report.needsAdmin.push(`map ${map.name}: add its ${namedParts} on the maps editor`);
   }
   report.mapsAdded.push(map.name);
   return stmts;
