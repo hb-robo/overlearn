@@ -150,7 +150,7 @@ async function render(ctx, { errors = [], v = {}, status = 200, coachV = null, t
       <div class="grow"><b>${c.title ?? html`<span class="faint">No title</span>`}</b><span class="small muted">${c.last_updated_at ? `Last played ${fmtDateTime(new Date(c.last_updated_at * 1000).toISOString(), u.tz)}` : ""}</span></div>
       <button class="btn sm">This is me</button></form>`)}</div>` : ""}`)}
   <form method="post" action="/settings/accounts" class="row">
-    <input class="inp mono" name="handle" value="${v.handle ?? ""}" placeholder="Name#1234" aria-label="BattleTag" required autocomplete="off" spellcheck="false">
+    <input class="inp mono" name="battletag" value="${v.battletag ?? ""}" placeholder="Name#1234" aria-label="BattleTag" required autocomplete="off" spellcheck="false">
     <button class="btn">Add BattleTag</button>
   </form>
   <p class="small faint">Not verified yet: Battle.net sign-in comes later. Icon, namecard and ranks come from your Overwatch career profile, which has to be public.</p>
@@ -353,11 +353,11 @@ export async function saveQueueBreak(ctx) {
 }
 
 
-export async function addHandle(ctx) {
+export async function addAccount(ctx) {
   const f = await readForm(ctx.request);
-  const handle = parseBattleTag(f.get("handle"));
-  if (!handle) return render(ctx, { errors: ["A BattleTag looks like Name#1234."], v: { handle: f.get("handle") }, status: 400 });
-  const { id, existed } = await createGameAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, handle });
+  const battletag = parseBattleTag(f.get("battletag"));
+  if (!battletag) return render(ctx, { errors: ["A BattleTag looks like Name#1234."], v: { battletag: f.get("battletag") }, status: 400 });
+  const { id, existed } = await createGameAccount(ctx.db, { userId: ctx.user.id, gameId: ctx.game.id, accountName: battletag });
   if (!existed) await syncOverwatchPlayer(ctx.env, await getGameAccount(ctx.db, id), ctx.game.id);
   return redirect(settingsUrl("accounts", "added"));
 }

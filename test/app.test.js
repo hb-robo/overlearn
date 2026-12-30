@@ -913,7 +913,7 @@ test("header: Play, History, Plan, Quick log and the account chip (Methods in it
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><span>Z<\/span><\/span><span class="me-name">zero<\/span><\/a>/);
   assert.match(r.text, /<details class="gear">[\s\S]*<b>zero<\/b><span>@zero<\/span>[\s\S]*href="\/profile">My profile[\s\S]*href="\/methods">Methods[\s\S]*href="\/settings">Settings[\s\S]*action="\/logout"/);
   const gid = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown, profile_json, fetched_at) VALUES ('01JACC00000000000000000000', '01JZERO0000000000000000000', ?, 'ROBO#11428', 1, ?, '2026-12-06T00:00:00Z')").run(gid, JSON.stringify({ avatar: "https://cdn.example/a.png" }));
+  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, account_name, shown, profile_json, fetched_at) VALUES ('01JACC00000000000000000000', '01JZERO0000000000000000000', ?, 'ROBO#11428', 1, ?, '2026-12-06T00:00:00Z')").run(gid, JSON.stringify({ avatar: "https://cdn.example/a.png" }));
   r = await req("/methods");
   assert.match(r.text, /<div class="me-chip">\s*<a class="me-link" href="\/profile"><span class="me-pic"><img src="\/media\/accounts\/01JACC00000000000000000000\/avatar\?v=[^"]+" alt=""><\/span><span class="me-name">ROBO<\/span>/);
   assert.match(r.text, /<b>ROBO#11428<\/b><span>@zero<\/span>/);
@@ -991,14 +991,14 @@ function fakeFetch(calls) {
 test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots, show/remove, media pass-through", async () => {
   const calls = [];
   const { req, db } = await signedIn({ FETCH: fakeFetch(calls) });
-  let r = await req("/settings/accounts", { method: "POST", form: { handle: "not a tag" } });
+  let r = await req("/settings/accounts", { method: "POST", form: { battletag: "not a tag" } });
   assert.equal(r.status, 400);
   assert.match(r.text, /Name#1234/);
-  r = await req("/settings/accounts", { method: "POST", form: { handle: "ROBO#11428" } });
+  r = await req("/settings/accounts", { method: "POST", form: { battletag: "ROBO#11428" } });
   assert.equal(r.status, 303, r.text);
   assert.equal(calls[0], "https://overfast-api.tekrop.fr/players/ROBO-11428/summary");
   const a = db.prepare("SELECT * FROM game_accounts").get();
-  assert.deepEqual([a.handle, a.shown, a.verified, a.fetch_status], ["ROBO#11428", 1, 0, "ok"]);
+  assert.deepEqual([a.account_name, a.shown, a.verified, a.fetch_status], ["ROBO#11428", 1, 0, "ok"]);
   assert.deepEqual(JSON.parse(a.profile_json), SUMMARY, "saved as OverFast sent it");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_snapshots WHERE source = 'overfast'").get().n, 3);
 
@@ -1028,22 +1028,22 @@ test("BattleTags: unverified, profile from OverFast, ranks by format, snapshots,
   await req(`/settings/accounts/${a.id}/refresh`, { method: "POST" });
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_snapshots").get().n, 3);
 
-  r = await req("/settings/accounts", { method: "POST", form: { handle: "Alt#2291" } });
-  const alt = db.prepare("SELECT * FROM game_accounts WHERE handle = 'Alt#2291'").get();
+  r = await req("/settings/accounts", { method: "POST", form: { battletag: "Alt#2291" } });
+  const alt = db.prepare("SELECT * FROM game_accounts WHERE account_name = 'Alt#2291'").get();
   assert.deepEqual([alt.shown, alt.fetch_status], [0, "not_found"]);
   await req(`/settings/accounts/${alt.id}/show`, { method: "POST" });
   r = await req("/profile");
   assert.match(r.text, /<h1>Alt<span class="tagno">#2291/);
   assert.match(r.text, /no public profile for Alt#2291/);
   await req(`/settings/accounts/${alt.id}/remove`, { method: "POST" });
-  assert.equal(db.prepare("SELECT handle FROM game_accounts WHERE shown = 1").get().handle, "ROBO#11428", "removing the shown one shows the next");
+  assert.equal(db.prepare("SELECT account_name FROM game_accounts WHERE shown = 1").get().account_name, "ROBO#11428", "removing the shown one shows the next");
 });
 
 test("a player ranked on PC and console chooses whose ranks show, and a refresh keeps the choice", async () => {
   const both = { ...SUMMARY, competitive: { ...SUMMARY.competitive, console: { season: 20, tank: { division: "ultimate", tier: 5 }, damage: null, support: null, open: null } } };
   let summary = SUMMARY;
   const { req, db } = await signedIn({ FETCH: async () => Response.json(summary) });
-  await req("/settings/accounts", { method: "POST", form: { handle: "ROBO#11428" } });
+  await req("/settings/accounts", { method: "POST", form: { battletag: "ROBO#11428" } });
   const { id } = db.prepare("SELECT id FROM game_accounts").get();
   assert.doesNotMatch((await req("/settings")).text, /Show (console|PC) ranks/, "no choice with ranks on one platform");
   summary = both;
@@ -1172,7 +1172,7 @@ test("BattleTag Blizzard can't find by number: pick the profile from the name se
     return new Response("{}", { status: 404 });
   };
   const { req, db } = await signedIn({ FETCH });
-  await req("/settings/accounts", { method: "POST", form: { handle: "ROBO#11428" } });
+  await req("/settings/accounts", { method: "POST", form: { battletag: "ROBO#11428" } });
   let a = db.prepare("SELECT * FROM game_accounts").get();
   assert.equal(a.fetch_status, "pick");
   assert.equal(JSON.parse(a.candidates_json).length, 2);
@@ -1198,7 +1198,7 @@ test("BattleTag lookup: a failed name search is an error, an empty one is not fo
   let search = () => new Response("down", { status: 503 });
   const FETCH = async (url) => (String(url).includes("/players?name=") ? search() : new Response("{}", { status: 404 }));
   const { req, db } = await signedIn({ FETCH });
-  await req("/settings/accounts", { method: "POST", form: { handle: "ROBO#11428" } });
+  await req("/settings/accounts", { method: "POST", form: { battletag: "ROBO#11428" } });
   const account = () => db.prepare("SELECT * FROM game_accounts").get();
   assert.equal(account().fetch_status, "error", "OverFast being down doesn't mean the BattleTag is wrong");
   search = () => Response.json({ total: 0, results: [] });
@@ -1755,7 +1755,7 @@ test("email code: a new email signs up, picks a handle, then lands where it was 
   assert.match(r.text, /data-tz/);
   r = await req("/welcome", { method: "POST", form: { username: "admin", tz: "America/Chicago", next: "/profile/goals" } });
   assert.match(r.text, /reserved/);
-  r = await req("/welcome", { method: "POST", form: { username: "Kestrel_2", tz: "Not/AZone", handle: "", next: "/profile/goals" } });
+  r = await req("/welcome", { method: "POST", form: { username: "Kestrel_2", tz: "Not/AZone", battletag: "", next: "/profile/goals" } });
   assert.equal(r.status, 303);
   assert.equal(r.location, "/profile/goals");
   const done = db.prepare("SELECT * FROM users WHERE id = ?").get(user.id);
@@ -2779,7 +2779,7 @@ test("rank emblems: saved per tier from any refresh, served publicly, used in th
   const { syncOverwatchPlayer } = await import("../src/data/ow/overfast/sync-player.ts");
   const { db, env } = setup();
   const game = db.prepare("SELECT id FROM games LIMIT 1").get().id;
-  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown) VALUES ('ACC1', '01JZERO0000000000000000000', ?, 'Zero#1234', 1)").run(game);
+  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, account_name, shown) VALUES ('ACC1', '01JZERO0000000000000000000', ?, 'Zero#1234', 1)").run(game);
   const summary = { avatar: "https://cdn.test/a.png", competitive: { pc: { season: 1, tank: { division: "Gold", tier: 4, rank_icon: "https://cdn.test/gold4.png", tier_icon: "https://cdn.test/div4.png" }, damage: { division: "Gold", tier: 2, rank_icon: "https://cdn.test/gold2.png" }, support: { division: "Bronze", tier: 3, rank_icon: "https://cdn.test/bronze3.png" } } } };
   const acc = db.prepare("SELECT * FROM game_accounts WHERE id = 'ACC1'").get();
   await syncOverwatchPlayer({ DB: env.DB, FETCH: async () => new Response(JSON.stringify(summary), { status: 200 }) }, acc, game);
@@ -2921,7 +2921,7 @@ test("private BattleTag: settings steps + Check again, home banner, closable pro
   const calls = [];
   const FETCH = async (url) => (calls.push(String(url)), Response.json({ username: "Robo", privacy, ...(privacy === "public" ? { avatar: "https://cdn.example/a.png" } : {}) }));
   const { req, db } = await signedIn({ FETCH });
-  await req("/settings/accounts", { method: "POST", form: { handle: "ROBO#11428" } });
+  await req("/settings/accounts", { method: "POST", form: { battletag: "ROBO#11428" } });
   const a = db.prepare("SELECT * FROM game_accounts").get();
   assert.equal(a.fetch_status, "private");
 
@@ -3003,7 +3003,7 @@ test("Followers and Following lists, People you may know, hidden profiles left o
 
 test("BattleTag Overwatch has no profile for: its own warning, not the private one", async () => {
   const { req, db } = await signedIn({ FETCH: async () => new Response("{}", { status: 404 }) });
-  await req("/settings/accounts", { method: "POST", form: { handle: "Nobody#1234" } });
+  await req("/settings/accounts", { method: "POST", form: { battletag: "Nobody#1234" } });
   assert.equal(db.prepare("SELECT fetch_status FROM game_accounts").get().fetch_status, "not_found");
   let r = await req("/settings");
   assert.match(r.text, /Overwatch has no profile for Nobody#1234/);

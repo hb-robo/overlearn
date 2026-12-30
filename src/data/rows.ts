@@ -43,7 +43,7 @@ export interface GameAccountRow {
   id: string;
   user_id: string;
   game_id: string;
-  handle: string; // "Name#1234" for Overwatch
+  account_name: string; // the player's name in the game: "Name#1234" for Overwatch
   shown: Flag;
   verified: Flag;
   shown_platform: "pc" | "console" | null; // whose ranks to show; null until chosen

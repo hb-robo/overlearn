@@ -22,7 +22,7 @@ export function profileNotice(ctx, account) {
 export function homeBanner(account) {
   if (account?.fetch_status === "not_found") {
     return html`<div class="notice due pnote" role="status">
-  <span><b>Overwatch has no profile for ${account.handle}.</b> Check the BattleTag's spelling and number. <a href="/settings#accounts">Check it in settings</a></span>
+  <span><b>Overwatch has no profile for ${account.account_name}.</b> Check the BattleTag's spelling and number. <a href="/settings#accounts">Check it in settings</a></span>
 </div>`;
   }
   if (!isPrivate(account)) return "";

@@ -41,12 +41,12 @@ async function getPlayerJson<Body>(
  * can't find the player.
  */
 export async function fetchOverfastPlayerSummary(
-  account: Pick<GameAccountRow, "handle" | "blizzard_id">,
+  account: Pick<GameAccountRow, "account_name" | "blizzard_id">,
   fetch: typeof globalThis.fetch
 ): Promise<OverfastPlayerSummary | null> {
   // saved Blizzard IDs are already URL-encoded ("%7C"), so don't re-encode them
   const id: string = account.blizzard_id ?? encodeURIComponent(
-    account.handle.replace("#", "-")
+    account.account_name.replace("#", "-")
   );
   return getPlayerJson<OverfastPlayerSummary>(`/players/${id}/summary`, fetch);
 }

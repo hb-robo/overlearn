@@ -34,7 +34,7 @@ export async function syncOverwatchPlayer(
     } else {
       // Blizzard 404s some tags whose profile is public, so offer the public
       // profiles with that name, unless the player already picked one.
-      if (!account.blizzard_id) candidates = await searchOverfastPlayers(account.handle.split("#")[0], doFetch);
+      if (!account.blizzard_id) candidates = await searchOverfastPlayers(account.account_name.split("#")[0], doFetch);
       status = candidates.length ? "pick" : "not_found";
     }
   } catch {

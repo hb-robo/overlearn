@@ -125,7 +125,7 @@ test("rank history is kept per platform", async () => {
   const db = migratedDb();
   const g = game(db);
   db.exec("INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U')");
-  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle) VALUES ('a', 'u', ?, 'Robo#1234')").run(g);
+  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, account_name) VALUES ('a', 'u', ?, 'Robo#1234')").run(g);
   const refresh = (pcTier) => syncOverwatchPlayer({ DB: d1(db),
     FETCH: async () => Response.json({ competitive: { pc: { tank: { division: "gold", tier: pcTier } }, console: { tank: { division: "diamond", tier: 1 } } } }) }, db.prepare("SELECT * FROM game_accounts").get(), g);
   const rows = () => db.prepare("SELECT platform, rank_tier, rank_division FROM rank_snapshots ORDER BY platform, rank_division DESC").all().map((r) => Object.values(r));
@@ -140,7 +140,7 @@ test("rank history is kept per BattleTag, also after one is removed", async () =
   const db = migratedDb();
   const g = game(db);
   db.exec("INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U')");
-  for (const [id, handle] of [["a", "Robo#1234"], ["b", "Alt#2291"]]) db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle) VALUES (?, 'u', ?, ?)").run(id, g, handle);
+  for (const [id, name] of [["a", "Robo#1234"], ["b", "Alt#2291"]]) db.prepare("INSERT INTO game_accounts (id, user_id, game_id, account_name) VALUES (?, 'u', ?, ?)").run(id, g, name);
   const refresh = (id, division) => syncOverwatchPlayer({ DB: d1(db),
     FETCH: async () => Response.json({ competitive: { pc: { tank: { division, tier: 3 } }, console: null } }) }, db.prepare("SELECT * FROM game_accounts WHERE id = ?").get(id), g);
   for (let i = 0; i < 2; i++) {
@@ -157,7 +157,7 @@ test("Champion shows by our name, while the saved profile keeps OverFast's", asy
   const db = migratedDb();
   const g = game(db);
   db.exec("INSERT INTO users (id, email, display_name) VALUES ('u', 'u@example.com', 'U')");
-  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle) VALUES ('a', 'u', ?, 'Robo#1234')").run(g);
+  db.prepare("INSERT INTO game_accounts (id, user_id, game_id, account_name) VALUES ('a', 'u', ?, 'Robo#1234')").run(g);
   const account = () => db.prepare("SELECT * FROM game_accounts").get();
   const tank = { division: "ultimate", tier: 1, rank_icon: "http://x/plain-http.png", tier_icon: "https://x/1.png" };
   const fetchImpl = async () => Response.json({ username: "Robo", title: null, competitive: { pc: { season: 1, tank }, console: null } });

@@ -23,7 +23,7 @@ function setup() {
 
 test("a wrong user can't pick, show, switch or remove another player's account", async () => {
   const { raw, db, game } = setup();
-  raw.prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown, candidates_json) VALUES ('ACC', ?, ?, 'x#1', 0, ?)").run(A, game, JSON.stringify([{ blizzard_id: "p" }]));
+  raw.prepare("INSERT INTO game_accounts (id, user_id, game_id, account_name, shown, candidates_json) VALUES ('ACC', ?, ?, 'x#1', 0, ?)").run(A, game, JSON.stringify([{ blizzard_id: "p" }]));
   const account = { id: "ACC", candidates: [{ blizzard_id: "p" }] };
   assert.equal(await pickProfile(db, B, account, "p"), false);
   assert.equal(raw.prepare("SELECT blizzard_id FROM game_accounts WHERE id = 'ACC'").get().blizzard_id, null);

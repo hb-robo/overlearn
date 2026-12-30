@@ -2,7 +2,7 @@
 // profile banner: icon, namecard, title and current-season ranks.
 //
 // Overwatch has no official profile API. OverFast reads the public career page
-// (ow/overfast/sync-player.ts), so it only works for public profiles. The handle is typed in and unverified
+// (ow/overfast/sync-player.ts), so it only works for public profiles. The name is typed in and unverified
 // until Battle.net sign-in lands.
 import { nowIso } from "../../lib/time.js";
 import { ulid } from "../../lib/ulid.js";
@@ -65,22 +65,22 @@ function withProfile(row) {
   } catch {
     candidates = [];
   }
-  const [name, number] = row.handle.split("#");
+  const [name, number] = row.account_name.split("#");
   return { ...row, profile, candidates, name, number };
 }
 
-// Adds a handle. The first one added is shown on the profile.
-export async function createGameAccount(db, { userId, gameId, handle }) {
+// Adds an account. The first one added is shown on the profile.
+export async function createGameAccount(db, { userId, gameId, accountName }) {
   const dup = await db
-    .prepare("SELECT id FROM game_accounts WHERE user_id = ? AND game_id = ? AND handle = ? COLLATE NOCASE")
-    .bind(userId, gameId, handle)
+    .prepare("SELECT id FROM game_accounts WHERE user_id = ? AND game_id = ? AND account_name = ? COLLATE NOCASE")
+    .bind(userId, gameId, accountName)
     .first();
   if (dup) return { id: dup.id, existed: true };
   const any = await db.prepare("SELECT 1 FROM game_accounts WHERE user_id = ? AND game_id = ? AND shown = 1").bind(userId, gameId).first();
   const id = ulid();
   await db
-    .prepare("INSERT INTO game_accounts (id, user_id, game_id, handle, shown) VALUES (?, ?, ?, ?, ?)")
-    .bind(id, userId, gameId, handle, any ? 0 : 1)
+    .prepare("INSERT INTO game_accounts (id, user_id, game_id, account_name, shown) VALUES (?, ?, ?, ?, ?)")
+    .bind(id, userId, gameId, accountName, any ? 0 : 1)
     .run();
   return { id, existed: false };
 }

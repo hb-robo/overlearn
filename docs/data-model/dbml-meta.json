@@ -433,8 +433,8 @@
       }
     },
     "game_accounts": {
-      "handle": {
-        "note": "e.g. BattleTag"
+      "account_name": {
+        "note": "The player's name in the game, e.g. BattleTag"
       },
       "blizzard_id": {
         "note": "Used for OverFast lookups"

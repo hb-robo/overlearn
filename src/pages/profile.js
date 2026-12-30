@@ -91,8 +91,8 @@ export function banner(ctx, account, who = ctx.user, badges = [], extra = "") {
   ${extra}
 </section>
 ${ctx.signedIn && account && account.fetch_status && account.fetch_status !== "ok" && account.fetch_status !== "private" ? html`<p class="small faint">${
-    account.fetch_status === "pick" ? html`Overwatch can't look up ${account.handle} by its number. <a href="/settings#accounts">Pick your profile</a> from the public ones named ${account.name}.`
-    : account.fetch_status === "not_found" ? html`Overwatch has no public profile for ${account.handle}. Check the BattleTag in <a href="/settings">settings</a>.`
+    account.fetch_status === "pick" ? html`Overwatch can't look up ${account.account_name} by its number. <a href="/settings#accounts">Pick your profile</a> from the public ones named ${account.name}.`
+    : account.fetch_status === "not_found" ? html`Overwatch has no public profile for ${account.account_name}. Check the BattleTag in <a href="/settings">settings</a>.`
     : `Couldn't reach the profile source${account.fetched_at ? ` (last tried ${fmtDate(account.fetched_at, ctx.user.tz)})` : ""}. It retries on its own.`
   }</p>` : ""}`;
 }
