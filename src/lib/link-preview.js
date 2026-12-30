@@ -45,10 +45,10 @@ export function youtubeId(url) {
   return m ? ok(m[1]) : null;
 }
 
-async function youtubePreview(doFetch, id) {
+async function youtubePreview(fetchFn, id) {
   const out = { image: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, title: null, desc: null };
   try {
-    const res = await doFetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`, { signal: AbortSignal.timeout(3000) });
+    const res = await fetchFn(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`, { signal: AbortSignal.timeout(3000) });
     if (res.ok) {
       const j = await res.json();
       if (typeof j.title === "string") out.title = j.title.slice(0, 200);
@@ -58,12 +58,12 @@ async function youtubePreview(doFetch, id) {
   return out;
 }
 
-export async function fetchPreview(doFetch, url) {
+export async function fetchPreview(fetchFn, url) {
   const none = { image: null, title: null, desc: null };
   const yt = youtubeId(url);
-  if (yt) return youtubePreview(doFetch, yt);
+  if (yt) return youtubePreview(fetchFn, yt);
   try {
-    const res = await doFetch(url, { signal: AbortSignal.timeout(3000), redirect: "follow", headers: { accept: "text/html", "user-agent": "OverlearnLinkPreview/1.0" } });
+    const res = await fetchFn(url, { signal: AbortSignal.timeout(3000), redirect: "follow", headers: { accept: "text/html", "user-agent": "OverlearnLinkPreview/1.0" } });
     if (!res.ok || !/html/i.test(res.headers.get("content-type") ?? "")) return none;
     return parsePreview(await res.text(), res.url || url);
   } catch {

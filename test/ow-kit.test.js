@@ -33,9 +33,9 @@ test("syncHeroKits collects, makes entities, never deletes, and rotates heroes",
   const raw = migratedDb();
   const env = { DB: d1(raw) };
   const t1 = Date.parse("2026-12-24T00:00:00Z");
-  const r1 = await syncHeroKits(env, { limit: 1, nowMs: t1, doFetch: fakeFetch({ cassidy }) });
+  const r1 = await syncHeroKits(env, { limit: 1, nowMs: t1, fetchFn: fakeFetch({ cassidy }) });
   // The stalest-first order is alphabetical on a fresh DB, so the first hero may not be Cassidy: sync all.
-  const all = await syncHeroKits(env, { limit: 100, nowMs: t1, doFetch: fakeFetch({ cassidy }) });
+  const all = await syncHeroKits(env, { limit: 100, nowMs: t1, fetchFn: fakeFetch({ cassidy }) });
   assert.ok(r1.errors.length <= 1);
   assert.equal(all.read, 1);
   assert.equal(all.abilities, 2);
@@ -45,12 +45,12 @@ test("syncHeroKits collects, makes entities, never deletes, and rotates heroes",
   assert.equal(ent.length, 4);
   assert.ok(ent.every((e) => e.parent_id === hero.id && e.slug.startsWith("cassidy/")));
   // Nothing is read again until a patch lands.
-  const idle = await syncHeroKits(env, { limit: 100, nowMs: Date.parse("2026-12-24T06:00:00Z"), doFetch: fakeFetch({ cassidy }) });
+  const idle = await syncHeroKits(env, { limit: 100, nowMs: Date.parse("2026-12-24T06:00:00Z"), fetchFn: fakeFetch({ cassidy }) });
   assert.equal(idle.read, 0);
   raw.prepare("INSERT INTO ow_game_patches (id, released_at, version, created_at) VALUES ('p-kit', '2026-12-24T12:00:00Z', 'kit-test', '2026-12-24T12:00:00Z')").run();
   // A later run where the source dropped an ability: row stays, last_seen_at falls behind.
   const t2 = Date.parse("2026-12-25T00:00:00Z");
-  await syncHeroKits(env, { limit: 100, nowMs: t2, doFetch: fakeFetch({ cassidy: { abilities: [cassidy.abilities[0]], perks: cassidy.perks } }) });
+  await syncHeroKits(env, { limit: 100, nowMs: t2, fetchFn: fakeFetch({ cassidy: { abilities: [cassidy.abilities[0]], perks: cassidy.perks } }) });
   const roll = raw.prepare("SELECT last_seen_at, valid_until FROM ow_abilities WHERE slug = 'combat-roll'").get();
   assert.equal(roll.last_seen_at, "2026-12-24T00:00:00.000Z");
   assert.equal(roll.valid_until, null);
@@ -60,7 +60,7 @@ test("syncHeroKits collects, makes entities, never deletes, and rotates heroes",
   // A failed read moves the last try, not the last success, and is tried again after 6 hours.
   const sync = () => ({ ...raw.prepare("SELECT tried_at, synced_at, error FROM ow_kit_sync WHERE hero_id = ?").get(hero.id) });
   assert.deepEqual(sync(), { tried_at: "2026-12-25T00:00:00.000Z", synced_at: "2026-12-25T00:00:00.000Z", error: null });
-  const down = (at) => syncHeroKits(env, { limit: 100, nowMs: Date.parse(at), doFetch: fakeFetch({}) });
+  const down = (at) => syncHeroKits(env, { limit: 100, nowMs: Date.parse(at), fetchFn: fakeFetch({}) });
   await down("2026-12-26T00:00:00Z");
   assert.deepEqual(sync(), { tried_at: "2026-12-26T00:00:00.000Z", synced_at: "2026-12-25T00:00:00.000Z", error: "/heroes/cassidy: HTTP 404" });
   await down("2026-12-26T03:00:00Z");
@@ -81,7 +81,7 @@ test("syncHeroKits keeps the hero's own facts, videos and Stadium powers", async
     stadium_powers: [{ name: "Quick Draw", description: "Fast.", icon: "https://x/q.png" }],
   };
   page.abilities = [{ ...cassidy.abilities[0], video: { thumbnail: "https://x/t.jpg", link: { mp4: "https://x/v.mp4", webm: "https://x/v.webm" } } }];
-  const r = await syncHeroKits(env, { limit: 100, nowMs: Date.parse("2026-12-24T00:00:00Z"), doFetch: fakeFetch({ cassidy: page }) });
+  const r = await syncHeroKits(env, { limit: 100, nowMs: Date.parse("2026-12-24T00:00:00Z"), fetchFn: fakeFetch({ cassidy: page }) });
   assert.equal(r.powers, 1);
   const hero = raw.prepare("SELECT * FROM ow_heroes WHERE slug = 'cassidy'").get();
   assert.deepEqual([hero.description, hero.location, hero.birthday, hero.age, hero.health, hero.armor, hero.shields], ["A gunslinger.", "Santa Fe", "Jul 31", 39, 275, 0, 0]);

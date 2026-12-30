@@ -23,18 +23,18 @@ export async function syncOverwatchPlayer(
   account: GameAccountRow,
   gameId: string
 ): Promise<FetchStatus> {
-  const doFetch = env.FETCH ?? fetch;
+  const fetchFn = env.FETCH ?? fetch;
   let status: FetchStatus;
   let summary: OverfastPlayerSummary | null = null;
   let candidates: Array<OverfastPlayer> = [];
   try {
-    summary = await fetchOverfastPlayerSummary(account, doFetch);
+    summary = await fetchOverfastPlayerSummary(account, fetchFn);
     if (summary) {
       status = isPrivateProfile(summary) ? "private" : "ok";
     } else {
       // Blizzard 404s some tags whose profile is public, so offer the public
       // profiles with that name, unless the player already picked one.
-      if (!account.blizzard_id) candidates = await searchOverfastPlayers(account.account_name.split("#")[0], doFetch);
+      if (!account.blizzard_id) candidates = await searchOverfastPlayers(account.account_name.split("#")[0], fetchFn);
       status = candidates.length ? "pick" : "not_found";
     }
   } catch {

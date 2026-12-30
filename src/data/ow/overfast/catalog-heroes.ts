@@ -218,7 +218,7 @@ function heroStatements(
  */
 export async function syncHeroes(run: CatalogRun): Promise<void> {
   const heroes: OverfastHero[] = await getJsonList<OverfastHero>(
-    `${OVERFAST_BASE_URI}/heroes`, run.doFetch
+    `${OVERFAST_BASE_URI}/heroes`, run.fetchFn
   );
   const roster: Roster = await loadRoster(run.db);
 

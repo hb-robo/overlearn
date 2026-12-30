@@ -176,9 +176,9 @@ function recentMonthUrls(nowMs: number): string[] {
  */
 async function fetchPatches(
   url: string, 
-  fetch: typeof globalThis.fetch
+  fetchFn: typeof globalThis.fetch
 ): Promise<Array<DetectedPatch>> {
-  const response: Response = await fetch(url, {
+  const response: Response = await fetchFn(url, {
     headers: { 
       accept: "text/html", 
       "user-agent": USER_AGENT
@@ -196,14 +196,14 @@ async function fetchPatches(
  */
 export async function fetchRecentPatches(
   nowMs: number = Date.now(),
-  fetch: typeof globalThis.fetch = globalThis.fetch,
+  fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<{ found: Array<DetectedPatch>; errors: string[] }> {
   const found: Array<DetectedPatch> = [];
   const errors: string[] = [];
 
   for (const url of recentMonthUrls(nowMs)) {
     try {
-      found.push(...await fetchPatches(url, fetch));
+      found.push(...await fetchPatches(url, fetchFn));
     } catch (e) {
       errors.push(`${url}: ${errorMessage(e)}`);
     }

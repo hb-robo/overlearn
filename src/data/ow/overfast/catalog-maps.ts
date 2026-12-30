@@ -57,11 +57,11 @@ function isRetired(modeKey: string, maps: OverfastMap[]): Flag | undefined {
  * returns none, because the maps can still sync without them.
  */
 async function fetchModeDetails(
-  { doFetch, report }: CatalogRun
+  { fetchFn, report }: CatalogRun
 ): Promise<Map<string, OverfastGameMode>> {
   try {
     const modes: OverfastGameMode[] = await getJsonList<OverfastGameMode>(
-      `${OVERFAST_BASE_URI}/gamemodes`, doFetch
+      `${OVERFAST_BASE_URI}/gamemodes`, fetchFn
     );
     return new Map(modes.map((mode) => [mode.key, mode]));
   } catch (e) {
@@ -272,7 +272,7 @@ function mapStatements(
  */
 export async function syncMaps(run: CatalogRun): Promise<void> {
   const maps: OverfastMap[] = await getJsonList<OverfastMap>(
-    `${OVERFAST_BASE_URI}/maps`, run.doFetch
+    `${OVERFAST_BASE_URI}/maps`, run.fetchFn
   );
   const modeIdsByKey: Map<string, string> = await syncModes(run, maps);
   const savedMaps: SavedMaps = await loadSavedMaps(run.db);

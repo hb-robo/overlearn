@@ -53,7 +53,7 @@ const isRate = (n: unknown): n is number => typeof n === "number" && n >= 0 && n
  */
 export async function syncHeroStats(
   env: Pick<Env, "DB" | "FETCH">,
-  { limit = PER_RUN, nowMs = Date.now(), doFetch = env.FETCH ?? fetch } = {},
+  { limit = PER_RUN, nowMs = Date.now(), fetchFn = env.FETCH ?? fetch } = {},
 ): Promise<HeroStatsReport> {
   const db: D1Database = env.DB;
   const at = new Date(nowMs).toISOString();
@@ -81,7 +81,7 @@ export async function syncHeroStats(
     try {
       const query = new URLSearchParams({ platform, gamemode, region });
       if (rank_slug !== "all") query.set("competitive_division", rank_slug);
-      const list = await getJsonList<OverfastHeroStats>(`${OVERFAST_BASE_URI}/heroes/stats?${query}`, doFetch);
+      const list = await getJsonList<OverfastHeroStats>(`${OVERFAST_BASE_URI}/heroes/stats?${query}`, fetchFn);
       const rows: Array<HeroRates> = [];
       for (const o of list) {
         const hero = heroes.get(flattenString(o?.hero));

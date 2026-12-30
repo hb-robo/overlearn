@@ -35,7 +35,7 @@ const start = () => {
   const one = (sql, ...a) => raw.prepare(sql).get(...a);
   return {
     raw, env, one,
-    sync: (d, source) => syncCatalog(env, { nowMs: day(d), doFetch: fake(source) }),
+    sync: (d, source) => syncCatalog(env, { nowMs: day(d), fetchFn: fake(source) }),
     hero: (slug) => one("SELECT * FROM ow_heroes WHERE slug = ?", slug),
     map: (slug) => one("SELECT * FROM ow_maps WHERE slug = ?", slug),
     mode: (slug) => one("SELECT * FROM ow_game_modes WHERE slug = ?", slug),
@@ -133,7 +133,7 @@ test("a failing or thin source changes nothing and is reported", async () => {
   const s = start();
   await s.sync(26);
   const before = s.hero("ana");
-  const r = await syncCatalog(s.env, { nowMs: day(27), doFetch: async () => new Response("no", { status: 503 }) });
+  const r = await syncCatalog(s.env, { nowMs: day(27), fetchFn: async () => new Response("no", { status: 503 }) });
   assert.equal(r.errors.length, 3);
   assert.deepEqual({ ...s.one("SELECT entries, synced_at, error FROM ow_catalog_sync WHERE kind = 'heroes'") }, { entries: 3, synced_at: "2026-12-26T00:00:00.000Z", error: "/heroes: HTTP 503" });
   // Fields missing from an answer don't blank ours, and maps without uses don't change the queue.

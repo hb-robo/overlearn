@@ -28,7 +28,7 @@ type SyncKind = OwCatalogSyncRow["kind"];
 /** One run's shared state */
 export interface CatalogRun {
   db: D1Database;
-  doFetch: typeof globalThis.fetch;
+  fetchFn: typeof globalThis.fetch;
   at: string;
   /** "table:row_id:field" of every field an admin set by hand */
   handEdits: Set<string>;

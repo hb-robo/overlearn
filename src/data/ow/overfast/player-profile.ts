@@ -29,10 +29,10 @@ function isBlizzardId(str: unknown): boolean {
  */
 async function getPlayerJson<Body>(
   path: string,
-  fetch: typeof globalThis.fetch
+  fetchFn: typeof globalThis.fetch
 ): Promise<Body | null> {
   try {
-    return await getJson<Body>(`${OVERFAST_BASE_URI}${path}`, fetch);
+    return await getJson<Body>(`${OVERFAST_BASE_URI}${path}`, fetchFn);
   } catch (e) {
     if (e instanceof HttpError && e.status === 404) return null;
     throw e;
@@ -45,13 +45,13 @@ async function getPlayerJson<Body>(
  */
 export async function fetchOverfastPlayerSummary(
   account: Pick<GameAccountRow, "account_name" | "blizzard_id">,
-  fetch: typeof globalThis.fetch
+  fetchFn: typeof globalThis.fetch
 ): Promise<OverfastPlayerSummary | null> {
   // saved Blizzard IDs are already URL-encoded ("%7C"), so don't re-encode them
   const id: string = account.blizzard_id ?? encodeURIComponent(
     account.account_name.replace("#", "-")
   );
-  return getPlayerJson<OverfastPlayerSummary>(`/players/${id}/summary`, fetch);
+  return getPlayerJson<OverfastPlayerSummary>(`/players/${id}/summary`, fetchFn);
 }
 
 /**
@@ -60,10 +60,10 @@ export async function fetchOverfastPlayerSummary(
  */
 export async function searchOverfastPlayers(
   name: string,
-  fetch: typeof globalThis.fetch
+  fetchFn: typeof globalThis.fetch
 ): Promise<OverfastPlayer[]> {
   const body = await getPlayerJson<OverfastPlayerSearch>(
-    `/players?name=${encodeURIComponent(name)}&limit=12&order_by=last_updated_at:desc`, fetch
+    `/players?name=${encodeURIComponent(name)}&limit=12&order_by=last_updated_at:desc`, fetchFn
   );
   if (!Array.isArray(body?.results)) return [];
   return body.results

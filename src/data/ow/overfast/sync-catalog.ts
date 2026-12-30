@@ -18,12 +18,12 @@ import { attempt, type CatalogRun, type CatalogSyncReport } from "./catalog-run.
  */
 export async function syncCatalog(
   env: Pick<Env, "DB" | "FETCH">,
-  { nowMs = Date.now(), doFetch = env.FETCH ?? fetch } = {},
+  { nowMs = Date.now(), fetchFn = env.FETCH ?? fetch } = {},
 ): Promise<CatalogSyncReport> {
   const db: D1Database = env.DB;
   const run: CatalogRun = {
     db,
-    doFetch,
+    fetchFn,
     at: new Date(nowMs).toISOString(),
     handEdits: new Set(
       (await selectRows<OwFactEditRow>(db, "SELECT * FROM ow_fact_edits")).map((e) => `${e.table_name}:${e.row_id}:${e.field}`),

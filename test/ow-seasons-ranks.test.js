@@ -75,8 +75,8 @@ test("OverFast's \"ultimate\" is saved as Champion, new and old", async () => {
   applyMigrations(db, (f) => f >= "0092");
   db.exec("UPDATE rank_snapshots SET platform = 'pc', account_id = 'a'");
   const rank = (division) => ({ division, tier: 3, rank_icon: `https://x/${division}.png`, tier_icon: "https://x/3.png" });
-  const fetchImpl = async () => Response.json({ avatar: "https://x/a.png", competitive: { pc: { tank: rank("ultimate"), support: rank("emerald") } } });
-  await syncOverwatchPlayer({ DB: d1(db), FETCH: fetchImpl }, db.prepare("SELECT * FROM game_accounts").get(), g);
+  const fetchFn = async () => Response.json({ avatar: "https://x/a.png", competitive: { pc: { tank: rank("ultimate"), support: rank("emerald") } } });
+  await syncOverwatchPlayer({ DB: d1(db), FETCH: fetchFn }, db.prepare("SELECT * FROM game_accounts").get(), g);
   assert.equal(db.prepare("SELECT count(*) AS n FROM rank_snapshots WHERE queue = 'tank'").get().n, 1, "still Champion 3: no new snapshot");
   assert.equal(db.prepare("SELECT icon_url FROM ow_ranks WHERE slug = 'champion'").get().icon_url, "https://x/ultimate.png");
   assert.equal(db.prepare("SELECT icon_url FROM ow_ranks WHERE slug = 'emerald'").get().icon_url, "https://x/emerald.png");
@@ -160,8 +160,8 @@ test("Champion shows by our name, while the saved profile keeps OverFast's", asy
   db.prepare("INSERT INTO game_accounts (id, user_id, game_id, account_name) VALUES ('a', 'u', ?, 'Robo#1234')").run(g);
   const account = () => db.prepare("SELECT * FROM game_accounts").get();
   const tank = { division: "ultimate", tier: 1, rank_icon: "http://x/plain-http.png", tier_icon: "https://x/1.png" };
-  const fetchImpl = async () => Response.json({ username: "Robo", title: null, competitive: { pc: { season: 1, tank }, console: null } });
-  await syncOverwatchPlayer({ DB: d1(db), FETCH: fetchImpl }, account(), g);
+  const fetchFn = async () => Response.json({ username: "Robo", title: null, competitive: { pc: { season: 1, tank }, console: null } });
+  await syncOverwatchPlayer({ DB: d1(db), FETCH: fetchFn }, account(), g);
   const profile = JSON.parse(account().profile_json);
   assert.deepEqual(profile.competitive.pc.tank, tank);
   assert.equal(db.prepare("SELECT rank_tier FROM rank_snapshots").get().rank_tier, "champion");

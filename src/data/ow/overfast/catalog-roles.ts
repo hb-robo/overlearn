@@ -12,8 +12,8 @@ import { type CatalogRun, saveSyncedStatement } from "./catalog-run.ts";
 export async function syncRoles(
   run: CatalogRun
 ) {
-  const { db, doFetch, report } = run;
-  const list = await getJsonList<OverfastRole>(`${OVERFAST_BASE_URI}/roles`, doFetch);
+  const { db, fetchFn, report } = run;
+  const list = await getJsonList<OverfastRole>(`${OVERFAST_BASE_URI}/roles`, fetchFn);
   const roles = await selectRows<EntityGroupRow>(db, "SELECT * FROM entity_groups WHERE kind = 'role'");
   const facts = new Map(
     (await selectRows<OwRoleFactsRow>(db, "SELECT * FROM ow_role_facts")).map((f) => [

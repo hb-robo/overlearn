@@ -31,9 +31,9 @@ const RETRY_MS: number = 6 * 3600_000; // wait this long before retrying a hero 
 /** Fetches one hero's page. Throws on an HTTP error. */
 async function fetchHeroPage(
   key: string,
-  doFetch: typeof globalThis.fetch
+  fetchFn: typeof globalThis.fetch
 ): Promise<OverfastHeroPage> {
-  return getJson<OverfastHeroPage>(`${OVERFAST_BASE_URI}/heroes/${encodeURIComponent(key)}`, doFetch);
+  return getJson<OverfastHeroPage>(`${OVERFAST_BASE_URI}/heroes/${encodeURIComponent(key)}`, fetchFn);
 }
 
 /**
@@ -43,7 +43,7 @@ async function fetchHeroPage(
  */
 export async function syncHeroKits(
   env: Pick<Env, "DB" | "FETCH">,
-  { limit = PER_RUN, nowMs = Date.now(), doFetch = env.FETCH ?? fetch } = {},
+  { limit = PER_RUN, nowMs = Date.now(), fetchFn = env.FETCH ?? fetch } = {},
 ): Promise<KitSyncReport> {
   const nowIso = new Date(nowMs).toISOString();
   const latest = await env.DB
@@ -63,7 +63,7 @@ export async function syncHeroKits(
   const report: KitSyncReport = { read: 0, abilities: 0, perks: 0, powers: 0, errors: [] };
   for (const h of heroes) {
     try {
-      const page = await fetchHeroPage(h.art_key || h.slug, doFetch);
+      const page = await fetchHeroPage(h.art_key || h.slug, fetchFn);
       const kit = parseKit(page);
       if (!kit.abilities.length && !kit.perks.length) throw new Error("no abilities or perks in payload");
       await saveHeroKit(env.DB, h.id, kit, parseHeroFacts(page), nowIso);

@@ -18,9 +18,9 @@ export class HttpError extends Error {
  */
 export async function getJson<Body>(
   url: string,
-  fetch: typeof globalThis.fetch
+  fetchFn: typeof globalThis.fetch
 ): Promise<Body> {
-  const res: Response = await fetch(url, {
+  const res: Response = await fetchFn(url, {
     headers: { "user-agent": USER_AGENT },
     signal: AbortSignal.timeout(8000)
   });
@@ -35,9 +35,9 @@ export async function getJson<Body>(
  */
 export async function getJsonList<Item>(
   url: string,
-  fetch: typeof globalThis.fetch
+  fetchFn: typeof globalThis.fetch
 ): Promise<Array<Item>> {
-  const list: unknown = await getJson<unknown>(url, fetch);
+  const list: unknown = await getJson<unknown>(url, fetchFn);
   if (!Array.isArray(list) || !list.length) {
     throw new Error(`${new URL(url).pathname}: empty answer`);
   }

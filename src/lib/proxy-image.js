@@ -3,8 +3,8 @@
 // (cf.cacheEverything), and browsers keep it a day. Null when the source has no
 // image there. Callers must pick src themselves, never take it from the
 // request, or this becomes an open proxy.
-export async function proxyImage(src, doFetch) {
-  const res = await doFetch(src, { cf: { cacheEverything: true, cacheTtl: 7 * 86400 }, signal: AbortSignal.timeout(8000) });
+export async function proxyImage(src, fetchFn) {
+  const res = await fetchFn(src, { cf: { cacheEverything: true, cacheTtl: 7 * 86400 }, signal: AbortSignal.timeout(8000) });
   const type = res.headers.get("content-type") ?? "";
   if (!res.ok || !type.startsWith("image/")) return null;
   return new Response(res.body, {
