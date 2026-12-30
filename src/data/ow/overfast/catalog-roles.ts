@@ -1,5 +1,6 @@
 /**
- * Brings each role's description and icon in line with OverFast's /roles.
+ * Makes each role's description and icon match OverFast's /roles. Never adds a
+ * role: it reports one we don't have.
  */
 import { runInBatches, selectRows } from "../../../lib/db.ts";
 import { getJsonList } from "../../../lib/fetch-json.ts";
@@ -10,35 +11,79 @@ import type { OverfastRole } from "./api.d.ts";
 import { OVERFAST_BASE_URI } from "./base-uri.ts";
 import { type CatalogRun, saveSyncedStatement } from "./catalog-run.ts";
 
-export async function syncRoles(
-  run: CatalogRun
-) {
-  const { db, fetchFn, report } = run;
-  const list = await getJsonList<OverfastRole>(`${OVERFAST_BASE_URI}/roles`, fetchFn);
-  const roles = await selectRows<EntityGroupRow>(db, "SELECT * FROM entity_groups WHERE kind = 'role'");
-  const facts = new Map(
-    (await selectRows<OwRoleFactsRow>(db, "SELECT * FROM ow_role_facts")).map((f) => [
-      f.group_id,
-      f,
-    ]),
+/** One of our roles, with its saved text and icon */
+type SavedRole = Pick<EntityGroupRow, "id" | "slug"> & Pick<OwRoleFactsRow, "description" | "icon_url">;
+
+/**
+ * Loads our roles by OverFast's key, e.g. "tank"
+ */
+async function loadSavedRoles(db: D1Database): Promise<Map<string | null, SavedRole>> {
+  const roles: SavedRole[] = await selectRows<SavedRole>(
+    db,
+    `SELECT g.id, g.slug, f.description, f.icon_url
+     FROM entity_groups g
+     LEFT JOIN ow_role_facts f ON f.group_id = g.id
+     WHERE g.kind = 'role'`
   );
-  const stmts = [];
-  for (const o of list) {
-    const role = roles.find((r) => r.slug === o?.key);
-    if (!role) {
-      report.unknown.push(`role ${o?.key}`);
-      continue;
-    }
-    const mine = facts.get(role.id);
-    const description = text(o.description) ?? mine?.description ?? null;
-    const icon = httpsUrl(o.icon) ?? mine?.icon_url ?? null;
-    if (mine && mine.description === description && mine.icon_url === icon) continue;
-    stmts.push(
-      db
-        .prepare("INSERT INTO ow_role_facts (group_id, description, icon_url) VALUES (?, ?, ?) ON CONFLICT (group_id) DO UPDATE SET description = excluded.description, icon_url = excluded.icon_url")
-        .bind(role.id, description, icon),
-    );
+  return new Map(roles.map((role) => [role.slug, role]));
+}
+
+/**
+ * Turns OverFast's role into the ow_role_facts columns it decides
+ */
+function roleColumns(role: OverfastRole) {
+  return {
+    description: text(role.description),
+    icon_url: httpsUrl(role.icon)
+  };
+}
+
+/**
+ * Builds the statement one of OverFast's roles needs, or none if we don't have
+ * the role or nothing changed. A field OverFast leaves out stays as we have it.
+ */
+function roleStatements(
+  { db, report }: CatalogRun,
+  savedRoles: Map<string | null, SavedRole>,
+  role: OverfastRole
+): D1PreparedStatement[] {
+  const saved: SavedRole | undefined = savedRoles.get(role?.key);
+  if (!saved) {
+    report.unknown.push(`role ${role?.key}`);
+    return [];
   }
-  stmts.push(saveSyncedStatement(run, "roles", list.length));
-  await runInBatches(db, stmts);
+
+  const fresh = roleColumns(role);
+  const description: string | null = fresh.description ?? saved.description;
+  const icon_url: string | null = fresh.icon_url ?? saved.icon_url;
+  if (saved.description === description && saved.icon_url === icon_url) return [];
+  return [
+    db
+      .prepare(`
+        INSERT INTO ow_role_facts (group_id, description, icon_url)
+        VALUES (?, ?, ?)
+        ON CONFLICT (group_id)
+        DO UPDATE SET
+          description = excluded.description,
+          icon_url = excluded.icon_url
+        `,
+      )
+      .bind(saved.id, description, icon_url)
+  ];
+}
+
+/**
+ * Syncs the roles' descriptions and icons from OverFast
+ */
+export async function syncRoles(run: CatalogRun): Promise<void> {
+  const roles: OverfastRole[] = await getJsonList<OverfastRole>(
+    `${OVERFAST_BASE_URI}/roles`, run.fetchFn
+  );
+  const savedRoles: Map<string | null, SavedRole> = await loadSavedRoles(run.db);
+
+  const stmts: D1PreparedStatement[] = roles.flatMap(
+    (role) => roleStatements(run, savedRoles, role)
+  );
+  stmts.push(saveSyncedStatement(run, "roles", roles.length));
+  await runInBatches(run.db, stmts);
 }
