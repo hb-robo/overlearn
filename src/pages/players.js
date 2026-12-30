@@ -14,7 +14,7 @@ import { syncOverwatchPlayer } from "../data/ow/overfast/sync-player.ts";
 import { emblemTiers, isStale, shownGameAccount } from "../data/social/game-accounts.js";
 import { badgesFor } from "../data/social/badges.js";
 import { coachProfile } from "../data/social/coaching.js";
-import { loadRef } from "../data/ref.js";
+import { loadRef } from "../data/ow/ref.js";
 import { followedSources } from "../data/practice/sources.js";
 import { suggestBlock } from "../data/social/suggestions.js";
 import { follow, followCounts, followedGames, followList, isFollowing, suggestions, unfollow } from "../data/social/follows.js";

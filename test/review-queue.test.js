@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { d1, migratedDb, onboard } from "./helpers/d1.js";
-import { loadRef } from "../src/data/ref.js";
+import { loadRef } from "../src/data/ow/ref.js";
 import { getMatch, listMatches } from "../src/data/log/matches.js";
 import { cueRates } from "../src/data/log/review.js";
 import { reviewQueue } from "../src/data/log/review-queue.js";

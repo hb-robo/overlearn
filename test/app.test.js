@@ -1699,7 +1699,7 @@ test("curated hero groups: listed on the reference page; partial members surface
   assert.doesNotMatch(r.text, /data-partial/);
 
   // A group goal is for its full members only.
-  const { loadRef } = await import("../src/data/ref.js");
+  const { loadRef } = await import("../src/data/ow/ref.js");
   const { pickGoal } = await import("../src/data/practice/goal-rank.js");
   const ref = await loadRef(env.DB, db.prepare("SELECT id FROM games LIMIT 1").get().id);
   const goals = [{ status: "live", scope_kind: "group", scope_ref: speed }];
@@ -3940,7 +3940,8 @@ test("sources: goals, cues and notes hang off a linked resource, tags link back,
 
 test("cues take several heroes and maps at once, and map groups (each game mode is one)", async () => {
   const { req, db, env } = await signedIn();
-  const { loadRef, mapMatches, refMatches } = await import("../src/data/ref.js");
+  const { loadRef } = await import("../src/data/ow/ref.js");
+  const { mapMatches, refMatches } = await import("../src/data/ref.js");
   const ref = await loadRef(env.DB, db.prepare("SELECT id FROM games LIMIT 1").get().id);
   const escort = ref.mapGroups.find((g) => g.name === "Escort");
   assert.ok(escort?.mode_id, "a group per game mode is seeded");

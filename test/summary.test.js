@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rangeRows, readFilter } from "../src/data/stats/profile-summary.js";
 import { lastGamesTable } from "../src/pages/summary-bits.js";
-import { loadRef } from "../src/data/ref.js";
+import { loadRef } from "../src/data/ow/ref.js";
 import { d1, migratedDb } from "./helpers/d1.js";
 
 const NOW = "2026-12-10T21:00:00Z";

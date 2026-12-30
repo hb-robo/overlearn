@@ -4,7 +4,7 @@ import { d1, migratedDb } from "./helpers/d1.js";
 import { syncCatalog } from "../src/data/ow/overfast/sync-catalog.ts";
 import { factEnv, saveFacts } from "../src/data/ow/fact-editor.js";
 import { EDITORS } from "../src/data/ow/fact-tables.js";
-import { loadRef } from "../src/data/ref.js";
+import { loadRef } from "../src/data/ow/ref.js";
 import { mapPicker } from "../src/pages/form-bits.js";
 
 const HEROES = [
