@@ -1529,6 +1529,50 @@ test("deleting an expected patch doesn't hide the real one", async () => {
   assert.equal(added.length, 1);
 });
 
+test("only an admin can sync OverFast from the game data page", async () => {
+  const answers = {
+    "/roles": [{ key: "tank", name: "Tank", icon: "https://cdn.test/tank.svg", description: "Leads." }],
+    "/heroes": [{ key: "ana", name: "Ana", portrait: "https://cdn.test/ana.png", role: "support", subrole: "", gamemodes: ["quickplay"] }],
+    "/gamemodes": [{ key: "control", name: "Control" }],
+    "/maps": [{ key: "busan", name: "Busan", gamemodes: ["control"], uses: ["standard"], screenshot: "https://cdn.test/busan.jpg" }],
+  };
+  let calls = 0;
+  let down = false;
+  const FETCH = async (url) => {
+    calls++;
+    const { host, pathname } = new URL(url);
+    if (host === "cdn.test") return new Response("png", { headers: { "content-type": "image/png" } });
+    if (down) return new Response("", { status: 503 });
+    return answers[pathname] ? Response.json(answers[pathname]) : Response.json({ abilities: [{ name: "Roll", description: "Rolls." }], perks: { minor: [], major: [] } });
+  };
+  const s = await signedIn({ FETCH });
+  const button = /action="\/reference\/facts\/sync"/;
+
+  // Signed out, then signed in without admin.
+  const anon = setup({ FETCH });
+  assert.doesNotMatch((await anon.req("/reference/facts?synced=1.1.0")).text, /Sync OverFast now|hero page read/);
+  assert.equal((await anon.req("/reference/facts/sync", { method: "POST", form: { x: "1" } })).status, 401);
+  s.db.prepare("UPDATE users SET is_admin = 0").run();
+  assert.doesNotMatch((await s.req("/reference/facts?synced=1.1.0")).text, /Sync OverFast now|hero page read/);
+  assert.equal((await s.req("/reference/facts/sync", { method: "POST", form: { x: "1" } })).status, 404);
+  assert.equal(calls, 0, "nothing was fetched");
+  s.db.prepare("UPDATE users SET is_admin = 1").run();
+
+  assert.match((await s.req("/reference/facts")).text, button);
+  assert.equal((await s.req("/media/heroes/ana")).status, 404, "no address until a sync");
+  let r = await s.req("/reference/facts/sync", { method: "POST", form: { x: "1" } });
+  assert.equal(r.status, 303);
+  assert.match(r.location, /^\/reference\/facts\?synced=[1-9]\d*\.20\.0$/);
+  assert.match((await s.req(r.location)).text, /added or changed in OverFast&#39;s role, hero, map and mode lists\. 20 hero pages read\./);
+  assert.equal((await s.req("/media/heroes/ana")).status, 200);
+  assert.equal((await s.req("/media/maps/busan")).status, 200);
+
+  down = true;
+  r = await s.req("/reference/facts/sync", { method: "POST", form: { x: "1" } });
+  assert.match(r.location, /synced=0\.0\.23$/, "three lists and 20 hero pages failed");
+  assert.match((await s.req(r.location)).text, /23 errors, see the Worker logs/);
+});
+
 test("a coming wipe shows over the review queue and on games to review", async () => {
   const { req, db } = await signedIn();
   clearPatches(db);

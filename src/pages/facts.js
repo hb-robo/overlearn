@@ -8,6 +8,8 @@ import { fmtDateTime, fromLocalInput, toLocalInput } from "../lib/time.js";
 import { ROLE_ICONS } from "../icons.js";
 import { addRows, loadFacts, saveFacts } from "../data/fact-editor.js";
 import { EDITORS, FACTS, factEnv } from "../data/ow/fact-tables.js";
+import { syncCatalog } from "../data/ow/overfast/sync-catalog.ts";
+import { syncHeroKits } from "../data/ow/overfast/sync-hero-kits.ts";
 import { seasonStmts } from "../data/ow/patches.ts";
 import { errorBox, mapImage, portrait } from "./layout.js";
 import { formActions } from "./form-bits.js";
@@ -38,6 +40,34 @@ function cell(col, row, env, tz) {
   return val(v);
 }
 const handTag = (row, col) => (row._locked?.includes(col.k) ? html` <span class="tag late" title="Set by hand; refreshes leave it alone">by hand</span>` : "");
+
+// What a manual sync did, from the "changed.heroes.errors" that sync() redirects with.
+function syncedNotice(value) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(value ?? "");
+  if (!m) return "";
+  const [, changed, heroes, errors] = m.map(Number);
+  const some = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const text = `${changed ? `${some(changed, "row")} added or changed` : "Nothing new"} in OverFast's role, hero, map and mode lists. ${some(heroes, "hero page")} read.${errors ? ` ${some(errors, "error")}, see the Worker logs.` : ""}`;
+  return html`<div class="notice ${errors ? "due" : "ok"}" role="status">${text}</div>`;
+}
+
+// Runs the cron's OverFast list and hero page syncs on demand. Hero pages are read
+// only if they are due, 20 at a time.
+export async function sync(ctx) {
+  let changed = 0, heroes = 0, errors = 0;
+  try {
+    const catalog = await syncCatalog(ctx.env);
+    changed = [catalog.heroesAdded, catalog.subrolesAdded, catalog.modesAdded, catalog.mapsAdded, catalog.rolesMoved, catalog.subrolesMoved, catalog.updated].flat().length;
+    const kits = await syncHeroKits(ctx.env);
+    heroes = kits.read;
+    errors = catalog.errors.length + kits.errors.length;
+    console.log(JSON.stringify({ catalogSync: catalog, kitSync: kits }));
+  } catch (e) {
+    console.error("manual OverFast sync failed", e);
+    errors += 1;
+  }
+  return redirect(`/reference/facts?synced=${[changed, heroes, errors].map((n) => Math.min(n, 999)).join(".")}`);
+}
 
 export async function index(ctx) {
   const ref = await ctx.ref();
@@ -90,7 +120,9 @@ export async function index(ctx) {
 <section class="panel"><div class="panel-h"><h2>OverFast refresh</h2></div>
 <p class="small muted u-m0"><strong>Lists:</strong> ${cat.results.length ? cat.results.map((c, i) => html`${i ? "; " : ""}${c.entries} ${c.kind}${c.synced_at ? html`, last at ${fmtDateTime(c.synced_at, ctx.user?.tz ?? "UTC")}` : ""}${c.error ? " (the latest try failed)" : ""}`) : "not read yet"}.</p>
 <p class="small muted u-m0"><strong>Hero kits:</strong> ${kit?.n ?? 0} heroes read${kit?.last ? html`, last at ${fmtDateTime(kit.last, ctx.user?.tz ?? "UTC")}` : ""}${kit?.bad ? html`, ${kit.bad} with an error (retried after six hours)` : ""}. The refresh only adds and updates; nothing is ever deleted, and fields you set by hand are skipped.</p></section>`;
-  return refPage(ctx, { title: "Game data", intro: `Everything the site keeps about ${ctx.game?.name ?? "the game"}. ${admin ? "Open a table to see it, or Edit to change it." : "Open a table to see it; only admins can edit."} Facts that refresh automatically remember what an admin sets by hand.`, body });
+  return refPage(ctx, { title: "Game data", intro: `Everything the site keeps about ${ctx.game?.name ?? "the game"}. ${admin ? "Open a table to see it, or Edit to change it." : "Open a table to see it; only admins can edit."} Facts that refresh automatically remember what an admin sets by hand.`, body,
+    actions: html`<form method="post" action="/reference/facts/sync"><button class="btn sm">Sync OverFast now</button></form>`,
+    notice: admin ? syncedNotice(ctx.url.searchParams.get("synced")) : "" });
 }
 
 export async function view(ctx) {
